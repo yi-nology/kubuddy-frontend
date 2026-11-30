@@ -6,7 +6,7 @@
 
 This repository holds the console front end: Vue 3 + Vite + TypeScript + Element Plus, driven by the routing, menu and resource model exposed by [kubuddy-service](https://github.com/yi-nology/kubuddy-service).
 
-[Website & docs](https://yi-nology.github.io/kubuddy-site/) · [Changelog](https://yi-nology.github.io/kubuddy-site/changelog/) · [Server repository](https://github.com/yi-nology/kubuddy-service)
+[Website & docs](https://yi-nology.github.io/kubuddy/) · [Changelog](https://yi-nology.github.io/kubuddy/changelog/) · [Server repository](https://github.com/yi-nology/kubuddy-service)
 
 </div>
 
@@ -16,7 +16,7 @@ This repository holds the console front end: Vue 3 + Vite + TypeScript + Element
 | --- | --- |
 | [yi-nology/kubuddy-service](https://github.com/yi-nology/kubuddy-service) | Go server (Hertz): menus, routing, cluster access, resource model |
 | **yi-nology/kubuddy-frontend** (this repo) | Console front end |
-| [yi-nology/kubuddy-site](https://github.com/yi-nology/kubuddy-site) | Website, docs, changelog, K8s deployment manifests |
+| [yi-nology/kubuddy](https://github.com/yi-nology/kubuddy) | Website, docs, changelog, K8s deployment manifests |
 
 All three repositories ship on the **same version line** (currently `v0.1.0`).
 

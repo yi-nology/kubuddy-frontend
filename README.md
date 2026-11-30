@@ -6,7 +6,7 @@
 
 本仓是 KuBuddy 的前端工程：Vue 3 + Vite + TypeScript + Element Plus，对接 [kubuddy-service](https://github.com/yi-nology/kubuddy-service) 的路由、菜单与资源模型。
 
-[官网与文档](https://yi-nology.github.io/kubuddy-site/) · [版本发布记录](https://yi-nology.github.io/kubuddy-site/changelog/) · [服务端仓库](https://github.com/yi-nology/kubuddy-service)
+[官网与文档](https://yi-nology.github.io/kubuddy/) · [版本发布记录](https://yi-nology.github.io/kubuddy/changelog/) · [服务端仓库](https://github.com/yi-nology/kubuddy-service)
 
 </div>
 
@@ -16,7 +16,7 @@
 | --- | --- |
 | [yi-nology/kuboard-service](https://github.com/yi-nology/kubuddy-service) | Go 服务端（Hertz），菜单/路由下发、集群接入、资源模型 |
 | **yi-nology/kubuddy-frontend**（本仓） | 控制台前端 |
-| [yi-nology/kubuddy-site](https://github.com/yi-nology/kubuddy-site) | 官网 · 文档 · 版本页 · K8s 部署清单 |
+| [yi-nology/kubuddy](https://github.com/yi-nology/kubuddy) | 官网 · 文档 · 版本页 · K8s 部署清单 |
 
 三个仓**版本同轨**：同一发布周期打同样的版本号（当前 `v0.1.0`），部署清单里的镜像 tag 由站点版本页统一索引。
 

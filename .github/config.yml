@@ -5,7 +5,7 @@ checkPullRequestTemplate: true
 
 contact_links:
   - name: ❓ 使用问题
-    url: https://github.com/yi-nology/kubuddy-site/discussions
+    url: https://github.com/yi-nology/kubuddy/discussions
     about: 部署、配置、使用类问题请到 Discussions 提问，便于沉淀为文档。
 
   - name: 🐛 服务端缺陷

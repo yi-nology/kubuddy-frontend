@@ -12,12 +12,12 @@
 /**
  * @zh_CN KuBuddy 官网 / 文档地址
  */
-export const KUBUDDY_SITE_URL = 'https://yi-nology.github.io/kubuddy-site';
+export const KUBUDDY_SITE_URL = 'https://yi-nology.github.io/kubuddy';
 
 /**
  * @zh_CN 官网部署子路径（GitHub Pages 项目页）
  */
-export const KUBUDDY_SITE_BASE = '/kubuddy-site/';
+export const KUBUDDY_SITE_BASE = '/kubuddy/';
 
 /**
  * @zh_CN 前端仓库地址
@@ -34,8 +34,7 @@ export const KUBUDDY_SERVICE_GITHUB_URL =
 /**
  * @zh_CN 官网仓库地址
  */
-export const KUBUDDY_SITE_GITHUB_URL =
-  'https://github.com/yi-nology/kubuddy-site';
+export const KUBUDDY_SITE_GITHUB_URL = 'https://github.com/yi-nology/kubuddy';
 
 /**
  * @zh_CN KuBuddy Logo（本地资源，运行时不再依赖外部 CDN）

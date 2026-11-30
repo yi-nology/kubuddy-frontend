@@ -44,8 +44,8 @@ function defineApplicationConfig(userConfigPromise?: DefineApplicationOptions) {
       nitroMockOptions: {},
       print: !isBuild,
       printInfoMap: {
-        'KuBuddy 文档': 'https://yi-nology.github.io/kubuddy-site/guide/',
-        'KuBuddy 官网': 'https://yi-nology.github.io/kubuddy-site/',
+        'KuBuddy 文档': 'https://yi-nology.github.io/kubuddy/guide/',
+        'KuBuddy 官网': 'https://yi-nology.github.io/kubuddy/',
       },
       pwa: true,
       pwaOptions: getDefaultPwaOptions(appTitle),

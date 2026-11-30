@@ -18,6 +18,6 @@ export const SITE_BASE = (
   .replace(/^([^/])/, '/$1')
   .replace(/([^/])$/, '$1/');
 
-/** 拼站点内路径：sitePath('changelog/') → 'https://.../kubuddy-site/changelog/' */
+/** 拼站点内路径：sitePath('changelog/') → 'https://.../kubuddy/changelog/' */
 export const sitePath = (path: string): string =>
   `${SITE_URL}${SITE_BASE}${path.replace(/^\//, '')}`;
