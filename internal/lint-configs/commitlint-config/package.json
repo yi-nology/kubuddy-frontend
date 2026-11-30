@@ -1,6 +1,6 @@
 {
   "name": "@kubuddy/commitlint-config",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "homepage": "https://yi-nology.github.io/kubuddy/",
   "bugs": "https://github.com/yi-nology/kubuddy-frontend/issues",
