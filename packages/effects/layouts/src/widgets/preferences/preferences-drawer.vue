@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { SupportedLanguagesType } from '@vben/locales';
-import type { CustomPreferencesRecord } from '@vben/preferences';
+import type { SupportedLanguagesType } from '@kubuddy/locales';
+import type { CustomPreferencesRecord } from '@kubuddy/preferences';
 import type {
   BreadcrumbStyleType,
   BuiltinThemeType,
@@ -11,29 +11,29 @@ import type {
   NavigationStyleType,
   PreferencesButtonPositionType,
   ThemeModeType,
-} from '@vben/types';
+} from '@kubuddy/types';
 
-import type { SegmentedItem } from '@vben-core/shadcn-ui';
+import type { SegmentedItem } from '@kubuddy-core/shadcn-ui';
 
 import { computed, ref } from 'vue';
 
-import { Copy, Pin, PinOff, RotateCw } from '@vben/icons';
-import { $t, loadLocaleMessages } from '@vben/locales';
+import { Copy, Pin, PinOff, RotateCw } from '@kubuddy/icons';
+import { $t, loadLocaleMessages } from '@kubuddy/locales';
 import {
   clearCache,
   preferences,
   resetPreferences,
   updateCustomPreferences,
   usePreferences,
-} from '@vben/preferences';
+} from '@kubuddy/preferences';
 
-import { useVbenDrawer } from '@vben-core/popup-ui';
+import { useVbenDrawer } from '@kubuddy-core/popup-ui';
 import {
   VbenButton,
   VbenIconButton,
   VbenSegmented,
-} from '@vben-core/shadcn-ui';
-import { globalShareState } from '@vben-core/shared/global-state';
+} from '@kubuddy-core/shadcn-ui';
+import { globalShareState } from '@kubuddy-core/shared/global-state';
 
 import { useClipboard } from '@vueuse/core';
 

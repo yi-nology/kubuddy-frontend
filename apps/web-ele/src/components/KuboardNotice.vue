@@ -7,7 +7,7 @@ import { computed, ref, watch } from 'vue';
  * 结构沿用原版：「K8S事件 (N)」/「待办 (M)」两个页签 + 底部「关闭」；
  * 待办里出现 modifyPassword / bindMfa ⇒ **自动展开并切到「待办」页签**。
  */
-import { Bell } from '@vben/icons';
+import { Bell } from '@kubuddy/icons';
 
 import { useNoticeEvents } from '#/composables/useNoticeEvents';
 

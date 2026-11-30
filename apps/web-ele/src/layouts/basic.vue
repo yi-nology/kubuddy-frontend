@@ -2,10 +2,10 @@
 import { computed } from 'vue';
 import { useRouter } from 'vue-router';
 
-import { LockKeyhole, User } from '@vben/icons';
-import { BasicLayout, UserDropdown } from '@vben/layouts';
-import { preferences } from '@vben/preferences';
-import { useUserStore } from '@vben/stores';
+import { LockKeyhole, User } from '@kubuddy/icons';
+import { BasicLayout, UserDropdown } from '@kubuddy/layouts';
+import { preferences } from '@kubuddy/preferences';
+import { useUserStore } from '@kubuddy/stores';
 
 import KuboardClusterPicker from '#/components/KuboardClusterPicker.vue';
 import KuboardNotice from '#/components/KuboardNotice.vue';

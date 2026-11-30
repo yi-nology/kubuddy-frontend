@@ -1,15 +1,15 @@
 <script lang="ts" setup>
-import type { BreadcrumbStyleType } from '@vben/types';
+import type { BreadcrumbStyleType } from '@kubuddy/types';
 
-import type { IBreadcrumb } from '@vben-core/shadcn-ui';
+import type { IBreadcrumb } from '@kubuddy-core/shadcn-ui';
 
 import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
-import { House } from '@vben/icons';
-import { $t } from '@vben/locales';
+import { House } from '@kubuddy/icons';
+import { $t } from '@kubuddy/locales';
 
-import { VbenBreadcrumbView } from '@vben-core/shadcn-ui';
+import { VbenBreadcrumbView } from '@kubuddy-core/shadcn-ui';
 
 interface Props {
   hideWhenOnlyOne?: boolean;

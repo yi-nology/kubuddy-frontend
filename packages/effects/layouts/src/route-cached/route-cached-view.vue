@@ -2,8 +2,8 @@
 import { computed, unref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 
-import { preferences } from '@vben/preferences';
-import { getTabKey, storeToRefs, useTabbarStore } from '@vben/stores';
+import { preferences } from '@kubuddy/preferences';
+import { getTabKey, storeToRefs, useTabbarStore } from '@kubuddy/stores';
 
 import { transformComponent, useLayoutHook } from '../hooks';
 

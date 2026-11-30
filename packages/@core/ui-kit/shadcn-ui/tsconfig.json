@@ -1,9 +1,9 @@
 {
   "$schema": "https://json.schemastore.org/tsconfig",
-  "extends": "@vben/tsconfig/web.json",
+  "extends": "@kubuddy/tsconfig/web.json",
   "compilerOptions": {
     "paths": {
-      "@vben-core/shadcn-ui/*": ["./src/*"]
+      "@kubuddy-core/shadcn-ui/*": ["./src/*"]
     }
   },
   "include": ["src"],

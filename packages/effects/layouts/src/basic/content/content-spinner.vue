@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { VbenSpinner } from '@vben-core/shadcn-ui';
+import { VbenSpinner } from '@kubuddy-core/shadcn-ui';
 
 import { useContentSpinner } from './use-content-spinner';
 

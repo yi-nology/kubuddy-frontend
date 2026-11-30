@@ -1,18 +1,18 @@
 <script setup lang="ts">
 import type { Component } from 'vue';
 
-import type { AnyFunction } from '@vben/types';
+import type { AnyFunction } from '@kubuddy/types';
 
 import { computed, useTemplateRef, watch } from 'vue';
 
-import { useHoverToggle } from '@vben/hooks';
-import { LockKeyhole, LogOut, Settings } from '@vben/icons';
-import { $t } from '@vben/locales';
-import { preferences, usePreferences } from '@vben/preferences';
-import { useAccessStore } from '@vben/stores';
-import { isWindowsOs } from '@vben/utils';
+import { useHoverToggle } from '@kubuddy/hooks';
+import { LockKeyhole, LogOut, Settings } from '@kubuddy/icons';
+import { $t } from '@kubuddy/locales';
+import { preferences, usePreferences } from '@kubuddy/preferences';
+import { useAccessStore } from '@kubuddy/stores';
+import { isWindowsOs } from '@kubuddy/utils';
 
-import { useVbenModal } from '@vben-core/popup-ui';
+import { useVbenModal } from '@kubuddy-core/popup-ui';
 import {
   Badge,
   DropdownMenu,
@@ -24,7 +24,7 @@ import {
   DropdownMenuTrigger,
   VbenAvatar,
   VbenIcon,
-} from '@vben-core/shadcn-ui';
+} from '@kubuddy-core/shadcn-ui';
 
 import { useMagicKeys, whenever } from '@vueuse/core';
 

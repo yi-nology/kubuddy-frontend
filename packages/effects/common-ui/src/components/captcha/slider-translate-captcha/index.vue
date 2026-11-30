@@ -16,7 +16,7 @@ import {
   watch,
 } from 'vue';
 
-import { $t } from '@vben/locales';
+import { $t } from '@kubuddy/locales';
 
 import SliderCaptcha from '../slider-captcha/index.vue';
 

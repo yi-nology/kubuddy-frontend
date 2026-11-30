@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import type { SetupContext } from 'vue';
 
-import type { Recordable } from '@vben/types';
+import type { Recordable } from '@kubuddy/types';
 
 import type {
   JsonViewerAction,
@@ -14,7 +14,7 @@ import { computed, ref, useAttrs } from 'vue';
 import VueJsonPretty from 'vue-json-pretty';
 import 'vue-json-pretty/lib/styles.css';
 
-import { $t } from '@vben/locales';
+import { $t } from '@kubuddy/locales';
 
 import JsonBigint from 'json-bigint';
 

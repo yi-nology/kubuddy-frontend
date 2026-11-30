@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import type { Component } from 'vue';
 
-import type { ThemeModeType } from '@vben/types';
+import type { ThemeModeType } from '@kubuddy/types';
 
 import { watch } from 'vue';
 
-import { MoonStar, Sun, SunMoon } from '@vben/icons';
-import { $t } from '@vben/locales';
-import { usePreferences } from '@vben/preferences';
+import { MoonStar, Sun, SunMoon } from '@kubuddy/icons';
+import { $t } from '@kubuddy/locales';
+import { usePreferences } from '@kubuddy/preferences';
 
 import SwitchItem from '../switch-item.vue';
 

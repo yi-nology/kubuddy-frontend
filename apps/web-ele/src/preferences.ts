@@ -1,4 +1,6 @@
-import { defineOverridesPreferences } from '@vben/preferences';
+import { defineOverridesPreferences } from '@kubuddy/preferences';
+
+import { SITE_URL } from '#/constants/site';
 
 /**
  * KuBuddy 前端的偏好配置（vben preferences 体系）。
@@ -25,8 +27,8 @@ export const overridesPreferences = defineOverridesPreferences({
   },
   copyright: {
     companyName: 'KuBuddy',
-    companySiteLink: 'https://kuboard.cn',
-    date: '2024',
+    companySiteLink: SITE_URL,
+    date: '2026',
     enable: true,
     icp: '',
     icpLink: '',

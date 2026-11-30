@@ -25,7 +25,7 @@
  * 鉴权：浏览器 WS 无法自定义头 ⇒ JWT 走 access_token 查询参数。
  */
 
-import { useAccessStore } from '@vben/stores';
+import { useAccessStore } from '@kubuddy/stores';
 
 /** 后端流式服务端口（标准库 net/http；与 Hertz 主端口分离）。 */
 export const STREAM_PORT = 19_095;

@@ -7,7 +7,7 @@ import type {
 
 import { computed, isRef, ref, watch } from 'vue';
 
-import { get, isBoolean, isFunction } from '@vben-core/shared/utils';
+import { get, isBoolean, isFunction } from '@kubuddy-core/shared/utils';
 
 import { useFormValues } from 'vee-validate';
 

@@ -1,74 +1,56 @@
-name: 🐞 Bug Report
-description: Report an issue with Vben Admin to help us make it better.
-title: 'Bug: '
-labels: ['bug: pending triage']
-
+name: 缺陷报告
+description: 报告 KuBuddy 控制台的一个可复现缺陷
+title: '[Bug] '
+labels: ['bug']
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to fill out this bug report!
-  - type: dropdown
+        感谢反馈。请尽量填写完整信息，越具体越快定位。
+
+  - type: input
     id: version
     attributes:
-      label: Version
-      description: What version of our software are you running?
+      label: KuBuddy 版本
+      description: 控制台「关于」页显示的版本号
+      placeholder: v0.1.0
+    validations:
+      required: true
+
+  - type: dropdown
+    id: deploy
+    attributes:
+      label: 部署方式
       options:
-        - Vben Admin V5
-        - Vben Admin V2
-      default: 0
+        - 官方部署清单（k8s）
+        - 本地开发
+        - 其他
     validations:
       required: true
 
   - type: textarea
-    id: bug-desc
+    id: what-happened
     attributes:
-      label: Describe the bug?
-      description: A clear and concise description of what the bug is. If you intend to submit a PR for this issue, tell us in the description. Thanks!
-      placeholder: Bug Description
+      label: 现象
+      description: 实际发生了什么
     validations:
       required: true
 
   - type: textarea
-    id: reproduction
+    id: steps
     attributes:
-      label: Reproduction
-      description: Please provide a link to [StackBlitz](https://stackblitz.com/fork/github/vitest-dev/vitest/tree/main/examples/basic?initialPath=__vitest__/) (you can also use [examples](https://github.com/vitest-dev/vitest/tree/main/examples)) or a github repo that can reproduce the problem you ran into. A [minimal reproduction](https://stackoverflow.com/help/minimal-reproducible-example) is required unless you are absolutely sure that the issue is obvious and the provided information is enough to understand the problem. If a report is vague (e.g. just a generic error message) and has no reproduction, it will receive a "needs reproduction" label. If no reproduction is provided after 3 days, it will be auto-closed.
-      placeholder: Reproduction
-    validations:
-      required: true
-
-  - type: textarea
-    id: system-info
-    attributes:
-      label: System Info
-      description: Output of `npx envinfo --system --npmPackages '{vue}' --binaries --browsers`
-      render: shell
-      placeholder: System, Binaries, Browsers
+      label: 复现步骤
+      placeholder: |
+        1. 打开 …
+        2. 点击 …
+        3. 看到 …
     validations:
       required: true
 
   - type: textarea
     id: logs
     attributes:
-      label: Relevant log output
-      description: Please copy and paste any relevant log output. This will be automatically formatted into code, so no need for backticks.
+      label: 浏览器控制台 / 网络面板日志
       render: shell
-
-  - type: checkboxes
-    id: terms
-    attributes:
-      label: Validations
-      description: Before submitting the issue, please make sure you do the following
-      # description: By submitting this issue, you agree to follow our [Code of Conduct](https://example.com).
-      options:
-        - label: Read the [docs](https://doc.vben.pro/)
-          required: true
-        - label: Ensure the code is up to date. (Some issues have been fixed in the latest version)
-          required: true
-        - label: I have searched the [existing issues](https://github.com/vbenjs/vue-vben-admin/issues) and checked that my issue does not duplicate any existing issues.
-          required: true
-        - label: Check that this is a concrete bug. For Q&A open a [GitHub Discussion](https://github.com/vbenjs/vue-vben-admin/discussions) or join our [Discord Chat Server](https://discord.gg/8GuAdwDhj6).
-          required: true
-        - label: The provided reproduction is a [minimal reproducible example](https://stackoverflow.com/help/minimal-reproducible-example) of the bug.
-          required: true
+    validations:
+      required: false

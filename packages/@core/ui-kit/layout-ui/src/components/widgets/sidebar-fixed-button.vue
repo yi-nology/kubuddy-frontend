@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Pin, PinOff } from '@vben-core/icons';
+import { Pin, PinOff } from '@kubuddy-core/icons';
 
 const expandOnHover = defineModel<boolean>('expandOnHover');
 

@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import type { BuiltinThemeType } from '@vben/types';
+import type { BuiltinThemeType } from '@kubuddy/types';
 
-import { Palette } from '@vben/icons';
+import { Palette } from '@kubuddy/icons';
 import {
   COLOR_PRESETS,
   preferences,
   updatePreferences,
-} from '@vben/preferences';
+} from '@kubuddy/preferences';
 
-import { VbenIconButton } from '@vben-core/shadcn-ui';
+import { VbenIconButton } from '@kubuddy-core/shadcn-ui';
 
 defineOptions({
   name: 'AuthenticationColorToggle',

@@ -1,11 +1,11 @@
 import { createApp, watchEffect } from 'vue';
 
-import { registerAccessDirective } from '@vben/access';
-import { registerLoadingDirective } from '@vben/common-ui';
-import { preferences } from '@vben/preferences';
-import { initStores } from '@vben/stores';
-import '@vben/styles';
-import '@vben/styles/ele';
+import { registerAccessDirective } from '@kubuddy/access';
+import { registerLoadingDirective } from '@kubuddy/common-ui';
+import { preferences } from '@kubuddy/preferences';
+import { initStores } from '@kubuddy/stores';
+import '@kubuddy/styles';
+import '@kubuddy/styles/ele';
 
 import { useTitle } from '@vueuse/core';
 
@@ -22,14 +22,14 @@ import { router } from './router';
 //   改为「随第一个使用 VbenVxeGrid 的页面按需加载」——
 //   页面 import '#/adapter/vxe-table' 时模块会先执行 setupVbenVxeTable(...)，
 //   再导出 useVbenVxeGrid，顺序天然正确。
-//   ⚠️ 前提：所有表格页都必须从 '#/adapter/vxe-table' 引 useVbenVxeGrid（勿从 '@vben/plugins' 引）。
+//   ⚠️ 前提：所有表格页都必须从 '#/adapter/vxe-table' 引 useVbenVxeGrid（勿从 '@kubuddy/plugins' 引）。
 
 async function bootstrap(namespace: string) {
   // 初始化组件适配器
   await initComponentAdapter();
 
   // ⚠️ 表单组件（vben schema 表单引擎）**故意不在这里初始化**：
-  //   initSetupVbenForm → @vben/common-ui ⇒ 整个表单引擎（use-vben-form 195KB）
+  //   initSetupVbenForm → @kubuddy/common-ui ⇒ 整个表单引擎（use-vben-form 195KB）
   //   会进**入口图**，于是登录页/首页这种没有表格的页面也要下载它。
   //   真正用到 schema 表单的是**表格页的搜索表单**，而表格引擎本来就是
   //   按需加载的 ⇒ 把初始化挪到 adapter/vxe-table.ts（见那里的模块初始化）。
@@ -73,14 +73,14 @@ async function bootstrap(namespace: string) {
   registerAccessDirective(app);
 
   // 初始化 tippy
-  const { initTippy } = await import('@vben/common-ui/es/tippy');
+  const { initTippy } = await import('@kubuddy/common-ui/es/tippy');
   initTippy(app);
 
   // 配置路由及路由守卫
   app.use(router);
 
   // 配置Motion插件
-  const { MotionPlugin } = await import('@vben/plugins/motion');
+  const { MotionPlugin } = await import('@kubuddy/plugins/motion');
   app.use(MotionPlugin);
 
   // 动态更新标题

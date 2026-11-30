@@ -1,15 +1,19 @@
 {
-  "name": "@vben/vite-config",
-  "version": "5.7.0",
+  "name": "@kubuddy/vite-config",
+  "version": "0.1.0",
   "private": true,
-  "homepage": "https://github.com/vbenjs/vue-vben-admin",
-  "bugs": "https://github.com/vbenjs/vue-vben-admin/issues",
+  "homepage": "https://yi-nology.github.io/kubuddy-site/",
+  "bugs": "https://github.com/yi-nology/kubuddy-frontend/issues",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/vbenjs/vue-vben-admin.git",
+    "url": "git+https://github.com/yi-nology/kubuddy-frontend.git",
     "directory": "internal/vite-config"
   },
   "license": "MIT",
+  "author": {
+    "name": "yi-nology",
+    "url": "https://github.com/yi-nology"
+  },
   "type": "module",
   "scripts": {
     "stub": "pnpm exec tsdown"
@@ -29,8 +33,8 @@
   "dependencies": {
     "@intlify/unplugin-vue-i18n": "catalog:",
     "@jspm/generator": "catalog:",
+    "@kubuddy/node-utils": "workspace:*",
     "@tailwindcss/vite": "catalog:",
-    "@vben/node-utils": "workspace:*",
     "archiver": "catalog:",
     "cheerio": "catalog:",
     "get-port": "catalog:",

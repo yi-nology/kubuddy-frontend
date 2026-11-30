@@ -7,18 +7,18 @@ import type {
   RouteRecordNormalized,
 } from 'vue-router';
 
-import type { TabDefinition } from '@vben-core/typings';
+import type { TabDefinition } from '@kubuddy-core/typings';
 
 import { markRaw, toRaw } from 'vue';
 
-import { preferences } from '@vben-core/preferences';
+import { preferences } from '@kubuddy-core/preferences';
 import {
   createStack,
   openWindow,
   Stack,
   startProgress,
   stopProgress,
-} from '@vben-core/shared/utils';
+} from '@kubuddy-core/shared/utils';
 
 import { acceptHMRUpdate, defineStore } from 'pinia';
 

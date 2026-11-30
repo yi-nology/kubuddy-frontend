@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { ref, useSlots } from 'vue';
 
-import { Eye, EyeOff } from '@vben-core/icons';
-import { cn } from '@vben-core/shared/utils';
+import { Eye, EyeOff } from '@kubuddy-core/icons';
+import { cn } from '@kubuddy-core/shared/utils';
 
 import { Input } from '../../ui';
 import PasswordStrength from './password-strength.vue';

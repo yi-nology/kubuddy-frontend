@@ -1,13 +1,13 @@
 <script lang="ts" setup>
 import { computed } from 'vue';
 
-import { Settings } from '@vben/icons';
-import { $t, loadLocaleMessages } from '@vben/locales';
-import { preferences, updatePreferences } from '@vben/preferences';
-import { capitalizeFirstLetter } from '@vben/utils';
+import { Settings } from '@kubuddy/icons';
+import { $t, loadLocaleMessages } from '@kubuddy/locales';
+import { preferences, updatePreferences } from '@kubuddy/preferences';
+import { capitalizeFirstLetter } from '@kubuddy/utils';
 
-import { useVbenDrawer } from '@vben-core/popup-ui';
-import { VbenButton } from '@vben-core/shadcn-ui';
+import { useVbenDrawer } from '@kubuddy-core/popup-ui';
+import { VbenButton } from '@kubuddy-core/shadcn-ui';
 
 import PreferencesDrawer from './preferences-drawer.vue';
 

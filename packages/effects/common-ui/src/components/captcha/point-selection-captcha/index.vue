@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import type { CaptchaPoint, PointSelectionCaptchaProps } from '../types';
 
-import { RotateCw } from '@vben/icons';
-import { $t } from '@vben/locales';
+import { RotateCw } from '@kubuddy/icons';
+import { $t } from '@kubuddy/locales';
 
-import { VbenButton, VbenIconButton } from '@vben-core/shadcn-ui';
+import { VbenButton, VbenIconButton } from '@kubuddy-core/shadcn-ui';
 
 import { useCaptchaPoints } from '../hooks/useCaptchaPoints';
 import CaptchaCard from './point-selection-captcha-card.vue';

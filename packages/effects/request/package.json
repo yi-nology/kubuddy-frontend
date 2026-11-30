@@ -1,14 +1,18 @@
 {
-  "name": "@vben/request",
-  "version": "5.7.0",
-  "homepage": "https://github.com/vbenjs/vue-vben-admin",
-  "bugs": "https://github.com/vbenjs/vue-vben-admin/issues",
+  "name": "@kubuddy/request",
+  "version": "0.1.0",
+  "homepage": "https://yi-nology.github.io/kubuddy-site/",
+  "bugs": "https://github.com/yi-nology/kubuddy-frontend/issues",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/vbenjs/vue-vben-admin.git",
+    "url": "git+https://github.com/yi-nology/kubuddy-frontend.git",
     "directory": "packages/effects/request"
   },
   "license": "MIT",
+  "author": {
+    "name": "yi-nology",
+    "url": "https://github.com/yi-nology"
+  },
   "type": "module",
   "sideEffects": [
     "**/*.css"
@@ -20,8 +24,8 @@
     }
   },
   "dependencies": {
-    "@vben/locales": "workspace:*",
-    "@vben/utils": "workspace:*",
+    "@kubuddy/locales": "workspace:*",
+    "@kubuddy/utils": "workspace:*",
     "axios": "catalog:",
     "qs": "catalog:"
   },

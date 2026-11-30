@@ -5,7 +5,7 @@ import type { App, SetupContext } from 'vue';
 import { h, watchEffect } from 'vue';
 import { setDefaultProps, Tippy as TippyComponent } from 'vue-tippy';
 
-import { usePreferences } from '@vben-core/preferences';
+import { usePreferences } from '@kubuddy-core/preferences';
 
 import useTippyDirective from './directive';
 

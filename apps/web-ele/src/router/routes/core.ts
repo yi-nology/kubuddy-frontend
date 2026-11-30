@@ -1,6 +1,6 @@
 import type { RouteRecordRaw } from 'vue-router';
 
-import { preferences } from '@vben/preferences';
+import { preferences } from '@kubuddy/preferences';
 
 import { KUBOARD_LOGIN_PATH } from '../constants';
 

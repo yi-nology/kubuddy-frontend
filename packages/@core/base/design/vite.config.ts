@@ -1,5 +1,5 @@
 // eslint-disable-next-line no-restricted-imports
-import { defineConfig } from '@vben/vite-config';
+import { defineConfig } from '@kubuddy/vite-config';
 
 export default defineConfig(async () => {
   return {

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Kuboard 前端（vue-vben-admin v5.7.0）**一条可复跑的验收门禁**。
+# KuBuddy 控制台前端**一条可复跑的验收门禁**。
 #
 # 纪律：
 #   - set -euo pipefail ⇒ 任一门禁红 ⇒ 整体红，不吞错；
@@ -17,8 +17,11 @@ cd "$(dirname "$0")/.."
 
 BASE="${KB_BASE:-http://127.0.0.1:19090}"
 ORIG="${KB_ORIG:-http://127.0.0.1:19080}"
-PUBLIC="${KUBOARD_PUBLIC:-/Users/zhangyi/kuboard/kubuddy/public}"
-GO_DIR="${KUBOARD_GO_DIR:-/Users/zhangyi/kuboard/kubuddy}"
+REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+WORKSPACE="${KUBUDDY_WORKSPACE:-$(cd "${REPO_ROOT}/.." && pwd)}"
+SERVICE_DIR="${KUBUDDY_SERVICE_DIR:-${WORKSPACE}/kubuddy-service}"
+PUBLIC="${KUBUDDY_PUBLIC:-${KUBOARD_PUBLIC:-${SERVICE_DIR}/public}}"
+GO_DIR="${KUBUDDY_GO_DIR:-${SERVICE_DIR}}"
 ROUTE_FILE="${KB_ROUTE_FILE:-/tmp/kb_routes.txt}"
 QUICK=0
 DIFF=1
@@ -48,7 +51,7 @@ run() {  # run <名称> <命令...>
 }
 
 # ---------- 1. 静态门 ----------
-run "vue-tsc 类型门" pnpm --filter @vben/web-ele typecheck
+run "vue-tsc 类型门" pnpm --filter @kubuddy/web-ele typecheck
 run "eslint 静态门（app 源码）" npx eslint apps/web-ele/src --no-error-on-unmatched-pattern
 run "模板组件注册门（<el-xxx> 必须已注册）" node tools/kb_ep_registry_check.mjs
 run "菜单图标注册门（菜单 svgicon ⇄ 白名单 ⇄ 打包文件）" node tools/kb_icon_registry_check.mjs

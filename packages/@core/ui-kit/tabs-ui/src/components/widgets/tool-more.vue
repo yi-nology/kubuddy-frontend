@@ -1,8 +1,8 @@
 <script lang="ts" setup>
-import type { DropdownMenuProps } from '@vben-core/shadcn-ui';
+import type { DropdownMenuProps } from '@kubuddy-core/shadcn-ui';
 
-import { LayoutGrid } from '@vben-core/icons';
-import { VbenDropdownMenu } from '@vben-core/shadcn-ui';
+import { LayoutGrid } from '@kubuddy-core/icons';
+import { VbenDropdownMenu } from '@kubuddy-core/shadcn-ui';
 
 defineProps<DropdownMenuProps>();
 </script>

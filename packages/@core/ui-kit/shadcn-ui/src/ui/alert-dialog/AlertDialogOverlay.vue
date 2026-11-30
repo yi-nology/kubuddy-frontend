@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useScrollLock } from '@vben-core/composables';
+import { useScrollLock } from '@kubuddy-core/composables';
 
 useScrollLock();
 </script>

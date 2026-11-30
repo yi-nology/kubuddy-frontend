@@ -1,4 +1,4 @@
-export * from '@vben-core/icons';
+export * from '@kubuddy-core/icons';
 
 /**
  * ESC 键图标。
@@ -8,4 +8,4 @@ export * from '@vben-core/icons';
  * 改用本地 lucide 组件（ISSUE-072 ⑰）。
  */
 
-export { CornerDownLeft as MdiKeyboardEsc } from '@vben-core/icons';
+export { CornerDownLeft as MdiKeyboardEsc } from '@kubuddy-core/icons';

@@ -5,7 +5,7 @@ import {
   findMonorepoRoot,
   getPackages,
   readPackageJSON,
-} from '@vben/node-utils';
+} from '@kubuddy/node-utils';
 
 import { readWorkspaceManifest } from '@pnpm/workspace.read-manifest';
 
@@ -72,6 +72,8 @@ async function viteMetadataPlugin(
 ): Promise<PluginOption | undefined> {
   const { author, description, homepage, license, version } =
     await readPackageJSON(root);
+  // 构建期注入的版本号优先（发布流水线用 git describe 派生），回退到 package.json。
+  const appVersion = process.env.VITE_APP_VERSION || version;
 
   const buildTime = dateUtil().format('YYYY-MM-DD HH:mm:ss');
 
@@ -87,7 +89,7 @@ async function viteMetadataPlugin(
 
       return {
         define: {
-          __VBEN_ADMIN_METADATA__: JSON.stringify({
+          __KUBUDDY_METADATA__: JSON.stringify({
             authorEmail,
             authorName,
             authorUrl,
@@ -97,9 +99,9 @@ async function viteMetadataPlugin(
             devDependencies,
             homepage,
             license,
-            version,
+            version: appVersion,
           }),
-          'import.meta.env.VITE_APP_VERSION': JSON.stringify(version),
+          'import.meta.env.VITE_APP_VERSION': JSON.stringify(appVersion),
         },
       };
     },

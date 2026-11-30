@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import type { TabsEmits, TabsProps } from './types';
 
-import { useForwardPropsEmits } from '@vben-core/composables';
-import { ChevronsLeft, ChevronsRight } from '@vben-core/icons';
-import { VbenScrollbar } from '@vben-core/shadcn-ui';
+import { useForwardPropsEmits } from '@kubuddy-core/composables';
+import { ChevronsLeft, ChevronsRight } from '@kubuddy-core/icons';
+import { VbenScrollbar } from '@kubuddy-core/shadcn-ui';
 
 import { Tabs, TabsChrome } from './components';
 import { useTabsDrag } from './use-tabs-drag';

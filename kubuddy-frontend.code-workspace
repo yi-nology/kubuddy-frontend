@@ -1,183 +1,183 @@
 {
   "folders": [
     {
-      "name": "@vben/backend-mock",
+      "name": "@kubuddy/backend-mock",
       "path": "apps/backend-mock"
     },
     {
-      "name": "@vben/web-antd",
+      "name": "@kubuddy/web-antd",
       "path": "apps/web-antd"
     },
     {
-      "name": "@vben/web-antdv-next",
+      "name": "@kubuddy/web-antdv-next",
       "path": "apps/web-antdv-next"
     },
     {
-      "name": "@vben/web-ele",
+      "name": "@kubuddy/web-ele",
       "path": "apps/web-ele"
     },
     {
-      "name": "@vben/web-naive",
+      "name": "@kubuddy/web-naive",
       "path": "apps/web-naive"
     },
     {
-      "name": "@vben/web-tdesign",
+      "name": "@kubuddy/web-tdesign",
       "path": "apps/web-tdesign"
     },
     {
-      "name": "@vben/docs",
+      "name": "@kubuddy/docs",
       "path": "docs"
     },
     {
-      "name": "@vben/commitlint-config",
+      "name": "@kubuddy/commitlint-config",
       "path": "internal/lint-configs/commitlint-config"
     },
     {
-      "name": "@vben/eslint-config",
+      "name": "@kubuddy/eslint-config",
       "path": "internal/lint-configs/eslint-config"
     },
     {
-      "name": "@vben/oxfmt-config",
+      "name": "@kubuddy/oxfmt-config",
       "path": "internal/lint-configs/oxfmt-config"
     },
     {
-      "name": "@vben/oxlint-config",
+      "name": "@kubuddy/oxlint-config",
       "path": "internal/lint-configs/oxlint-config"
     },
     {
-      "name": "@vben/stylelint-config",
+      "name": "@kubuddy/stylelint-config",
       "path": "internal/lint-configs/stylelint-config"
     },
     {
-      "name": "@vben/node-utils",
+      "name": "@kubuddy/node-utils",
       "path": "internal/node-utils"
     },
     {
-      "name": "@vben/tailwind-config",
+      "name": "@kubuddy/tailwind-config",
       "path": "internal/tailwind-config"
     },
     {
-      "name": "@vben/tsconfig",
+      "name": "@kubuddy/tsconfig",
       "path": "internal/tsconfig"
     },
     {
-      "name": "@vben/vite-config",
+      "name": "@kubuddy/vite-config",
       "path": "internal/vite-config"
     },
     {
-      "name": "@vben-core/design",
+      "name": "@kubuddy-core/design",
       "path": "packages/@core/base/design"
     },
     {
-      "name": "@vben-core/icons",
+      "name": "@kubuddy-core/icons",
       "path": "packages/@core/base/icons"
     },
     {
-      "name": "@vben-core/shared",
+      "name": "@kubuddy-core/shared",
       "path": "packages/@core/base/shared"
     },
     {
-      "name": "@vben-core/typings",
+      "name": "@kubuddy-core/typings",
       "path": "packages/@core/base/typings"
     },
     {
-      "name": "@vben-core/composables",
+      "name": "@kubuddy-core/composables",
       "path": "packages/@core/composables"
     },
     {
-      "name": "@vben-core/preferences",
+      "name": "@kubuddy-core/preferences",
       "path": "packages/@core/preferences"
     },
     {
-      "name": "@vben-core/form-ui",
+      "name": "@kubuddy-core/form-ui",
       "path": "packages/@core/ui-kit/form-ui"
     },
     {
-      "name": "@vben-core/layout-ui",
+      "name": "@kubuddy-core/layout-ui",
       "path": "packages/@core/ui-kit/layout-ui"
     },
     {
-      "name": "@vben-core/menu-ui",
+      "name": "@kubuddy-core/menu-ui",
       "path": "packages/@core/ui-kit/menu-ui"
     },
     {
-      "name": "@vben-core/popup-ui",
+      "name": "@kubuddy-core/popup-ui",
       "path": "packages/@core/ui-kit/popup-ui"
     },
     {
-      "name": "@vben-core/shadcn-ui",
+      "name": "@kubuddy-core/shadcn-ui",
       "path": "packages/@core/ui-kit/shadcn-ui"
     },
     {
-      "name": "@vben-core/tabs-ui",
+      "name": "@kubuddy-core/tabs-ui",
       "path": "packages/@core/ui-kit/tabs-ui"
     },
     {
-      "name": "@vben/constants",
+      "name": "@kubuddy/constants",
       "path": "packages/constants"
     },
     {
-      "name": "@vben/access",
+      "name": "@kubuddy/access",
       "path": "packages/effects/access"
     },
     {
-      "name": "@vben/common-ui",
+      "name": "@kubuddy/common-ui",
       "path": "packages/effects/common-ui"
     },
     {
-      "name": "@vben/hooks",
+      "name": "@kubuddy/hooks",
       "path": "packages/effects/hooks"
     },
     {
-      "name": "@vben/layouts",
+      "name": "@kubuddy/layouts",
       "path": "packages/effects/layouts"
     },
     {
-      "name": "@vben/plugins",
+      "name": "@kubuddy/plugins",
       "path": "packages/effects/plugins"
     },
     {
-      "name": "@vben/request",
+      "name": "@kubuddy/request",
       "path": "packages/effects/request"
     },
     {
-      "name": "@vben/icons",
+      "name": "@kubuddy/icons",
       "path": "packages/icons"
     },
     {
-      "name": "@vben/locales",
+      "name": "@kubuddy/locales",
       "path": "packages/locales"
     },
     {
-      "name": "@vben/preferences",
+      "name": "@kubuddy/preferences",
       "path": "packages/preferences"
     },
     {
-      "name": "@vben/stores",
+      "name": "@kubuddy/stores",
       "path": "packages/stores"
     },
     {
-      "name": "@vben/styles",
+      "name": "@kubuddy/styles",
       "path": "packages/styles"
     },
     {
-      "name": "@vben/types",
+      "name": "@kubuddy/types",
       "path": "packages/types"
     },
     {
-      "name": "@vben/utils",
+      "name": "@kubuddy/utils",
       "path": "packages/utils"
     },
     {
-      "name": "@vben/playground",
+      "name": "@kubuddy/playground",
       "path": "playground"
     },
     {
-      "name": "@vben/turbo-run",
+      "name": "@kubuddy/turbo-run",
       "path": "scripts/turbo-run"
     },
     {
-      "name": "@vben/vsh",
+      "name": "@kubuddy/vsh",
       "path": "scripts/vsh"
     }
   ]

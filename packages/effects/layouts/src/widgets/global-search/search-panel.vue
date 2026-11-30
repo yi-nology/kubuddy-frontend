@@ -1,15 +1,15 @@
 <script setup lang="ts">
-import type { MenuRecordRaw } from '@vben/types';
+import type { MenuRecordRaw } from '@kubuddy/types';
 
 import { nextTick, onMounted, ref, shallowRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
-import { SearchX, X } from '@vben/icons';
-import { $t } from '@vben/locales';
-import { mapTree, traverseTreeValues, uniqueByField } from '@vben/utils';
+import { SearchX, X } from '@kubuddy/icons';
+import { $t } from '@kubuddy/locales';
+import { mapTree, traverseTreeValues, uniqueByField } from '@kubuddy/utils';
 
-import { VbenIcon, VbenScrollbar } from '@vben-core/shadcn-ui';
-import { isHttpUrl } from '@vben-core/shared/utils';
+import { VbenIcon, VbenScrollbar } from '@kubuddy-core/shadcn-ui';
+import { isHttpUrl } from '@kubuddy-core/shared/utils';
 
 import {
   onKeyStroke,

@@ -1,8 +1,8 @@
 import type { Router } from 'vue-router';
 
-import { preferences } from '@vben/preferences';
-import { useAccessStore, useUserStore } from '@vben/stores';
-import { startProgress, stopProgress } from '@vben/utils';
+import { preferences } from '@kubuddy/preferences';
+import { useAccessStore, useUserStore } from '@kubuddy/stores';
+import { startProgress, stopProgress } from '@kubuddy/utils';
 
 import { accessRoutes, coreRouteNames } from '#/router/routes';
 import { useAuthStore } from '#/store';

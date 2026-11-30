@@ -8,12 +8,12 @@ import type {
 
 import { computed, onBeforeUnmount, reactive, watch } from 'vue';
 
-import { Check, ChevronDown, Eye } from '@vben/icons';
-import { $t } from '@vben/locales';
+import { Check, ChevronDown, Eye } from '@kubuddy/icons';
+import { $t } from '@kubuddy/locales';
 
-import { useVbenModal } from '@vben-core/popup-ui';
-import { VbenIconButton, VbenPopover } from '@vben-core/shadcn-ui';
-import { cn } from '@vben-core/shared/utils';
+import { useVbenModal } from '@kubuddy-core/popup-ui';
+import { VbenIconButton, VbenPopover } from '@kubuddy-core/shadcn-ui';
+import { cn } from '@kubuddy-core/shared/utils';
 
 import { EditorContent, useEditor } from '@tiptap/vue-3';
 

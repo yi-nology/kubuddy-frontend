@@ -16,16 +16,27 @@
  */
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 function arg(name, def) {
   const i = process.argv.indexOf('--' + name);
   return i >= 0 ? process.argv[i + 1] : def;
 }
 
-const DIST = resolve(arg('dist', 'apps/web-ele/dist'));
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const WORKSPACE = process.env.KUBUDDY_WORKSPACE ?? resolve(REPO_ROOT, '..');
+const SERVICE_DIR =
+  process.env.KUBUDDY_SERVICE_DIR ?? resolve(WORKSPACE, 'kubuddy-service');
+
+const DIST = resolve(arg('dist', resolve(REPO_ROOT, 'apps/web-ele/dist')));
 const PUBLIC = resolve(
-  arg('public', '/Users/zhangyi/kuboard/kubuddy/public'),
+  arg(
+    'public',
+    process.env.KUBUDDY_PUBLIC ??
+      process.env.KUBOARD_PUBLIC ??
+      resolve(SERVICE_DIR, 'public'),
+  ),
 );
 
 function sha(file) {

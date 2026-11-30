@@ -50,7 +50,7 @@ function handleClick(index: number, path?: string) {
   </ul>
 </template>
 <style scoped>
-@reference "@vben/tailwind-config/theme";
+@reference "@kubuddy/tailwind-config/theme";
 
 li {
   @apply h-7;

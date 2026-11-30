@@ -1,8 +1,16 @@
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import { chromium } from 'playwright';
 
 /** 第八轮证据截图：登录页对拍（原版 vs 复刻）+ 应用主要页面。 */
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const EV = '/Users/zhangyi/kuboard/kubuddy/docs/evidence';
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const WORKSPACE = process.env.KUBUDDY_WORKSPACE ?? resolve(REPO_ROOT, '..');
+const SERVICE_DIR =
+  process.env.KUBUDDY_SERVICE_DIR ?? resolve(WORKSPACE, 'kubuddy-service');
+const EV =
+  process.env.KUBUDDY_EVIDENCE_DIR ?? resolve(SERVICE_DIR, 'docs/evidence');
 
 const browser = await chromium.launch({
   executablePath: CHROME,

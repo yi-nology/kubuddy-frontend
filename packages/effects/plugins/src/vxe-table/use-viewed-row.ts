@@ -9,13 +9,13 @@ import type {
 
 import { isRef, shallowRef, toRaw, triggerRef, watch } from 'vue';
 
-import { isBoolean, isFunction } from '@vben/utils';
+import { isBoolean, isFunction } from '@kubuddy/utils';
 
 import {
   IndexedDBDriver,
   LocalStorageDriver,
   StorageManager,
-} from '@vben-core/shared/cache';
+} from '@kubuddy-core/shared/cache';
 
 import { useDebounceFn } from '@vueuse/core';
 

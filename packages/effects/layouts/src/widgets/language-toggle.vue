@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import type { SupportedLanguagesType } from '@vben/locales';
+import type { SupportedLanguagesType } from '@kubuddy/locales';
 
-import { SUPPORT_LANGUAGES } from '@vben/constants';
-import { Languages } from '@vben/icons';
-import { loadLocaleMessages } from '@vben/locales';
-import { preferences, updatePreferences } from '@vben/preferences';
+import { SUPPORT_LANGUAGES } from '@kubuddy/constants';
+import { Languages } from '@kubuddy/icons';
+import { loadLocaleMessages } from '@kubuddy/locales';
+import { preferences, updatePreferences } from '@kubuddy/preferences';
 
-import { VbenDropdownRadioMenu, VbenIconButton } from '@vben-core/shadcn-ui';
+import { VbenDropdownRadioMenu, VbenIconButton } from '@kubuddy-core/shadcn-ui';
 
 defineOptions({
   name: 'LanguageToggle',

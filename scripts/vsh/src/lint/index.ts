@@ -2,7 +2,7 @@ import type { CAC } from 'cac';
 
 import { execSync } from 'node:child_process';
 
-import { execaCommand } from '@vben/node-utils';
+import { execaCommand } from '@kubuddy/node-utils';
 
 interface LintCommandOptions {
   /**

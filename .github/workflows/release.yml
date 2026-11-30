@@ -1,0 +1,66 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要发布的 tag（如 v0.1.0）'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: ./.github/actions/setup-node
+
+      - name: Resolve version
+        id: version
+        run: |
+          raw_tag="${{ inputs.tag }}"
+          [ -z "$raw_tag" ] && raw_tag="${GITHUB_REF_NAME}"
+          [ "${raw_tag:0:1}" = "v" ] || raw_tag="v${raw_tag}"
+          echo "tag=${raw_tag}" >> "$GITHUB_OUTPUT"
+          echo "version=${raw_tag#v}" >> "$GITHUB_OUTPUT"
+
+      # 版本号唯一真相源是 tag：tag 必须与 package.json 的 version 对齐
+      - name: Verify version consistency
+        run: node scripts/check-version-consistency.mjs --tag "${{ steps.version.outputs.tag }}"
+
+      - name: Verify CHANGELOG is up to date
+        run: node scripts/gen-changelog.mjs --check
+
+      - name: Build
+        run: pnpm run build:ele
+
+      - name: Upload dist
+        uses: actions/upload-artifact@v4
+        with:
+          name: kubuddy-frontend-dist
+          path: apps/web-ele/dist
+          retention-days: 30
+
+      - name: Generate release notes
+        run: node scripts/release-notes.mjs ${{ steps.version.outputs.tag }}
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: KuBuddy ${{ steps.version.outputs.tag }}
+          body_path: release-notes.md
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

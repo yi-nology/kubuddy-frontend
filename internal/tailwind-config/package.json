@@ -1,15 +1,19 @@
 {
-  "name": "@vben/tailwind-config",
-  "version": "5.7.0",
+  "name": "@kubuddy/tailwind-config",
+  "version": "0.1.0",
   "private": true,
-  "homepage": "https://github.com/vbenjs/vue-vben-admin",
-  "bugs": "https://github.com/vbenjs/vue-vben-admin/issues",
+  "homepage": "https://yi-nology.github.io/kubuddy-site/",
+  "bugs": "https://github.com/yi-nology/kubuddy-frontend/issues",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/vbenjs/vue-vben-admin.git",
+    "url": "git+https://github.com/yi-nology/kubuddy-frontend.git",
     "directory": "internal/tailwind-config"
   },
   "license": "MIT",
+  "author": {
+    "name": "yi-nology",
+    "url": "https://github.com/yi-nology"
+  },
   "type": "module",
   "files": [
     "src"

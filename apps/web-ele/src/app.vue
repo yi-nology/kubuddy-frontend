@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { useElementPlusDesignTokens } from '@vben/hooks';
+import { useElementPlusDesignTokens } from '@kubuddy/hooks';
 
 import { ElConfigProvider } from '#/adapter/element-plus';
 import { elementLocale } from '#/locales';

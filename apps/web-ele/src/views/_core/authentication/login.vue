@@ -19,16 +19,20 @@ import type { FormInstance, FormRules } from 'element-plus';
 
 import { reactive, ref } from 'vue';
 
-import { Lock, User } from '@vben/icons';
+import { Lock, User } from '@kubuddy/icons';
 
 import { ElMessage } from '#/adapter/element-plus';
-import logoUrl from '#/assets/kuboard-logo.png';
+import logoUrl from '#/assets/kubuddy-logo.svg';
+import { SITE_URL } from '#/constants/site';
 import { useAuthStore } from '#/store';
 
 defineOptions({ name: 'Login' });
 
 const authStore = useAuthStore();
 const formRef = ref<FormInstance>();
+
+/** 官网地址（单一真相源，见 #/constants/site）。 */
+const siteUrl = SITE_URL;
 
 /** 后端返回 mfaRequired 时才追加 TOTP 输入框（后端挑战，不需要预检）。 */
 const mfaRequired = ref(false);
@@ -135,13 +139,8 @@ function handleReset() {
       </div>
     </el-form>
 
-    <a
-      class="kb-login__site"
-      href="https://kuboard.cn"
-      rel="noreferrer"
-      target="_blank"
-    >
-      https://kuboard.cn
+    <a class="kb-login__site" :href="siteUrl" rel="noreferrer" target="_blank">
+      {{ siteUrl }}
     </a>
   </div>
 </template>

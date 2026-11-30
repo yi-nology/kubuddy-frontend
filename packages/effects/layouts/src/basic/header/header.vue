@@ -1,12 +1,12 @@
 <script lang="ts" setup>
 import { computed, useSlots } from 'vue';
 
-import { useRefresh } from '@vben/hooks';
-import { RotateCw } from '@vben/icons';
-import { preferences, usePreferences } from '@vben/preferences';
-import { useAccessStore } from '@vben/stores';
+import { useRefresh } from '@kubuddy/hooks';
+import { RotateCw } from '@kubuddy/icons';
+import { preferences, usePreferences } from '@kubuddy/preferences';
+import { useAccessStore } from '@kubuddy/stores';
 
-import { VbenFullScreen, VbenIconButton } from '@vben-core/shadcn-ui';
+import { VbenFullScreen, VbenIconButton } from '@kubuddy-core/shadcn-ui';
 
 import {
   GlobalSearch,

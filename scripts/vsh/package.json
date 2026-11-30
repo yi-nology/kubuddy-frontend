@@ -1,8 +1,19 @@
 {
-  "name": "@vben/vsh",
-  "version": "5.7.0",
+  "name": "@kubuddy/vsh",
+  "version": "0.1.0",
   "private": true,
+  "homepage": "https://yi-nology.github.io/kubuddy-site/",
+  "bugs": "https://github.com/yi-nology/kubuddy-frontend/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yi-nology/kubuddy-frontend.git",
+    "directory": "scripts/vsh"
+  },
   "license": "MIT",
+  "author": {
+    "name": "yi-nology",
+    "url": "https://github.com/yi-nology"
+  },
   "type": "module",
   "scripts": {
     "stub": "pnpm exec tsdown"
@@ -22,7 +33,7 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
-    "@vben/node-utils": "workspace:*",
+    "@kubuddy/node-utils": "workspace:*",
     "cac": "catalog:",
     "circular-dependency-scanner": "catalog:",
     "knip": "catalog:",

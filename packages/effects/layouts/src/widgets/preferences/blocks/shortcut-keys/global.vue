@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 
-import { $t } from '@vben/locales';
-import { isWindowsOs } from '@vben/utils';
+import { $t } from '@kubuddy/locales';
+import { isWindowsOs } from '@kubuddy/utils';
 
 import SwitchItem from '../switch-item.vue';
 

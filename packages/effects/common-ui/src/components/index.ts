@@ -11,8 +11,8 @@ export * from './page';
 export * from './resize';
 export * from './tippy';
 export * from './tree';
-export * from '@vben-core/form-ui';
-export * from '@vben-core/popup-ui';
+export * from '@kubuddy-core/form-ui';
+export * from '@kubuddy-core/popup-ui';
 
 // 给文档用
 export {
@@ -32,11 +32,11 @@ export {
   VbenPinInput,
   VbenSelect,
   VbenSpinner,
-} from '@vben-core/shadcn-ui';
+} from '@kubuddy-core/shadcn-ui';
 
 export type {
   CollapsibleParamSchema,
   CollapsibleParamsProps,
   FlattenedItem,
-} from '@vben-core/shadcn-ui';
-export { globalShareState } from '@vben-core/shared/global-state';
+} from '@kubuddy-core/shadcn-ui';
+export { globalShareState } from '@kubuddy-core/shared/global-state';

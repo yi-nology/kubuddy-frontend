@@ -1,6 +1,6 @@
-import type { IconifyIconStructure } from '@vben-core/icons';
+import type { IconifyIconStructure } from '@kubuddy-core/icons';
 
-import { addIcon } from '@vben-core/icons';
+import { addIcon } from '@kubuddy-core/icons';
 
 loadSvgIcons();
 

@@ -5,11 +5,11 @@
  * 原版 Chart.js：labels = nodeName、tooltip 「N pods」、
  * 颜色 rgba(15,190,143,.6)、x 轴 maxRotation 45、y 轴从 0 起整数刻度。
  */
-import type { EchartsUIType } from '@vben/plugins/echarts';
+import type { EchartsUIType } from '@kubuddy/plugins/echarts';
 
 import { nextTick, onMounted, ref, watch } from 'vue';
 
-import { EchartsUI, useEcharts } from '@vben/plugins/echarts';
+import { EchartsUI, useEcharts } from '@kubuddy/plugins/echarts';
 
 import { HOME_TEXT } from '../constants';
 

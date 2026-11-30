@@ -25,12 +25,12 @@ export async function perfectionist(): Promise<Linter.Config[]> {
               {
                 selector: 'type',
                 groupName: 'vben-core-type',
-                elementNamePattern: '^@vben-core/.+',
+                elementNamePattern: '^@kubuddy-core/.+',
               },
               {
                 selector: 'type',
                 groupName: 'vben-type',
-                elementNamePattern: '^@vben/.+',
+                elementNamePattern: '^@kubuddy/.+',
               },
               {
                 selector: 'type',
@@ -39,11 +39,11 @@ export async function perfectionist(): Promise<Linter.Config[]> {
               },
               {
                 groupName: 'vben',
-                elementNamePattern: '^@vben/.+',
+                elementNamePattern: '^@kubuddy/.+',
               },
               {
                 groupName: 'vben-core',
-                elementNamePattern: '^@vben-core/.+',
+                elementNamePattern: '^@kubuddy-core/.+',
               },
               {
                 groupName: 'vue',

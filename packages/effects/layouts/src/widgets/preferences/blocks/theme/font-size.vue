@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { watch } from 'vue';
 
-import { $t } from '@vben/locales';
+import { $t } from '@kubuddy/locales';
 
 import {
   NumberField,
@@ -9,7 +9,7 @@ import {
   NumberFieldDecrement,
   NumberFieldIncrement,
   NumberFieldInput,
-} from '@vben-core/shadcn-ui';
+} from '@kubuddy-core/shadcn-ui';
 
 defineOptions({
   name: 'PreferenceFontSize',

@@ -1,40 +1,69 @@
-# Vben Admin Contributing Guide
+# 贡献指南
 
-Hi! We're really excited that you are interested in contributing to Vben Admin. Before submitting your contribution, please make sure to take a moment and read through the following guidelines:
+感谢参与 KuBuddy。
 
-- [Pull Request Guidelines](#pull-request-guidelines)
+## 环境
 
-## Contributor Code of Conduct
-
-As contributors and maintainers of this project, we pledge to respect all people who contribute through reporting issues, posting feature requests, updating documentation, submitting pull requests or patches, and other activities.
-
-We are committed to making participation in this project a harassment-free experience for everyone, regardless of the level of experience, gender, gender identity and expression, sexual orientation, disability, personal appearance, body size, race, age, or religion.
-
-Examples of unacceptable behavior by participants include the use of sexual language or imagery, derogatory comments or personal attacks, trolling, public or private harassment, insults, or other unprofessional conduct.
-
-Project maintainers have the right and responsibility to remove, edit, or reject comments, commits, code, wiki edits, issues, and other contributions that are not aligned to this Code of Conduct. Project maintainers who do not follow the Code of Conduct may be removed from the project team.
-
-## Pull Request Guidelines
-
-- Checkout a topic branch from the relevant branch, e.g. main, and merge back against that branch.
-
-- If adding a new feature:
-  - Provide a convincing reason to add this feature. Ideally, you should open a suggestion issue first and have it approved before working on it.
-
-- If fixing bug:
-  - Provide a detailed description of the bug in the PR. Live demo preferred.
-
-- It's OK to have multiple small commits as you work on the PR - GitHub can automatically squash them before merging.
-
-## Development Setup
-
-You will need [pnpm](https://pnpm.io/)
-
-After cloning the repo, run:
+| 依赖    | 版本                            |
+| ------- | ------------------------------- |
+| Node.js | `.node-version`（22.x）         |
+| pnpm    | `packageManager` 字段声明的版本 |
 
 ```bash
-# install the dependencies of the project
-$ pnpm install
-# start the project
-$ pnpm run dev
+corepack enable
+pnpm install
+pnpm dev:ele
 ```
+
+## 提交前的门禁
+
+```bash
+pnpm lint          # oxlint + oxfmt + stylelint
+pnpm check:type    # vue-tsc 全量类型检查
+pnpm run build:ele # 生产构建
+pnpm run check:version  # 版本号一致性
+```
+
+四个门禁全绿才能提交。pre-commit 钩子会自动跑其中一部分。
+
+## 提交信息
+
+遵循 [Conventional Commits](https://www.conventionalcommits.org/)：
+
+```
+feat(@kubuddy/web-ele): 新增集群导入向导
+fix(@kubuddy/request): 修复列表分页 total 丢失
+chore(deploy): 更新 k8s 清单镜像 tag
+```
+
+scope 用工作区包名（`@kubuddy/web-ele`、`@kubuddy-core/shared` …），允许值由 `internal/lint-configs/commitlint-config` 从工作区动态推导。
+
+## 版本号
+
+版本号由 **tag 决定**，不在提交里手改。发布流程：
+
+```bash
+# 1. 把所有 package.json 的 version 改成同一个值
+pnpm run check:version        # 校验一致性
+
+# 2. 提交这次版本号变更
+git commit -am "chore(project): bump to v0.2.0"
+
+# 3. 打 tag，生成 CHANGELOG，并把它并入本次提交
+#    （CHANGELOG 是 tag 的纯函数，所以必须先有 tag 才有该版本的条目；
+#      amend 不改提交信息 ⇒ 重新生成的内容不变 ⇒ tag 可以安全重定位到 amend 后的提交）
+git tag v0.2.0
+pnpm run gen:changelog
+git add CHANGELOG.md
+git commit --amend --no-edit
+git tag -f v0.2.0
+
+# 4. 推
+git push origin main --follow-tags
+```
+
+`pnpm run gen:changelog --check` 校验已提交的 CHANGELOG 与 tag 一致；不一致时 CI 会红。
+
+## 上游血统
+
+本仓基于 [vue-vben-admin](https://github.com/vbenjs/vue-vben-admin) 5.7.0（MIT）。内部包命名空间已从 `@vben/*` 迁到 `@kubuddy/*`，但组件符号（`Vben*`）与 CSS 变量命名空间（`--vben-*`）保留上游原样，以降低与上游同步的成本。详见仓库根的 `NOTICE.md`。

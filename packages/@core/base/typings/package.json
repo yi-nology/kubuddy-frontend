@@ -1,14 +1,18 @@
 {
-  "name": "@vben-core/typings",
-  "version": "5.7.0",
-  "homepage": "https://github.com/vbenjs/vue-vben-admin",
-  "bugs": "https://github.com/vbenjs/vue-vben-admin/issues",
+  "name": "@kubuddy-core/typings",
+  "version": "0.1.0",
+  "homepage": "https://yi-nology.github.io/kubuddy-site/",
+  "bugs": "https://github.com/yi-nology/kubuddy-frontend/issues",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/vbenjs/vue-vben-admin.git",
-    "directory": "packages/@vben-core/base/typings"
+    "url": "git+https://github.com/yi-nology/kubuddy-frontend.git",
+    "directory": "packages/@core/base/typings"
   },
   "license": "MIT",
+  "author": {
+    "name": "yi-nology",
+    "url": "https://github.com/yi-nology"
+  },
   "type": "module",
   "scripts": {
     "build": "pnpm exec tsdown"
@@ -29,14 +33,6 @@
     },
     "./vue-router": {
       "types": "./vue-router.d.ts"
-    }
-  },
-  "publishConfig": {
-    "exports": {
-      ".": {
-        "types": "./dist/index.d.ts",
-        "default": "./dist/index.mjs"
-      }
     }
   },
   "dependencies": {

@@ -3,7 +3,7 @@ import type { VbenFormProps } from './types';
 
 import { ref, watchEffect } from 'vue';
 
-import { useForwardPropsEmits } from '@vben-core/composables';
+import { useForwardPropsEmits } from '@kubuddy-core/composables';
 
 import FormActions from './components/form-actions.vue';
 import {

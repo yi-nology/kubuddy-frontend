@@ -25,13 +25,13 @@ import type {
   ApiComponentSharedProps,
   BaseFormComponentType,
   IconPickerProps,
-} from '@vben/common-ui';
-import type { Recordable } from '@vben/types';
+} from '@kubuddy/common-ui';
+import type { Recordable } from '@kubuddy/types';
 
 import { defineAsyncComponent, defineComponent, h, ref } from 'vue';
 
-import { ApiComponent, globalShareState, IconPicker } from '@vben/common-ui';
-import { $t } from '@vben/locales';
+import { ApiComponent, globalShareState, IconPicker } from '@kubuddy/common-ui';
+import { $t } from '@kubuddy/locales';
 
 import { ElNotification } from '#/adapter/element-plus';
 

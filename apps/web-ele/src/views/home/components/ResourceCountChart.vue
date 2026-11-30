@@ -5,13 +5,13 @@
  * 原版用 Chart.js 画 bar：
  *   labels = `${apiGroup || 'core'}/${resource}`、tooltip 「N objects」、
  *   legend 隐藏、y 轴从 0 起且整数刻度、柱子 rgba(64,158,255,.6) + 圆角 4。
- * 复刻用 vben 自带的 echarts 插件（@vben/plugins/echarts）实现同样语义。
+ * 复刻用 vben 自带的 echarts 插件（@kubuddy/plugins/echarts）实现同样语义。
  */
-import type { EchartsUIType } from '@vben/plugins/echarts';
+import type { EchartsUIType } from '@kubuddy/plugins/echarts';
 
 import { nextTick, onMounted, ref, watch } from 'vue';
 
-import { EchartsUI, useEcharts } from '@vben/plugins/echarts';
+import { EchartsUI, useEcharts } from '@kubuddy/plugins/echarts';
 
 import { HOME_TEXT } from '../constants';
 

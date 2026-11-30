@@ -1,13 +1,13 @@
 import type { ComputedRef } from 'vue';
 
-import type { MenuRecordRaw } from '@vben/types';
+import type { MenuRecordRaw } from '@kubuddy/types';
 
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 
-import { preferences } from '@vben/preferences';
-import { useAccessStore } from '@vben/stores';
-import { findRootMenuByPath } from '@vben/utils';
+import { preferences } from '@kubuddy/preferences';
+import { useAccessStore } from '@kubuddy/stores';
+import { findRootMenuByPath } from '@kubuddy/utils';
 
 import { useNavigation } from './use-navigation';
 

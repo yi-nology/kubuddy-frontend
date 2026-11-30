@@ -16,7 +16,7 @@ import {
   watch,
 } from 'vue';
 
-import { ChevronsDown, CircleAlert } from '@vben-core/icons';
+import { ChevronsDown, CircleAlert } from '@kubuddy-core/icons';
 import {
   Button,
   FormControl,
@@ -27,8 +27,8 @@ import {
   VbenCollapsible,
   VbenRenderContent,
   VbenTooltip,
-} from '@vben-core/shadcn-ui';
-import { cn, isFunction, isObject, isString } from '@vben-core/shared/utils';
+} from '@kubuddy-core/shadcn-ui';
+import { cn, isFunction, isObject, isString } from '@kubuddy-core/shared/utils';
 
 import { toTypedSchema } from '@vee-validate/zod';
 import { useFieldError, useFormValues } from 'vee-validate';

@@ -1,14 +1,15 @@
-# default onwer
-* anncwb@126.com vince292007@gmail.com netfan@foxmail.com jinmao88@qq.com
+# KuBuddy 前端 —— 代码所有者
+#
+# 上游 vue-vben-admin 的 CODEOWNERS 已随品牌重塑移除：那些账号属于上游团队，
+# 与本仓无关，保留会让 PR 评审指向无法响应的维护者。
 
-# vben core onwer
-/.github/ anncwb@126.com vince292007@gmail.com netfan@foxmail.com jinmao88@qq.com
-/.vscode/ anncwb@126.com vince292007@gmail.com netfan@foxmail.com jinmao88@qq.com
-/packages/ anncwb@126.com vince292007@gmail.com netfan@foxmail.com jinmao88@qq.com
-/packages/@core/ anncwb@126.com vince292007@gmail.com netfan@foxmail.com jinmao88@qq.com
-/internal/ anncwb@126.com vince292007@gmail.com netfan@foxmail.com jinmao88@qq.com
-/scripts/ anncwb@126.com vince292007@gmail.com netfan@foxmail.com jinmao88@qq.com
+# 全仓默认
+* @zy84338719
 
-# vben team onwer
-apps/ anncwb@126.com vince292007@gmail.com netfan@foxmail.com @vbenjs/team-v5 jinmao88@qq.com
-docs/ anncwb@126.com vince292007@gmail.com netfan@foxmail.com @vbenjs/team-v5 jinmao88@qq.com
+# 仓面工程（CI / 配置 / 脚本）
+/.github/ @zy84338719
+/internal/ @zy84338719
+/scripts/ @zy84338719
+
+# 应用本体
+/apps/ @zy84338719

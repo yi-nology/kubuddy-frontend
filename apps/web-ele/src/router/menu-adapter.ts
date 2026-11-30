@@ -1,6 +1,6 @@
 import type { Component } from 'vue';
 
-import type { RouteRecordStringComponent } from '@vben/types';
+import type { RouteRecordStringComponent } from '@kubuddy/types';
 
 import type { MenuMeta, MenuNode } from '#/api/core/menu';
 
@@ -22,7 +22,7 @@ import {
   Ticket,
   Upload,
   User,
-} from '@vben/icons';
+} from '@kubuddy/icons';
 
 /**
  * Element Plus 图标名 → **本地** lucide 图标组件。

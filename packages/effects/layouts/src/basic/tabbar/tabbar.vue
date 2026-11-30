@@ -2,16 +2,16 @@
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 
-import { useContentMaximize, useTabs } from '@vben/hooks';
-import { preferences } from '@vben/preferences';
-import { useTabbarStore } from '@vben/stores';
+import { useContentMaximize, useTabs } from '@kubuddy/hooks';
+import { preferences } from '@kubuddy/preferences';
+import { useTabbarStore } from '@kubuddy/stores';
 
 import {
   TabsToolMore,
   TabsToolRefresh,
   TabsToolScreen,
   TabsView,
-} from '@vben-core/tabs-ui';
+} from '@kubuddy-core/tabs-ui';
 
 import { useTabbar } from './use-tabbar';
 

@@ -1,14 +1,18 @@
 {
-  "name": "@vben/hooks",
-  "version": "5.7.0",
-  "homepage": "https://github.com/vbenjs/vue-vben-admin",
-  "bugs": "https://github.com/vbenjs/vue-vben-admin/issues",
+  "name": "@kubuddy/hooks",
+  "version": "0.1.0",
+  "homepage": "https://yi-nology.github.io/kubuddy-site/",
+  "bugs": "https://github.com/yi-nology/kubuddy-frontend/issues",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/vbenjs/vue-vben-admin.git",
+    "url": "git+https://github.com/yi-nology/kubuddy-frontend.git",
     "directory": "packages/effects/hooks"
   },
   "license": "MIT",
+  "author": {
+    "name": "yi-nology",
+    "url": "https://github.com/yi-nology"
+  },
   "type": "module",
   "sideEffects": [
     "**/*.css"
@@ -20,11 +24,11 @@
     }
   },
   "dependencies": {
-    "@vben-core/composables": "workspace:*",
-    "@vben/preferences": "workspace:*",
-    "@vben/stores": "workspace:*",
-    "@vben/types": "workspace:*",
-    "@vben/utils": "workspace:*",
+    "@kubuddy-core/composables": "workspace:*",
+    "@kubuddy/preferences": "workspace:*",
+    "@kubuddy/stores": "workspace:*",
+    "@kubuddy/types": "workspace:*",
+    "@kubuddy/utils": "workspace:*",
     "@vueuse/core": "catalog:",
     "vue": "catalog:",
     "vue-router": "catalog:",

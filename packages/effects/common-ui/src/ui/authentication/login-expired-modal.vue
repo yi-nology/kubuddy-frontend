@@ -3,10 +3,10 @@ import type { AuthenticationProps } from './types';
 
 import { computed, watch } from 'vue';
 
-import { $t } from '@vben/locales';
+import { $t } from '@kubuddy/locales';
 
-import { useVbenModal } from '@vben-core/popup-ui';
-import { Slot, VbenAvatar } from '@vben-core/shadcn-ui';
+import { useVbenModal } from '@kubuddy-core/popup-ui';
+import { Slot, VbenAvatar } from '@kubuddy-core/shadcn-ui';
 
 interface Props extends AuthenticationProps {
   avatar?: string;

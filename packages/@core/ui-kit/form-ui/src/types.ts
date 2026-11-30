@@ -3,8 +3,8 @@ import type { ZodTypeAny } from 'zod';
 
 import type { Component, HtmlHTMLAttributes, Ref } from 'vue';
 
-import type { VbenButtonProps } from '@vben-core/shadcn-ui';
-import type { ClassType, MaybeComputedRef } from '@vben-core/typings';
+import type { VbenButtonProps } from '@kubuddy-core/shadcn-ui';
+import type { ClassType, MaybeComputedRef } from '@kubuddy-core/typings';
 
 import type { FormApi } from './form-api';
 

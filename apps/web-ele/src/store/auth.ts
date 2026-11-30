@@ -1,12 +1,12 @@
-import type { Recordable, UserInfo } from '@vben/types';
+import type { Recordable, UserInfo } from '@kubuddy/types';
 
 import type { LoginParams } from '#/api/core/auth';
 
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 
-import { preferences } from '@vben/preferences';
-import { resetAllStores, useAccessStore, useUserStore } from '@vben/stores';
+import { preferences } from '@kubuddy/preferences';
+import { resetAllStores, useAccessStore, useUserStore } from '@kubuddy/stores';
 
 import { defineStore } from 'pinia';
 

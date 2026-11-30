@@ -12,9 +12,16 @@
  * 原版形态（19080 实测截图 + DOM）：
  *   全屏深蓝动态背景 + 居中白色卡片 + 右上角版本号/主题/语言。
  */
-import { LanguageToggle, ThemeToggle } from '@vben/layouts';
+import { LanguageToggle, ThemeToggle } from '@kubuddy/layouts';
 
 import bgUrl from '#/assets/kuboard-login-bg.svg';
+import { sitePath } from '#/constants/site';
+
+/** 产品版本号（构建期注入，来自 git describe / package.json）。 */
+const appVersion = import.meta.env.VITE_APP_VERSION ?? 'v0.1.0';
+
+/** 版本发布记录页（本站）。 */
+const changelogUrl = sitePath('changelog/');
 </script>
 
 <template>
@@ -25,11 +32,11 @@ import bgUrl from '#/assets/kuboard-login-bg.svg';
     <div class="kb-auth__top">
       <a
         class="kb-auth__version"
-        href="https://kuboard.cn/v4/change-log/v4.x.html"
+        :href="changelogUrl"
         rel="noreferrer"
         target="_blank"
       >
-        v4.3.3.0
+        {{ appVersion }}
       </a>
       <div class="kb-auth__tools">
         <ThemeToggle />

@@ -9,7 +9,7 @@
     "cssVariables": true
   },
   "aliases": {
-    "components": "@vben-core/shadcn-ui/components",
-    "utils": "@vben-core/shared/utils"
+    "components": "@kubuddy-core/shadcn-ui/components",
+    "utils": "@kubuddy-core/shared/utils"
   }
 }

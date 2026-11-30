@@ -1,6 +1,6 @@
 import process from 'node:process';
 
-import { defineConfig } from '@vben/vite-config';
+import { defineConfig } from '@kubuddy/vite-config';
 
 import ElementPlus from 'unplugin-element-plus/vite';
 

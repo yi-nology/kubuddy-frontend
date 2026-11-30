@@ -1,9 +1,9 @@
-import type { RequestClientOptions } from '@vben/request';
+import type { RequestClientOptions } from '@kubuddy/request';
 
-import { useAppConfig } from '@vben/hooks';
-import { preferences } from '@vben/preferences';
-import { RequestClient } from '@vben/request';
-import { useAccessStore } from '@vben/stores';
+import { useAppConfig } from '@kubuddy/hooks';
+import { preferences } from '@kubuddy/preferences';
+import { RequestClient } from '@kubuddy/request';
+import { useAccessStore } from '@kubuddy/stores';
 
 const { apiURL } = useAppConfig(import.meta.env, import.meta.env.PROD);
 

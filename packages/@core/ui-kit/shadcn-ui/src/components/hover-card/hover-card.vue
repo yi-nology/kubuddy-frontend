@@ -5,7 +5,7 @@ import type {
   HoverCardRootProps,
 } from 'reka-ui';
 
-import type { ClassType } from '@vben-core/typings';
+import type { ClassType } from '@kubuddy-core/typings';
 
 import { computed } from 'vue';
 

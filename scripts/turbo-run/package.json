@@ -1,8 +1,19 @@
 {
-  "name": "@vben/turbo-run",
-  "version": "5.7.0",
+  "name": "@kubuddy/turbo-run",
+  "version": "0.1.0",
   "private": true,
+  "homepage": "https://yi-nology.github.io/kubuddy-site/",
+  "bugs": "https://github.com/yi-nology/kubuddy-frontend/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yi-nology/kubuddy-frontend.git",
+    "directory": "scripts/turbo-run"
+  },
   "license": "MIT",
+  "author": {
+    "name": "yi-nology",
+    "url": "https://github.com/yi-nology"
+  },
   "type": "module",
   "scripts": {
     "stub": "pnpm exec tsdown"
@@ -23,7 +34,7 @@
   },
   "dependencies": {
     "@clack/prompts": "catalog:",
-    "@vben/node-utils": "workspace:*",
+    "@kubuddy/node-utils": "workspace:*",
     "cac": "catalog:"
   }
 }

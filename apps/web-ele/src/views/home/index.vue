@@ -22,7 +22,7 @@ import type { CacheItem } from './helpers';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
-import { Page } from '@vben/common-ui';
+import { Page } from '@kubuddy/common-ui';
 
 import {
   getCacheDataCount,

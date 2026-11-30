@@ -1,14 +1,18 @@
 {
-  "name": "@vben/plugins",
-  "version": "5.7.0",
-  "homepage": "https://github.com/vbenjs/vue-vben-admin",
-  "bugs": "https://github.com/vbenjs/vue-vben-admin/issues",
+  "name": "@kubuddy/plugins",
+  "version": "0.1.0",
+  "homepage": "https://yi-nology.github.io/kubuddy-site/",
+  "bugs": "https://github.com/yi-nology/kubuddy-frontend/issues",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/vbenjs/vue-vben-admin.git",
+    "url": "git+https://github.com/yi-nology/kubuddy-frontend.git",
     "directory": "packages/effects/plugins"
   },
   "license": "MIT",
+  "author": {
+    "name": "yi-nology",
+    "url": "https://github.com/yi-nology"
+  },
   "type": "module",
   "sideEffects": [
     "**/*.css"
@@ -36,6 +40,17 @@
     }
   },
   "dependencies": {
+    "@kubuddy-core/design": "workspace:*",
+    "@kubuddy-core/form-ui": "workspace:*",
+    "@kubuddy-core/popup-ui": "workspace:*",
+    "@kubuddy-core/shadcn-ui": "workspace:*",
+    "@kubuddy-core/shared": "workspace:*",
+    "@kubuddy/hooks": "workspace:*",
+    "@kubuddy/icons": "workspace:*",
+    "@kubuddy/locales": "workspace:*",
+    "@kubuddy/preferences": "workspace:*",
+    "@kubuddy/types": "workspace:*",
+    "@kubuddy/utils": "workspace:*",
     "@tiptap/core": "catalog:",
     "@tiptap/extension-document": "catalog:",
     "@tiptap/extension-highlight": "catalog:",
@@ -48,17 +63,6 @@
     "@tiptap/pm": "catalog:",
     "@tiptap/starter-kit": "catalog:",
     "@tiptap/vue-3": "catalog:",
-    "@vben-core/design": "workspace:*",
-    "@vben-core/form-ui": "workspace:*",
-    "@vben-core/popup-ui": "workspace:*",
-    "@vben-core/shadcn-ui": "workspace:*",
-    "@vben-core/shared": "workspace:*",
-    "@vben/hooks": "workspace:*",
-    "@vben/icons": "workspace:*",
-    "@vben/locales": "workspace:*",
-    "@vben/preferences": "workspace:*",
-    "@vben/types": "workspace:*",
-    "@vben/utils": "workspace:*",
     "@vueuse/core": "catalog:",
     "@vueuse/motion": "catalog:",
     "echarts": "catalog:",

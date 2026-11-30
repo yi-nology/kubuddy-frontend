@@ -4,12 +4,12 @@ import type { AboutProps, DescriptionItem } from './about';
 import { h } from 'vue';
 
 import {
-  VBEN_DOC_URL,
-  VBEN_GITHUB_URL,
-  VBEN_PREVIEW_URL,
-} from '@vben/constants';
+  KUBUDDY_DOC_URL,
+  KUBUDDY_GITHUB_URL,
+  KUBUDDY_PREVIEW_URL,
+} from '@kubuddy/constants';
 
-import { VbenRenderContent } from '@vben-core/shadcn-ui';
+import { VbenRenderContent } from '@kubuddy-core/shadcn-ui';
 
 import { Page } from '../../components';
 
@@ -21,13 +21,13 @@ defineOptions({
 
 withDefaults(defineProps<Props>(), {
   description:
-    '是一个现代化开箱即用的中后台解决方案，采用最新的技术栈，包括 Vue 3.0、Vite、TailwindCSS 和 TypeScript 等前沿技术，代码规范严谨，提供丰富的配置选项，旨在为中大型项目的开发提供现成的开箱即用解决方案及丰富的示例，同时，它也是学习和深入前端技术的一个极佳示例。',
-  name: 'Vben Admin',
+    '是 KuBuddy 的控制台前端——Kubernetes 多集群管控平台的 Web 控制台，基于 Vue 3、Vite、TypeScript 与 Element Plus 构建，对接 KuBuddy 服务端的路由、菜单与资源模型。',
+  name: 'KuBuddy',
   title: '关于项目',
 });
 
 declare global {
-  const __VBEN_ADMIN_METADATA__: {
+  const __KUBUDDY_METADATA__: {
     authorEmail: string;
     authorName: string;
     authorUrl: string;
@@ -60,7 +60,7 @@ const {
   license,
   version,
   // vite inject-metadata 插件注入的全局变量
-} = __VBEN_ADMIN_METADATA__ || {};
+} = __KUBUDDY_METADATA__ || {};
 
 const vbenDescriptionItems: DescriptionItem[] = [
   {
@@ -80,15 +80,15 @@ const vbenDescriptionItems: DescriptionItem[] = [
     title: '主页',
   },
   {
-    content: renderLink(VBEN_DOC_URL, '点击查看'),
+    content: renderLink(KUBUDDY_DOC_URL, '点击查看'),
     title: '文档地址',
   },
   {
-    content: renderLink(VBEN_PREVIEW_URL, '点击查看'),
+    content: renderLink(KUBUDDY_PREVIEW_URL, '点击查看'),
     title: '预览地址',
   },
   {
-    content: renderLink(VBEN_GITHUB_URL, '点击查看'),
+    content: renderLink(KUBUDDY_GITHUB_URL, '点击查看'),
     title: 'Github',
   },
   {
@@ -115,7 +115,7 @@ const devDependenciesItems = Object.keys(devDependencies).map((key) => ({
   <Page :title="title">
     <template #description>
       <p class="mt-3 text-sm/6 text-foreground">
-        <a :href="VBEN_GITHUB_URL" class="vben-link" target="_blank">
+        <a :href="KUBUDDY_GITHUB_URL" class="vben-link" target="_blank">
           {{ name }}
         </a>
         {{ description }}

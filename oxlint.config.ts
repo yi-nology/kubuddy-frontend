@@ -1,4 +1,4 @@
-import { oxlintConfig } from '@vben/oxlint-config';
+import { oxlintConfig } from '@kubuddy/oxlint-config';
 
 import { defineConfig } from 'oxlint';
 
