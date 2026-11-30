@@ -8,21 +8,31 @@ import '@vben/styles';
 import '@vben/styles/ele';
 
 import { useTitle } from '@vueuse/core';
-import { ElLoading } from 'element-plus';
 
 import { $t, setupI18n } from '#/locales';
 
 import { initComponentAdapter } from './adapter/component';
-import { initSetupVbenForm } from './adapter/form';
+import { registerElementPlus } from './adapter/element-plus';
 import App from './app.vue';
 import { router } from './router';
+
+// ⚠️ vxe-table 插件（全局配置 + 表单桥接）**故意不在这里静态导入**：
+//   它会把整个表格引擎（vxe-table 714KB + vxe-pc-ui + 样式 304KB）拉进**入口图**，
+//   于是登录页/首页这种没有表格的页面也要下载它。
+//   改为「随第一个使用 VbenVxeGrid 的页面按需加载」——
+//   页面 import '#/adapter/vxe-table' 时模块会先执行 setupVbenVxeTable(...)，
+//   再导出 useVbenVxeGrid，顺序天然正确。
+//   ⚠️ 前提：所有表格页都必须从 '#/adapter/vxe-table' 引 useVbenVxeGrid（勿从 '@vben/plugins' 引）。
 
 async function bootstrap(namespace: string) {
   // 初始化组件适配器
   await initComponentAdapter();
 
-  // 初始化表单组件
-  await initSetupVbenForm();
+  // ⚠️ 表单组件（vben schema 表单引擎）**故意不在这里初始化**：
+  //   initSetupVbenForm → @vben/common-ui ⇒ 整个表单引擎（use-vben-form 195KB）
+  //   会进**入口图**，于是登录页/首页这种没有表格的页面也要下载它。
+  //   真正用到 schema 表单的是**表格页的搜索表单**，而表格引擎本来就是
+  //   按需加载的 ⇒ 把初始化挪到 adapter/vxe-table.ts（见那里的模块初始化）。
 
   // // 设置弹窗的默认配置
   // setDefaultModalProps({
@@ -34,8 +44,18 @@ async function bootstrap(namespace: string) {
   // });
   const app = createApp(App);
 
-  // 注册Element Plus提供的v-loading指令
-  app.directive('loading', ElLoading.directive);
+  // 全局注册 Element Plus 组件库（**按需引入**，清单见 adapter/element-plus.ts）。
+  //
+  // ⚠️ 必须全局注册：vben 自带的 ele 适配器只把 Element Plus 组件注册进
+  // **表单 schema 的共享状态**（globalShareState），从不注册到 app 上；
+  // vben 自带页面也不用 <el-*> 标签（它们用 Vben* 组件）。
+  // 而 Kuboard 的 27 个业务页面大量使用 <el-table>/<el-form>/<el-select> 等标签，
+  // 不注册就会渲染成**未解析的自定义元素**（DOM 里出现字面量 <el-xxx> 标签），
+  // 表现为「页面文字在、控件全废」的假绿。
+  //
+  // 按需而非全量：全量 app.use(ElementPlus) 会把 122 个组件全部打进首屏
+  // （实测约 1.1MB 原始体积），而模板实际只用 32 个。
+  registerElementPlus(app);
 
   // 注册Vben提供的v-loading和v-spinning指令
   registerLoadingDirective(app, {

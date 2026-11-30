@@ -10,7 +10,7 @@ import {
   useLayoutFooterStyle,
   useLayoutHeaderStyle,
 } from '@vben-core/composables';
-import { IconifyIcon } from '@vben-core/icons';
+import { PanelLeft, PanelLeftOpen } from '@vben-core/icons';
 import { VbenIconButton } from '@vben-core/shadcn-ui';
 import { ELEMENT_ID_MAIN_CONTENT } from '@vben-core/shared/constants';
 
@@ -576,8 +576,11 @@ const idMainContent = ELEMENT_ID_MAIN_CONTENT;
               class="my-0 mr-1 rounded-md"
               @click="handleHeaderToggle"
             >
-              <IconifyIcon v-if="showSidebar" icon="ep:fold" />
-              <IconifyIcon v-else icon="ep:expand" />
+              <!-- ⚠️ 原先是 icon="ep:fold" / "ep:expand"：iconify 本地没有 ep collection
+                   ⇒ 运行时去 api.iconify.design 拉 JSON ⇒ 内网部署按钮图标空白 + 出网。
+                   改用本地 lucide 组件（ISSUE-072 ⑰）。 -->
+              <PanelLeft v-if="showSidebar" />
+              <PanelLeftOpen v-else />
             </VbenIconButton>
           </template>
           <slot name="header"></slot>

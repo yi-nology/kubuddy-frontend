@@ -1,0 +1,568 @@
+<script setup lang="ts">
+/**
+ * 安装 Helm Release（菜单路由 /helm/releases/install）。
+ *
+ * 取数：
+ *   · 集群      GET /api/cluster.kuboard.cn/v4/cluster
+ *   · 命名空间  GET /k8s-api/{clusterId}/api/v1/namespaces
+ *   · 仓库      GET /api/helm.kuboard.cn/v4/chart-repos
+ *   · Chart     GET /api/helm.kuboard.cn/v4/charts?repoName=...
+ *   · 版本      GET /api/helm.kuboard.cn/v4/charts/{repo}/{name}/versions
+ *   · 默认值    GET /api/helm.kuboard.cn/v4/charts/{repo}/{name}/values
+ *   · Schema    GET /api/helm.kuboard.cn/v4/{clusterId}/namespaces/{ns}/charts/{repo}/{name}/values-schema
+ *   · 安装      POST /api/helm.kuboard.cn/v4/{clusterId}/namespaces/{ns}/releases
+ */
+import { onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+
+import { ElMessage } from '#/adapter/element-plus';
+import { listClusters } from '#/api/core/cluster';
+import {
+  flattenValuesSchema,
+  getChartValues,
+  getValuesSchema,
+  installRelease,
+  listChartRepos,
+  listCharts,
+  listChartVersions,
+  schemaDefaultValues,
+  toYaml,
+  unflattenValues,
+} from '#/api/core/helm';
+import { k8sNamespaces } from '#/api/core/k8s';
+
+defineOptions({ name: 'HelmReleaseInstall' });
+
+const route = useRoute();
+const router = useRouter();
+
+const clusters = ref<any[]>([]);
+const namespaces = ref<string[]>([]);
+const repos = ref<any[]>([]);
+const charts = ref<any[]>([]);
+const versions = ref<any[]>([]);
+
+const form = ref({
+  chart: '',
+  clusterId: '',
+  createNamespace: false,
+  dryRun: false,
+  name: '',
+  namespace: '',
+  repo: '',
+  timeout: 300,
+  values: '',
+  version: '',
+  wait: false,
+});
+
+const submitting = ref(false);
+const loadingCharts = ref(false);
+const loadingVersions = ref(false);
+const loadingSchema = ref(false);
+
+/** values.schema.json 展平后的字段。 */
+const schemaFields = ref<any[]>([]);
+const schemaValues = ref<Record<string, unknown>>({});
+/** 初始化闸门：首屏按 query 回填期间不触发 watch 的重置逻辑。 */
+const initialized = ref(false);
+
+async function loadClusters() {
+  try {
+    const res: any = await listClusters({ pageNum: 1, pageSize: 1000 });
+    const list = res?.list ?? [];
+    clusters.value = Array.isArray(list) ? list : [];
+  } catch {
+    clusters.value = [];
+  }
+  if (!form.value.clusterId) {
+    const picked =
+      clusters.value.find((c: any) => c?.status?.importStatus === 'success') ??
+      clusters.value[0];
+    form.value.clusterId = picked?.metadata?.uid ?? '';
+    if (form.value.clusterId) await loadNamespaces(form.value.clusterId);
+  }
+}
+
+async function loadNamespaces(clusterId: string) {
+  namespaces.value = [];
+  if (!clusterId) return;
+  try {
+    const res: any = await k8sNamespaces(clusterId);
+    const items = res?.items ?? [];
+    namespaces.value = Array.isArray(items)
+      ? items.map((it: any) => it?.metadata?.name ?? '').filter(Boolean)
+      : [];
+  } catch {
+    namespaces.value = [];
+  }
+  if (!namespaces.value.includes(form.value.namespace)) {
+    form.value.namespace = namespaces.value[0] ?? 'default';
+  }
+}
+
+async function loadRepos() {
+  try {
+    const list = await listChartRepos();
+    repos.value = Array.isArray(list) ? list : [];
+  } catch {
+    repos.value = [];
+  }
+}
+
+async function loadCharts() {
+  charts.value = [];
+  if (!form.value.repo) return;
+  loadingCharts.value = true;
+  try {
+    const list = await listCharts({ repoName: form.value.repo });
+    charts.value = Array.isArray(list) ? list : [];
+  } catch {
+    charts.value = [];
+  } finally {
+    loadingCharts.value = false;
+  }
+}
+
+async function loadVersions() {
+  versions.value = [];
+  if (!form.value.repo || !form.value.chart) return;
+  loadingVersions.value = true;
+  try {
+    const list = await listChartVersions(form.value.repo, form.value.chart);
+    versions.value = Array.isArray(list) ? list : [];
+  } catch {
+    versions.value = [];
+  } finally {
+    loadingVersions.value = false;
+  }
+}
+
+/** 拉取 chart 的默认 values 作为初始 YAML。 */
+async function loadDefaultValues() {
+  if (!form.value.repo || !form.value.chart) return;
+  try {
+    const text = await getChartValues(
+      form.value.repo,
+      form.value.chart,
+      form.value.version,
+    );
+    form.value.values = text ?? '';
+  } catch {
+    form.value.values = '';
+  }
+}
+
+/** 拉取 values.schema.json 并展平成表单字段。 */
+async function loadSchema() {
+  schemaFields.value = [];
+  schemaValues.value = {};
+  const clusterId = form.value.clusterId;
+  if (
+    !clusterId ||
+    !form.value.namespace ||
+    !form.value.repo ||
+    !form.value.chart
+  ) {
+    return;
+  }
+  loadingSchema.value = true;
+  try {
+    const text = await getValuesSchema(
+      clusterId,
+      form.value.namespace,
+      form.value.repo,
+      form.value.chart,
+      form.value.version,
+    );
+    if (!text) return;
+    const parsed = JSON.parse(text);
+    schemaFields.value = flattenValuesSchema(parsed);
+    schemaValues.value = schemaDefaultValues(schemaFields.value);
+  } catch {
+    schemaFields.value = [];
+    schemaValues.value = {};
+  } finally {
+    loadingSchema.value = false;
+  }
+}
+
+/** 用 schema 表单生成 values YAML（覆盖当前 Values 文本）。 */
+function applySchemaToValues() {
+  if (schemaFields.value.length === 0) {
+    ElMessage.warning('该 Chart 未提供 values.schema.json');
+    return;
+  }
+  const nested = unflattenValues(schemaValues.value);
+  form.value.values = toYaml(nested);
+  ElMessage.success('已按表单生成 Values');
+}
+
+async function submit() {
+  if (!form.value.clusterId) {
+    ElMessage.warning('请选择集群');
+    return;
+  }
+  if (!form.value.namespace) {
+    ElMessage.warning('请选择命名空间');
+    return;
+  }
+  if (!form.value.repo || !form.value.chart) {
+    ElMessage.warning('请选择仓库与 Chart');
+    return;
+  }
+  if (!form.value.name) {
+    ElMessage.warning('请填写 Release 名称');
+    return;
+  }
+  submitting.value = true;
+  try {
+    const res: any = await installRelease(
+      form.value.clusterId,
+      form.value.namespace,
+      {
+        chart: `${form.value.repo}/${form.value.chart}`,
+        createNamespace: form.value.createNamespace,
+        dryRun: form.value.dryRun,
+        name: form.value.name,
+        namespace: form.value.namespace,
+        timeout: form.value.timeout,
+        values: form.value.values,
+        version: form.value.version,
+        wait: form.value.wait,
+      },
+    );
+    ElMessage.success(
+      `安装已提交${res?.sessionId ? `（会话 ${res.sessionId}）` : ''}`,
+    );
+    router.push('/helm/releases/list');
+  } catch (error: any) {
+    ElMessage.error(error?.message ?? '安装失败');
+  } finally {
+    submitting.value = false;
+  }
+}
+
+// 集群变化 ⇒ 重载命名空间
+watch(
+  () => form.value.clusterId,
+  async (uid) => {
+    if (!initialized.value) return;
+    if (uid) await loadNamespaces(uid);
+  },
+);
+
+// 仓库变化 ⇒ 重载 Chart
+watch(
+  () => form.value.repo,
+  async () => {
+    if (!initialized.value) return;
+    form.value.chart = '';
+    form.value.version = '';
+    await loadCharts();
+    await loadSchema();
+  },
+);
+
+// Chart 变化 ⇒ 重载版本
+watch(
+  () => form.value.chart,
+  async () => {
+    if (!initialized.value) return;
+    form.value.version = '';
+    await loadVersions();
+    await loadDefaultValues();
+    await loadSchema();
+  },
+);
+
+// 版本变化 ⇒ 重载默认值与 schema
+watch(
+  () => form.value.version,
+  async () => {
+    if (!initialized.value) return;
+    await loadDefaultValues();
+    await loadSchema();
+  },
+);
+
+onMounted(async () => {
+  // 从 Chart 详情页跳转过来时带上 repo / name / version
+  const q = route.query;
+  if (q.repo) form.value.repo = String(q.repo);
+  if (q.name) form.value.chart = String(q.name);
+  if (q.version) form.value.version = String(q.version);
+
+  await loadClusters();
+  await loadRepos();
+  if (form.value.repo) await loadCharts();
+  if (form.value.chart) {
+    await loadVersions();
+    await loadDefaultValues();
+  }
+  await loadSchema();
+  initialized.value = true;
+});
+</script>
+
+<template>
+  <div class="page">
+    <el-card shadow="never">
+      <el-form :model="form" label-width="150px">
+        <el-form-item label="集群">
+          <el-select
+            v-model="form.clusterId"
+            class="w-full"
+            placeholder="请选择集群"
+            filterable
+          >
+            <el-option
+              v-for="c in clusters"
+              :key="c?.metadata?.uid"
+              :label="c?.metadata?.name"
+              :value="c?.metadata?.uid"
+            />
+          </el-select>
+        </el-form-item>
+
+        <el-form-item label="命名空间">
+          <el-select
+            v-model="form.namespace"
+            class="w-full"
+            placeholder="请选择命名空间"
+            filterable
+            allow-create
+            default-first-option
+          >
+            <el-option
+              v-for="ns in namespaces"
+              :key="ns"
+              :label="ns"
+              :value="ns"
+            />
+          </el-select>
+        </el-form-item>
+
+        <el-form-item label="Chart 仓库">
+          <el-select
+            v-model="form.repo"
+            class="w-full"
+            placeholder="请选择仓库"
+            filterable
+          >
+            <el-option
+              v-for="r in repos"
+              :key="r?.id"
+              :label="r?.name"
+              :value="r?.name"
+            >
+              <span>{{ r?.name }}</span>
+              <span class="repo-url">{{ r?.url }}</span>
+            </el-option>
+          </el-select>
+        </el-form-item>
+
+        <el-form-item label="Chart">
+          <el-select
+            v-model="form.chart"
+            class="w-full"
+            :loading="loadingCharts"
+            placeholder="请选择 Chart"
+            filterable
+          >
+            <el-option
+              v-for="c in charts"
+              :key="c?.name"
+              :label="c?.name"
+              :value="c?.name"
+            >
+              <span>{{ c?.name }}</span>
+              <span class="repo-desc">{{ c?.description }}</span>
+            </el-option>
+          </el-select>
+        </el-form-item>
+
+        <el-form-item label="Chart 版本">
+          <el-select
+            v-model="form.version"
+            class="w-full"
+            :loading="loadingVersions"
+            placeholder="请选择版本"
+            filterable
+            clearable
+          >
+            <el-option
+              v-for="v in versions"
+              :key="v?.version"
+              :label="v?.version"
+              :value="v?.version"
+            />
+          </el-select>
+        </el-form-item>
+
+        <el-form-item label="Release 名称">
+          <el-input v-model="form.name" placeholder="小写字母/数字/中划线" />
+        </el-form-item>
+
+        <el-form-item label="超时 (秒)">
+          <el-input-number v-model="form.timeout" :min="0" :step="30" />
+        </el-form-item>
+
+        <el-form-item label="选项">
+          <el-checkbox v-model="form.createNamespace">
+            自动创建命名空间
+          </el-checkbox>
+          <el-checkbox v-model="form.wait">等待就绪</el-checkbox>
+          <el-checkbox v-model="form.dryRun">仅 Dry-Run</el-checkbox>
+        </el-form-item>
+
+        <el-form-item label="Values (YAML)">
+          <el-input
+            v-model="form.values"
+            :rows="12"
+            type="textarea"
+            placeholder="在此编辑 values 配置"
+          />
+        </el-form-item>
+
+        <el-form-item
+          v-if="schemaFields.length > 0 || loadingSchema"
+          label="配置表单"
+        >
+          <div class="schema-box">
+            <div v-if="loadingSchema" class="schema-hint">
+              正在加载 values.schema.json…
+            </div>
+            <template v-else>
+              <div
+                v-for="field in schemaFields"
+                :key="field.path"
+                class="schema-row"
+              >
+                <template v-if="field.type === 'object'">
+                  <div class="schema-group">{{ field.title }}</div>
+                </template>
+                <template v-else>
+                  <label class="schema-label">
+                    {{ field.title }}
+                    <span v-if="field.required" class="required">*</span>
+                  </label>
+                  <el-select
+                    v-if="field.enum?.length"
+                    v-model="schemaValues[field.path]"
+                    class="w-full"
+                  >
+                    <el-option
+                      v-for="option in field.enum"
+                      :key="String(option)"
+                      :label="String(option)"
+                      :value="option"
+                    />
+                  </el-select>
+                  <el-switch
+                    v-else-if="field.type === 'boolean'"
+                    v-model="schemaValues[field.path]"
+                  />
+                  <el-input-number
+                    v-else-if="
+                      field.type === 'integer' || field.type === 'number'
+                    "
+                    v-model="schemaValues[field.path]"
+                  />
+                  <el-input
+                    v-else
+                    v-model="schemaValues[field.path]"
+                    :placeholder="field.description ?? ''"
+                  />
+                </template>
+              </div>
+              <div class="schema-actions">
+                <el-button
+                  size="small"
+                  type="primary"
+                  @click="applySchemaToValues"
+                >
+                  按表单生成 Values
+                </el-button>
+                <span class="schema-hint">
+                  提交以 Values (YAML) 文本为准，生成后请确认内容
+                </span>
+              </div>
+            </template>
+          </div>
+        </el-form-item>
+
+        <el-form-item>
+          <el-button :loading="submitting" type="primary" @click="submit">
+            安装
+          </el-button>
+          <el-button @click="router.back()">取消</el-button>
+        </el-form-item>
+      </el-form>
+    </el-card>
+  </div>
+</template>
+
+<style scoped>
+.page {
+  padding: 12px;
+}
+
+.w-full {
+  width: 100%;
+}
+
+.repo-url {
+  float: right;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.repo-desc {
+  float: right;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.schema-box {
+  width: 100%;
+  padding: 12px;
+  background: var(--el-fill-color-lighter);
+  border-radius: 6px;
+}
+
+.schema-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.schema-group {
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.schema-label {
+  flex-shrink: 0;
+  width: 160px;
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+}
+
+.required {
+  color: var(--el-color-danger);
+}
+
+.schema-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-top: 6px;
+}
+
+.schema-hint {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+</style>

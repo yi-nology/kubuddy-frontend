@@ -6,14 +6,21 @@ import type {
 import { generateAccessible } from '@vben/access';
 import { preferences } from '@vben/preferences';
 
-import { ElMessage } from 'element-plus';
-
-import { getAllMenusApi } from '#/api';
+import { getAllMenusApi } from '#/api/core/menu';
 import { BasicLayout, IFrameView } from '#/layouts';
-import { $t } from '#/locales';
+import { useMenuStore } from '#/store/menu';
+
+import { convertKuboardMenu } from './menu-adapter';
 
 const forbiddenComponent = () => import('#/views/_core/fallback/forbidden.vue');
 
+/**
+ * 生成可访问路由与菜单。
+ *
+ * Kuboard 的路由/菜单**全部由后端下发**（login-menu），
+ * 这里用 vben 的 backend 权限模式承接：fetchMenuListAsync 拉后端菜单，
+ * 转成 vben 路由记录后由 generateAccessible 统一生成路由与菜单树。
+ */
 async function generateAccess(options: GenerateMenuAndRoutesOptions) {
   const pageMap: ComponentRecordType = import.meta.glob('../views/**/*.vue');
 
@@ -25,11 +32,14 @@ async function generateAccess(options: GenerateMenuAndRoutesOptions) {
   return await generateAccessible(preferences.app.accessMode, {
     ...options,
     fetchMenuListAsync: async () => {
-      ElMessage({
-        duration: 1500,
-        message: `${$t('common.loadingMenu')}...`,
-      });
-      return await getAllMenusApi();
+      const data = await getAllMenusApi();
+      const menuStore = useMenuStore();
+      menuStore.setMenuData(
+        data?.menus ?? [],
+        data?.globalSettings ?? {},
+        data?.accessRules ?? [],
+      );
+      return convertKuboardMenu(data?.menus ?? []);
     },
     // 可以指定没有权限跳转403页面
     forbiddenComponent,

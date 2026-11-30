@@ -6,6 +6,7 @@ import type { IBreadcrumb } from '@vben-core/shadcn-ui';
 import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
+import { House } from '@vben/icons';
 import { $t } from '@vben/locales';
 
 import { VbenBreadcrumbView } from '@vben-core/shadcn-ui';
@@ -47,7 +48,8 @@ const breadcrumbs = computed((): IBreadcrumb[] => {
   }
   if (props.showHome) {
     resultBreadcrumb.unshift({
-      icon: 'mdi:home-outline',
+      // ⚠️ 原先是 'mdi:home-outline'（iconify CDN ⇒ 内网空白），改用本地 lucide 组件。
+      icon: House,
       isHome: true,
       path: '/',
     });

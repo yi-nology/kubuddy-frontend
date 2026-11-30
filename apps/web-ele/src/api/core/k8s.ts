@@ -1,0 +1,94 @@
+import { requestClient } from '#/api/request';
+
+/**
+ * 通过 /k8s-api 代理访问集群资源。
+ *
+ * 后端把请求原样转发到目标集群的 apiserver，
+ * 返回的就是 Kubernetes 原生 JSON（List / 对象）。
+ */
+export function k8sList(
+  clusterId: string,
+  apiGroup: string,
+  resource: string,
+  namespace?: string,
+) {
+  const base = apiGroup ? `/apis/${apiGroup}/v1` : '/api/v1';
+  const ns = namespace ? `/namespaces/${namespace}` : '';
+  return requestClient.get<any>(
+    `/k8s-api/${clusterId}${base}${ns}/${resource}`,
+  );
+}
+
+/** 列出命名空间。 */
+export function k8sNamespaces(clusterId: string) {
+  return requestClient.get<any>(`/k8s-api/${clusterId}/api/v1/namespaces`);
+}
+
+/** 列出节点。 */
+export function k8sNodes(clusterId: string) {
+  return requestClient.get<any>(`/k8s-api/${clusterId}/api/v1/nodes`);
+}
+
+/** 列出 Pod。 */
+export function k8sPods(clusterId: string, namespace: string) {
+  return requestClient.get<any>(
+    `/k8s-api/${clusterId}/api/v1/namespaces/${namespace}/pods`,
+  );
+}
+
+/** 列出 ConfigMap。 */
+export function k8sConfigMaps(clusterId: string, namespace: string) {
+  return requestClient.get<any>(
+    `/k8s-api/${clusterId}/api/v1/namespaces/${namespace}/configmaps`,
+  );
+}
+
+/**
+ * 更新（PUT）一个 K8s 对象（走 /k8s-api 代理原样转发给 apiserver）。
+ * 「调整镜像版本」页需要把改过的 workload PUT 回去（对齐原版 K8sMethodEnum.put）。
+ */
+export function k8sUpdate(
+  clusterId: string,
+  apiGroup: string,
+  resource: string,
+  namespace: string,
+  name: string,
+  body: any,
+) {
+  const base = apiGroup ? `/apis/${apiGroup}/v1` : '/api/v1';
+  const ns = namespace ? `/namespaces/${namespace}` : '';
+  return requestClient.put<any>(
+    `/k8s-api/${clusterId}${base}${ns}/${resource}/${encodeURIComponent(name)}`,
+    body,
+  );
+}
+
+/** 列出 Secret。 */
+export function k8sSecrets(clusterId: string, namespace: string) {
+  return requestClient.get<any>(
+    `/k8s-api/${clusterId}/api/v1/namespaces/${namespace}/secrets`,
+  );
+}
+
+/**
+ * 通用路径版访问器（导入 / 导出 K8S 对象要按任意 apiserver 路径取放）。
+ * path 形如 /api/v1/namespaces/default/pods。
+ */
+export function k8sGetPath(clusterId: string, path: string) {
+  return requestClient.get<any>(`/k8s-api/${clusterId}${path}`);
+}
+
+/** POST 一个对象（创建）。 */
+export function k8sPostPath(clusterId: string, path: string, body: any) {
+  return requestClient.post<any>(`/k8s-api/${clusterId}${path}`, body);
+}
+
+/** PUT 一个对象（覆盖更新）。 */
+export function k8sPutPath(clusterId: string, path: string, body: any) {
+  return requestClient.put<any>(`/k8s-api/${clusterId}${path}`, body);
+}
+
+/** DELETE 一个对象。 */
+export function k8sDeletePath(clusterId: string, path: string) {
+  return requestClient.delete<any>(`/k8s-api/${clusterId}${path}`);
+}

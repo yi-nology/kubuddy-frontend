@@ -61,7 +61,12 @@ async function loadSvgIcons() {
     return;
   }
 
-  const svgEagers = import.meta.glob('./icons/**', {
+  // ⚠️ 只打包 Kuboard 自己的菜单图标（kb-*.svg）：
+  // 1) vben 自带的 demo 图标（avatar-1..4 / antdv-logo 等 16 个，123.6KB）
+  //    Kuboard 前端一处都不用，却因为 eager glob 被内联进首屏 chunk；
+  // 2) 原版 sprite 里后端菜单从未引用的 21 个符号，已移入 ./icons-unused/ 备查。
+  // 判据见 kubuddy/docs/ISSUES.md ISSUE-072 ⑰（菜单 YAML 实际只引用 42 个 svgicon）。
+  const svgEagers = import.meta.glob('./icons/kb-*.svg', {
     eager: true,
     query: '?raw',
   });

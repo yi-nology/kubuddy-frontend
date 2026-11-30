@@ -1,95 +1,80 @@
 import type { Recordable, UserInfo } from '@vben/types';
 
+import type { LoginParams } from '#/api/core/auth';
+
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 
-import { LOGIN_PATH } from '@vben/constants';
 import { preferences } from '@vben/preferences';
 import { resetAllStores, useAccessStore, useUserStore } from '@vben/stores';
 
-import { ElNotification } from 'element-plus';
 import { defineStore } from 'pinia';
 
-import { getAccessCodesApi, getUserInfoApi, loginApi, logoutApi } from '#/api';
-import { $t } from '#/locales';
+import { loginApi, logoutApi } from '#/api/core/auth';
+import { getUserInfoApi } from '#/api/core/user';
+import { setUnauthorizedHandler } from '#/api/request';
+import { KUBOARD_LOGIN_PATH } from '#/router/constants';
 
+/**
+ * Kuboard 认证 store。
+ *
+ * 与 vben 默认实现的差异：
+ *  - 登录口令需 base64 编码（后端解码），userSource 固定 'dao'；
+ *  - 后端可能返回 mfaRequired ⇒ 登录页需要再收一次 TOTP；
+ *  - 没有 refresh token（Kuboard 只有 login-refresh-token）⇒ 令牌失效直接回登录页。
+ */
 export const useAuthStore = defineStore('auth', () => {
   const accessStore = useAccessStore();
   const userStore = useUserStore();
   const router = useRouter();
 
   const loginLoading = ref(false);
+  /** 后端要求 MFA 验证（登录页据此显示 TOTP 输入框）。 */
+  const mfaRequired = ref(false);
 
-  /**
-   * 异步处理登录操作
-   * Asynchronously handle the login process
-   * @param params 登录表单数据
-   */
   async function authLogin(
     params: Recordable<any>,
     onSuccess?: () => Promise<void> | void,
   ) {
-    // 异步处理用户登录操作并获取 accessToken
-    let userInfo: null | UserInfo = null;
+    loginLoading.value = true;
     try {
-      loginLoading.value = true;
-      const { accessToken } = await loginApi(params);
+      const result = await loginApi(params as LoginParams);
 
-      // 如果成功获取到 accessToken
-      if (accessToken) {
-        // 将 accessToken 存储到 accessStore 中
-        accessStore.setAccessToken(accessToken);
-
-        // 获取用户信息并存储到 accessStore 中
-        const [fetchUserInfoResult, accessCodes] = await Promise.all([
-          fetchUserInfo(),
-          getAccessCodesApi(),
-        ]);
-
-        userInfo = fetchUserInfoResult;
-
-        userStore.setUserInfo(userInfo);
-        accessStore.setAccessCodes(accessCodes);
-
-        if (accessStore.loginExpired) {
-          accessStore.setLoginExpired(false);
-        } else {
-          onSuccess
-            ? await onSuccess?.()
-            : await router.push(
-                userInfo.homePath || preferences.app.defaultHomePath,
-              );
-        }
-
-        if (userInfo?.realName) {
-          ElNotification({
-            message: `${$t('authentication.loginSuccessDesc')}:${userInfo?.realName}`,
-            title: $t('authentication.loginSuccess'),
-            type: 'success',
-          });
-        }
+      // 后端要求 MFA 但本次没带验证码 ⇒ 让登录页展示 TOTP 输入框
+      if (result?.mfaRequired && !params?.totpCode) {
+        mfaRequired.value = true;
+        return { mfaRequired: true, userInfo: null as null | UserInfo };
       }
+
+      if (!result?.accessToken) {
+        throw new Error('登录失败：服务端未返回访问令牌');
+      }
+
+      accessStore.setAccessToken(result.accessToken);
+      mfaRequired.value = false;
+
+      const userInfo = await fetchUserInfo();
+
+      await (onSuccess
+        ? onSuccess()
+        : router.push(userInfo.homePath || preferences.app.defaultHomePath));
+
+      return { mfaRequired: false, userInfo };
     } finally {
       loginLoading.value = false;
     }
-
-    return {
-      userInfo,
-    };
   }
 
   async function logout(redirect: boolean = true) {
     try {
       await logoutApi();
     } catch {
-      // 不做任何处理
+      // 忽略：后端登出失败也要清本地态
     }
     resetAllStores();
     accessStore.setLoginExpired(false);
-
-    // 回登录页带上当前路由地址
     await router.replace({
-      path: LOGIN_PATH,
+      path: KUBOARD_LOGIN_PATH,
       query: redirect
         ? {
             redirect: encodeURIComponent(router.currentRoute.value.fullPath),
@@ -104,15 +89,34 @@ export const useAuthStore = defineStore('auth', () => {
     return userInfo;
   }
 
+  /** 令牌失效（HTTP 401 或信封 code=401）⇒ 清态回登录页。 */
+  async function handleUnauthorized() {
+    accessStore.setAccessToken(null);
+    resetAllStores();
+    accessStore.setAccessToken(null);
+    if (router.currentRoute.value.path !== KUBOARD_LOGIN_PATH) {
+      await router.replace({
+        path: KUBOARD_LOGIN_PATH,
+        query: { redirect: router.currentRoute.value.fullPath },
+      });
+    }
+  }
+
   function $reset() {
     loginLoading.value = false;
+    mfaRequired.value = false;
   }
+
+  // 注册全局 401 回调
+  setUnauthorizedHandler(handleUnauthorized);
 
   return {
     $reset,
     authLogin,
     fetchUserInfo,
+    handleUnauthorized,
     loginLoading,
     logout,
+    mfaRequired,
   };
 });

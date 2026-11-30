@@ -1,6 +1,5 @@
 import type { Router } from 'vue-router';
 
-import { LOGIN_PATH } from '@vben/constants';
 import { preferences } from '@vben/preferences';
 import { useAccessStore, useUserStore } from '@vben/stores';
 import { startProgress, stopProgress } from '@vben/utils';
@@ -9,6 +8,7 @@ import { accessRoutes, coreRouteNames } from '#/router/routes';
 import { useAuthStore } from '#/store';
 
 import { generateAccess } from './access';
+import { KUBOARD_LOGIN_PATH } from './constants';
 
 /**
  * 通用守卫配置
@@ -52,7 +52,7 @@ function setupAccessGuard(router: Router) {
 
     // 基本路由，这些路由不需要进入权限拦截
     if (coreRouteNames.includes(to.name as string)) {
-      if (to.path === LOGIN_PATH && accessStore.accessToken) {
+      if (to.path === KUBOARD_LOGIN_PATH && accessStore.accessToken) {
         return decodeURIComponent(
           (to.query?.redirect as string) ||
             userStore.userInfo?.homePath ||
@@ -70,9 +70,9 @@ function setupAccessGuard(router: Router) {
       }
 
       // 没有访问权限，跳转登录页面
-      if (to.fullPath !== LOGIN_PATH) {
+      if (to.fullPath !== KUBOARD_LOGIN_PATH) {
         return {
-          path: LOGIN_PATH,
+          path: KUBOARD_LOGIN_PATH,
           // 如不需要，直接删除 query
           query:
             to.fullPath === preferences.app.defaultHomePath

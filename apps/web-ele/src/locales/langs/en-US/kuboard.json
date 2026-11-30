@@ -1,0 +1,37 @@
+{
+  "login": {
+    "title": "Sign in to Kuboard",
+    "username": "Username",
+    "password": "Password",
+    "totp": "MFA code",
+    "submit": "Sign in",
+    "success": "Signed in",
+    "mfaRequired": "Multi-factor authentication is enabled for this account. Please enter the code."
+  },
+  "common": {
+    "refresh": "Refresh",
+    "reset": "Reset",
+    "search": "Search",
+    "expand": "Expand",
+    "collapse": "Collapse",
+    "total": "{total} in total",
+    "actions": "Actions",
+    "create": "Create",
+    "edit": "Edit",
+    "delete": "Delete",
+    "detail": "Detail",
+    "noData": "No data"
+  },
+  "notice": {
+    "events": "K8S Events",
+    "todos": "To-do",
+    "close": "Close",
+    "empty": "No messages"
+  },
+  "profile": {
+    "title": "Profile",
+    "password": "Change password",
+    "mfa": "MFA",
+    "logout": "Sign out"
+  }
+}

@@ -1,0 +1,301 @@
+import type { Component } from 'vue';
+
+import type { RouteRecordStringComponent } from '@vben/types';
+
+import type { MenuMeta, MenuNode } from '#/api/core/menu';
+
+import {
+  Award,
+  ChartLine,
+  Download,
+  FolderOpen,
+  HeartPulse,
+  House,
+  Lock,
+  Monitor,
+  Pencil,
+  Settings,
+  Share2,
+  SlidersHorizontal,
+  Square,
+  Star,
+  Ticket,
+  Upload,
+  User,
+} from '@vben/icons';
+
+/**
+ * Element Plus 图标名 → **本地** lucide 图标组件。
+ *
+ * ⚠️ 原来这里映射的是 'lucide:chart-line' 这种**字符串**：iconify 本地没有 lucide
+ * collection ⇒ 运行时去 api.simplesvg.com 拉 JSON ⇒ 内网/离线部署图标全空白，
+ * 而且每次开菜单都出网。Kuboard 的主战场就是内网 ⇒ 必须本地化（ISSUE-072 ⑰）。
+ * 现在直接返回 lucide-vue-next 组件，由 VbenIcon 的组件分支渲染，零网络。
+ */
+const EL_ICON_MAP: Record<string, Component> = {
+  ElIconDataAnalysis: ChartLine,
+  ElIconDownload: Download,
+  ElIconEdit: Pencil,
+  ElIconFirstAidKit: HeartPulse,
+  ElIconFolderOpened: FolderOpen,
+  ElIconHomeFilled: House,
+  ElIconLock: Lock,
+  ElIconMedal: Award,
+  ElIconMonitor: Monitor,
+  ElIconSetUp: SlidersHorizontal,
+  ElIconSetting: Settings,
+  ElIconShare: Share2,
+  ElIconStar: Star,
+  ElIconTickets: Ticket,
+  ElIconUpload: Upload,
+  ElIconUser: User,
+};
+
+/**
+ * 已从 Kuboard 原版 sprite 提取成 vben 自定义图标的 svgicon 名单（**只保留会被打包的**）。
+ *
+ * 原版 /svg/sprite.svg 共 63 个 symbol，但后端菜单（kubuddy/pkg/resources/menu/*.yaml，
+ * 静态固定）**实际只引用 42 个** ⇒ 其余 21 个不可达。
+ *
+ * ⚠️ 名单必须与「实际打包进产物的 svg 文件」严格一致：
+ * 白名单里有、产物里没有 ⇒ 菜单图标渲染成空白（假绿）；
+ * 产物里有、白名单里没有 ⇒ 白白下载图标（死重量）。
+ * 两边对账由 tools/kb_icon_registry_check.mjs 在构建前把关。
+ * 未被打包的 21 个符号保留在 packages/icons/src/svg/icons-unused/ 备查。
+ */
+const KB_SVG_ICONS = new Set([
+  'ai-change-plans',
+  'c-role',
+  'cluster-resource',
+  'cm',
+  'configMap',
+  'crb',
+  'crd',
+  'cronjob',
+  'custom-resource',
+  'custom-user',
+  'deploy',
+  'ds',
+  'ep',
+  'gateway',
+  'helm',
+  'hpa',
+  'ing',
+  'job',
+  'kubernetes',
+  'limits',
+  'menu_events',
+  'namespace',
+  'netpol',
+  'nodes',
+  'ns',
+  'pod',
+  'psp',
+  'pv',
+  'pvc',
+  'quota',
+  'rb',
+  'role',
+  'sa',
+  'sc',
+  'secret',
+  'service',
+  'Storage',
+  'sts',
+  'svc',
+  'usergroup',
+  'vol',
+  'workload',
+]);
+
+/** 菜单图标解析：svgicon 优先（Kuboard 专有图标），其次 Element Plus 图标名。 */
+export function resolveMenuIcon(
+  meta?: MenuMeta,
+): Component | string | undefined {
+  if (!meta) {
+    return undefined;
+  }
+  if (meta.svgicon && KB_SVG_ICONS.has(meta.svgicon)) {
+    return `svg:kb-${meta.svgicon}`;
+  }
+  if (meta.icon) {
+    return EL_ICON_MAP[meta.icon] ?? Square;
+  }
+  if (meta.svgicon) {
+    return Square;
+  }
+  return undefined;
+}
+
+/**
+ * 组件路径解析：K8s 资源类路由统一落到「通用资源页」。
+ *
+ * 原版每个 K8s 资源有独立组件（/k8s/api/nodes/index …），
+ * vben 化后收敛成一套 schema 驱动的通用页（list / detail / edit），
+ * 覆盖 100+ 资源类型 ⇒ 菜单里所有 /k8s/** 组件都指到它。
+ *
+ * ⚠️ 非 /k8s/** 的业务页保持后端下发的 component 路径原样
+ *    （页面文件路径必须与后端 component 一致，否则 vben 回落 404）。
+ */
+/**
+ * 已实现页面的组件清单（views 目录的静态 glob）。
+ *
+ * ⚠️ 后端菜单里有一批 component 虽然以 /k8s/ 开头，但**不是 k8s 资源列表页**：
+ *    Helm 面（/k8s/helm/**）、Pod 终端与日志（/k8s/api/pods/terminal/**）、资源全景图
+ *    （/k8s/resourceMap/index）…… 若一律改写成通用资源页 ⇒ 语义错（helm 列表页会变成
+ *    「资源表」）。⇒ 命中已实现页面时保持原 component 路径不变。
+ */
+const VIEW_GLOB = import.meta.glob('../views/**/*.vue');
+
+function hasDedicatedPage(component: string): boolean {
+  return Object.keys(VIEW_GLOB).includes(`../views${component}.vue`);
+}
+
+export function resolveComponentPath(component: string, path: string): string {
+  if (!component.startsWith('/k8s/')) {
+    return component;
+  }
+  // 已有专门实现页面 ⇒ 保持原路径（Helm / 终端 / 资源全景图等）
+  if (hasDedicatedPage(component)) {
+    return component;
+  }
+  if (/\/edit(\/|$)/.test(path)) {
+    return '/k8s/resource/edit';
+  }
+  if (/\/:name(\/|$)/.test(path)) {
+    return '/k8s/resource/detail';
+  }
+  if (/\/(add|new|create)(\/|$)/.test(path)) {
+    return '/k8s/resource/create';
+  }
+  return '/k8s/resource/index';
+}
+
+/**
+ * 族 A 资源页判定：/k8s/{api 组}/{资源}（两段、无路径参数）。
+ *
+ * 族 B（/k8s/:clusterId/...）自带 create 路由吗？—— 没有：
+ * 后端菜单里与 create 相关的只有 /cluster/clusters/create
+ * ⇒ 资源页上的「新增XXX」按钮无处可去 ⇒ 前端按「资源页路径 + /create」补一条。
+ */
+function isFamilyAResourcePage(path: string): boolean {
+  return /^\/k8s\/[^/:]+\/[^/:]+$/.test(path);
+}
+
+/** 收集整棵树里「带 component 的节点」的 path 集合。 */
+function collectPagePaths(nodes: MenuNode[], acc = new Set<string>()) {
+  for (const node of nodes ?? []) {
+    if (node?.component) {
+      acc.add(node.path);
+    }
+    if (node?.children?.length) {
+      collectPagePaths(node.children, acc);
+    }
+  }
+  return acc;
+}
+
+/**
+ * Kuboard 菜单树 → vben 路由记录（RouteRecordStringComponent）。
+ *
+ * vben 的 backend 权限模式期望的格式与 Kuboard 菜单**几乎同构**
+ * （path / name / component 字符串 / meta / children）⇒ 这里只做两处语义翻译：
+ *
+ * ① **同路径归并**（沿用旧前端的既定口径）：后端菜单里同一个 path 可能同时有
+ *    「菜单分组」（无 component）与「页面」（有 component）两个节点
+ *    （例：/k8s/api/nodes 既是「节点与运行时」分组，又是「节点」资源页）。
+ *    vue-router 同路径先注册者胜 ⇒ 分组会遮蔽页面（实测：页面渲染成空白/404）。
+ *    ⇒ 保留**带 component 的那个**，丢弃同路径的分组节点（其子页面挪到同级）。
+ *
+ * ② **页面节点的 children 拍平成同级**：vben 的 generateAccessible 会给
+ *    「有 children 的路由」自动加 redirect = 第一个子路由，而 Kuboard 的页面节点
+ *    自己挂着详情/编辑子路由 ⇒ 访问列表页会被劫持到详情路由
+ *    （实测 /k8s/api/nodes → /k8s/:clusterId/api/:version/nodes/:name）。
+ *    后端菜单里这 59 个页面节点的 children **全部 isHide**（详情/编辑页），
+ *    拍平后可见菜单结构不变 ⇒ 副作用为零。
+ */
+export function convertKuboardMenu(
+  nodes: MenuNode[] = [],
+): RouteRecordStringComponent[] {
+  const pagePaths = collectPagePaths(nodes);
+
+  const convert = (list: MenuNode[]): RouteRecordStringComponent[] => {
+    const out: RouteRecordStringComponent[] = [];
+
+    for (const node of list) {
+      // ⚠️ 后端菜单里**存在没有 name 的节点**（菜单分组、以及 /config/systemconfigs、
+      // /config/license 这类页）。早前这里写的是 `if (!node?.path || !node?.name) continue;`
+      // ⇒ 无名节点被**整棵跳过**（连它的 children 都不再递归），
+      // 后果是 namespaced 类资源页（namespaces/limitranges/resourcequotas/serviceaccounts，
+      // 它们挂在无名分组 `/k8s/api/namespaces` 下）与 config 页**根本没有注册路由** ⇒ 访问即 404。
+      // ⇒ 现在只要求 path；name 缺失时按路径生成稳定名。
+      if (!node?.path) continue;
+      const routeName =
+        node.name || `kb-${node.path.replaceAll(/[^a-zA-Z0-9]+/g, '-')}`;
+
+      // ① 同路径归并：这个分组路径已有真正的页面 ⇒ 分组让位
+      if (!node.component && pagePaths.has(node.path)) {
+        if (node.children?.length) {
+          out.push(...convert(node.children));
+        }
+        continue;
+      }
+
+      const meta = node.meta ?? {};
+      const route: RouteRecordStringComponent = {
+        meta: {
+          activeMenu: meta.activeMenu,
+          hideInBreadcrumb: meta.isHide === true,
+          hideInMenu: meta.isHide === true,
+          hideInTab: meta.isHide === true,
+          icon: resolveMenuIcon(meta),
+          keepAlive: meta.isKeepAlive === true,
+          // isFull（原版语义：整屏页不套主布局）⇒ vben 的 noBasicLayout：
+          // generateAccessible 见到 noBasicLayout 会把该路由作为**顶层路由**挂载，
+          // 不进 BasicLayout（Pod 终端 / 日志页需要整屏高度）。
+          noBasicLayout: meta.isFull === true,
+          order: meta.level,
+          title: meta.title ?? node.name,
+          titleEn: meta.titleEn,
+        },
+        component: node.component ?? '',
+        name: routeName,
+        path: node.path,
+      } as RouteRecordStringComponent;
+
+      if (node.component) {
+        route.component = resolveComponentPath(node.component, node.path);
+
+        // ③ 族 A 资源页补「新增」路由（后端菜单里没有 k8s 新建页）
+        if (isFamilyAResourcePage(node.path)) {
+          out.push({
+            meta: {
+              hideInBreadcrumb: true,
+              hideInMenu: true,
+              hideInTab: true,
+              title: `新增${(route.meta as any)?.title ?? ''}`,
+            },
+            component: '/k8s/resource/create',
+            name: `${routeName}-create`,
+            path: `${node.path}/create`,
+          } as RouteRecordStringComponent);
+        }
+
+        // ② 页面节点的 children 拍平成同级
+        if (node.children?.length) {
+          out.push(route, ...convert(node.children));
+          continue;
+        }
+      } else if (node.children?.length) {
+        // 分组节点（无 component）保留层级 ⇒ 侧边菜单的嵌套结构靠它
+        route.children = convert(node.children);
+      }
+
+      out.push(route);
+    }
+
+    return out;
+  };
+
+  return convert(nodes);
+}

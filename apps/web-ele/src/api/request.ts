@@ -1,25 +1,56 @@
-/**
- * 该文件可自行根据业务逻辑进行调整
- */
 import type { RequestClientOptions } from '@vben/request';
 
 import { useAppConfig } from '@vben/hooks';
 import { preferences } from '@vben/preferences';
-import {
-  authenticateResponseInterceptor,
-  defaultResponseInterceptor,
-  errorMessageResponseInterceptor,
-  RequestClient,
-} from '@vben/request';
+import { RequestClient } from '@vben/request';
 import { useAccessStore } from '@vben/stores';
 
-import { ElMessage } from 'element-plus';
-
-import { useAuthStore } from '#/store';
-
-import { refreshTokenApi } from './core';
-
 const { apiURL } = useAppConfig(import.meta.env, import.meta.env.PROD);
+
+/**
+ * Kuboard 统一响应信封（与后端 pkg/response.Response 一一对应）。
+ *
+ * 成功：{ code: 200, data: ... }
+ * 业务失败：{ code: 401|4xx|5xx, message: '...' }（HTTP 仍是 200）
+ */
+export interface KuboardResponse<T = unknown> {
+  code: number;
+  data?: T;
+  exception?: string;
+  message?: string;
+  timestamp: string;
+}
+
+/** 响应码常量（与前端原实现 Rc 保持一致）。 */
+export const Rc = {
+  ERROR: 500,
+  OVERDUE: 401,
+  SUCCESS: 200,
+} as const;
+
+/** 业务错误：由响应信封的 code 判定。 */
+export class KuboardApiError extends Error {
+  /** 信封里的 code（401 表示令牌过期）。 */
+  readonly code: number;
+  /** 信封里的 data 段（如 login 400 的 { mfaRequired: true }），供调用方分支判定。 */
+  readonly data?: unknown;
+
+  constructor(code: number, message: string, data?: unknown) {
+    super(message);
+    this.code = code;
+    this.data = data;
+    this.name = 'KuboardApiError';
+  }
+}
+
+/** 令牌失效回调（由 store/auth 注册：清令牌 + 回登录页）。 */
+let unauthorizedHandler: (() => Promise<void> | void) | null = null;
+
+export function setUnauthorizedHandler(
+  fn: (() => Promise<void> | void) | null,
+) {
+  unauthorizedHandler = fn;
+}
 
 function createRequestClient(baseURL: string, options?: RequestClientOptions) {
   const client = new RequestClient({
@@ -27,87 +58,68 @@ function createRequestClient(baseURL: string, options?: RequestClientOptions) {
     baseURL,
   });
 
-  /**
-   * 重新认证逻辑
-   */
-  async function doReAuthenticate() {
-    console.warn('Access token or refresh token is invalid or expired. ');
-    const accessStore = useAccessStore();
-    const authStore = useAuthStore();
-    accessStore.setAccessToken(null);
-    if (
-      preferences.app.loginExpiredMode === 'modal' &&
-      accessStore.isAccessChecked
-    ) {
-      accessStore.setLoginExpired(true);
-    } else {
-      await authStore.logout();
-    }
-  }
-
-  /**
-   * 刷新token逻辑
-   */
-  async function doRefreshToken() {
-    const accessStore = useAccessStore();
-    const resp = await refreshTokenApi();
-    const newToken = resp.data;
-    accessStore.setAccessToken(newToken);
-    return newToken;
-  }
-
-  function formatToken(token: null | string) {
-    return token ? `Bearer ${token}` : null;
-  }
-
-  // 请求头处理
+  // 请求头：Bearer 令牌 + 语言
   client.addRequestInterceptor({
     fulfilled: async (config) => {
       const accessStore = useAccessStore();
-
-      config.headers.Authorization = formatToken(accessStore.accessToken);
+      const token = accessStore.accessToken;
+      if (token) {
+        config.headers.Authorization = `Bearer ${token}`;
+      }
       config.headers['Accept-Language'] = preferences.app.locale;
       return config;
     },
   });
 
-  // 处理返回的响应数据格式
-  client.addResponseInterceptor(
-    defaultResponseInterceptor({
-      codeField: 'code',
-      dataField: 'data',
-      successCode: 0,
-    }),
-  );
-
-  // token过期的处理
-  client.addResponseInterceptor(
-    authenticateResponseInterceptor({
-      client,
-      doReAuthenticate,
-      doRefreshToken,
-      enableRefreshToken: preferences.app.enableRefreshToken,
-      formatToken,
-    }),
-  );
-
-  // 通用的错误处理,如果没有进入上面的错误处理逻辑，就会进入这里
-  client.addResponseInterceptor(
-    errorMessageResponseInterceptor((msg: string, error) => {
-      // 这里可以根据业务进行定制,你可以拿到 error 内的信息进行定制化处理，根据不同的 code 做不同的提示，而不是直接使用 message.error 提示 msg
-      // 当前mock接口返回的错误字段是 error 或者 message
-      const responseData = error?.response?.data ?? {};
-      const errorMessage = responseData?.error ?? responseData?.message ?? '';
-      // 如果没有错误信息，则会根据状态码进行提示
-      ElMessage.error(errorMessage || msg);
-    }),
-  );
+  // 响应信封拆解 + 401 处理
+  client.addResponseInterceptor({
+    fulfilled: async (response) => {
+      const { config, data: body, status } = response;
+      if (config.responseReturn === 'raw') {
+        return response;
+      }
+      if (status >= 200 && status < 300) {
+        const envelope = body as KuboardResponse;
+        const code = envelope?.code;
+        if (code === undefined || code === null) {
+          // ⚠️ **非 Kuboard 信封**：/k8s-api/:clusterId/* 代理把请求原样转给 apiserver，
+          // 返回的是**原生 Kubernetes JSON**（{ kind: 'NodeList', items: [...] }），
+          // 没有 code 字段 ⇒ 不能按信封拆（否则整页取数静默失败、表格永远空）。
+          // Kuboard 自家端点的信封一定带 code ⇒ 用「有无 code」区分两者是安全的。
+          return body;
+        }
+        if (code === Rc.SUCCESS) {
+          return config.responseReturn === 'body' ? body : envelope.data;
+        }
+        // HTTP 200 + code 401 ⇒ 令牌过期（Kuboard 的 OVERDUE 语义）
+        if (code === Rc.OVERDUE) {
+          await unauthorizedHandler?.();
+        }
+        throw new KuboardApiError(
+          code ?? Rc.ERROR,
+          envelope?.message ?? '请求失败',
+          envelope?.data,
+        );
+      }
+      throw new KuboardApiError(status, `HTTP ${status}`);
+    },
+    rejected: async (error) => {
+      // HTTP 401 ⇒ 令牌无效/过期
+      if (error?.response?.status === 401) {
+        await unauthorizedHandler?.();
+      }
+      throw error;
+    },
+  });
 
   return client;
 }
 
+/** 业务请求客户端：自动拆信封、抛 KuboardApiError。 */
 export const requestClient = createRequestClient(apiURL, {
   responseReturn: 'data',
+  timeout: 30_000,
 });
 
+/** 裸请求客户端（不拆信封，用于文件下载等）。 */
 export const baseRequestClient = new RequestClient({ baseURL: apiURL });

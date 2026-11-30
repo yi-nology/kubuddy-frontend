@@ -1,0 +1,208 @@
+/**
+ * Element Plus **按需引入**注册表（本项目 element-plus 引入的唯一真相源）。
+ *
+ * 为什么要按需：
+ * - 全量 `app.use(ElementPlus)` 会把 122 个组件全部打进首屏：实测首屏
+ *   element-plus 约 **1.1MB 原始体积**（es 466KB + button 397KB + tree-select/date-picker/
+ *   tooltip/select-v2/motion 等子块），而我们模板实际只用到 **31 个**；
+ * - 全量引入还会掩盖「Element Plus 未全局注册」这类问题：未解析的 `<el-xxx>`
+ *   在生产构建里被剥掉告警，控制台 0 报错也掩盖不了（ISSUE-072 ② 的假绿）。
+ *
+ * 纪律：
+ * 1. 模板里新增 `<el-xxx>` **必须**在这里登记 ——
+ *    `tools/kb_ep_registry_check.mjs` 会在构建前比对，缺一个就红；
+ * 2. `v-loading` 指令要单独注册（原先靠 `app.use(ElementPlus)` 顺带注册）；
+ * 3. 编程式 API（ElMessage / ElMessageBox / ElNotification）从本模块导出，
+ *    **不要从 'element-plus' 根入口 import** —— 根入口会把整库拉回首屏
+ *    （构建期门禁同样会拦）。
+ * 4. 类型导入（`import type ... from 'element-plus'`）不受此限：编译期即被擦除。
+ */
+import type { App } from 'vue';
+
+import { ElAlert } from 'element-plus/es/components/alert/index';
+import { ElBadge } from 'element-plus/es/components/badge/index';
+import { ElButton } from 'element-plus/es/components/button/index';
+import { ElCard } from 'element-plus/es/components/card/index';
+import {
+  ElCheckbox,
+  ElCheckboxGroup,
+} from 'element-plus/es/components/checkbox/index';
+import { ElCol } from 'element-plus/es/components/col/index';
+import { ElConfigProvider } from 'element-plus/es/components/config-provider/index';
+import { ElDatePicker } from 'element-plus/es/components/date-picker/index';
+import {
+  ElDescriptions,
+  ElDescriptionsItem,
+} from 'element-plus/es/components/descriptions/index';
+import { ElDialog } from 'element-plus/es/components/dialog/index';
+import { ElDivider } from 'element-plus/es/components/divider/index';
+import { ElDrawer } from 'element-plus/es/components/drawer/index';
+import { ElEmpty } from 'element-plus/es/components/empty/index';
+import { ElForm, ElFormItem } from 'element-plus/es/components/form/index';
+import { ElIcon } from 'element-plus/es/components/icon/index';
+import { ElImage } from 'element-plus/es/components/image/index';
+import { ElInputNumber } from 'element-plus/es/components/input-number/index';
+import { ElInput } from 'element-plus/es/components/input/index';
+import { vLoading as ElLoadingDirective } from 'element-plus/es/components/loading/index';
+import { ElPagination } from 'element-plus/es/components/pagination/index';
+import { ElPopover } from 'element-plus/es/components/popover/index';
+import { ElRadio, ElRadioGroup } from 'element-plus/es/components/radio/index';
+import { ElRow } from 'element-plus/es/components/row/index';
+import { ElOption, ElSelect } from 'element-plus/es/components/select/index';
+import { ElSkeleton } from 'element-plus/es/components/skeleton/index';
+import { ElStep, ElSteps } from 'element-plus/es/components/steps/index';
+import { ElSwitch } from 'element-plus/es/components/switch/index';
+import { ElTable, ElTableColumn } from 'element-plus/es/components/table/index';
+import { ElTabPane, ElTabs } from 'element-plus/es/components/tabs/index';
+import { ElTag } from 'element-plus/es/components/tag/index';
+import { ElTooltip } from 'element-plus/es/components/tooltip/index';
+import { ElTree } from 'element-plus/es/components/tree/index';
+import { ElUpload } from 'element-plus/es/components/upload/index';
+
+import 'element-plus/es/components/message/style/css';
+import 'element-plus/es/components/message-box/style/css';
+import 'element-plus/es/components/notification/style/css';
+import 'element-plus/es/components/alert/style/css';
+import 'element-plus/es/components/badge/style/css';
+import 'element-plus/es/components/button/style/css';
+import 'element-plus/es/components/card/style/css';
+import 'element-plus/es/components/checkbox/style/css';
+import 'element-plus/es/components/col/style/css';
+import 'element-plus/es/components/config-provider/style/css';
+import 'element-plus/es/components/date-picker/style/css';
+import 'element-plus/es/components/descriptions/style/css';
+import 'element-plus/es/components/dialog/style/css';
+import 'element-plus/es/components/divider/style/css';
+import 'element-plus/es/components/drawer/style/css';
+import 'element-plus/es/components/empty/style/css';
+import 'element-plus/es/components/form/style/css';
+import 'element-plus/es/components/icon/style/css';
+import 'element-plus/es/components/image/style/css';
+import 'element-plus/es/components/input/style/css';
+import 'element-plus/es/components/input-number/style/css';
+import 'element-plus/es/components/pagination/style/css';
+import 'element-plus/es/components/popover/style/css';
+import 'element-plus/es/components/radio/style/css';
+import 'element-plus/es/components/row/style/css';
+import 'element-plus/es/components/select/style/css';
+import 'element-plus/es/components/skeleton/style/css';
+import 'element-plus/es/components/steps/style/css';
+import 'element-plus/es/components/switch/style/css';
+import 'element-plus/es/components/table/style/css';
+import 'element-plus/es/components/tabs/style/css';
+import 'element-plus/es/components/tag/style/css';
+import 'element-plus/es/components/tooltip/style/css';
+import 'element-plus/es/components/tree/style/css';
+import 'element-plus/es/components/upload/style/css';
+import 'element-plus/es/components/loading/style/css';
+
+export { ElMessageBox } from 'element-plus/es/components/message-box/index';
+export { ElMessage } from 'element-plus/es/components/message/index';
+export { ElNotification } from 'element-plus/es/components/notification/index';
+
+/** 组件按需导出（页面若要在脚本里直接用某个组件，从这里取，不要从 'element-plus' 根入口取）。 */
+export {
+  ElAlert,
+  ElBadge,
+  ElButton,
+  ElCard,
+  ElCheckbox,
+  ElCheckboxGroup,
+  ElCol,
+  ElConfigProvider,
+  ElDatePicker,
+  ElDescriptions,
+  ElDescriptionsItem,
+  ElDialog,
+  ElDivider,
+  ElDrawer,
+  ElEmpty,
+  ElForm,
+  ElFormItem,
+  ElIcon,
+  ElImage,
+  ElInput,
+  ElInputNumber,
+  ElOption,
+  ElPagination,
+  ElPopover,
+  ElRadio,
+  ElRadioGroup,
+  ElRow,
+  ElSelect,
+  ElSkeleton,
+  ElStep,
+  ElSteps,
+  ElSwitch,
+  ElTable,
+  ElTableColumn,
+  ElTabPane,
+  ElTabs,
+  ElTag,
+  ElTooltip,
+  ElTree,
+  ElUpload,
+};
+
+/** 已注册的组件清单（构建期门禁比对的唯一真相源）。 */
+export const EP_COMPONENTS = {
+  ElAlert,
+  ElBadge,
+  ElButton,
+  ElCard,
+  ElCheckbox,
+  ElCheckboxGroup,
+  ElCol,
+  ElConfigProvider,
+  ElDatePicker,
+  ElDescriptions,
+  ElDescriptionsItem,
+  ElDialog,
+  ElDivider,
+  ElDrawer,
+  ElEmpty,
+  ElForm,
+  ElFormItem,
+  ElIcon,
+  ElImage,
+  ElInput,
+  ElInputNumber,
+  ElOption,
+  ElPagination,
+  ElPopover,
+  ElRadio,
+  ElRadioGroup,
+  ElRow,
+  ElSelect,
+  ElSkeleton,
+  ElStep,
+  ElSteps,
+  ElSwitch,
+  ElTabPane,
+  ElTable,
+  ElTableColumn,
+  ElTabs,
+  ElTag,
+  ElTooltip,
+  ElTree,
+  ElUpload,
+} as const;
+
+/** 组件名列表（PascalCase）。 */
+export const EP_COMPONENT_NAMES = Object.keys(EP_COMPONENTS);
+
+/**
+ * 注册到 app 上：组件 + v-loading 指令。
+ *
+ * ⚠️ 必须全局注册：vben 自带的 ele 适配器只把 Element Plus 组件注册进
+ * **表单 schema 的共享状态**（globalShareState），从不注册到 app 上；
+ * 而 Kuboard 的业务页面大量使用 `<el-table>/<el-form>/<el-select>` 等标签，
+ * 不注册就会渲染成**未解析的自定义元素**（DOM 里出现字面量 `<el-xxx>` 标签）。
+ */
+export function registerElementPlus(app: App) {
+  for (const [name, component] of Object.entries(EP_COMPONENTS)) {
+    app.component(name, component);
+  }
+  // v-loading 指令（原 app.use(ElementPlus) 顺带注册的那一个）
+  app.directive('loading', ElLoadingDirective);
+}

@@ -33,22 +33,16 @@ import { defineAsyncComponent, defineComponent, h, ref } from 'vue';
 import { ApiComponent, globalShareState, IconPicker } from '@vben/common-ui';
 import { $t } from '@vben/locales';
 
-import { ElNotification } from 'element-plus';
+import { ElNotification } from '#/adapter/element-plus';
 
 type ElTreeSelectSchemaProps = InstanceType<typeof ElTreeSelectType>['$props'];
 type ElTimePickerSchemaProps = InstanceType<typeof ElTimePickerType>['$props'];
 
 const ElButton = defineAsyncComponent(() =>
-  Promise.all([
-    import('element-plus/es/components/button/index'),
-    import('element-plus/es/components/button/style/css'),
-  ]).then(([res]) => res.ElButton),
+  import('#/adapter/element-plus').then((res) => res.ElButton),
 );
 const ElCheckbox = defineAsyncComponent(() =>
-  Promise.all([
-    import('element-plus/es/components/checkbox/index'),
-    import('element-plus/es/components/checkbox/style/css'),
-  ]).then(([res]) => res.ElCheckbox),
+  import('#/adapter/element-plus').then((res) => res.ElCheckbox),
 );
 const ElCheckboxButton = defineAsyncComponent(() =>
   Promise.all([
@@ -63,10 +57,7 @@ const ElCheckboxGroup = defineAsyncComponent(() =>
   ]).then(([res]) => res.ElCheckboxGroup),
 );
 const ElDatePicker = defineAsyncComponent(() =>
-  Promise.all([
-    import('element-plus/es/components/date-picker/index'),
-    import('element-plus/es/components/date-picker/style/css'),
-  ]).then(([res]) => res.ElDatePicker),
+  import('#/adapter/element-plus').then((res) => res.ElDatePicker),
 );
 const ElDivider = defineAsyncComponent(() =>
   Promise.all([
@@ -75,16 +66,10 @@ const ElDivider = defineAsyncComponent(() =>
   ]).then(([res]) => res.ElDivider),
 );
 const ElInput = defineAsyncComponent(() =>
-  Promise.all([
-    import('element-plus/es/components/input/index'),
-    import('element-plus/es/components/input/style/css'),
-  ]).then(([res]) => res.ElInput),
+  import('#/adapter/element-plus').then((res) => res.ElInput),
 );
 const ElInputNumber = defineAsyncComponent(() =>
-  Promise.all([
-    import('element-plus/es/components/input-number/index'),
-    import('element-plus/es/components/input-number/style/css'),
-  ]).then(([res]) => res.ElInputNumber),
+  import('#/adapter/element-plus').then((res) => res.ElInputNumber),
 );
 const ElRadio = defineAsyncComponent(() =>
   Promise.all([
@@ -117,10 +102,7 @@ const ElSpace = defineAsyncComponent(() =>
   ]).then(([res]) => res.ElSpace),
 );
 const ElSwitch = defineAsyncComponent(() =>
-  Promise.all([
-    import('element-plus/es/components/switch/index'),
-    import('element-plus/es/components/switch/style/css'),
-  ]).then(([res]) => res.ElSwitch),
+  import('#/adapter/element-plus').then((res) => res.ElSwitch),
 );
 const ElTimePicker = defineAsyncComponent(() =>
   Promise.all([

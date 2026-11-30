@@ -1,0 +1,300 @@
+<script setup lang="ts">
+import type { KuboardUser } from '#/api/core/auth';
+import type { AuthColumn } from '#/components/auth-column';
+
+/**
+ * 用户列表（对应原版 auth/users/index.vue）。
+ *
+ * 原版版式：过滤卡（来源 / 编号 / 用户名 / 用户状态 / 创建时间）+ 查询 / 重置 / 展开；
+ * 工具栏：新增用户 / 批量删除用户；表格列：来源 | 编号 | 用户名 | 姓名 | 邮箱 |
+ * 用户状态 | MFA | 创建时间 | 操作（编辑 / 重置密码 / 重置 MFA / 删除）；
+ * 列设置里还有「账号设置 ▸ 失效日期」与「登录与安全 ▸ 最近登录时间 / 密码尝试时间 /
+ * 尝试次数 / 密码失效日期」等可开关列。
+ */
+import { onMounted, ref } from 'vue';
+import { useRouter } from 'vue-router';
+
+import { ElMessage, ElMessageBox } from '#/adapter/element-plus';
+import { deleteUsers, listUsers, resetUserMfa } from '#/api/core/auth';
+import AuthListPage from '#/components/AuthListPage.vue';
+
+defineOptions({ name: 'AuthUsers' });
+
+const router = useRouter();
+
+const source = ref('dao');
+const uid = ref('');
+const username = ref('');
+const status = ref('');
+const createRange = ref<any>([]);
+const rows = ref<any[]>([]);
+const total = ref(0);
+const loading = ref(false);
+
+const columns: AuthColumn[] = [
+  { field: 'source', title: '来源', width: 120 },
+  { field: 'uid', title: '编号', width: 150 },
+  { field: 'name', title: '用户名', width: 150 },
+  { field: 'fullName', title: '姓名', width: 130 },
+  { field: 'email', title: '邮箱', width: 200 },
+  { field: 'status', title: '用户状态', width: 120 },
+  { field: 'mfa', title: 'MFA', width: 100 },
+  { field: 'expiryDate', title: '失效日期', width: 180 },
+  { field: 'lastLoginTime', title: '最近登录时间', width: 180 },
+  { field: 'passwordTryTime', title: '密码尝试时间', width: 180 },
+  { field: 'passwordTryCount', title: '尝试次数', width: 110 },
+  { field: 'passwordExpiryDate', title: '密码失效日期', width: 180 },
+  { field: 'createdAt', title: '创建时间', width: 180 },
+];
+
+/** 空值占位（对齐原版「--」）。 */
+function dash(v: any): string {
+  return v === undefined || v === null || v === '' ? '--' : String(v);
+}
+
+function sourceText(s?: string): string {
+  if (s === 'dao') return '内建用户库';
+  if (s === 'oidc') return 'OIDC';
+  return s ?? '--';
+}
+
+function statusText(s?: string): string {
+  if (s === 'enabled') return '已启用';
+  if (s === 'disabled') return '已禁用';
+  if (s === 'not_login') return '未登录';
+  return s ?? '--';
+}
+
+function toRow(u: KuboardUser) {
+  const meta = u?.metadata ?? {};
+  const spec = u?.spec ?? {};
+  const st = u?.status ?? {};
+  return {
+    __raw: u,
+    createdAt: dash(meta.createTime),
+    email: dash(spec.email),
+    expiryDate: dash(spec.userExpiryDate),
+    fullName: dash(spec.fullName),
+    lastLoginTime: dash(st.lastLoginTime),
+    mfa: st.mfaEnabled ? '已绑定' : 'N/A',
+    name: dash(meta.name),
+    passwordExpiryDate: dash(st.passwordExpiryDate),
+    passwordTryCount: dash(st.passwordTryCount),
+    passwordTryTime: dash(st.passwordTryTime),
+    source: sourceText(spec.source),
+    status: statusText(st.status),
+    uid: dash(meta.uid),
+  };
+}
+
+async function load() {
+  loading.value = true;
+  try {
+    const res: any = await listUsers({
+      pageNum: 1,
+      pageSize: 100,
+      source: source.value || undefined,
+      status: status.value || undefined,
+      uid: uid.value || undefined,
+      username: username.value || undefined,
+    });
+    const list = (res?.list ?? []) as KuboardUser[];
+    rows.value = list.map((u) => toRow(u));
+    total.value = Number(res?.total ?? list.length);
+  } catch {
+    rows.value = [];
+    total.value = 0;
+  } finally {
+    loading.value = false;
+  }
+}
+
+function onReset() {
+  source.value = 'dao';
+  uid.value = '';
+  username.value = '';
+  status.value = '';
+  createRange.value = [];
+  load();
+}
+
+async function onBatchDelete(records: any[]) {
+  if (!records?.length) {
+    ElMessage.warning('请先选择要删除的用户');
+    return;
+  }
+  try {
+    await ElMessageBox.confirm(
+      `确认删除选中的 ${records.length} 个用户吗？`,
+      '确认',
+      { type: 'warning' },
+    );
+  } catch {
+    return;
+  }
+  await deleteUsers(records.map((r) => r.uid));
+  ElMessage.success('删除成功');
+  load();
+}
+
+async function onDelete(row: any) {
+  try {
+    await ElMessageBox.confirm(`确认删除用户「${row.name}」吗？`, '确认', {
+      type: 'warning',
+    });
+  } catch {
+    return;
+  }
+  await deleteUsers([row.uid]);
+  ElMessage.success('删除成功');
+  load();
+}
+
+async function onResetMfa(row: any) {
+  await resetUserMfa(row.uid);
+  ElMessage.success('重置 MFA 成功');
+  load();
+}
+
+onMounted(load);
+</script>
+
+<template>
+  <AuthListPage
+    add-text="新增用户"
+    batch-delete-text="批量删除用户"
+    :columns="columns"
+    :data="rows"
+    detail-title="用户详情"
+    :loading="loading"
+    :total="total"
+    @add="ElMessage.info('新增用户表单待接入')"
+    @batch-delete="onBatchDelete"
+    @delete="onDelete"
+    @edit="(row: any) => router.push(`/auth/users/${row.uid}`)"
+    @refresh="load"
+    @reset="onReset"
+  >
+    <template #filters>
+      <span class="fl">来源 :</span>
+      <el-select v-model="source" class="w-200" size="small">
+        <el-option label="内建用户库" value="dao" />
+        <el-option label="OIDC" value="oidc" />
+      </el-select>
+      <span class="fl">编号 :</span>
+      <el-input
+        v-model="uid"
+        class="w-220"
+        placeholder="请输入编号"
+        size="small"
+      />
+      <span class="fl">用户名 :</span>
+      <el-input
+        v-model="username"
+        class="w-220"
+        placeholder="请输入用户名"
+        size="small"
+      />
+      <span class="fl">用户状态 :</span>
+      <el-select
+        v-model="status"
+        class="w-180"
+        placeholder="请选择用户状态"
+        size="small"
+      >
+        <el-option label="已启用" value="enabled" />
+        <el-option label="已禁用" value="disabled" />
+        <el-option label="未登录" value="not_login" />
+      </el-select>
+    </template>
+
+    <template #filters-extra>
+      <span class="fl">用户状态 :</span>
+      <el-select
+        v-model="status"
+        class="w-180"
+        placeholder="请选择用户状态"
+        size="small"
+      >
+        <el-option label="已启用" value="enabled" />
+        <el-option label="已禁用" value="disabled" />
+        <el-option label="未登录" value="not_login" />
+      </el-select>
+      <span class="fl">创建时间 :</span>
+      <el-date-picker
+        v-model="createRange"
+        class="w-300"
+        end-placeholder="结束日期"
+        range-separator="至"
+        start-placeholder="开始日期"
+        size="small"
+        type="datetimerange"
+      />
+    </template>
+
+    <template #action="{ row }">
+      <span class="link" @click.stop="router.push(`/auth/users/${row.uid}`)"
+        >编辑</span
+      >
+      <span class="link" @click.stop="onResetMfa(row)">重置密码</span>
+      <span class="link" @click.stop="onResetMfa(row)">重置 MFA</span>
+      <span class="link danger" @click.stop="onDelete(row)">删除</span>
+    </template>
+
+    <template #detail="{ row }">
+      <el-descriptions :column="1" border size="small">
+        <el-descriptions-item label="用户名">
+          {{ row?.name ?? '--' }}
+        </el-descriptions-item>
+        <el-descriptions-item label="姓名">
+          {{ row?.fullName ?? '--' }}
+        </el-descriptions-item>
+        <el-descriptions-item label="邮箱">
+          {{ row?.email ?? '--' }}
+        </el-descriptions-item>
+        <el-descriptions-item label="用户状态">
+          {{ row?.status ?? '--' }}
+        </el-descriptions-item>
+        <el-descriptions-item label="MFA">
+          {{ row?.mfa ?? '--' }}
+        </el-descriptions-item>
+        <el-descriptions-item label="创建时间">
+          {{ row?.createdAt ?? '--' }}
+        </el-descriptions-item>
+      </el-descriptions>
+    </template>
+  </AuthListPage>
+</template>
+
+<style scoped lang="scss">
+.fl {
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+}
+
+.w-180 {
+  width: 180px;
+}
+
+.w-200 {
+  width: 200px;
+}
+
+.w-220 {
+  width: 220px;
+}
+
+.w-300 {
+  width: 300px;
+}
+
+.link {
+  margin-right: 10px;
+  color: var(--el-color-primary);
+  cursor: pointer;
+
+  &.danger {
+    color: var(--el-color-danger);
+  }
+}
+</style>

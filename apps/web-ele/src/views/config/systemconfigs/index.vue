@@ -1,0 +1,72 @@
+<script setup lang="ts">
+/** 系统配置列表。 */
+import { onMounted, ref } from 'vue';
+
+import { useVbenVxeGrid } from '#/adapter/vxe-table';
+import { requestClient } from '#/api/request';
+
+defineOptions({ name: 'SystemConfigs' });
+
+const loading = ref(false);
+
+function toRow(c: any) {
+  return {
+    __raw: c,
+    name: c?.metadata?.name ?? '',
+    targetType: c?.spec?.targetType ?? '',
+    uid: c?.metadata?.uid ?? '',
+    updatedAt: c?.metadata?.updateTime ?? '',
+  };
+}
+
+const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
+  gridOptions: {
+    columns: [
+      { field: 'name', title: '名称', width: 220 },
+      { field: 'uid', title: 'UID', width: 160 },
+      { field: 'targetType', title: '类型', width: 320 },
+      { field: 'updatedAt', title: '更新时间', width: 220 },
+    ],
+    data: [],
+    height: 'auto',
+    pagerConfig: { pageSize: 20, pageSizes: [10, 20, 50, 100] },
+  },
+});
+
+async function load() {
+  loading.value = true;
+  try {
+    const res: any = await requestClient.get<any[]>(
+      '/api/config.kuboard.cn/v4/system-config',
+    );
+    gridApi.setGridOptions({
+      data: (res ?? []).map((item: any) => toRow(item)),
+    });
+  } catch {
+    gridApi.setGridOptions({ data: [] });
+  } finally {
+    loading.value = false;
+  }
+}
+
+onMounted(load);
+</script>
+
+<template>
+  <div v-loading="loading" class="page">
+    <div class="toolbar">
+      <el-button type="primary" @click="load">刷新</el-button>
+    </div>
+    <Grid />
+  </div>
+</template>
+
+<style scoped>
+.page {
+  padding: 12px;
+}
+
+.toolbar {
+  margin-bottom: 12px;
+}
+</style>

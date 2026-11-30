@@ -16,11 +16,12 @@
   },
   "type": "module",
   "scripts": {
+    "dev": "pnpm vite --mode development",
     "build": "pnpm vite build --mode production",
     "build:analyze": "pnpm vite build --mode analyze",
-    "dev": "pnpm vite --mode development",
     "preview": "vite preview",
-    "typecheck": "vue-tsc --noEmit --skipLibCheck"
+    "typecheck": "vue-tsc --noEmit --skipLibCheck",
+    "lint": "cd ../.. && eslint apps/web-ele/src --no-error-on-unmatched-pattern"
   },
   "imports": {
     "#/*": "./src/*"
@@ -45,7 +46,10 @@
     "element-plus": "catalog:",
     "pinia": "catalog:",
     "vue": "catalog:",
-    "vue-router": "catalog:"
+    "vue-router": "catalog:",
+    "xterm": "catalog:",
+    "xterm-addon-fit": "catalog:",
+    "yaml": "catalog:"
   },
   "devDependencies": {
     "unplugin-element-plus": "catalog:"
