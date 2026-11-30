@@ -12,6 +12,10 @@ on:
 
 permissions:
   contents: read
+  # 分析结果要上传成 SARIF ⇒ 必须有 security-events 写权限。
+  # 缺它时 analyze 步骤本身成功，但上传步骤报
+  # 「Resource not accessible by integration」⇒ 整个 job 判红（实测踩到）。
+  security-events: write
 
 jobs:
   analyze:
