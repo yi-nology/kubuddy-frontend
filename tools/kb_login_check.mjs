@@ -8,12 +8,15 @@
  *   「Copyright © 2024 Kuboard」——原版全都没有。
  *   这类「门面不对」不会被路由探针/契约/差分发现 ⇒ 必须单独设门。
  *
- * 断言（对照原版 19080 的实测 DOM）：
- *   1. 品牌：Kuboard logo 图 + 「Kuboard」标题 + 「Kubernetes 多集群管理」副标题；
+ * 断言（对照原版 19080 的实测 DOM，**并按 KuBuddy 的既定差异校正**）：
+ *   1. 品牌：KuBuddy logo 图 + 「KuBuddy」标题 + 「Kubernetes 多集群管理」副标题；
  *   2. 表单：占位符「用户名：」「请输入密码」；
  *   3. 按钮：「重置」+「登录」；
- *   4. 底部链接：https://kuboard.cn；
- *   5. 右上角：版本号链接 v4.3.3.0；
+ *   4. 底部链接：指向**本站**（https://yi-nology.github.io/kubuddy）——
+ *      原版指向上游 kuboard.cn，KuBuddy 侧已切本站（既定差异，不是缺陷）；
+ *   5. 右上角：版本号链接 = **产品版本**形态（vX.Y.Z，如 v0.1.0）——
+ *      原版那里是上游基线（4 段 v4.3.3.0）；两个版本号语义分离后，
+ *      KuBuddy 对外只显示自己的产品版本；
  *   6. **不得**出现 vben 模板广告语；
  *   7. **不得**在非 MFA 场景显示「已开启多因素认证」；
  *   8. 不得出现字面量 <xxx:yyy> 标签（图标被当原生标签渲染）；
@@ -88,7 +91,7 @@ const dom = await page.evaluate(() => {
 
 const out = { base: BASE, dom, cdn, failures };
 
-assert(dom.title === 'Kuboard', '品牌标题不是「Kuboard」，实际：' + dom.title);
+assert(dom.title === 'KuBuddy', '品牌标题不是「KuBuddy」，实际：' + dom.title);
 assert(
   dom.subtitle === 'Kubernetes 多集群管理',
   '副标题不是「Kubernetes 多集群管理」，实际：' + dom.subtitle,
@@ -111,12 +114,20 @@ assert(
   '缺少「登录」按钮，实际：' + JSON.stringify(dom.buttons),
 );
 assert(
-  dom.links.includes('https://kuboard.cn'),
-  '缺少底部链接 https://kuboard.cn，实际：' + JSON.stringify(dom.links),
+  dom.links.some((l) => l.startsWith('https://yi-nology.github.io/kubuddy')),
+  '缺少指向本站的底部链接（KuBuddy 侧已从上游 kuboard.cn 切本站），实际：' +
+    JSON.stringify(dom.links),
 );
 assert(
-  dom.links.some((l) => /^v\d+\.\d+\.\d+\.\d+$/.test(l)),
-  '缺少右上角版本号链接，实际：' + JSON.stringify(dom.links),
+  !dom.links.includes('https://kuboard.cn'),
+  '底部链接仍指向上游 kuboard.cn，实际：' + JSON.stringify(dom.links),
+);
+assert(
+  // 右上角是**产品版本**（3 段：v0.1.0），不是上游基线（4 段：v4.3.3.0）——
+  // 两个版本号语义分离后，这里只允许出现产品版本形态。
+  dom.links.some((l) => /^v?\d+\.\d+\.\d+$/.test(l)),
+  '缺少右上角版本号链接（产品版本形态 vX.Y.Z），实际：' +
+    JSON.stringify(dom.links),
 );
 assert(!dom.text.includes('开箱即用'), '出现了 vben 模板广告语「开箱即用」');
 assert(!dom.text.includes('前端模版'), '出现了 vben 模板广告语「前端模版」');
