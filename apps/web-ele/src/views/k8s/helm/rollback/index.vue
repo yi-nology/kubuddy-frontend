@@ -3,8 +3,8 @@
  * 回滚 Helm Release（菜单路由 /helm/releases/:clusterId/:namespace/:name/rollback）。
  *
  * 取数：
- *   · 历史版本  GET /api/helm.kuboard.cn/v4/{clusterId}/namespaces/{ns}/releases/{name}/revisions
- *   · 回滚      POST /api/helm.kuboard.cn/v4/{clusterId}/namespaces/{ns}/releases/{name}/rollback
+ *   · 历史版本  GET /api/helm.kubuddy.cn/v4/{clusterId}/namespaces/{ns}/releases/{name}/revisions
+ *   · 回滚      POST /api/helm.kubuddy.cn/v4/{clusterId}/namespaces/{ns}/releases/{name}/rollback
  */
 import { onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';

@@ -3,7 +3,7 @@
  * Helm Release 详情（菜单路由 /helm/releases/:clusterId/:namespace/:name/view）。
  *
  * 取数：
- *   · 详情    GET  /api/helm.kuboard.cn/v4/{clusterId}/namespaces/{ns}/releases/{name}
+ *   · 详情    GET  /api/helm.kubuddy.cn/v4/{clusterId}/namespaces/{ns}/releases/{name}
  *   · 资源    GET  .../releases/{name}/managed-resources
  *   · 版本    GET  .../releases/{name}/revisions
  *   · 清单/说明/配置

@@ -16,7 +16,7 @@ async function unbind() {
   submitting.value = true;
   try {
     await requestClient.delete<any>(
-      '/api/login.kuboard.cn/v4/login-mfa/enroll',
+      '/api/login.kubuddy.cn/v4/login-mfa/enroll',
       { data: { currentPassword: currentPassword.value } },
     );
     ElMessage.success('解绑成功');

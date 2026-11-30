@@ -49,7 +49,7 @@ async function bootstrap(namespace: string) {
   // ⚠️ 必须全局注册：vben 自带的 ele 适配器只把 Element Plus 组件注册进
   // **表单 schema 的共享状态**（globalShareState），从不注册到 app 上；
   // vben 自带页面也不用 <el-*> 标签（它们用 Vben* 组件）。
-  // 而 Kuboard 的 27 个业务页面大量使用 <el-table>/<el-form>/<el-select> 等标签，
+  // 而 KuBuddy 的 27 个业务页面大量使用 <el-table>/<el-form>/<el-select> 等标签，
   // 不注册就会渲染成**未解析的自定义元素**（DOM 里出现字面量 <el-xxx> 标签），
   // 表现为「页面文字在、控件全废」的假绿。
   //

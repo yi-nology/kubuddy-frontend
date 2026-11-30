@@ -3,13 +3,13 @@
  * 升级 Helm Release（菜单路由 /helm/releases/:clusterId/:namespace/:name/upgrade）。
  *
  * 取数：
- *   · 详情    GET  /api/helm.kuboard.cn/v4/{clusterId}/namespaces/{ns}/releases/{name}
+ *   · 详情    GET  /api/helm.kubuddy.cn/v4/{clusterId}/namespaces/{ns}/releases/{name}
  *   · 当前值  GET  .../releases/{name}/revisions/{revision}/values
- *   · 仓库    GET  /api/helm.kuboard.cn/v4/chart-repos
- *   · Chart   GET  /api/helm.kuboard.cn/v4/charts?keyword=...
- *   · 版本    GET  /api/helm.kuboard.cn/v4/charts/{repo}/{name}/versions
+ *   · 仓库    GET  /api/helm.kubuddy.cn/v4/chart-repos
+ *   · Chart   GET  /api/helm.kubuddy.cn/v4/charts?keyword=...
+ *   · 版本    GET  /api/helm.kubuddy.cn/v4/charts/{repo}/{name}/versions
  *   · Schema  GET  .../{clusterId}/namespaces/{ns}/charts/{repo}/{name}/values-schema
- *   · 升级    PUT  /api/helm.kuboard.cn/v4/{clusterId}/namespaces/{ns}/releases/{name}
+ *   · 升级    PUT  /api/helm.kubuddy.cn/v4/{clusterId}/namespaces/{ns}/releases/{name}
  */
 import { onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';

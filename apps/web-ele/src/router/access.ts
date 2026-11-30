@@ -17,7 +17,7 @@ const forbiddenComponent = () => import('#/views/_core/fallback/forbidden.vue');
 /**
  * 生成可访问路由与菜单。
  *
- * Kuboard 的路由/菜单**全部由后端下发**（login-menu），
+ * KuBuddy 的路由/菜单**全部由后端下发**（login-menu），
  * 这里用 vben 的 backend 权限模式承接：fetchMenuListAsync 拉后端菜单，
  * 转成 vben 路由记录后由 generateAccessible 统一生成路由与菜单树。
  */

@@ -5,7 +5,7 @@ import { computed, ref } from 'vue';
 import { defineStore } from 'pinia';
 
 /**
- * Kuboard 菜单 store。
+ * KuBuddy 菜单 store。
  *
  * 持有后端下发的原始菜单树 + 全局开关（globalSettings）+ 访问规则（accessRules），
  * 供布局（面包屑/集群选择/全局开关）与页面（按 globalSettings 渲染 tab）使用。

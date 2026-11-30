@@ -5,7 +5,7 @@ import type { AuthorityNode } from '#/api/core/auth';
  * 角色详情（对应原版 auth/roles/RolePage，路由 /auth/roles/:uid）。
  *
  * 原版版式：页头「选择自动刷新频率」；角色详情（编号 / 名称 / 描述 / 作用域类型 / 状态 /
- * 更新时间）；**权限授权**（业务视图 / API 视图（高级）/ 仅显示 Kuboard 类型的授权项 /
+ * 更新时间）；**权限授权**（业务视图 / API 视图（高级）/ 仅显示 KuBuddy 类型的授权项 /
  * 搜索资源 / 资源授权树 / 保存授权）；「关联用户组」表。
  *
  * 授权树的数据源＝后端 `/v4/authority-option/catalog?type=<scopeType>`（业务视图树），
@@ -164,7 +164,7 @@ function dash(v: any): string {
 }
 
 function scopeText(s?: string): string {
-  if (s === 'kuboard') return 'Kuboard';
+  if (s === 'kuboard') return 'KuBuddy';
   if (s === 'cluster') return '集群';
   if (s === 'namespace') return '名称空间';
   return s ?? '--';
@@ -209,7 +209,7 @@ const apiTree = computed(() => {
   }));
 });
 
-/** 叶子过滤（仅 Kuboard 类型 ＋ 搜索资源）。 */
+/** 叶子过滤（仅 KuBuddy 类型 ＋ 搜索资源）。 */
 function filterTree(nodes: AuthorityNode[]): AuthorityNode[] {
   const kw = keyword.value.trim();
   return (nodes ?? [])
@@ -430,7 +430,7 @@ onMounted(load);
           <el-radio-button value="api">API 视图（高级）</el-radio-button>
         </el-radio-group>
         <el-checkbox v-model="onlyKuboard">
-          仅显示 Kuboard 类型的授权项
+          仅显示 KuBuddy 类型的授权项
         </el-checkbox>
         <el-select
           v-model="templateId"

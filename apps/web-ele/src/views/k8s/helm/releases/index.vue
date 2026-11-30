@@ -3,9 +3,9 @@
  * Helm Release 列表（菜单路由 /helm/releases/list）。
  *
  * 取数：
- *   · 集群      GET /api/cluster.kuboard.cn/v4/cluster
+ *   · 集群      GET /api/cluster.kubuddy.cn/v4/cluster
  *   · 命名空间  GET /k8s-api/{clusterId}/api/v1/namespaces
- *   · Release   GET /api/helm.kuboard.cn/v4/{clusterId}/namespaces/{ns}/releases
+ *   · Release   GET /api/helm.kubuddy.cn/v4/{clusterId}/namespaces/{ns}/releases
  */
 import { onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';

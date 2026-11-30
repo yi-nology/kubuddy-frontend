@@ -16,12 +16,12 @@ import { setUnauthorizedHandler } from '#/api/request';
 import { KUBOARD_LOGIN_PATH } from '#/router/constants';
 
 /**
- * Kuboard 认证 store。
+ * KuBuddy 认证 store。
  *
  * 与 vben 默认实现的差异：
  *  - 登录口令需 base64 编码（后端解码），userSource 固定 'dao'；
  *  - 后端可能返回 mfaRequired ⇒ 登录页需要再收一次 TOTP；
- *  - 没有 refresh token（Kuboard 只有 login-refresh-token）⇒ 令牌失效直接回登录页。
+ *  - 没有 refresh token（KuBuddy 只有 login-refresh-token）⇒ 令牌失效直接回登录页。
  */
 export const useAuthStore = defineStore('auth', () => {
   const accessStore = useAccessStore();

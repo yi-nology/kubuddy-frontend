@@ -2,7 +2,7 @@
 import type { CacheItem } from './helpers';
 
 /**
- * Kuboard 首页 / 集群总览（对齐原版 Kuboard v4.3.3.0 的 home/index）。
+ * KuBuddy 首页 / 集群总览（对齐原版 KuBuddy v4.3.3.0 的 home/index）。
  *
  * 原版结构（assets/js/index-BXK9-szx.js）：
  *

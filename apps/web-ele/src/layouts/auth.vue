@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 /**
- * Kuboard 登录页外壳（**自绘**，不再用 vben 的 AuthPageLayout）。
+ * KuBuddy 登录页外壳（**自绘**，不再用 vben 的 AuthPageLayout）。
  *
  * 为什么不用 vben 的：
  *   vben 的 AuthPageLayout 左侧渲染 slogan 插画 —— **108KB 内联 SVG**

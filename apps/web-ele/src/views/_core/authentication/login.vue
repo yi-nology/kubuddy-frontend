@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 /**
- * Kuboard 登录页（**自绘卡片**，对齐原版 Java v4.3.3.0 登录页）。
+ * KuBuddy 登录页（**自绘卡片**，对齐原版 Java v4.3.3.0 登录页）。
  *
  * 为什么不用 vben 的 AuthenticationLogin：
  *  1. vben 那套是**模板形态**（左侧 108KB slogan 插画 + 「开箱即用的大型中后台管理系统」
@@ -10,7 +10,7 @@
  *     结果**每次登录都显示「该账号已开启多因素认证，请输入验证码」**（原版没有）——真缺陷。
  *
  * 原版形态（19080 实测 DOM/截图）：
- *   居中白色卡片：Kuboard 蓝色 K logo + 「Kuboard」+「Kubernetes 多集群管理」
+ *   居中白色卡片：KuBuddy 蓝色 K logo + 「KuBuddy」+「Kubernetes 多集群管理」
  *   → 用户名（占位符「用户名：」）/ 密码（占位符「请输入密码」）
  *   → 「重置」+「登录」两个圆角按钮
  *   → 底部链接 https://kuboard.cn
@@ -75,8 +75,8 @@ function handleReset() {
   <div class="kb-login">
     <div class="kb-login__brand">
       <div class="kb-login__brand-row">
-        <img :src="logoUrl" alt="Kuboard" class="kb-login__logo" />
-        <h1 class="kb-login__title">Kuboard</h1>
+        <img :src="logoUrl" alt="KuBuddy" class="kb-login__logo" />
+        <h1 class="kb-login__title">KuBuddy</h1>
       </div>
       <p class="kb-login__subtitle">Kubernetes 多集群管理</p>
     </div>

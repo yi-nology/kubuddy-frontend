@@ -26,7 +26,7 @@ async function submit() {
   }
   submitting.value = true;
   try {
-    await requestClient.post<any>('/api/cluster.kuboard.cn/v4/cluster', {
+    await requestClient.post<any>('/api/cluster.kubuddy.cn/v4/cluster', {
       spec: {
         apiServerSkipVerifyHostname: form.value.apiServerSkipVerifyHostname,
         apiServerUrl: form.value.apiServerUrl,

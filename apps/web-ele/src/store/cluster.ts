@@ -13,7 +13,7 @@ export interface ClusterItem {
 }
 
 /**
- * 当前集群（Kuboard 视角的「选中集群」）。
+ * 当前集群（KuBuddy 视角的「选中集群」）。
  *
  * ⚠ 集群的**标识是 metadata.uid**（不是 name）：后端 /k8s-api/:clusterId/... 只认 uid。
  */

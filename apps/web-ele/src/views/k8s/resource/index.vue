@@ -6,7 +6,7 @@
  *  - 表格用 **VbenVxeGrid**（vxe-table）⇒ 列/分页 schema 化；
  *  - 列定义来自「资源描述表」columns.ts ⇒ 一套页面覆盖 100+ 资源类型；
  *    每种资源的列名对齐原版表头（语义对拍门按标签比对）。
- *  - 左侧集群选择器 + 右侧筛选区沿用 Kuboard 的交互语义。
+ *  - 左侧集群选择器 + 右侧筛选区沿用 KuBuddy 的交互语义。
  *
  * ⚠️ 路由有两族形态（见 helpers.ts）：族 A = /k8s/api/{resource}（无路径参数），
  *    族 B = /k8s/:clusterId/{group}/:version[/namespaces/:ns]/{resource}。

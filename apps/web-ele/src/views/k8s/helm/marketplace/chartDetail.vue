@@ -4,9 +4,9 @@
  *
  * 入参：query.repo（仓库名）、query.name（Chart 名）、query.version（可选版本）
  * 取数：
- *   · 元信息  GET /api/helm.kuboard.cn/v4/charts/{repo}/{name}/chart-info
- *   · README  GET /api/helm.kuboard.cn/v4/charts/{repo}/{name}/readme
- *   · 版本    GET /api/helm.kuboard.cn/v4/charts/{repo}/{name}/versions
+ *   · 元信息  GET /api/helm.kubuddy.cn/v4/charts/{repo}/{name}/chart-info
+ *   · README  GET /api/helm.kubuddy.cn/v4/charts/{repo}/{name}/readme
+ *   · 版本    GET /api/helm.kubuddy.cn/v4/charts/{repo}/{name}/versions
  */
 import { onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';

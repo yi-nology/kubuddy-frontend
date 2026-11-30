@@ -41,7 +41,7 @@ async function load() {
   loading.value = true;
   try {
     const res: any = await requestClient.get<any>(
-      '/api/mcp.kuboard.cn/v4/change-plans',
+      '/api/mcp.kubuddy.cn/v4/change-plans',
     );
     gridApi.setGridOptions({
       data: (res?.list ?? []).map((item: any) => toRow(item)),

@@ -13,7 +13,7 @@ async function load() {
   loading.value = true;
   try {
     status.value = await requestClient.get<any>(
-      '/api/login.kuboard.cn/v4/login-backup-reminder/status',
+      '/api/login.kubuddy.cn/v4/login-backup-reminder/status',
     );
   } catch {
     status.value = null;

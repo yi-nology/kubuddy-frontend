@@ -50,7 +50,7 @@ function statusText(s?: string): string {
 }
 
 function scopeText(s?: string): string {
-  if (s === 'kuboard') return 'Kuboard';
+  if (s === 'kuboard') return 'KuBuddy';
   if (s === 'cluster') return '集群';
   if (s === 'namespace') return '名称空间';
   return s ?? '--';
@@ -164,7 +164,7 @@ onMounted(load);
         placeholder="请选择作用域类型"
         size="small"
       >
-        <el-option label="Kuboard" value="kuboard" />
+        <el-option label="KuBuddy" value="kuboard" />
         <el-option label="集群" value="cluster" />
         <el-option label="名称空间" value="namespace" />
       </el-select>

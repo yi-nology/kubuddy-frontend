@@ -35,7 +35,7 @@ export function encodePassword(password: string): string {
 
 /** 登录。 */
 export async function loginApi(data: LoginParams) {
-  return requestClient.post<LoginResult>('/api/login.kuboard.cn/v4/login', {
+  return requestClient.post<LoginResult>('/api/login.kubuddy.cn/v4/login', {
     ...data,
     password: encodePassword(data.password),
     userSource: data.userSource ?? 'dao',
@@ -44,7 +44,7 @@ export async function loginApi(data: LoginParams) {
 
 /** 退出登录。 */
 export async function logoutApi() {
-  return requestClient.post<string>('/api/login.kuboard.cn/v4/logout');
+  return requestClient.post<string>('/api/login.kubuddy.cn/v4/logout');
 }
 
 /** 密码策略。 */
@@ -59,7 +59,7 @@ export async function getPasswordPolicyApi() {
     requireNumber: boolean;
     requireSpecialChar: boolean;
     requireUpperCase: boolean;
-  }>('/api/login.kuboard.cn/v4/login-password-policy');
+  }>('/api/login.kubuddy.cn/v4/login-password-policy');
 }
 
 /** 用户（对应 KuboardUser）。 */
@@ -161,7 +161,7 @@ export function listUsers(params: {
   uid?: string;
   username?: string;
 }) {
-  return requestClient.get<Page<KuboardUser>>('/api/auth.kuboard.cn/v4/users', {
+  return requestClient.get<Page<KuboardUser>>('/api/auth.kubuddy.cn/v4/users', {
     params,
   });
 }
@@ -173,7 +173,7 @@ export function listUserGroups(params: {
   pageSize?: number;
 }) {
   return requestClient.get<Page<KuboardUserGroup>>(
-    '/api/auth.kuboard.cn/v4/group',
+    '/api/auth.kubuddy.cn/v4/group',
     { params },
   );
 }
@@ -184,7 +184,7 @@ export function listRoles(params: {
   pageNum?: number;
   pageSize?: number;
 }) {
-  return requestClient.get<Page<KuboardRole>>('/api/auth.kuboard.cn/v4/role', {
+  return requestClient.get<Page<KuboardRole>>('/api/auth.kubuddy.cn/v4/role', {
     params,
   });
 }
@@ -195,20 +195,20 @@ export function listRoles(params: {
 
 /** 新建用户。 */
 export function createUser(data: Record<string, any>) {
-  return requestClient.post<KuboardUser>('/api/auth.kuboard.cn/v4/users', data);
+  return requestClient.post<KuboardUser>('/api/auth.kubuddy.cn/v4/users', data);
 }
 
 /** 修改用户。 */
 export function updateUser(uid: string, data: Record<string, any>) {
   return requestClient.put<KuboardUser>(
-    `/api/auth.kuboard.cn/v4/users/${encodeURIComponent(uid)}`,
+    `/api/auth.kubuddy.cn/v4/users/${encodeURIComponent(uid)}`,
     data,
   );
 }
 
 /** 批量删除用户。 */
 export function deleteUsers(uids: string[]) {
-  return requestClient.delete<any>('/api/auth.kuboard.cn/v4/users', {
+  return requestClient.delete<any>('/api/auth.kubuddy.cn/v4/users', {
     params: { uid: uids },
   });
 }
@@ -216,21 +216,21 @@ export function deleteUsers(uids: string[]) {
 /** 重置用户的 MFA 绑定。 */
 export function resetUserMfa(uid: string) {
   return requestClient.post<any>(
-    `/api/auth.kuboard.cn/v4/users/${encodeURIComponent(uid)}/reset-mfa`,
+    `/api/auth.kubuddy.cn/v4/users/${encodeURIComponent(uid)}/reset-mfa`,
   );
 }
 
 /** 解锁账号。 */
 export function unlockUser(uid: string) {
   return requestClient.post<any>(
-    `/api/auth.kuboard.cn/v4/users/${encodeURIComponent(uid)}/unlock`,
+    `/api/auth.kubuddy.cn/v4/users/${encodeURIComponent(uid)}/unlock`,
   );
 }
 
 /** 重置口令。 */
 export function resetUserPassword(uid: string, data: Record<string, any>) {
   return requestClient.post<any>(
-    `/api/auth.kuboard.cn/v4/users/${encodeURIComponent(uid)}/reset-password`,
+    `/api/auth.kubuddy.cn/v4/users/${encodeURIComponent(uid)}/reset-password`,
     data,
   );
 }
@@ -238,7 +238,7 @@ export function resetUserPassword(uid: string, data: Record<string, any>) {
 /** 新建用户组。 */
 export function createUserGroup(data: Record<string, any>) {
   return requestClient.post<KuboardUserGroup>(
-    '/api/auth.kuboard.cn/v4/group',
+    '/api/auth.kubuddy.cn/v4/group',
     data,
   );
 }
@@ -246,34 +246,34 @@ export function createUserGroup(data: Record<string, any>) {
 /** 修改用户组。 */
 export function updateUserGroup(uid: string, data: Record<string, any>) {
   return requestClient.put<KuboardUserGroup>(
-    `/api/auth.kuboard.cn/v4/group/${encodeURIComponent(uid)}`,
+    `/api/auth.kubuddy.cn/v4/group/${encodeURIComponent(uid)}`,
     data,
   );
 }
 
 /** 批量删除用户组。 */
 export function deleteUserGroups(uids: string[]) {
-  return requestClient.delete<any>('/api/auth.kuboard.cn/v4/group', {
+  return requestClient.delete<any>('/api/auth.kubuddy.cn/v4/group', {
     params: { uid: uids },
   });
 }
 
 /** 新建角色。 */
 export function createRole(data: Record<string, any>) {
-  return requestClient.post<KuboardRole>('/api/auth.kuboard.cn/v4/role', data);
+  return requestClient.post<KuboardRole>('/api/auth.kubuddy.cn/v4/role', data);
 }
 
 /** 修改角色（含保存授权：spec.rules）。 */
 export function updateRole(uid: string, data: Record<string, any>) {
   return requestClient.put<KuboardRole>(
-    `/api/auth.kuboard.cn/v4/role/${encodeURIComponent(uid)}`,
+    `/api/auth.kubuddy.cn/v4/role/${encodeURIComponent(uid)}`,
     data,
   );
 }
 
 /** 批量删除角色。 */
 export function deleteRoles(uids: string[]) {
-  return requestClient.delete<any>('/api/auth.kuboard.cn/v4/role', {
+  return requestClient.delete<any>('/api/auth.kubuddy.cn/v4/role', {
     params: { uid: uids },
   });
 }
@@ -285,19 +285,19 @@ export function listUserGroupBindings(params: {
   pageSize?: number;
   userId?: string;
 }) {
-  return requestClient.get<Page<any>>('/api/auth.kuboard.cn/v4/user-group', {
+  return requestClient.get<Page<any>>('/api/auth.kubuddy.cn/v4/user-group', {
     params,
   });
 }
 
 /** 新增用户-用户组绑定。 */
 export function bindUserGroup(data: Record<string, any>) {
-  return requestClient.post<any>('/api/auth.kuboard.cn/v4/user-group', data);
+  return requestClient.post<any>('/api/auth.kubuddy.cn/v4/user-group', data);
 }
 
 /** 批量删除用户-用户组绑定。 */
 export function unbindUserGroup(uids: string[]) {
-  return requestClient.delete<any>('/api/auth.kuboard.cn/v4/user-group', {
+  return requestClient.delete<any>('/api/auth.kubuddy.cn/v4/user-group', {
     params: { uid: uids },
   });
 }
@@ -309,19 +309,19 @@ export function listGroupRoleBindings(params: {
   pageSize?: number;
   roleId?: string;
 }) {
-  return requestClient.get<Page<any>>('/api/auth.kuboard.cn/v4/group-role', {
+  return requestClient.get<Page<any>>('/api/auth.kubuddy.cn/v4/group-role', {
     params,
   });
 }
 
 /** 新增用户组-角色绑定。 */
 export function bindGroupRole(data: Record<string, any>) {
-  return requestClient.post<any>('/api/auth.kuboard.cn/v4/group-role', data);
+  return requestClient.post<any>('/api/auth.kubuddy.cn/v4/group-role', data);
 }
 
 /** 批量删除用户组-角色绑定。 */
 export function unbindGroupRole(uids: string[]) {
-  return requestClient.delete<any>('/api/auth.kuboard.cn/v4/group-role', {
+  return requestClient.delete<any>('/api/auth.kubuddy.cn/v4/group-role', {
     params: { uid: uids },
   });
 }
@@ -333,7 +333,7 @@ export function unbindGroupRole(uids: string[]) {
 /** 用户详情。 */
 export function getUser(uid: string, source = 'dao') {
   return requestClient.get<KuboardUser>(
-    `/api/auth.kuboard.cn/v4/users/${encodeURIComponent(uid)}`,
+    `/api/auth.kubuddy.cn/v4/users/${encodeURIComponent(uid)}`,
     { params: { source } },
   );
 }
@@ -341,35 +341,35 @@ export function getUser(uid: string, source = 'dao') {
 /** 用户组详情。 */
 export function getUserGroup(uid: string) {
   return requestClient.get<KuboardUserGroup>(
-    `/api/auth.kuboard.cn/v4/group/${encodeURIComponent(uid)}`,
+    `/api/auth.kubuddy.cn/v4/group/${encodeURIComponent(uid)}`,
   );
 }
 
 /** 角色详情。 */
 export function getRole(uid: string) {
   return requestClient.get<KuboardRole>(
-    `/api/auth.kuboard.cn/v4/role/${encodeURIComponent(uid)}`,
+    `/api/auth.kubuddy.cn/v4/role/${encodeURIComponent(uid)}`,
   );
 }
 
 /** 用户「拥有权限」（继承自用户组与角色）。 */
 export function getUserAccessRules(uid: string) {
   return requestClient.get<AccessRule[]>(
-    `/api/auth.kuboard.cn/v4/users/${encodeURIComponent(uid)}/review-access-rule`,
+    `/api/auth.kubuddy.cn/v4/users/${encodeURIComponent(uid)}/review-access-rule`,
   );
 }
 
 /** 用户组「拥有权限」。 */
 export function getGroupAccessRules(uid: string) {
   return requestClient.get<AccessRule[]>(
-    `/api/auth.kuboard.cn/v4/group/${encodeURIComponent(uid)}/review-access-rule`,
+    `/api/auth.kubuddy.cn/v4/group/${encodeURIComponent(uid)}/review-access-rule`,
   );
 }
 
 /** 授权目录（业务视图树；type = kuboard / cluster / namespace）。 */
 export function getAuthorityCatalog(type: 'cluster' | 'kuboard' | 'namespace') {
   return requestClient.get<AuthorityNode[]>(
-    '/api/auth.kuboard.cn/v4/authority-option/catalog',
+    '/api/auth.kubuddy.cn/v4/authority-option/catalog',
     { params: { type } },
   );
 }

@@ -46,7 +46,11 @@ import { ElInput } from 'element-plus/es/components/input/index';
 import { vLoading as ElLoadingDirective } from 'element-plus/es/components/loading/index';
 import { ElPagination } from 'element-plus/es/components/pagination/index';
 import { ElPopover } from 'element-plus/es/components/popover/index';
-import { ElRadio, ElRadioGroup } from 'element-plus/es/components/radio/index';
+import {
+  ElRadio,
+  ElRadioButton,
+  ElRadioGroup,
+} from 'element-plus/es/components/radio/index';
 import { ElRow } from 'element-plus/es/components/row/index';
 import { ElOption, ElSelect } from 'element-plus/es/components/select/index';
 import { ElSkeleton } from 'element-plus/es/components/skeleton/index';
@@ -127,6 +131,7 @@ export {
   ElPagination,
   ElPopover,
   ElRadio,
+  ElRadioButton,
   ElRadioGroup,
   ElRow,
   ElSelect,
@@ -171,6 +176,7 @@ export const EP_COMPONENTS = {
   ElPagination,
   ElPopover,
   ElRadio,
+  ElRadioButton,
   ElRadioGroup,
   ElRow,
   ElSelect,
@@ -196,7 +202,7 @@ export const EP_COMPONENT_NAMES = Object.keys(EP_COMPONENTS);
  *
  * ⚠️ 必须全局注册：vben 自带的 ele 适配器只把 Element Plus 组件注册进
  * **表单 schema 的共享状态**（globalShareState），从不注册到 app 上；
- * 而 Kuboard 的业务页面大量使用 `<el-table>/<el-form>/<el-select>` 等标签，
+ * 而 KuBuddy 的业务页面大量使用 `<el-table>/<el-form>/<el-select>` 等标签，
  * 不注册就会渲染成**未解析的自定义元素**（DOM 里出现字面量 `<el-xxx>` 标签）。
  */
 export function registerElementPlus(app: App) {

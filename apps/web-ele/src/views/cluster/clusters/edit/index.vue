@@ -37,7 +37,7 @@ async function submit() {
   submitting.value = true;
   try {
     await requestClient.put<any>(
-      `/api/cluster.kuboard.cn/v4/cluster/${encodeURIComponent(uid.value)}`,
+      `/api/cluster.kubuddy.cn/v4/cluster/${encodeURIComponent(uid.value)}`,
       {
         metadata: { uid: uid.value },
         spec: {

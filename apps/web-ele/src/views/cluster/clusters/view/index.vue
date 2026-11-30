@@ -16,7 +16,7 @@ const detail = ref<any>(null);
 
 const uid = computed(() => String(route.params.uid ?? ''));
 const requestUrl = computed(
-  () => `/api/cluster.kuboard.cn/v4/cluster/${encodeURIComponent(uid.value)}`,
+  () => `/api/cluster.kubuddy.cn/v4/cluster/${encodeURIComponent(uid.value)}`,
 );
 
 const rows = computed(() => {
@@ -57,7 +57,7 @@ async function load() {
 async function ping() {
   try {
     await requestClient.post<any>(
-      `/api/cluster.kuboard.cn/v4/cluster/${encodeURIComponent(uid.value)}/ping-apiserver`,
+      `/api/cluster.kubuddy.cn/v4/cluster/${encodeURIComponent(uid.value)}/ping-apiserver`,
     );
     await load();
   } catch (error_: any) {

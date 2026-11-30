@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Kuboard 详情页通用面板。
+ * KuBuddy 详情页通用面板。
  *
  * 语义沿用原版「错误信息」面板（请求 Method / 请求 URL / 响应状态 / 错误消息）
  * + 正常态的字段描述表。

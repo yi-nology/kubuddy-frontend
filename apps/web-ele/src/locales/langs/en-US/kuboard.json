@@ -1,6 +1,6 @@
 {
   "login": {
-    "title": "Sign in to Kuboard",
+    "title": "Sign in to KuBuddy",
     "username": "Username",
     "password": "Password",
     "totp": "MFA code",

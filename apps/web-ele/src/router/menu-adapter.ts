@@ -29,7 +29,7 @@ import {
  *
  * ⚠️ 原来这里映射的是 'lucide:chart-line' 这种**字符串**：iconify 本地没有 lucide
  * collection ⇒ 运行时去 api.simplesvg.com 拉 JSON ⇒ 内网/离线部署图标全空白，
- * 而且每次开菜单都出网。Kuboard 的主战场就是内网 ⇒ 必须本地化（ISSUE-072 ⑰）。
+ * 而且每次开菜单都出网。KuBuddy 的主战场就是内网 ⇒ 必须本地化（ISSUE-072 ⑰）。
  * 现在直接返回 lucide-vue-next 组件，由 VbenIcon 的组件分支渲染，零网络。
  */
 const EL_ICON_MAP: Record<string, Component> = {
@@ -52,7 +52,7 @@ const EL_ICON_MAP: Record<string, Component> = {
 };
 
 /**
- * 已从 Kuboard 原版 sprite 提取成 vben 自定义图标的 svgicon 名单（**只保留会被打包的**）。
+ * 已从 KuBuddy 原版 sprite 提取成 vben 自定义图标的 svgicon 名单（**只保留会被打包的**）。
  *
  * 原版 /svg/sprite.svg 共 63 个 symbol，但后端菜单（kubuddy/pkg/resources/menu/*.yaml，
  * 静态固定）**实际只引用 42 个** ⇒ 其余 21 个不可达。
@@ -108,7 +108,7 @@ const KB_SVG_ICONS = new Set([
   'workload',
 ]);
 
-/** 菜单图标解析：svgicon 优先（Kuboard 专有图标），其次 Element Plus 图标名。 */
+/** 菜单图标解析：svgicon 优先（KuBuddy 专有图标），其次 Element Plus 图标名。 */
 export function resolveMenuIcon(
   meta?: MenuMeta,
 ): Component | string | undefined {
@@ -196,9 +196,9 @@ function collectPagePaths(nodes: MenuNode[], acc = new Set<string>()) {
 }
 
 /**
- * Kuboard 菜单树 → vben 路由记录（RouteRecordStringComponent）。
+ * KuBuddy 菜单树 → vben 路由记录（RouteRecordStringComponent）。
  *
- * vben 的 backend 权限模式期望的格式与 Kuboard 菜单**几乎同构**
+ * vben 的 backend 权限模式期望的格式与 KuBuddy 菜单**几乎同构**
  * （path / name / component 字符串 / meta / children）⇒ 这里只做两处语义翻译：
  *
  * ① **同路径归并**（沿用旧前端的既定口径）：后端菜单里同一个 path 可能同时有
@@ -208,7 +208,7 @@ function collectPagePaths(nodes: MenuNode[], acc = new Set<string>()) {
  *    ⇒ 保留**带 component 的那个**，丢弃同路径的分组节点（其子页面挪到同级）。
  *
  * ② **页面节点的 children 拍平成同级**：vben 的 generateAccessible 会给
- *    「有 children 的路由」自动加 redirect = 第一个子路由，而 Kuboard 的页面节点
+ *    「有 children 的路由」自动加 redirect = 第一个子路由，而 KuBuddy 的页面节点
  *    自己挂着详情/编辑子路由 ⇒ 访问列表页会被劫持到详情路由
  *    （实测 /k8s/api/nodes → /k8s/:clusterId/api/:version/nodes/:name）。
  *    后端菜单里这 59 个页面节点的 children **全部 isHide**（详情/编辑页），

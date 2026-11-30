@@ -3,8 +3,8 @@
  * Helm Chart 市场（菜单路由 /helm/marketplace/list）。
  *
  * 取数：
- *   · 仓库  GET /api/helm.kuboard.cn/v4/chart-repos
- *   · Chart GET /api/helm.kuboard.cn/v4/charts?keyword=&repoName=
+ *   · 仓库  GET /api/helm.kubuddy.cn/v4/chart-repos
+ *   · Chart GET /api/helm.kubuddy.cn/v4/charts?keyword=&repoName=
  */
 import { onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';

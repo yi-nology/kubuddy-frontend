@@ -101,7 +101,7 @@ export function useNoticeEvents() {
   async function loadTodos() {
     try {
       const res: any = await requestClient.get<any>(
-        '/api/login.kuboard.cn/v4/login-todo-list',
+        '/api/login.kubuddy.cn/v4/login-todo-list',
       );
       const list: NoticeTodo[] = Array.isArray(res)
         ? res

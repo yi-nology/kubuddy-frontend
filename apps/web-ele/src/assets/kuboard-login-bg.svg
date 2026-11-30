@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'WenQuanYi Micro Hei', sans-serif">
-  <title>Kuboard · 登录页动态背景</title>
+  <title>KuBuddy · 登录页动态背景</title>
   <desc>深色蓝紫渐变背景 + 缓慢漂移的 K8s 元素（hex/wheel/pod/cube）+ 闪烁粒子</desc>
   <defs>
     <pattern id="grid" x="0" y="0" width="60" height="60" patternUnits="userSpaceOnUse">

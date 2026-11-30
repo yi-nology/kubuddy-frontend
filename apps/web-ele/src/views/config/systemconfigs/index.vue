@@ -37,7 +37,7 @@ async function load() {
   loading.value = true;
   try {
     const res: any = await requestClient.get<any[]>(
-      '/api/config.kuboard.cn/v4/system-config',
+      '/api/config.kubuddy.cn/v4/system-config',
     );
     gridApi.setGridOptions({
       data: (res ?? []).map((item: any) => toRow(item)),

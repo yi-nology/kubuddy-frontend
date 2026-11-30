@@ -8,7 +8,7 @@ import { useAccessStore } from '@vben/stores';
 const { apiURL } = useAppConfig(import.meta.env, import.meta.env.PROD);
 
 /**
- * Kuboard 统一响应信封（与后端 pkg/response.Response 一一对应）。
+ * KuBuddy 统一响应信封（与后端 pkg/response.Response 一一对应）。
  *
  * 成功：{ code: 200, data: ... }
  * 业务失败：{ code: 401|4xx|5xx, message: '...' }（HTTP 仍是 200）
@@ -82,16 +82,16 @@ function createRequestClient(baseURL: string, options?: RequestClientOptions) {
         const envelope = body as KuboardResponse;
         const code = envelope?.code;
         if (code === undefined || code === null) {
-          // ⚠️ **非 Kuboard 信封**：/k8s-api/:clusterId/* 代理把请求原样转给 apiserver，
+          // ⚠️ **非 KuBuddy 信封**：/k8s-api/:clusterId/* 代理把请求原样转给 apiserver，
           // 返回的是**原生 Kubernetes JSON**（{ kind: 'NodeList', items: [...] }），
           // 没有 code 字段 ⇒ 不能按信封拆（否则整页取数静默失败、表格永远空）。
-          // Kuboard 自家端点的信封一定带 code ⇒ 用「有无 code」区分两者是安全的。
+          // KuBuddy 自家端点的信封一定带 code ⇒ 用「有无 code」区分两者是安全的。
           return body;
         }
         if (code === Rc.SUCCESS) {
           return config.responseReturn === 'body' ? body : envelope.data;
         }
-        // HTTP 200 + code 401 ⇒ 令牌过期（Kuboard 的 OVERDUE 语义）
+        // HTTP 200 + code 401 ⇒ 令牌过期（KuBuddy 的 OVERDUE 语义）
         if (code === Rc.OVERDUE) {
           await unauthorizedHandler?.();
         }

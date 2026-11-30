@@ -52,7 +52,7 @@ export function listClusters(params: {
   uid?: string;
 }) {
   return requestClient.get<Page<Cluster>>(
-    '/api/cluster.kuboard.cn/v4/cluster',
+    '/api/cluster.kubuddy.cn/v4/cluster',
     {
       params,
     },
@@ -62,14 +62,14 @@ export function listClusters(params: {
 /** 集群详情（路径参数做 URL 编码，对齐原版 api 层）。 */
 export function getCluster(uid: string) {
   return requestClient.get<Cluster>(
-    `/api/cluster.kuboard.cn/v4/cluster/${encodeURIComponent(uid)}`,
+    `/api/cluster.kubuddy.cn/v4/cluster/${encodeURIComponent(uid)}`,
   );
 }
 
 /** 集群缓存里的对象列表（ClusterCacheController.listK8sObjectInCache）。 */
 export function listClusterCache(params: Record<string, any>) {
   return requestClient.get<Page<any>>(
-    '/api/cluster.kuboard.cn/v4/cluster-cache',
+    '/api/cluster.kubuddy.cn/v4/cluster-cache',
     {
       params,
     },
@@ -91,7 +91,7 @@ export function listK8sObjectDirectly(params: {
     continueToken?: string;
     limit?: number;
     list: any[];
-  }>('/api/cluster.kuboard.cn/v4/cluster-cache/direct', { params });
+  }>('/api/cluster.kubuddy.cn/v4/cluster-cache/direct', { params });
 }
 
 /** 缓存资源清单。 */
@@ -102,7 +102,7 @@ export function listCachedResources() {
       resource: string;
       syncType: string;
     }[]
-  >('/api/cluster.kuboard.cn/v4/cluster-cache/cache-resources');
+  >('/api/cluster.kubuddy.cn/v4/cluster-cache/cache-resources');
 }
 
 /**
@@ -120,7 +120,7 @@ export interface SelectClusterItem {
 
 export function selectCluster() {
   return requestClient.get<SelectClusterItem[]>(
-    '/api/cluster.kuboard.cn/v4/cluster-cache/select-cluster',
+    '/api/cluster.kubuddy.cn/v4/cluster-cache/select-cluster',
   );
 }
 
@@ -128,20 +128,20 @@ export function selectCluster() {
 export function getCacheStatus(params: { apiGroup: string; resource: string }) {
   return requestClient.get<{
     items?: Array<{ clusterId?: string; healthStatus?: string }>;
-  }>('/api/cluster.kuboard.cn/v4/cluster-cache/cache-status', { params });
+  }>('/api/cluster.kubuddy.cn/v4/cluster-cache/cache-status', { params });
 }
 
 /** 首页：资源对象计数（一次取全，避免逐类型查列表）。 */
 export function getCacheDataCount(params: { clusterId: string }) {
   return requestClient.get<
     Array<{ apiGroup?: string; count?: number; resource?: string }>
-  >('/api/cluster.kuboard.cn/v4/cluster-cache/cache-data-count', { params });
+  >('/api/cluster.kubuddy.cn/v4/cluster-cache/cache-data-count', { params });
 }
 
 /** 首页：节点 Pod 分布。 */
 export function getPodCountOnNodes(params: { clusterId: string }) {
   return requestClient.get<Array<{ count?: number; nodeName?: string }>>(
-    '/api/cluster.kuboard.cn/v4/cluster-cache/pod-count-on-nodes',
+    '/api/cluster.kubuddy.cn/v4/cluster-cache/pod-count-on-nodes',
     { params },
   );
 }
@@ -153,7 +153,7 @@ export function getClusterNamespaceTree(params: {
   resource: string;
 }) {
   return requestClient.get<any>(
-    '/api/cluster.kuboard.cn/v4/cluster-cache/cluster-namespace-tree',
+    '/api/cluster.kubuddy.cn/v4/cluster-cache/cluster-namespace-tree',
     { params },
   );
 }

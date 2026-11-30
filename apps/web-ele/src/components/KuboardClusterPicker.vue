@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 顶栏集群选择器（Kuboard 语义：选中集群全局生效）。 */
+/** 顶栏集群选择器（KuBuddy 语义：选中集群全局生效）。 */
 import { computed, onMounted } from 'vue';
 
 import { useClusterStore } from '#/store/cluster';

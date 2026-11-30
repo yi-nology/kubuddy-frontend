@@ -3,11 +3,11 @@
  * 授权文件管理（菜单路由 /config/license，后端 component /config/license/index）。
  *
  * 后端 API：
- *   GET    /api/license.kuboard.cn/v4/license?pageNum&pageSize   列表
- *   GET    /api/license.kuboard.cn/v4/license/:uid                详情
- *   POST   /api/license.kuboard.cn/v4/license                     导入（body: { spec: { content, signData } }）
- *   DELETE /api/license.kuboard.cn/v4/license/:uid                删除
- *   GET    /api/health.kuboard.cn/v4/diagnostics                   授权数量 / 可管理集群数
+ *   GET    /api/license.kubuddy.cn/v4/license?pageNum&pageSize   列表
+ *   GET    /api/license.kubuddy.cn/v4/license/:uid                详情
+ *   POST   /api/license.kubuddy.cn/v4/license                     导入（body: { spec: { content, signData } }）
+ *   DELETE /api/license.kubuddy.cn/v4/license/:uid                删除
+ *   GET    /api/health.kubuddy.cn/v4/diagnostics                   授权数量 / 可管理集群数
  */
 import { onMounted, ref } from 'vue';
 
@@ -36,7 +36,7 @@ async function load() {
   loading.value = true;
   try {
     const res: any = await requestClient.get<any>(
-      '/api/license.kuboard.cn/v4/license',
+      '/api/license.kubuddy.cn/v4/license',
       { params: { pageNum: pageNum.value, pageSize: pageSize.value } },
     );
     const list = res?.list ?? res?.data?.list ?? [];
@@ -64,7 +64,7 @@ async function load() {
 async function loadDiagnostics() {
   try {
     const diag: any = await requestClient.get<any>(
-      '/api/health.kuboard.cn/v4/diagnostics',
+      '/api/health.kubuddy.cn/v4/diagnostics',
     );
     host.value = diag?.proxy?.host ?? location.host;
     const c = diag?.license?.clusterCount;
@@ -82,7 +82,7 @@ async function importLicense() {
   }
   importing.value = true;
   try {
-    await requestClient.post<any>('/api/license.kuboard.cn/v4/license', {
+    await requestClient.post<any>('/api/license.kubuddy.cn/v4/license', {
       spec: {
         content: importContent.value.trim(),
         signData: importSign.value.trim(),
@@ -112,7 +112,7 @@ async function remove(row: any) {
   }
   try {
     await requestClient.delete<any>(
-      `/api/license.kuboard.cn/v4/license/${encodeURIComponent(row?.metadata?.uid ?? '')}`,
+      `/api/license.kubuddy.cn/v4/license/${encodeURIComponent(row?.metadata?.uid ?? '')}`,
     );
     ElMessage.success('已删除');
     load();

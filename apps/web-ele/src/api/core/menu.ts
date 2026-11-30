@@ -10,7 +10,7 @@ export interface MenuAuth {
   verb?: string;
 }
 
-/** 菜单节点元信息（Kuboard 原生字段）。 */
+/** 菜单节点元信息（KuBuddy 原生字段）。 */
 export interface MenuMeta {
   activeMenu?: string;
   canCreateFromForm?: boolean;
@@ -53,6 +53,6 @@ export interface LoginMenuData {
 /** 拉取登录后的菜单树（路由与侧边栏都由它驱动）。 */
 export async function getAllMenusApi() {
   return requestClient.get<LoginMenuData>(
-    '/api/login.kuboard.cn/v4/login-menu',
+    '/api/login.kubuddy.cn/v4/login-menu',
   );
 }

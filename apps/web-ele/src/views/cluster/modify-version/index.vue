@@ -10,7 +10,7 @@
  *   · 「执行变更」＝把改过的 workload 逐个 PUT（K8sMethodEnum.put）。
  *
  * ⚠️ 此前复刻该路由做的是「平台版本信息」页，还去调原版**不存在**的
- *    /api/health.kuboard.cn/v4/health ⇒ 菜单名与页面内容对不上（见台账 ISSUE-093）。
+ *    /api/health.kubuddy.cn/v4/health ⇒ 菜单名与页面内容对不上（见台账 ISSUE-093）。
  */
 import { computed, onMounted, ref, watch } from 'vue';
 

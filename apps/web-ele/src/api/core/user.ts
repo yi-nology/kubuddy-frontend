@@ -2,7 +2,7 @@ import type { UserInfo } from '@vben/types';
 
 import { requestClient } from '#/api/request';
 
-/** Kuboard 用户资料（对应 KuboardUser）。 */
+/** KuBuddy 用户资料（对应 KuboardUser）。 */
 export interface KuboardProfile {
   metadata?: {
     createTime?: string;
@@ -27,14 +27,14 @@ export interface KuboardProfile {
 /** 当前用户资料（原始信封数据）。 */
 export async function getKuboardProfileApi() {
   return requestClient.get<KuboardProfile>(
-    '/api/login.kuboard.cn/v4/login-get-profile',
+    '/api/login.kubuddy.cn/v4/login-get-profile',
   );
 }
 
 /**
  * 当前用户信息（转成 vben 的 UserInfo 形态）。
  *
- * Kuboard 的权限判定在后端（accessRules），前端不做角色过滤 ⇒ roles 恒为空数组。
+ * KuBuddy 的权限判定在后端（accessRules），前端不做角色过滤 ⇒ roles 恒为空数组。
  */
 export async function getUserInfoApi(): Promise<UserInfo> {
   const profile = await getKuboardProfileApi();

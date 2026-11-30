@@ -23,6 +23,6 @@ export interface DiagnosticsFinding {
 /** 拉取平台健康诊断。 */
 export function getDiagnostics() {
   return requestClient.get<Diagnostics>(
-    '/api/health.kuboard.cn/v4/diagnostics',
+    '/api/health.kubuddy.cn/v4/diagnostics',
   );
 }

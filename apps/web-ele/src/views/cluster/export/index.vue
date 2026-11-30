@@ -3,7 +3,7 @@
  * 导出 K8S 对象。
  *
  * ⚠️ 这一页之前**放错了内容**：vben 化时把「导出 K8S 对象」做成了「集群配置快照」
- *   （GET /api/config.kuboard.cn/v4/backup 打 JSON）⇒ 与原版语义完全不同。
+ *   （GET /api/config.kubuddy.cn/v4/backup 打 JSON）⇒ 与原版语义完全不同。
  *   原版这一页（/src/views/cluster/export/index.vue + Workloads / Services /
  *   ConfigMaps / Secrets / Ingresses / AnyKind 子组件）的流程是：
  *     选集群 + 名称空间 → 选对象类别（工作负载/服务/配置/应用路由/Secrets/其他对象）

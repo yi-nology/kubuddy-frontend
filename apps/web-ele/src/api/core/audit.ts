@@ -39,7 +39,7 @@ export function listAuditEvents(params: {
   userId?: string;
 }) {
   return requestClient.get<Page<AuditEvent>>(
-    '/api/audit.kuboard.cn/v4/audit-event',
+    '/api/audit.kubuddy.cn/v4/audit-event',
     { params },
   );
 }

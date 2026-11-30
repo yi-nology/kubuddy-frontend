@@ -40,7 +40,7 @@ export const WELCOME_MARKER_2 = '[WelcomeKuboard2]';
 
 /** 欢迎横幅文案（前端渲染用）。 */
 export const WELCOME_TEXT =
-  '\r\n  欢迎使用 Kuboard。\r\n  您在此终端中的操作将被记录到审计日志。\r\n';
+  '\r\n  欢迎使用 KuBuddy。\r\n  您在此终端中的操作将被记录到审计日志。\r\n';
 
 /** 后端错误帧标记。 */
 export const EXEC_ERROR_MARKER = '[ExecError]';

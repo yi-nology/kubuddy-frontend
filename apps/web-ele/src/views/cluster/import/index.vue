@@ -640,7 +640,7 @@ onMounted(async () => {
       />
       <div class="hint">如果您正在导入自己导出的 YAML 文件，请忽略此参数</div>
       <div class="hint">
-        如果您正在内网环境安装 Kuboard 套件，您极有可能需要替换镜像标签
+        如果您正在内网环境安装 KuBuddy 套件，您极有可能需要替换镜像标签
       </div>
 
       <el-divider>删除对象</el-divider>

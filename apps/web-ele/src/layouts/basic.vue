@@ -16,7 +16,7 @@ const router = useRouter();
 const userStore = useUserStore();
 const authStore = useAuthStore();
 
-/** 用户下拉菜单（Kuboard 语义：个人中心 / 修改密码）。 */
+/** 用户下拉菜单（KuBuddy 语义：个人中心 / 修改密码）。 */
 const menus = computed(() => [
   {
     handler: () => {
@@ -53,7 +53,7 @@ async function handleLogout() {
       集群选择器放在 header-left-1：
       - vben 的 #timezone 插槽受 preferences.widget.timezone 开关控制（默认 false ⇒ 插槽不渲染）；
       - header-left-N 插槽无条件进 header 的左区，且位置在「刷新」按钮之后、面包屑之前，
-        符合 Kuboard「集群是全局上下文」的语义。
+        符合 KuBuddy「集群是全局上下文」的语义。
     -->
     <template #header-left-1>
       <KuboardClusterPicker />

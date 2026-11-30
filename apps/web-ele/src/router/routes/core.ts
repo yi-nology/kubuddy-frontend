@@ -23,7 +23,7 @@ const fallbackNotFoundRoute: RouteRecordRaw = {
 /**
  * 基本路由：必须存在的那些。
  *
- * Kuboard 与 vben 的差异：登录页路径是 /login（原版与后端一致），
+ * KuBuddy 与 vben 的差异：登录页路径是 /login（原版与后端一致），
  * 不是 vben 默认的 /auth/login ⇒ 用 KUBOARD_LOGIN_PATH 统一。
  */
 const coreRoutes: RouteRecordRaw[] = [
@@ -56,8 +56,8 @@ const coreRoutes: RouteRecordRaw[] = [
         meta: {
           hideInMenu: true,
           hideInTab: true,
-          // 空标题 ⇒ 浏览器标题就是「Kuboard」（原版登录页标题即 Kuboard，
-          // 而 vben 默认会拼成「登录 - Kuboard」）。
+          // 空标题 ⇒ 浏览器标题就是「KuBuddy」（原版登录页标题即 KuBuddy，
+          // 而 vben 默认会拼成「登录 - KuBuddy」）。
           title: '',
         },
         name: 'Login',

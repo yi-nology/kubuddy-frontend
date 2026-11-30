@@ -4,7 +4,7 @@ import type { DataSource, GraphEdge, GraphNode } from './graph';
 /**
  * 资源全景图（K8s 资源关系视图）。
  *
- * 取数：GET /api/cluster.kuboard.cn/v4/cluster-cache
+ * 取数：GET /api/cluster.kubuddy.cn/v4/cluster-cache
  *   ?pageNum&pageSize&apiGroup&resource&namespaced&clusterId&aliveType=alive&orderBy=name,asc
  *   （缓存项的 K8s 对象在 data 字段里；缓存为空时用 /cluster-cache/direct 直连兜底）
  *

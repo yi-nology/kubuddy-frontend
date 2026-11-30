@@ -64,7 +64,7 @@ const VERB_ORDER = ['查看', '列表', '创建', '修改', '删除'];
 
 const SCOPE_MAP: Record<string, string> = {
   cluster: '集群',
-  kuboard: 'Kuboard',
+  kuboard: 'KuBuddy',
   namespace: '名称空间',
 };
 
@@ -110,7 +110,7 @@ async function load() {
 async function loadGroups() {
   try {
     const res: any = await requestClient.get<any>(
-      '/api/login.kuboard.cn/v4/login-list-user-group',
+      '/api/login.kubuddy.cn/v4/login-list-user-group',
     );
     groups.value = res?.list ?? [];
   } catch {
@@ -121,7 +121,7 @@ async function loadGroups() {
 async function loadKeySecrets() {
   try {
     const res: any = await requestClient.get<any>(
-      '/api/login.kuboard.cn/v4/user-key-secret',
+      '/api/login.kubuddy.cn/v4/user-key-secret',
     );
     keySecrets.value = res?.list ?? res?.data?.list ?? [];
   } catch {
@@ -132,7 +132,7 @@ async function loadKeySecrets() {
 async function saveProfile() {
   try {
     await requestClient.post<any>(
-      '/api/login.kuboard.cn/v4/login-update-profile',
+      '/api/login.kubuddy.cn/v4/login-update-profile',
       {
         email: editForm.value.email,
         fullName: editForm.value.fullName,
@@ -152,7 +152,7 @@ async function changePassword() {
   }
   try {
     await requestClient.post<any>(
-      '/api/login.kuboard.cn/v4/login-update-password',
+      '/api/login.kubuddy.cn/v4/login-update-password',
       {
         currentPassword: passwordForm.value.currentPassword,
         newPassword: passwordForm.value.newPassword,

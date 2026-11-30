@@ -24,7 +24,7 @@ async function load() {
   loading.value = true;
   try {
     enroll.value = await requestClient.get<any>(
-      '/api/login.kuboard.cn/v4/login-mfa/enroll',
+      '/api/login.kubuddy.cn/v4/login-mfa/enroll',
     );
   } catch (error: any) {
     if (error?.code === 412) {
@@ -41,7 +41,7 @@ async function load() {
 async function bind() {
   submitting.value = true;
   try {
-    await requestClient.post<any>('/api/login.kuboard.cn/v4/login-mfa/enroll', {
+    await requestClient.post<any>('/api/login.kubuddy.cn/v4/login-mfa/enroll', {
       currentPassword: currentPassword.value,
       totpCode: totpCode.value,
     });

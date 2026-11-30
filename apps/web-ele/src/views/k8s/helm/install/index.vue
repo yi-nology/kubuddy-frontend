@@ -3,14 +3,14 @@
  * 安装 Helm Release（菜单路由 /helm/releases/install）。
  *
  * 取数：
- *   · 集群      GET /api/cluster.kuboard.cn/v4/cluster
+ *   · 集群      GET /api/cluster.kubuddy.cn/v4/cluster
  *   · 命名空间  GET /k8s-api/{clusterId}/api/v1/namespaces
- *   · 仓库      GET /api/helm.kuboard.cn/v4/chart-repos
- *   · Chart     GET /api/helm.kuboard.cn/v4/charts?repoName=...
- *   · 版本      GET /api/helm.kuboard.cn/v4/charts/{repo}/{name}/versions
- *   · 默认值    GET /api/helm.kuboard.cn/v4/charts/{repo}/{name}/values
- *   · Schema    GET /api/helm.kuboard.cn/v4/{clusterId}/namespaces/{ns}/charts/{repo}/{name}/values-schema
- *   · 安装      POST /api/helm.kuboard.cn/v4/{clusterId}/namespaces/{ns}/releases
+ *   · 仓库      GET /api/helm.kubuddy.cn/v4/chart-repos
+ *   · Chart     GET /api/helm.kubuddy.cn/v4/charts?repoName=...
+ *   · 版本      GET /api/helm.kubuddy.cn/v4/charts/{repo}/{name}/versions
+ *   · 默认值    GET /api/helm.kubuddy.cn/v4/charts/{repo}/{name}/values
+ *   · Schema    GET /api/helm.kubuddy.cn/v4/{clusterId}/namespaces/{ns}/charts/{repo}/{name}/values-schema
+ *   · 安装      POST /api/helm.kubuddy.cn/v4/{clusterId}/namespaces/{ns}/releases
  */
 import { onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';

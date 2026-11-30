@@ -2,7 +2,7 @@
 /**
  * 审计事件页（vben VxeGrid 版）。
  *
- * ⚠️ 后端返回的是 **Kuboard CRD 形态**（metadata/spec/status），不是扁平字段：
+ * ⚠️ 后端返回的是 **KuBuddy CRD 形态**（metadata/spec/status），不是扁平字段：
  *      spec.reqTime / spec.userName / spec.remoteIp / spec.scopeType /
  *      spec.apiGroup / spec.resource / spec.verb / spec.duration
  *      status.status
@@ -42,7 +42,7 @@ const verbText: Record<string, string> = {
 };
 const scopeText: Record<string, string> = {
   cluster: '集群',
-  kuboard: 'Kuboard',
+  kuboard: 'KuBuddy',
   namespace: '名称空间',
 };
 

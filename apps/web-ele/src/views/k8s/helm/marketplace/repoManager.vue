@@ -3,11 +3,11 @@
  * Chart 仓库管理（菜单路由 /helm/marketplace/repos）。
  *
  * 取数：
- *   · 列表    GET    /api/helm.kuboard.cn/v4/chart-repos
- *   · 新增    POST   /api/helm.kuboard.cn/v4/chart-repos
- *   · 编辑    PUT    /api/helm.kuboard.cn/v4/chart-repos/{id}
- *   · 删除    DELETE /api/helm.kuboard.cn/v4/chart-repos/{id}
- *   · 刷新    PUT    /api/helm.kuboard.cn/v4/chart-repos/{id}/refresh
+ *   · 列表    GET    /api/helm.kubuddy.cn/v4/chart-repos
+ *   · 新增    POST   /api/helm.kubuddy.cn/v4/chart-repos
+ *   · 编辑    PUT    /api/helm.kubuddy.cn/v4/chart-repos/{id}
+ *   · 删除    DELETE /api/helm.kubuddy.cn/v4/chart-repos/{id}
+ *   · 刷新    PUT    /api/helm.kubuddy.cn/v4/chart-repos/{id}/refresh
  */
 import { onMounted, ref } from 'vue';
 

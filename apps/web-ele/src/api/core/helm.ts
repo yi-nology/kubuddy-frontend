@@ -7,7 +7,7 @@
  *   · biz/handler/kuboard/model/helm_market_controller.go  （市场侧路由）
  *   · biz/service/helm_market.go                           （响应结构）
  *
- * 路径前缀：/api/helm.kuboard.cn/v4
+ * 路径前缀：/api/helm.kubuddy.cn/v4
  *
  * ⚠️ 信封口径：后端**部分** Helm 端点用非 200 的 code 表达成功（HTTP 仍是 2xx）：
  *   · code=0   ⇒ 同步结果（HelmMarketController 的写接口、values-schema）
@@ -18,7 +18,7 @@
 import { KuboardApiError, requestClient } from '#/api/request';
 
 /** Helm API 前缀。 */
-const HELM_BASE = '/api/helm.kuboard.cn/v4';
+const HELM_BASE = '/api/helm.kubuddy.cn/v4';
 
 /** 视为「成功」的非 200 信封 code（HTTP 状态仍是 2xx）。 */
 const LOOSE_OK_CODES = new Set([0, 202]);

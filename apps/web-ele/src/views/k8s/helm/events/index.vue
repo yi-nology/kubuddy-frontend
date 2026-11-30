@@ -2,7 +2,7 @@
 /**
  * Helm Release 操作事件（菜单路由 /helm/events/:clusterId/:namespace/:name）。
  *
- * 取数：SSE  GET /api/helm.kuboard.cn/v4/{clusterId}/namespaces/{ns}/releases/{name}/events?sessionId=...
+ * 取数：SSE  GET /api/helm.kubuddy.cn/v4/{clusterId}/namespaces/{ns}/releases/{name}/events?sessionId=...
  *
  * 会话 ID 来自提交安装 / 升级 / 回滚后返回的 sessionId（可由 query 传入）。
  */

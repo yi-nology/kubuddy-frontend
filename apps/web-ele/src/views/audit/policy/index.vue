@@ -13,7 +13,7 @@ async function load() {
   loading.value = true;
   try {
     policy.value = await requestClient.get<any>(
-      '/api/config.kuboard.cn/v4/system-config/00000000600',
+      '/api/config.kubuddy.cn/v4/system-config/00000000600',
     );
   } catch {
     policy.value = null;

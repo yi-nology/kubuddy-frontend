@@ -1,6 +1,6 @@
 {
   "login": {
-    "title": "登录 Kuboard",
+    "title": "登录 KuBuddy",
     "username": "用户名",
     "password": "密码",
     "totp": "MFA 验证码",

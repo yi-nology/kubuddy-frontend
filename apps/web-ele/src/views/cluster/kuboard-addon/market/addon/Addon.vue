@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Kuboard Addon 市场详情页。 */
+/** KuBuddy Addon 市场详情页。 */
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 
