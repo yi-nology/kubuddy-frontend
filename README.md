@@ -70,7 +70,7 @@ git tag v0.2.0 && git push origin v0.2.0
 
 发 tag 后 `.github/workflows/release.yml` 会构建、校验版本一致性、并创建 GitHub Release。
 
-产品版本号在登录页右上角与「关于」页可见；**上游 Kuboard v4 基线版本** （`v4.3.3.0`）由服务端另行下发，两者语义分离、互不混淆。
+产品版本号在登录页右上角与「关于」页可见。**上游 Kuboard v4 基线版本**（`v4.3.3.0`）是本版对齐的上游发布，属发布元数据 —— 官网版本页的「上游基线」字段与版本清单 `data/releases.json` 的 `upstreamBaseline` 承载它，服务端接口**不再**下发（对外只报产品版本），两者语义分离、互不混淆。
 
 ## 上游血统
 
