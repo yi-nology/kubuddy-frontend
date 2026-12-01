@@ -4,7 +4,7 @@ import { computed, onMounted } from 'vue';
 
 import { useClusterStore } from '#/store/cluster';
 
-defineOptions({ name: 'KuboardClusterPicker' });
+defineOptions({ name: 'KubuddyClusterPicker' });
 
 const clusterStore = useClusterStore();
 

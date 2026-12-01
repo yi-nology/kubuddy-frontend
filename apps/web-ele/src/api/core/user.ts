@@ -2,8 +2,8 @@ import type { UserInfo } from '@kubuddy/types';
 
 import { requestClient } from '#/api/request';
 
-/** KuBuddy 用户资料（对应 KuboardUser）。 */
-export interface KuboardProfile {
+/** KuBuddy 用户资料（对应 KubuddyUser）。 */
+export interface KubuddyProfile {
   metadata?: {
     createTime?: string;
     name?: string;
@@ -25,8 +25,8 @@ export interface KuboardProfile {
 }
 
 /** 当前用户资料（原始信封数据）。 */
-export async function getKuboardProfileApi() {
-  return requestClient.get<KuboardProfile>(
+export async function getKubuddyProfileApi() {
+  return requestClient.get<KubuddyProfile>(
     '/api/login.kubuddy.cn/v4/login-get-profile',
   );
 }
@@ -37,7 +37,7 @@ export async function getKuboardProfileApi() {
  * KuBuddy 的权限判定在后端（accessRules），前端不做角色过滤 ⇒ roles 恒为空数组。
  */
 export async function getUserInfoApi(): Promise<UserInfo> {
-  const profile = await getKuboardProfileApi();
+  const profile = await getKubuddyProfileApi();
   return {
     avatar: '',
     desc: profile?.spec?.email ?? '',

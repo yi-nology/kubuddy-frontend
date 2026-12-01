@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { KuboardUser } from '#/api/core/auth';
+import type { KubuddyUser } from '#/api/core/auth';
 import type { AuthColumn } from '#/components/auth-column';
 
 /**
@@ -65,7 +65,7 @@ function statusText(s?: string): string {
   return s ?? '--';
 }
 
-function toRow(u: KuboardUser) {
+function toRow(u: KubuddyUser) {
   const meta = u?.metadata ?? {};
   const spec = u?.spec ?? {};
   const st = u?.status ?? {};
@@ -98,7 +98,7 @@ async function load() {
       uid: uid.value || undefined,
       username: username.value || undefined,
     });
-    const list = (res?.list ?? []) as KuboardUser[];
+    const list = (res?.list ?? []) as KubuddyUser[];
     rows.value = list.map((u) => toRow(u));
     total.value = Number(res?.total ?? list.length);
   } catch {

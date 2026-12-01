@@ -10,7 +10,7 @@ import { defineStore } from 'pinia';
  * 持有后端下发的原始菜单树 + 全局开关（globalSettings）+ 访问规则（accessRules），
  * 供布局（面包屑/集群选择/全局开关）与页面（按 globalSettings 渲染 tab）使用。
  */
-export const useMenuStore = defineStore('kuboard-menu', () => {
+export const useMenuStore = defineStore('kubuddy-menu', () => {
   const menus = ref<MenuNode[]>([]);
   const globalSettings = ref<Record<string, unknown>>({});
   const accessRules = ref<unknown[]>([]);

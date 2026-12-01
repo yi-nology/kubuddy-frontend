@@ -96,7 +96,7 @@ assert(
   dom.subtitle === 'Kubernetes 多集群管理',
   '副标题不是「Kubernetes 多集群管理」，实际：' + dom.subtitle,
 );
-assert(dom.logo.length > 0, '缺少 Kuboard logo 图片');
+assert(dom.logo.length > 0, '缺少 KuBuddy logo 图片');
 assert(
   dom.placeholders.includes('用户名：'),
   '缺少占位符「用户名：」，实际：' + JSON.stringify(dom.placeholders),

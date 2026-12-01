@@ -14,7 +14,7 @@
  */
 import { LanguageToggle, ThemeToggle } from '@kubuddy/layouts';
 
-import bgUrl from '#/assets/kuboard-login-bg.svg';
+import bgUrl from '#/assets/kubuddy-login-bg.svg';
 import { sitePath } from '#/constants/site';
 
 /** 产品版本号（构建期注入，来自 git describe / package.json）。 */

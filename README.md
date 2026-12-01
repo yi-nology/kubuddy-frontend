@@ -14,7 +14,7 @@
 
 | 仓 | 内容 |
 | --- | --- |
-| [yi-nology/kuboard-service](https://github.com/yi-nology/kubuddy-service) | Go 服务端（Hertz），菜单/路由下发、集群接入、资源模型 |
+| [yi-nology/kubuddy-service](https://github.com/yi-nology/kubuddy-service) | Go 服务端（Hertz），菜单/路由下发、集群接入、资源模型 |
 | **yi-nology/kubuddy-frontend**（本仓） | 控制台前端 |
 | [yi-nology/kubuddy](https://github.com/yi-nology/kubuddy) | 官网 · 文档 · 版本页 · K8s 部署清单 |
 

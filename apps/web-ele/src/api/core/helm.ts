@@ -2,20 +2,20 @@
  * Helm 功能面 API 层。
  *
  * 后端真相来源：
- *   · biz/handler/kuboard/model/helm_controller.go        （release 侧路由）
- *   · biz/service/helm.go                                  （响应结构）
- *   · biz/handler/kuboard/model/helm_market_controller.go  （市场侧路由）
- *   · biz/service/helm_market.go                           （响应结构）
+ *   · biz/handler/helm/helm_controller.go         （release 侧路由）
+ *   · biz/service/helm.go                         （响应结构）
+ *   · biz/handler/helm/helm_market_controller.go  （市场侧路由）
+ *   · biz/service/helm_market.go                  （响应结构）
  *
  * 路径前缀：/api/helm.kubuddy.cn/v4
  *
  * ⚠️ 信封口径：后端**部分** Helm 端点用非 200 的 code 表达成功（HTTP 仍是 2xx）：
  *   · code=0   ⇒ 同步结果（HelmMarketController 的写接口、values-schema）
  *   · code=202 ⇒ 异步操作已提交（install / upgrade / rollback / uninstall）
- *   requestClient 只认 code=200，其余一律抛 KuboardApiError ⇒ 这里在 API 层
- *   把这两类 code 还原成正常返回值（KuboardApiError.data 即原始 data 段）。
+ *   requestClient 只认 code=200，其余一律抛 KubuddyApiError ⇒ 这里在 API 层
+ *   把这两类 code 还原成正常返回值（KubuddyApiError.data 即原始 data 段）。
  */
-import { KuboardApiError, requestClient } from '#/api/request';
+import { KubuddyApiError, requestClient } from '#/api/request';
 
 /** Helm API 前缀。 */
 const HELM_BASE = '/api/helm.kubuddy.cn/v4';
@@ -28,7 +28,7 @@ async function loose<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
   } catch (error) {
-    if (error instanceof KuboardApiError && LOOSE_OK_CODES.has(error.code)) {
+    if (error instanceof KubuddyApiError && LOOSE_OK_CODES.has(error.code)) {
       return error.data as T;
     }
     throw error;

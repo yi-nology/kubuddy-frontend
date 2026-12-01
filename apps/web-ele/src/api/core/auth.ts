@@ -1,6 +1,6 @@
 import { requestClient } from '#/api/request';
 
-/** 登录请求（对应 KuboardLoginRequest）。 */
+/** 登录请求（对应 KubuddyLoginRequest）。 */
 export interface LoginParams {
   password: string;
   totpCode?: string;
@@ -8,7 +8,7 @@ export interface LoginParams {
   username: string;
 }
 
-/** 登录响应（对应 KuboardLoginResponse）。 */
+/** 登录响应（对应 KubuddyLoginResponse）。 */
 export interface LoginResult {
   accessToken?: string;
   mfaBindRequired?: boolean;
@@ -62,8 +62,8 @@ export async function getPasswordPolicyApi() {
   }>('/api/login.kubuddy.cn/v4/login-password-policy');
 }
 
-/** 用户（对应 KuboardUser）。 */
-export interface KuboardUser {
+/** 用户（对应 KubuddyUser）。 */
+export interface KubuddyUser {
   metadata?: {
     createTime?: string;
     name?: string;
@@ -89,7 +89,7 @@ export interface KuboardUser {
 }
 
 /** 用户组。 */
-export interface KuboardUserGroup {
+export interface KubuddyUserGroup {
   metadata?: {
     createTime?: string;
     name?: string;
@@ -101,7 +101,7 @@ export interface KuboardUserGroup {
 }
 
 /** 角色。 */
-export interface KuboardRole {
+export interface KubuddyRole {
   metadata?: {
     createTime?: string;
     name?: string;
@@ -112,7 +112,7 @@ export interface KuboardRole {
   status?: { status?: string; subjectCount?: number };
 }
 
-/** 分页信封（对应 KuboardPage）。 */
+/** 分页信封（对应 KubuddyPage）。 */
 export interface Page<T> {
   list: T[];
   pageNum: number;
@@ -161,7 +161,7 @@ export function listUsers(params: {
   uid?: string;
   username?: string;
 }) {
-  return requestClient.get<Page<KuboardUser>>('/api/auth.kubuddy.cn/v4/users', {
+  return requestClient.get<Page<KubuddyUser>>('/api/auth.kubuddy.cn/v4/users', {
     params,
   });
 }
@@ -172,7 +172,7 @@ export function listUserGroups(params: {
   pageNum?: number;
   pageSize?: number;
 }) {
-  return requestClient.get<Page<KuboardUserGroup>>(
+  return requestClient.get<Page<KubuddyUserGroup>>(
     '/api/auth.kubuddy.cn/v4/group',
     { params },
   );
@@ -184,7 +184,7 @@ export function listRoles(params: {
   pageNum?: number;
   pageSize?: number;
 }) {
-  return requestClient.get<Page<KuboardRole>>('/api/auth.kubuddy.cn/v4/role', {
+  return requestClient.get<Page<KubuddyRole>>('/api/auth.kubuddy.cn/v4/role', {
     params,
   });
 }
@@ -195,12 +195,12 @@ export function listRoles(params: {
 
 /** 新建用户。 */
 export function createUser(data: Record<string, any>) {
-  return requestClient.post<KuboardUser>('/api/auth.kubuddy.cn/v4/users', data);
+  return requestClient.post<KubuddyUser>('/api/auth.kubuddy.cn/v4/users', data);
 }
 
 /** 修改用户。 */
 export function updateUser(uid: string, data: Record<string, any>) {
-  return requestClient.put<KuboardUser>(
+  return requestClient.put<KubuddyUser>(
     `/api/auth.kubuddy.cn/v4/users/${encodeURIComponent(uid)}`,
     data,
   );
@@ -237,7 +237,7 @@ export function resetUserPassword(uid: string, data: Record<string, any>) {
 
 /** 新建用户组。 */
 export function createUserGroup(data: Record<string, any>) {
-  return requestClient.post<KuboardUserGroup>(
+  return requestClient.post<KubuddyUserGroup>(
     '/api/auth.kubuddy.cn/v4/group',
     data,
   );
@@ -245,7 +245,7 @@ export function createUserGroup(data: Record<string, any>) {
 
 /** 修改用户组。 */
 export function updateUserGroup(uid: string, data: Record<string, any>) {
-  return requestClient.put<KuboardUserGroup>(
+  return requestClient.put<KubuddyUserGroup>(
     `/api/auth.kubuddy.cn/v4/group/${encodeURIComponent(uid)}`,
     data,
   );
@@ -260,12 +260,12 @@ export function deleteUserGroups(uids: string[]) {
 
 /** 新建角色。 */
 export function createRole(data: Record<string, any>) {
-  return requestClient.post<KuboardRole>('/api/auth.kubuddy.cn/v4/role', data);
+  return requestClient.post<KubuddyRole>('/api/auth.kubuddy.cn/v4/role', data);
 }
 
 /** 修改角色（含保存授权：spec.rules）。 */
 export function updateRole(uid: string, data: Record<string, any>) {
-  return requestClient.put<KuboardRole>(
+  return requestClient.put<KubuddyRole>(
     `/api/auth.kubuddy.cn/v4/role/${encodeURIComponent(uid)}`,
     data,
   );
@@ -332,7 +332,7 @@ export function unbindGroupRole(uids: string[]) {
 
 /** 用户详情。 */
 export function getUser(uid: string, source = 'dao') {
-  return requestClient.get<KuboardUser>(
+  return requestClient.get<KubuddyUser>(
     `/api/auth.kubuddy.cn/v4/users/${encodeURIComponent(uid)}`,
     { params: { source } },
   );
@@ -340,14 +340,14 @@ export function getUser(uid: string, source = 'dao') {
 
 /** 用户组详情。 */
 export function getUserGroup(uid: string) {
-  return requestClient.get<KuboardUserGroup>(
+  return requestClient.get<KubuddyUserGroup>(
     `/api/auth.kubuddy.cn/v4/group/${encodeURIComponent(uid)}`,
   );
 }
 
 /** 角色详情。 */
 export function getRole(uid: string) {
-  return requestClient.get<KuboardRole>(
+  return requestClient.get<KubuddyRole>(
     `/api/auth.kubuddy.cn/v4/role/${encodeURIComponent(uid)}`,
   );
 }

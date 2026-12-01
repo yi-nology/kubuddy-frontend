@@ -1,6 +1,6 @@
 import { requestClient } from '#/api/request';
 
-/** 集群（对应 KuboardCluster）。 */
+/** 集群（对应 KubuddyCluster）。 */
 export interface Cluster {
   metadata?: {
     createTime?: string;
@@ -23,7 +23,7 @@ export interface Cluster {
   };
 }
 
-/** 分页信封（对应 KuboardPage）。 */
+/** 分页信封（对应 KubuddyPage）。 */
 export interface Page<T> {
   list: T[];
   pageNum: number;

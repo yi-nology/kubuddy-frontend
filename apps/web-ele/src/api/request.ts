@@ -13,7 +13,7 @@ const { apiURL } = useAppConfig(import.meta.env, import.meta.env.PROD);
  * 成功：{ code: 200, data: ... }
  * 业务失败：{ code: 401|4xx|5xx, message: '...' }（HTTP 仍是 200）
  */
-export interface KuboardResponse<T = unknown> {
+export interface KubuddyResponse<T = unknown> {
   code: number;
   data?: T;
   exception?: string;
@@ -29,7 +29,7 @@ export const Rc = {
 } as const;
 
 /** 业务错误：由响应信封的 code 判定。 */
-export class KuboardApiError extends Error {
+export class KubuddyApiError extends Error {
   /** 信封里的 code（401 表示令牌过期）。 */
   readonly code: number;
   /** 信封里的 data 段（如 login 400 的 { mfaRequired: true }），供调用方分支判定。 */
@@ -39,7 +39,7 @@ export class KuboardApiError extends Error {
     super(message);
     this.code = code;
     this.data = data;
-    this.name = 'KuboardApiError';
+    this.name = 'KubuddyApiError';
   }
 }
 
@@ -79,7 +79,7 @@ function createRequestClient(baseURL: string, options?: RequestClientOptions) {
         return response;
       }
       if (status >= 200 && status < 300) {
-        const envelope = body as KuboardResponse;
+        const envelope = body as KubuddyResponse;
         const code = envelope?.code;
         if (code === undefined || code === null) {
           // ⚠️ **非 KuBuddy 信封**：/k8s-api/:clusterId/* 代理把请求原样转给 apiserver，
@@ -95,13 +95,13 @@ function createRequestClient(baseURL: string, options?: RequestClientOptions) {
         if (code === Rc.OVERDUE) {
           await unauthorizedHandler?.();
         }
-        throw new KuboardApiError(
+        throw new KubuddyApiError(
           code ?? Rc.ERROR,
           envelope?.message ?? '请求失败',
           envelope?.data,
         );
       }
-      throw new KuboardApiError(status, `HTTP ${status}`);
+      throw new KubuddyApiError(status, `HTTP ${status}`);
     },
     rejected: async (error) => {
       // HTTP 401 ⇒ 令牌无效/过期
@@ -115,7 +115,7 @@ function createRequestClient(baseURL: string, options?: RequestClientOptions) {
   return client;
 }
 
-/** 业务请求客户端：自动拆信封、抛 KuboardApiError。 */
+/** 业务请求客户端：自动拆信封、抛 KubuddyApiError。 */
 export const requestClient = createRequestClient(apiURL, {
   responseReturn: 'data',
   timeout: 30_000,

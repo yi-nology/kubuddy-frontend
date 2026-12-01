@@ -13,7 +13,7 @@ import { defineStore } from 'pinia';
 import { loginApi, logoutApi } from '#/api/core/auth';
 import { getUserInfoApi } from '#/api/core/user';
 import { setUnauthorizedHandler } from '#/api/request';
-import { KUBOARD_LOGIN_PATH } from '#/router/constants';
+import { KUBUDDY_LOGIN_PATH } from '#/router/constants';
 
 /**
  * KuBuddy 认证 store。
@@ -74,7 +74,7 @@ export const useAuthStore = defineStore('auth', () => {
     resetAllStores();
     accessStore.setLoginExpired(false);
     await router.replace({
-      path: KUBOARD_LOGIN_PATH,
+      path: KUBUDDY_LOGIN_PATH,
       query: redirect
         ? {
             redirect: encodeURIComponent(router.currentRoute.value.fullPath),
@@ -94,9 +94,9 @@ export const useAuthStore = defineStore('auth', () => {
     accessStore.setAccessToken(null);
     resetAllStores();
     accessStore.setAccessToken(null);
-    if (router.currentRoute.value.path !== KUBOARD_LOGIN_PATH) {
+    if (router.currentRoute.value.path !== KUBUDDY_LOGIN_PATH) {
       await router.replace({
-        path: KUBOARD_LOGIN_PATH,
+        path: KUBUDDY_LOGIN_PATH,
         query: { redirect: router.currentRoute.value.fullPath },
       });
     }

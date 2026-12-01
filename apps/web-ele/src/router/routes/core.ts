@@ -2,7 +2,7 @@ import type { RouteRecordRaw } from 'vue-router';
 
 import { preferences } from '@kubuddy/preferences';
 
-import { KUBOARD_LOGIN_PATH } from '../constants';
+import { KUBUDDY_LOGIN_PATH } from '../constants';
 
 const BasicLayout = () => import('#/layouts/basic.vue');
 const AuthPageLayout = () => import('#/layouts/auth.vue');
@@ -24,7 +24,7 @@ const fallbackNotFoundRoute: RouteRecordRaw = {
  * 基本路由：必须存在的那些。
  *
  * KuBuddy 与 vben 的差异：登录页路径是 /login（原版与后端一致），
- * 不是 vben 默认的 /auth/login ⇒ 用 KUBOARD_LOGIN_PATH 统一。
+ * 不是 vben 默认的 /auth/login ⇒ 用 KUBUDDY_LOGIN_PATH 统一。
  */
 const coreRoutes: RouteRecordRaw[] = [
   /**
@@ -49,7 +49,7 @@ const coreRoutes: RouteRecordRaw[] = [
       title: 'Authentication',
     },
     name: 'Authentication',
-    path: KUBOARD_LOGIN_PATH,
+    path: KUBUDDY_LOGIN_PATH,
     children: [
       {
         component: () => import('#/views/_core/authentication/login.vue'),

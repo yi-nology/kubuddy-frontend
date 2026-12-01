@@ -214,7 +214,7 @@ function collectPagePaths(nodes: MenuNode[], acc = new Set<string>()) {
  *    后端菜单里这 59 个页面节点的 children **全部 isHide**（详情/编辑页），
  *    拍平后可见菜单结构不变 ⇒ 副作用为零。
  */
-export function convertKuboardMenu(
+export function convertKubuddyMenu(
   nodes: MenuNode[] = [],
 ): RouteRecordStringComponent[] {
   const pagePaths = collectPagePaths(nodes);

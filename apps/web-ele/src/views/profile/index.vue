@@ -9,7 +9,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { ElMessage } from '#/adapter/element-plus';
-import { getKuboardProfileApi } from '#/api/core/user';
+import { getKubuddyProfileApi } from '#/api/core/user';
 import { requestClient } from '#/api/request';
 import { useMenuStore } from '#/store/menu';
 
@@ -97,7 +97,7 @@ const authorities = computed(() => {
 async function load() {
   loading.value = true;
   try {
-    profile.value = await getKuboardProfileApi();
+    profile.value = await getKubuddyProfileApi();
     editForm.value.email = profile.value?.spec?.email ?? '';
     editForm.value.fullName = profile.value?.spec?.fullName ?? '';
   } catch {

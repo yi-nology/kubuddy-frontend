@@ -106,7 +106,7 @@ const catalog = ref<AuthorityNode[]>([]);
 const groupBindings = ref<any[]>([]);
 const groupOptions = ref<any[]>([]);
 const viewMode = ref<'api' | 'business'>('business');
-const onlyKuboard = ref(false);
+const onlyKubuddy = ref(false);
 const keyword = ref('');
 const treeRef = ref<any>(null);
 const bindOpen = ref(false);
@@ -125,7 +125,7 @@ const currentScope = computed(
 /**
  * 合并三份目录（同 key 合并 children）⇒ 全量资源树。
  *
- * 原版后端按 scopeType 过滤目录（kuboard 角色只能看到 kuboard 级资源），
+ * 原版后端按 scopeType 过滤目录（KuBuddy 角色只能看到 KuBuddy 级资源），
  * 但原版前端的业务视图树**展示全部作用域**，只把「其他作用域」的项置为只读。
  * ⇒ 复刻侧改为：三种作用域各拉一份，前端合并。
  */
@@ -218,7 +218,7 @@ function filterTree(nodes: AuthorityNode[]): AuthorityNode[] {
       const isLeaf = Boolean(n.apiGroup && n.resource);
       const hitKw = !kw || n.title.includes(kw) || children.length > 0;
       const hitScope =
-        !onlyKuboard.value || !isLeaf || n.scopeType === 'kuboard';
+        !onlyKubuddy.value || !isLeaf || n.scopeType === 'kuboard';
       if (isLeaf) {
         return hitKw && hitScope ? n : null;
       }
@@ -429,7 +429,7 @@ onMounted(load);
           <el-radio-button value="business">业务视图</el-radio-button>
           <el-radio-button value="api">API 视图（高级）</el-radio-button>
         </el-radio-group>
-        <el-checkbox v-model="onlyKuboard">
+        <el-checkbox v-model="onlyKubuddy">
           仅显示 KuBuddy 类型的授权项
         </el-checkbox>
         <el-select

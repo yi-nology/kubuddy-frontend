@@ -4,7 +4,7 @@ import { defineStore } from 'pinia';
 
 import { listClusters } from '#/api/core/cluster';
 
-const STORAGE_KEY = 'kuboard-current-cluster';
+const STORAGE_KEY = 'kubuddy-current-cluster';
 
 export interface ClusterItem {
   metadata?: { name?: string; uid?: string };
@@ -17,7 +17,7 @@ export interface ClusterItem {
  *
  * ⚠ 集群的**标识是 metadata.uid**（不是 name）：后端 /k8s-api/:clusterId/... 只认 uid。
  */
-export const useClusterStore = defineStore('kuboard-cluster', () => {
+export const useClusterStore = defineStore('kubuddy-cluster', () => {
   const clusters = ref<ClusterItem[]>([]);
   /** 当前集群 uid（不是 name）。 */
   const currentId = ref('');

@@ -11,7 +11,7 @@ import { Bell } from '@kubuddy/icons';
 
 import { useNoticeEvents } from '#/composables/useNoticeEvents';
 
-defineOptions({ name: 'KuboardNotice' });
+defineOptions({ name: 'KubuddyNotice' });
 
 const { eventCount, noticeEvents, noticeOpen, noticeTab, todoCount, todos } =
   useNoticeEvents();

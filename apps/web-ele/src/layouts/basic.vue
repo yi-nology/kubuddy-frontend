@@ -7,8 +7,8 @@ import { BasicLayout, UserDropdown } from '@kubuddy/layouts';
 import { preferences } from '@kubuddy/preferences';
 import { useUserStore } from '@kubuddy/stores';
 
-import KuboardClusterPicker from '#/components/KuboardClusterPicker.vue';
-import KuboardNotice from '#/components/KuboardNotice.vue';
+import KubuddyClusterPicker from '#/components/KubuddyClusterPicker.vue';
+import KubuddyNotice from '#/components/KubuddyNotice.vue';
 import { $t } from '#/locales';
 import { useAuthStore } from '#/store';
 
@@ -24,14 +24,14 @@ const menus = computed(() => [
     },
     // ⚠️ 用本地组件而非 'lucide:user' 字符串：字符串会走 iconify CDN（内网空白）。
     icon: User,
-    text: $t('kuboard.profile.title'),
+    text: $t('kubuddy.profile.title'),
   },
   {
     handler: () => {
       router.push('/profile?tab=password');
     },
     icon: LockKeyhole,
-    text: $t('kuboard.profile.password'),
+    text: $t('kubuddy.profile.password'),
   },
 ]);
 
@@ -47,7 +47,7 @@ async function handleLogout() {
 <template>
   <BasicLayout @clear-preferences-and-logout="handleLogout">
     <template #notification>
-      <KuboardNotice />
+      <KubuddyNotice />
     </template>
     <!--
       集群选择器放在 header-left-1：
@@ -56,7 +56,7 @@ async function handleLogout() {
         符合 KuBuddy「集群是全局上下文」的语义。
     -->
     <template #header-left-1>
-      <KuboardClusterPicker />
+      <KubuddyClusterPicker />
     </template>
     <template #user-dropdown>
       <UserDropdown

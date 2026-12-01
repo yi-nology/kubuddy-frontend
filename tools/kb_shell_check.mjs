@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Kuboard vben 版 —— 壳层专项自测（通知浮层 + 顶栏集群选择器 + 菜单图标）。
+ * KuBuddy vben 版 —— 壳层专项自测（通知浮层 + 顶栏集群选择器 + 菜单图标）。
  *
  * 用法: node tools/kb_shell_check.mjs [--base http://127.0.0.1:19090]
  *

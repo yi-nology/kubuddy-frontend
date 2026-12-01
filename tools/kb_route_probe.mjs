@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Kuboard vben 版 —— 全量路由可达性探针（v2）。
+ * KuBuddy vben 版 —— 全量路由可达性探针（v2）。
  *
  * 相比 v1 修掉两个判据缺陷：
  *   ① **路由参数占位符未替换**：后端菜单下发的 path 含 :clusterId / :namespace /

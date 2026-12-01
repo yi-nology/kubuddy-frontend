@@ -2,7 +2,7 @@ import { defineConfig } from '@kubuddy/eslint-config';
 
 export default defineConfig([
   {
-    // tools/ 是 kuboard 自建的调试/巡检脚本目录（上游 vben 无此目录）。
+    // tools/ 是 kubuddy 自建的调试/巡检脚本目录（上游 vben 无此目录）。
     // 这些脚本以 console.log 输出探针结果为本职用途，不适用应用源码的
     // unicorn/no-console 等规则 ⇒ 排除出 eslint 判定面（与 oxlint.config.ts 同理）。
     ignores: ['tools/**'],

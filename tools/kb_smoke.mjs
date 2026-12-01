@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Kuboard vben 版前端 —— 登录链路冒烟自测。
+ * KuBuddy vben 版前端 —— 登录链路冒烟自测。
  *
  * 用法: node tools/kb_smoke.mjs [--base http://127.0.0.1:5173] [--user admin] [--pass Kuboard123]
  *

@@ -10,7 +10,7 @@ import { getAllMenusApi } from '#/api/core/menu';
 import { BasicLayout, IFrameView } from '#/layouts';
 import { useMenuStore } from '#/store/menu';
 
-import { convertKuboardMenu } from './menu-adapter';
+import { convertKubuddyMenu } from './menu-adapter';
 
 const forbiddenComponent = () => import('#/views/_core/fallback/forbidden.vue');
 
@@ -39,7 +39,7 @@ async function generateAccess(options: GenerateMenuAndRoutesOptions) {
         data?.globalSettings ?? {},
         data?.accessRules ?? [],
       );
-      return convertKuboardMenu(data?.menus ?? []);
+      return convertKubuddyMenu(data?.menus ?? []);
     },
     // 可以指定没有权限跳转403页面
     forbiddenComponent,

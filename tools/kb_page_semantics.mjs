@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Kuboard —— 原版 ↔ 复刻「页面语义指纹」对拍探针（v2）。
+ * KuBuddy —— 原版 ↔ 复刻「页面语义指纹」对拍探针（v2）。
  *
  * v1 的教训（假红自纠）：v1 只抽 th / button / .el-form-item__label，
  *   而复刻的详情页用 el-descriptions（.el-descriptions-item__label）

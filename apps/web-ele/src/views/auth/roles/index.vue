@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { KuboardRole } from '#/api/core/auth';
+import type { KubuddyRole } from '#/api/core/auth';
 import type { AuthColumn } from '#/components/auth-column';
 
 /**
@@ -56,7 +56,7 @@ function scopeText(s?: string): string {
   return s ?? '--';
 }
 
-function toRow(r: KuboardRole) {
+function toRow(r: KubuddyRole) {
   const meta = r?.metadata ?? {};
   const spec = r?.spec ?? {};
   return {
@@ -80,7 +80,7 @@ async function load() {
       pageNum: 1,
       pageSize: 100,
     });
-    const list = (res?.list ?? []) as KuboardRole[];
+    const list = (res?.list ?? []) as KubuddyRole[];
     rows.value = list.map((r) => toRow(r));
     total.value = Number(res?.total ?? list.length);
   } catch {

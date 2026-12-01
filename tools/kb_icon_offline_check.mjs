@@ -5,7 +5,7 @@
  * 背景（ISSUE-072 ⑰）：
  *   iconify 运行时拿到 'lucide:house' 这类字符串时，本地没有对应 collection
  *   ⇒ 去 api.iconify.design / api.simplesvg.com 拉 JSON。
- *   Kuboard 部署在**内网**，这一下就是：图标全空白 + 出网依赖（还泄菜单结构）。
+ *   KuBuddy 部署在**内网**，这一下就是：图标全空白 + 出网依赖（还泄菜单结构）。
  *   原版 Java 版用的是本地 sprite.svg（离线可用）⇒ vben 版这是功能回退。
  *
  * 判据：源码里不得出现 <collection>:<name> 形式的图标字符串；

@@ -3,7 +3,7 @@
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 
-defineOptions({ name: 'KuboardAddonDetail' });
+defineOptions({ name: 'KubuddyAddonDetail' });
 
 const route = useRoute();
 

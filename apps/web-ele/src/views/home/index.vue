@@ -40,7 +40,7 @@ import RecentEvents from './components/RecentEvents.vue';
 import ResourceCountChart from './components/ResourceCountChart.vue';
 import { HEALTH_STATUS, HOME_TEXT } from './constants';
 
-defineOptions({ name: 'KuboardHome' });
+defineOptions({ name: 'KubuddyHome' });
 
 /** 原版用于判定集群健康徽标的 7 类资源。 */
 const HEALTH_RESOURCES = [

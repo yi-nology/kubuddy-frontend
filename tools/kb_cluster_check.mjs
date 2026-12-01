@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Kuboard vben 版 —— 顶栏集群选择器取值排查。 */
+/** KuBuddy vben 版 —— 顶栏集群选择器取值排查。 */
 import { chromium } from 'playwright';
 
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -58,7 +58,7 @@ const info = {
     .evaluate((el) => el.outerHTML.slice(0, 1200))
     .catch(() => ''),
   stored: await page.evaluate(() =>
-    localStorage.getItem('kuboard-current-cluster'),
+    localStorage.getItem('kubuddy-current-cluster'),
   ),
   apis,
 };
