@@ -2,6 +2,14 @@
 
 本文件由 `pnpm run gen:changelog` 自动生成，请勿手工编辑。版本号真相源是 git tag：发 `vX.Y.Z` tag 后重新生成。
 
+## v0.1.2
+
+### 杂项
+
+- **project** · bump to v0.1.2
+
+> 发布日期：2026-12-01
+
 ## v0.1.1
 
 ### 杂项
