@@ -8,30 +8,62 @@
  *    每种资源的列名对齐原版表头（语义对拍门按标签比对）。
  *  - 左侧集群选择器 + 右侧筛选区沿用 KuBuddy 的交互语义。
  *
+ * 通用资源页支撑的三条 cluster-cache 端点（上游消费点逐条对齐）：
+ *  - `resource-name-to-kind`：命名空间级判定兜底 + 「API 参考」链接用 preferredVersion
+ *    （上游 k8sList-BThXqX87.js 的 preferredVersion 口径）；
+ *  - `crd-printer-columns`：**未在 columns.ts 登记**的资源（CRD 实例）追加打印列
+ *    + 「完整列 / 精简列」开关（上游 index-DYdIBwaa.js）；
+ *  - `DELETE cluster-cache`：缓存里「已删除对象」（有 deleteTime）的执行删除走清缓存
+ *    而不是 K8s 删除（上游 index-DDJmL92w.js 的 ge() 分支）。
+ *
  * ⚠️ 路由有两族形态（见 helpers.ts）：族 A = /k8s/api/{resource}（无路径参数），
  *    族 B = /k8s/:clusterId/{group}/:version[/namespaces/:ns]/{resource}。
  *    ⇒ 资源定位一律走 resolveResourceContext(route)（按 route pattern 判族）。
  */
+import type {
+  ClusterKindInfo,
+  CrdPrinterColumn,
+} from '#/api/core/cluster-cache-ext';
+
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
+import { ElMessage, ElMessageBox } from '#/adapter/element-plus';
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { listClusterCache, unwrapList } from '#/api/core/cluster';
-import { k8sList } from '#/api/core/k8s';
+import {
+  crdPrinterColumns,
+  deleteClusterCacheItems,
+} from '#/api/core/cluster-cache-ext';
+import { k8sDeletePath, k8sList } from '#/api/core/k8s';
 import { useClusterStore } from '#/store/cluster';
 import { useMenuStore } from '#/store/menu';
 
-import { apiRefUrl, columnsOf, officialDocUrl, toRow } from './columns';
+import {
+  apiRefUrl,
+  columnsOf,
+  officialDocUrl,
+  RESOURCE_COLUMNS,
+  toRow,
+} from './columns';
 import ExportCsvDialog from './components/ExportCsvDialog.vue';
 import LabelKeyFilter from './components/LabelKeyFilter.vue';
 import NodeShellDialog from './components/NodeShellDialog.vue';
 import NodeSummaryBar from './components/NodeSummaryBar.vue';
 import { isExportable } from './exportColumns';
 import {
+  fullApiVersion,
   objectDetailPath,
+  resolveKindInfo,
   resolveResourceContext,
   routePatternOf,
+  versionOnly,
 } from './helpers';
+import {
+  buildPrinterColumns,
+  fillPrinterCells,
+  PRINTER_COLUMN_EXTRA,
+} from './printerColumns';
 
 defineOptions({ name: 'K8sResourceList' });
 
@@ -45,6 +77,23 @@ const keyword = ref('');
 const namespace = ref('');
 const allRows = ref<Record<string, any>[]>([]);
 const loading = ref(false);
+
+/**
+ * 存活状态筛选：alive = 存活对象（默认），dead = 缓存里**已被 K8s 删除**的对象。
+ *
+ * 后端按它切表（biz/service/cluster_cache_list.go:44-47：dead ⇒ 查
+ * kb_cluster_sync_data_deleted）⇒ 只有两态，没有「全部」。
+ * 上游 index-DDJmL92w.js 的 aliveType 列/筛选也是这个语义。
+ */
+const aliveType = ref<'alive' | 'dead'>('alive');
+/** CRD 打印列原始数据（crd-printer-columns 的返回）。 */
+const crdColumns = ref<CrdPrinterColumn[]>([]);
+/** 是否显示 priority > 0 的打印列（上游「完整列 / 精简列」开关）。 */
+const wideColumns = ref(false);
+/** 后端权威的 kind 信息（命名空间级兜底 / API 参考版本 / 删除路径）。 */
+const resolvedKind = ref<ClusterKindInfo | null>(null);
+/** 正在删除的行（防重复点击）。 */
+const deleting = ref('');
 
 /** 导出 CSV 弹窗（对齐上游 v4.3.7.1 的 ExportCsvDialog）。 */
 const exportVisible = ref(false);
@@ -87,12 +136,43 @@ const currentMenuNode = computed(() => {
   return hit;
 });
 
-/** 该资源是否命名空间级（决定 cluster-cache 的 namespaced 参数）。 */
-const namespaced = computed(
-  () =>
-    currentMenuNode.value?.auth?.scopeType === 'namespace' ||
-    ctx.value.namespace !== '',
+/**
+ * 该资源是否命名空间级（决定 cluster-cache 的 namespaced 参数）。
+ *
+ * 取值优先级（逐级兜底，都是真相源）：
+ *   ① 菜单节点的 auth.scopeType（后端菜单生成时按资源类型判定，最权威）；
+ *   ② resource-name-to-kind 的 namespaced（上游 k8sList-BThXqX87.js 同口径）；
+ *   ③ 路由里带了 namespace ⇒ 命名空间级；
+ *   ④ 都没有 ⇒ 集群级。
+ */
+const namespaced = computed(() => {
+  const scopeType = currentMenuNode.value?.auth?.scopeType;
+  if (scopeType === 'namespace') return true;
+  if (scopeType === 'cluster') return false;
+  if (resolvedKind.value) return resolvedKind.value.namespaced;
+  return ctx.value.namespace !== '';
+});
+
+/** 该资源是否未在描述表登记（未登记 ⇒ 视为 CRD 实例，走后端打印列）。 */
+const isCustomResource = computed(
+  () => !Object.hasOwn(RESOURCE_COLUMNS, ctx.value.resource),
 );
+
+/** 「完整列 / 精简列」开关是否可用（有打印列才显示）。 */
+const showWideToggle = computed(() => crdColumns.value.length > 0);
+
+/** 当前生效的打印列定义（列 + 取值路径）。 */
+const printerColumnDefs = computed(() =>
+  buildPrinterColumns(crdColumns.value, wideColumns.value),
+);
+
+/** apiVersion 全形态（'apps/v1' / 'v1'）：优先后端 preferredVersion。 */
+const effectiveApiVersion = computed(() =>
+  fullApiVersion(resolvedKind.value, ctx.value.apiGroup, ctx.value.version),
+);
+
+/** 仅版本号（拼 apiserver 路径用）。 */
+const effectiveVersion = computed(() => versionOnly(effectiveApiVersion.value));
 
 /** 没有详情页的资源不摆「查看」列。 */
 const hasDetailsPage = computed(
@@ -133,22 +213,36 @@ const resourceTitle = computed(() => {
 
 /** 「API 参考」链接（族 A 的 version 取路由版本，缺省 v1）。 */
 const apiRefLink = computed(() =>
-  apiRefUrl(
-    ctx.value.apiGroup
-      ? `${ctx.value.apiGroup}/${ctx.value.version}`
-      : ctx.value.version,
-    ctx.value.resource,
-  ),
+  apiRefUrl(effectiveApiVersion.value, ctx.value.resource),
 );
 
-/** 列定义 = 逐资源列 + 操作列。 */
+/**
+ * 列定义 = 逐资源列 +（已删除态）删除时间 + CRD 打印列 + 操作列。
+ *
+ * CRD 打印列只在「未登记资源」上出现（见 isCustomResource + loadPrinterColumns）。
+ */
 function buildColumns() {
-  const cols = columnsOf(ctx.value.resource).map((c) => ({ ...c }));
+  const cols: Record<string, any>[] = columnsOf(ctx.value.resource).map(
+    (c) => ({
+      ...c,
+    }),
+  );
+  if (aliveType.value === 'dead') {
+    cols.push({ field: 'deleteTime', title: '删除时间', width: 180 });
+  }
+  for (const def of printerColumnDefs.value) {
+    cols.push({
+      field: def.field,
+      title: def.title,
+      ...PRINTER_COLUMN_EXTRA,
+      ...(def.titleHelp ? { titleHelp: def.titleHelp } : {}),
+    });
+  }
   cols.push({
     field: 'action',
     slots: { default: 'action' },
     title: '操作',
-    width: 200,
+    width: 220,
   });
   return cols;
 }
@@ -212,7 +306,16 @@ function applyFilter() {
       return terms.every((t) => pairs.has(t));
     });
   }
-  gridApi.setGridOptions({ data: rows });
+  // CRD 打印列的取值按 JSONPath 现算（行对象里的原对象在 __raw）
+  const defs = printerColumnDefs.value;
+  gridApi.setGridOptions({
+    // 列随「打印列 / 存活状态」变化 ⇒ 与数据一起设，避免出现有列无值的中间态
+    columns: buildColumns(),
+    data:
+      defs.length > 0
+        ? rows.map((r) => fillPrinterCells({ ...r }, defs))
+        : rows,
+  });
 }
 
 /** 标签筛选变化 ⇒ 重刷表格。 */
@@ -232,12 +335,21 @@ async function loadItems() {
     applyFilter();
     return;
   }
+  // 权威 kind 信息（命名空间级兜底 / API 参考版本 / 删除路径）
+  resolvedKind.value = await resolveKindInfo(
+    id,
+    ctx.value.apiGroup,
+    ctx.value.resource,
+  );
+  // CRD 打印列只在未登记资源上取
+  await loadPrinterColumns(id);
+
   loading.value = true;
   try {
     let rows: Record<string, any>[] = [];
     try {
       const res: any = await listClusterCache({
-        aliveType: 'alive',
+        aliveType: aliveType.value,
         apiGroup: ctx.value.apiGroup,
         clusterId: id,
         namespaced: namespaced.value ? 'true' : 'false',
@@ -246,13 +358,20 @@ async function loadItems() {
         pageSize: 1000,
         resource: ctx.value.resource,
       });
-      rows = unwrapList(res).map((it: any) =>
-        toRow(it?.data ?? it, it?.clusterName || clusterNameOf(id)),
-      );
+      rows = unwrapList(res).map((it: any) => {
+        const row = toRow(it?.data ?? it, it?.clusterName || clusterNameOf(id));
+        // 缓存项的 id / deleteTime 不在 K8s 对象里，单独挂到行上：
+        // deleteTime 有值 ⇒ 该对象在 K8s 侧已删除，只能用 id 清缓存
+        // （上游 index-DDJmL92w.js 的 ge() 分支）。
+        row.__cacheId = it?.id ?? '';
+        row.deleteTime = it?.deleteTime ?? '';
+        return row;
+      });
     } catch {
       rows = [];
     }
-    if (rows.length === 0) {
+    // 已删除态只在缓存里存在，直连 apiserver 兜底无意义
+    if (rows.length === 0 && aliveType.value === 'alive') {
       try {
         const res: any = await k8sList(
           id,
@@ -272,6 +391,112 @@ async function loadItems() {
     loading.value = false;
     applyFilter();
   }
+}
+
+/**
+ * 取 CRD 打印列（crd-printer-columns）。
+ *
+ * 上游 index-DYdIBwaa.js 是「CRD 资源列表页」整页专用；复刻端是「一套通用页」，
+ * ⇒ 用「是否在 columns.ts 登记过」区分：未登记即视为 CRD 实例，走后端打印列。
+ * 内置资源不请求（既省一次请求，也避免内置列与打印列重复）。
+ */
+async function loadPrinterColumns(clusterId: string) {
+  crdColumns.value = [];
+  if (!isCustomResource.value) return;
+  try {
+    const list = await crdPrinterColumns({
+      apiGroup: ctx.value.apiGroup,
+      clusterId,
+      resource: ctx.value.resource,
+    });
+    crdColumns.value = Array.isArray(list) ? list : [];
+  } catch {
+    crdColumns.value = [];
+  }
+}
+
+/** K8s 对象删除路径（/k8s-api 代理的 apiserver 原生路径）。 */
+function deletePathOf(row: any): string {
+  const raw = row?.__raw ?? row;
+  const name = String(raw?.metadata?.name ?? row?.name ?? '');
+  if (!name) return '';
+  const base = ctx.value.apiGroup
+    ? `/apis/${ctx.value.apiGroup}/${effectiveVersion.value}`
+    : `/api/${effectiveVersion.value}`;
+  const ns = String(raw?.metadata?.namespace ?? row?.namespace ?? '');
+  const nsSegment = ns ? `/namespaces/${ns}` : '';
+  return `${base}${nsSegment}/${ctx.value.resource}/${encodeURIComponent(name)}`;
+}
+
+/**
+ * 行删除：缓存里的「已删除对象」清缓存，其余走 K8s 删除。
+ *
+ * 上游 index-DDJmL92w.js 的 ge()：
+ *   `deleteTime == null` ⇒ handleK8sDelete(...)
+ *   `deleteTime != null` ⇒ confirm → deleteClusterCacheItems({ids:[row.id]})
+ * 不能反着来：对已删对象发 K8s DELETE 只会拿到 404。
+ */
+async function removeRow(row: any) {
+  const isCacheOnly = Boolean(row?.deleteTime);
+  const label = String(row?.name ?? '');
+  try {
+    await ElMessageBox.confirm(
+      isCacheOnly
+        ? '该对象已在 Kubernetes 侧删除，此操作只清理缓存项，是否继续？'
+        : `确定要删除 ${label} 吗？`,
+      isCacheOnly ? '删除缓存项' : '删除对象',
+      { cancelButtonText: '取消', confirmButtonText: '删除', type: 'warning' },
+    );
+  } catch {
+    return;
+  }
+  const clusterId = ctx.value.clusterId || clusterStore.currentId;
+  if (!clusterId) {
+    ElMessage.warning('缺少集群信息');
+    return;
+  }
+  deleting.value = label;
+  try {
+    if (isCacheOnly) {
+      const cacheId = String(row?.__cacheId ?? '');
+      if (!cacheId) {
+        ElMessage.warning('缺少缓存项 id，无法清缓存');
+        return;
+      }
+      // 返回值是**实际删除行数**。上游 ClusterCacheService.deleteClusterCacheItems
+      // 走 `delete from kb_cluster_sync_data where id in …`（只清**存活表**
+      // ClusterSyncDataMapper.java:110-111）⇒ 对「已删除对象」行（在
+      // kb_cluster_sync_data_deleted 里）恒为 0 —— 43 实测同一 id 返回 data:0。
+      // 这里如实报 0，不谎报成功（上游会静默成功，属上游缺陷，已在台账记明）。
+      const deleted = await deleteClusterCacheItems([cacheId]);
+      const affected = typeof deleted === 'number' ? deleted : 0;
+      if (affected > 0) {
+        ElMessage.success(`已删除 ${affected} 条缓存项`);
+      } else {
+        ElMessage.warning(
+          '未删除任何缓存项：该端点只清理存活表（kb_cluster_sync_data），不覆盖已删除对象表',
+        );
+      }
+    } else {
+      const path = deletePathOf(row);
+      if (!path) {
+        ElMessage.warning('无法解析对象路径');
+        return;
+      }
+      await k8sDeletePath(clusterId, path);
+      ElMessage.success('已提交删除');
+    }
+    await loadItems();
+  } catch (error: any) {
+    ElMessage.error(error?.message ?? '删除失败');
+  } finally {
+    deleting.value = '';
+  }
+}
+
+/** 切换存活状态 ⇒ 重取列表（列也跟着变）。 */
+function onAliveChange() {
+  loadItems();
 }
 
 /** 「查看」⇒ 资源详情页。 */
@@ -327,6 +552,11 @@ watch(
   { immediate: true },
 );
 
+/** 「完整列 / 精简列」切换只影响列，不重新取数（上游 index-DYdIBwaa.js 同款）。 */
+watch(wideColumns, () => {
+  applyFilter();
+});
+
 onMounted(async () => {
   await clusterStore.load();
   if (!clusterStore.currentId) {
@@ -381,6 +611,14 @@ onMounted(async () => {
           placeholder="请输入名称空间"
           @keyup.enter="applyFilter"
         />
+        <el-select
+          v-model="aliveType"
+          class="alive-select"
+          @change="onAliveChange"
+        >
+          <el-option label="存活对象" value="alive" />
+          <el-option label="已删除对象" value="dead" />
+        </el-select>
         <el-button size="small" type="primary" @click="applyFilter">
           查询
         </el-button>
@@ -391,6 +629,12 @@ onMounted(async () => {
         <el-button v-if="exportable" size="small" @click="exportVisible = true">
           导出 CSV
         </el-button>
+        <el-switch
+          v-if="showWideToggle"
+          v-model="wideColumns"
+          active-text="完整列"
+          inactive-text="精简列"
+        />
         <LabelKeyFilter
           v-if="isNodeResource"
           api-group=""
@@ -430,6 +674,12 @@ onMounted(async () => {
             >查看</a
           >
           <a class="row-action" @click.stop="goEdit(row)">编辑</a>
+          <a
+            class="row-action"
+            :class="{ disabled: deleting === String(row?.name ?? '') }"
+            @click.stop="removeRow(row)"
+            >删除</a
+          >
           <a
             v-if="isNodeResource"
             class="row-action"
@@ -526,6 +776,15 @@ onMounted(async () => {
 
 .ns-input {
   max-width: 200px;
+}
+
+.alive-select {
+  width: 130px;
+}
+
+.row-action.disabled {
+  color: var(--el-text-color-disabled);
+  pointer-events: none;
 }
 
 .doc-links {

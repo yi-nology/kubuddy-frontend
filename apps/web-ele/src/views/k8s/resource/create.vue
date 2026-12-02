@@ -1,20 +1,63 @@
 <script setup lang="ts">
 /**
- * 通用 K8s 资源「新建」页（YAML 方式）。
+ * 通用 K8s 资源「新建」页（YAML 方式 + IngressClass 表单方式）。
  *
  * 路由（后端菜单动态生成）：/k8s/:clusterId/{api|apiGroup}/:version[/namespaces/:namespace]/{resource}
  * ⇒ apiserver 端点是 POST /k8s-api/:clusterId/{api|apis}/:version[/namespaces/:ns]/{resource}
+ *
+ * 上游真相源（原版 `create-BD50iNa1.js` 的新建对话框，逐字语义）：
+ *
+ *   ```
+ *   async function B() {
+ *     try {
+ *       const t = await q.checkResourceAvailable({
+ *         clusterId: form.clusterId, apiGroup: createRequest.apiGroup,
+ *         resource: createRequest.resource });
+ *       if (!t.data.available) { currentHint = t.data.hint; hintDialogVisible = true; return; }
+ *     } catch { return; }
+ *     const s = (await q.mapResourceNameToKind({apiGroup, resource, clusterId})).data.data;
+ *     // yaml 方式：
+ *     let t = { apiVersion: s.apiVersion, kind: s.kind,
+ *               metadata: { namespace: form.namespace, name: '' } };
+ *     createRequest.namespaced || delete t.metadata.namespace;
+ *   }
+ *   ```
+ *
+ * ⇒ 两条要点（本页照做）：
+ *   ① 先查可用性：不可用 ⇒ 显示安装提示（componentName / installCommand /
+ *      installDocUrl）并**禁止提交**（上游是弹窗后 return，效果等同）；
+ *   ② kind 与 apiVersion **不再猜**：用 resource-name-to-kind 的权威结果
+ *      （旧实现对 `ingressclasses` 会把 kind 猜成 `Ingressclasses`，
+ *       且 apiVersion 恒取路由默认 'v1'）。
+ *   ③ IngressClass 额外给「从表单创建」（上游专用 IngressClassForm 页，
+ *      字段/校验/默认类注解见 components/IngressClassForm.vue）。
+ *
+ * 与上游的**有意偏差**：上游 availability 检查抛异常时 `catch { return }`
+ * （点了确定什么都不发生，且无任何提示）；复刻端不静默阻断 —— 提示
+ * 「可用性检查失败」并允许继续（提交失败时由后端给出真实错误）。
  */
+import type {
+  ClusterKindInfo,
+  ResourceAvailability,
+} from '#/api/core/cluster-cache-ext';
+
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { parse, stringify } from 'yaml';
 
 import { ElMessage } from '#/adapter/element-plus';
+import { checkResourceAvailable } from '#/api/core/cluster-cache-ext';
 import { requestClient } from '#/api/request';
 import { useClusterStore } from '#/store/cluster';
 
-import { resolveResourceContext } from './helpers';
+import IngressClassForm from './components/IngressClassForm.vue';
+import {
+  fullApiVersion,
+  resolveKindInfo,
+  resolveResourceContext,
+  versionOnly,
+} from './helpers';
 
 defineOptions({ name: 'K8sResourceCreate' });
 
@@ -25,6 +68,19 @@ const clusterStore = useClusterStore();
 const yamlText = ref('');
 const saving = ref(false);
 const objectName = ref('');
+
+/** 后端权威的 kind/apiVersion/namespaced（resource-name-to-kind）。 */
+const kindInfo = ref<ClusterKindInfo | null>(null);
+/** 可用性检查结果（check-resource-available）。 */
+const availability = ref<null | ResourceAvailability>(null);
+/** 可用性检查进行中。 */
+const checking = ref(false);
+/** 可用性检查本身失败（网络/参数错误），与「资源不可用」要分开说。 */
+const checkFailed = ref(false);
+/** 创建方式：仅 IngressClass 支持表单。 */
+const approach = ref<'form' | 'yaml'>('yaml');
+/** IngressClass 表单组件句柄。 */
+const ingressClassRef = ref();
 
 /**
  * 资源定位信息（族 A / 族 B 通用，见 helpers.ts）。
@@ -42,16 +98,37 @@ const info = computed(() => {
   };
 });
 
+/** 是否 IngressClass（唯一有专用表单的资源）。 */
+const isIngressClass = computed(() => info.value.resource === 'ingressclasses');
+
+/** 有效 apiVersion 全形态（'apps/v1' / 'v1'）：优先后端 preferredVersion。 */
+const effectiveApiVersion = computed(() =>
+  fullApiVersion(kindInfo.value, info.value.apiGroup, info.value.version),
+);
+
+/** 有效版本号（拼 apiserver 路径用）。 */
+const effectiveVersion = computed(() => versionOnly(effectiveApiVersion.value));
+
+/** 是否命名空间级：后端说了算；查不到时退回「路由里有命名空间」。 */
+const namespaced = computed(() => {
+  if (kindInfo.value) return kindInfo.value.namespaced;
+  return Boolean(info.value.namespace);
+});
+
+/** 该资源在当前集群是否不可用（false ⇒ 禁止提交）。 */
+const unavailable = computed(() => availability.value?.available === false);
+
 /** 集合端点（POST 用）。 */
 const collectionPath = computed(() => {
-  const { apiGroup, clusterId, namespace, resource, version } = info.value;
+  const { apiGroup, clusterId, namespace, resource } = info.value;
+  const version = effectiveVersion.value;
   if (!clusterId || !resource) return '';
   const base = apiGroup ? `/apis/${apiGroup}/${version}` : `/api/${version}`;
   const ns = namespace ? `/namespaces/${namespace}` : '';
   return `/k8s-api/${clusterId}${base}${ns}/${resource}`;
 });
 
-/** kind 猜测（仅作模板提示，用户可改）。 */
+/** kind 猜测（仅在权威解析失败时兜底，用户可改）。 */
 function guessKind(resource: string): string {
   if (!resource) return '';
   return resource
@@ -60,26 +137,86 @@ function guessKind(resource: string): string {
     .join('');
 }
 
+/** YAML 模板（apiVersion / kind / namespace 都取权威值）。 */
 function template() {
-  const { apiGroup, namespace, resource, version } = info.value;
-  const apiVersion = apiGroup ? `${apiGroup}/${version}` : version;
+  const { namespace } = info.value;
+  const kind = kindInfo.value?.kind || guessKind(info.value.resource);
   const meta: Record<string, unknown> = { name: '' };
-  if (namespace) meta.namespace = namespace;
+  if (namespaced.value && namespace) meta.namespace = namespace;
   return stringify(
     {
-      apiVersion,
-      kind: guessKind(resource),
+      apiVersion: effectiveApiVersion.value,
+      kind,
       metadata: meta,
     },
     { lineWidth: 120 },
   );
 }
 
+/**
+ * 可用性预检 + 权威 kind 解析（对齐上游 B() 的前两步）。
+ *
+ * 顺序与上游一致：先 checkResourceAvailable，再 mapResourceNameToKind。
+ */
+async function preflight() {
+  const { apiGroup, clusterId, resource } = info.value;
+  if (!clusterId || !resource) return;
+  checking.value = true;
+  checkFailed.value = false;
+  availability.value = null;
+  try {
+    const res = await checkResourceAvailable({
+      apiGroup,
+      clusterId,
+      resource,
+    });
+    availability.value = res ?? null;
+  } catch {
+    // 与上游「catch 里直接 return」不同：这里如实标记检查失败，不静默阻断。
+    checkFailed.value = true;
+  } finally {
+    checking.value = false;
+  }
+  kindInfo.value = await resolveKindInfo(clusterId, apiGroup, resource);
+  yamlText.value = template();
+}
+
+/** 把顶部「对象名称」写进 YAML 的 metadata.name（失焦/回车时同步）。 */
+function applyObjectName() {
+  const name = objectName.value.trim();
+  if (!name) return;
+  try {
+    const payload = parse(yamlText.value);
+    payload.metadata = { ...payload.metadata, name };
+    yamlText.value = stringify(payload, { lineWidth: 120 });
+  } catch {
+    // YAML 还没成形时忽略：用户继续编辑，提交时再校验
+  }
+}
+
+/** 切换创建方式（切到表单时同步一次权威 apiVersion 已由组件自己取）。 */
+function switchApproach(value: 'form' | 'yaml') {
+  approach.value = value;
+}
+
 async function submit() {
+  if (unavailable.value) {
+    ElMessage.warning('当前集群上该资源不可用，请先安装对应组件');
+    return;
+  }
   if (!collectionPath.value) {
     ElMessage.warning('无法从路由解析出资源定位信息');
     return;
   }
+  if (approach.value === 'form' && isIngressClass.value) {
+    await submitIngressClass();
+    return;
+  }
+  await submitYaml();
+}
+
+/** 从 YAML 提交（原路径）。 */
+async function submitYaml() {
   let payload: any;
   try {
     payload = parse(yamlText.value);
@@ -91,6 +228,23 @@ async function submit() {
     ElMessage.warning('请在 YAML 的 metadata.name 里填写对象名称');
     return;
   }
+  await post(payload);
+}
+
+/** 从 IngressClass 表单提交（上游 IngressClassForm + 通用新建的组合）。 */
+async function submitIngressClass() {
+  const formComponent = ingressClassRef.value;
+  if (!formComponent) {
+    ElMessage.warning('表单尚未就绪');
+    return;
+  }
+  const ok = await formComponent.validate();
+  if (!ok) return;
+  await post(formComponent.getObject());
+}
+
+/** 统一 POST + 成功后的收尾。 */
+async function post(payload: Record<string, any>) {
   saving.value = true;
   try {
     await requestClient.post<any>(collectionPath.value, payload);
@@ -103,20 +257,82 @@ async function submit() {
   }
 }
 
-onMounted(() => {
-  yamlText.value = template();
+onMounted(async () => {
+  await clusterStore.ensureClusterId();
+  await preflight();
 });
 </script>
 
 <template>
   <div class="resource-create">
     <el-alert
+      v-if="unavailable"
       :closable="false"
       class="mb-4"
       show-icon
-      title="通用新建页：以 YAML 提交到 apiserver（kind 仅为猜测值，请按实际资源类型修正）"
+      :title="availability?.hint?.componentName || info.resource"
+      type="error"
+    >
+      <div class="hint-body">
+        <div>
+          当前集群上找不到该资源（{{
+            availability?.reason === 'API_GROUP_NOT_FOUND'
+              ? 'API 组不存在'
+              : '资源不存在'
+          }}），需要先安装对应组件后才能创建。
+        </div>
+        <div v-if="availability?.hint?.description">
+          {{ availability?.hint?.description }}
+        </div>
+        <div v-if="availability?.hint?.installCommand" class="hint-command">
+          <el-input
+            :model-value="availability.hint.installCommand"
+            class="mono"
+            readonly
+            size="small"
+          />
+        </div>
+        <div v-if="availability?.hint?.installDocUrl" class="hint-doc">
+          <a
+            :href="availability.hint.installDocUrl"
+            rel="noreferrer"
+            target="_blank"
+            >{{ availability.hint.installDocUrl }}</a
+          >
+        </div>
+      </div>
+    </el-alert>
+    <el-alert
+      v-else-if="checkFailed"
+      :closable="false"
+      class="mb-4"
+      show-icon
+      title="可用性检查失败：可以继续创建，接口会返回真实错误"
+      type="warning"
+    />
+
+    <el-alert
+      v-if="!isIngressClass"
+      :closable="false"
+      class="mb-4"
+      show-icon
+      :title="
+        kindInfo
+          ? `apiVersion / kind 取自集群实际资源（${kindInfo.kind}）`
+          : '通用新建页：以 YAML 提交到 apiserver（kind 仅为猜测值，请按实际资源类型修正）'
+      "
       type="info"
     />
+
+    <el-radio-group
+      v-if="isIngressClass"
+      class="mb-4"
+      :model-value="approach"
+      @update:model-value="switchApproach"
+    >
+      <el-radio value="yaml">从 YAML 创建</el-radio>
+      <el-radio value="form">从表单创建</el-radio>
+    </el-radio-group>
 
     <el-descriptions :column="4" border size="small">
       <el-descriptions-item label="集群">
@@ -131,25 +347,56 @@ onMounted(() => {
       <el-descriptions-item label="命名空间">
         {{ info.namespace || '（集群级）' }}
       </el-descriptions-item>
+      <el-descriptions-item label="Kind">
+        {{ kindInfo?.kind || guessKind(info.resource) || '-' }}
+      </el-descriptions-item>
+      <el-descriptions-item label="API 版本">
+        {{ effectiveVersion }}
+      </el-descriptions-item>
+      <el-descriptions-item label="命名空间级">
+        {{ namespaced ? '是' : '否' }}
+      </el-descriptions-item>
+      <el-descriptions-item label="可用性">
+        {{ checking ? '检查中…' : unavailable ? '不可用' : '可用' }}
+      </el-descriptions-item>
       <el-descriptions-item label="API 路径" :span="4">
         {{ collectionPath }}
       </el-descriptions-item>
     </el-descriptions>
 
     <div class="toolbar">
-      <el-input
-        v-model="objectName"
-        class="w-64"
-        placeholder="对象名称（写入 metadata.name）"
-      />
-      <el-button type="primary" :loading="saving" @click="submit">
+      <el-button
+        :disabled="unavailable"
+        :loading="saving"
+        type="primary"
+        @click="submit"
+      >
         创建
       </el-button>
-      <el-button @click="yamlText = template()">重置模板</el-button>
+      <el-button v-if="approach === 'yaml'" @click="yamlText = template()">
+        重置模板
+      </el-button>
+      <el-button :loading="checking" @click="preflight">重新检查</el-button>
       <el-button @click="router.back()">返回</el-button>
     </div>
 
-    <el-input v-model="yamlText" :rows="26" type="textarea" />
+    <IngressClassForm
+      v-if="isIngressClass && approach === 'form'"
+      ref="ingressClassRef"
+      :cluster-id="info.clusterId"
+    />
+
+    <template v-else>
+      <div class="toolbar">
+        <el-input
+          v-model="objectName"
+          class="w-64"
+          placeholder="对象名称（写入 metadata.name）"
+          @change="applyObjectName"
+        />
+      </div>
+      <el-input v-model="yamlText" :rows="26" type="textarea" />
+    </template>
   </div>
 </template>
 
@@ -167,5 +414,19 @@ onMounted(() => {
 
 .mb-4 {
   margin-bottom: 16px;
+}
+
+.hint-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.hint-command,
+.hint-doc,
+.mono {
+  font-family: monospace;
+  word-break: break-all;
 }
 </style>

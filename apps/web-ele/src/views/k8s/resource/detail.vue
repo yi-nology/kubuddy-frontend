@@ -181,10 +181,12 @@ onMounted(load);
     />
     <RestartWorkloadDialog
       v-model="restartVisible"
+      :api-version="detail?.apiVersion"
       :cluster="parsed.cid"
       :kind="workloadKind"
       :name="parsed.name"
       :namespace="parsed.namespace"
+      :object-kind="detail?.kind"
     />
     <UpdateImageTagDialog
       v-model="imageTagVisible"
