@@ -52,12 +52,21 @@ import { requestClient } from '#/api/request';
 import { useClusterStore } from '#/store/cluster';
 
 import IngressClassForm from './components/IngressClassForm.vue';
+import MatchLabelsDialog from './components/MatchLabelsDialog.vue';
+import NodeSelectionDialog from './components/NodeSelectionDialog.vue';
 import {
   fullApiVersion,
   resolveKindInfo,
   resolveResourceContext,
   versionOnly,
 } from './helpers';
+import {
+  currentNodeName,
+  currentNodeSelector,
+  insertNodeName,
+  insertNodeSelector,
+  parseResourceYaml,
+} from './nodeScheduling';
 
 defineOptions({ name: 'K8sResourceCreate' });
 
@@ -81,6 +90,18 @@ const checkFailed = ref(false);
 const approach = ref<'form' | 'yaml'>('yaml');
 /** IngressClass 表单组件句柄。 */
 const ingressClassRef = ref();
+
+/**
+ * 节点调度（ISSUE-127 ②）：两个对话框写回 YAML 的 Pod 模板 spec。
+ *
+ * 上游把这两件事做成「创建应用向导」里的表单控件（`NodeSelectionNode` /
+ * `NodeSelectionMatchLabels`），调用 `k8s/list-nodes`；本仓是 YAML 编辑 ⇒
+ * 以对话框形式提供同样的选择能力，结果写进 YAML（见 nodeScheduling.ts）。
+ */
+const nodeDialogOpen = ref(false);
+const labelDialogOpen = ref(false);
+const podNodeName = ref('');
+const podNodeSelector = ref<Record<string, string>>({});
 
 /**
  * 资源定位信息（族 A / 族 B 通用，见 helpers.ts）。
@@ -257,6 +278,89 @@ async function post(payload: Record<string, any>) {
   }
 }
 
+/**
+ * 节点调度对话框的上文（对齐上游 listNodes 的四个必填参数）。
+ *
+ * 后端对 `clusterId / namespace / resource / resourceName` **逐个判 missing**
+ * （空串也算缺失 ⇒ 400 `Required parameter 'x' is not present.`）⇒ 缺一项就不发请求，
+ * 先在界面上说清楚要补什么。
+ */
+const schedulingCtx = ref<null | {
+  clusterId: string;
+  namespace: string;
+  resource: string;
+  resourceName: string;
+}>(null);
+
+/** 当前 YAML 里的 metadata.name（对话框要用它做 resourceName）。 */
+function yamlObjectName(): string {
+  try {
+    return String(parseResourceYaml(yamlText.value)?.metadata?.name ?? '');
+  } catch {
+    return '';
+  }
+}
+
+function resolveSchedulingCtx(): boolean {
+  const resourceName = yamlObjectName() || objectName.value;
+  if (
+    !info.value.clusterId ||
+    !info.value.resource ||
+    !info.value.namespace ||
+    !resourceName
+  ) {
+    ElMessage.warning(
+      '先在 YAML 里写好 metadata.name（命名空间级资源还需要命名空间），再选择节点',
+    );
+    return false;
+  }
+  schedulingCtx.value = {
+    clusterId: info.value.clusterId,
+    namespace: info.value.namespace,
+    resource: info.value.resource,
+    resourceName,
+  };
+  return true;
+}
+
+function openNodePicker() {
+  if (!resolveSchedulingCtx()) {
+    return;
+  }
+  podNodeName.value = currentNodeName(yamlText.value);
+  nodeDialogOpen.value = true;
+}
+
+function openLabelPicker() {
+  if (!resolveSchedulingCtx()) {
+    return;
+  }
+  podNodeSelector.value = currentNodeSelector(yamlText.value);
+  labelDialogOpen.value = true;
+}
+
+function applyNodeName(nodeName: string) {
+  try {
+    const { path, text } = insertNodeName(yamlText.value, nodeName);
+    yamlText.value = text;
+    ElMessage.success(`已写入 ${path} = ${nodeName}，请核对后再创建`);
+  } catch (error: any) {
+    ElMessage.error(error?.message ?? '写入失败');
+  }
+}
+
+function applyNodeSelector(selector: Record<string, string>) {
+  try {
+    const { path, text } = insertNodeSelector(yamlText.value, selector);
+    yamlText.value = text;
+    ElMessage.success(
+      `已合并写入 ${path}（${Object.keys(selector).length} 个标签），请核对后再创建`,
+    );
+  } catch (error: any) {
+    ElMessage.error(error?.message ?? '写入失败');
+  }
+}
+
 onMounted(async () => {
   await clusterStore.ensureClusterId();
   await preflight();
@@ -394,9 +498,30 @@ onMounted(async () => {
           placeholder="对象名称（写入 metadata.name）"
           @change="applyObjectName"
         />
+        <el-button @click="openNodePicker">选择节点</el-button>
+        <el-button @click="openLabelPicker">选择标签</el-button>
       </div>
       <el-input v-model="yamlText" :rows="26" type="textarea" />
     </template>
+
+    <NodeSelectionDialog
+      v-model="nodeDialogOpen"
+      :cluster-id="schedulingCtx?.clusterId ?? ''"
+      :current="podNodeName"
+      :namespace="schedulingCtx?.namespace"
+      :resource="schedulingCtx?.resource"
+      :resource-name="schedulingCtx?.resourceName"
+      @confirm="applyNodeName"
+    />
+    <MatchLabelsDialog
+      v-model="labelDialogOpen"
+      :cluster-id="schedulingCtx?.clusterId ?? ''"
+      :current="podNodeSelector"
+      :namespace="schedulingCtx?.namespace"
+      :resource="schedulingCtx?.resource"
+      :resource-name="schedulingCtx?.resourceName"
+      @confirm="applyNodeSelector"
+    />
   </div>
 </template>
 

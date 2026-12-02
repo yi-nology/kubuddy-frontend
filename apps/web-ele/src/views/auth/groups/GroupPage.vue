@@ -11,17 +11,16 @@ import { useRoute } from 'vue-router';
 
 import { ElMessage, ElMessageBox } from '#/adapter/element-plus';
 import {
-  bindGroupRole,
   bindUserGroup,
   getUserGroup,
   listGroupRoleBindings,
-  listRoles,
   listUserGroupBindings,
   listUserGroups,
   unbindGroupRole,
   unbindUserGroup,
 } from '#/api/core/auth';
 import { formatJacksonDate } from '#/utils/date-format';
+import BindRoleToGroupDialog from '#/views/auth/components/BindRoleToGroupDialog.vue';
 import ReviewAccessRuleTable from '#/views/auth/components/ReviewAccessRuleTable.vue';
 import UserGroupBindingDialog from '#/views/auth/components/UserGroupBindingDialog.vue';
 
@@ -46,13 +45,12 @@ const roleBindings = ref<any[]>([]);
 const bindingVisible = ref(false);
 const bindingRow = ref<any>(null);
 const userOptions = ref<any[]>([]);
-const roleOptions = ref<any[]>([]);
 const bindUserOpen = ref(false);
 const bindUserId = ref('');
 /** 新增绑定的有效期（KubuddyUserGroupCreate.expiryDate 是 @NotNull）。 */
 const bindExpiryDate = ref<Date | null>(null);
+/** 「新增用户组角色绑定」对话框（作用域 + 角色，见 BindRoleToGroupDialog）。 */
 const bindRoleOpen = ref(false);
-const bindRoleId = ref('');
 /** 「拥有权限」表：角色绑定变更后要主动重算（见 ReviewAccessRuleTable 的 defineExpose）。 */
 const accessRef = ref<any>(null);
 
@@ -85,27 +83,24 @@ function scopeText(s?: string): string {
 async function load() {
   loading.value = true;
   try {
-    const [detail, memberBinds, roleBinds, users, roles]: any[] =
-      await Promise.all([
-        getUserGroup(uid.value),
-        listUserGroupBindings({
-          groupUid: uid.value,
-          pageNum: 1,
-          pageSize: 100,
-        }),
-        listGroupRoleBindings({
-          groupUid: uid.value,
-          pageNum: 1,
-          pageSize: 100,
-        }),
-        listUserGroups({ pageNum: 1, pageSize: 100 }),
-        listRoles({ pageNum: 1, pageSize: 100 }),
-      ]);
+    const [detail, memberBinds, roleBinds, users]: any[] = await Promise.all([
+      getUserGroup(uid.value),
+      listUserGroupBindings({
+        groupUid: uid.value,
+        pageNum: 1,
+        pageSize: 100,
+      }),
+      listGroupRoleBindings({
+        groupUid: uid.value,
+        pageNum: 1,
+        pageSize: 100,
+      }),
+      listUserGroups({ pageNum: 1, pageSize: 100 }),
+    ]);
     group.value = detail ?? null;
     members.value = memberBinds?.list ?? [];
     roleBindings.value = roleBinds?.list ?? [];
     userOptions.value = users?.list ?? [];
-    roleOptions.value = roles?.list ?? [];
   } catch (error: any) {
     ElMessage.error(error?.message ?? '加载失败');
   } finally {
@@ -152,17 +147,11 @@ async function onBindUser() {
 }
 
 function openBindRole() {
-  bindRoleId.value = '';
   bindRoleOpen.value = true;
 }
 
-async function onBindRole() {
-  if (!bindRoleId.value) {
-    ElMessage.warning('请选择角色');
-    return;
-  }
-  await bindGroupRole({ kbGroupId: uid.value, kbRoleId: bindRoleId.value });
-  ElMessage.success('新增用户组角色绑定成功');
+/** 对话框自己负责提交与文案（含作用域拼数组），这里只做重载。 */
+function onRoleBindingSaved() {
   bindRoleOpen.value = false;
   load();
   reloadAccessRules();
@@ -381,28 +370,11 @@ onMounted(load);
       </template>
     </el-dialog>
 
-    <el-dialog v-model="bindRoleOpen" title="新增用户组角色绑定">
-      <el-form label-width="90px">
-        <el-form-item label="角色">
-          <el-select
-            v-model="bindRoleId"
-            class="w-320"
-            placeholder="请选择角色"
-          >
-            <el-option
-              v-for="r in roleOptions"
-              :key="r?.metadata?.uid"
-              :label="r?.metadata?.name"
-              :value="r?.metadata?.uid"
-            />
-          </el-select>
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="bindRoleOpen = false">取消</el-button>
-        <el-button type="primary" @click="onBindRole">确定</el-button>
-      </template>
-    </el-dialog>
+    <BindRoleToGroupDialog
+      v-model="bindRoleOpen"
+      :group="group"
+      @saved="onRoleBindingSaved"
+    />
   </div>
 </template>
 

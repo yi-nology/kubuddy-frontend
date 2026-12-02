@@ -124,6 +124,31 @@ export function selectCluster() {
   );
 }
 
+/**
+ * 名称空间选择器（ClusterCacheController.selectNamespace）。
+ *
+ * 上游 `KbSelectNamespace` 的取数口（`index-8E-ewyVQ.js` 的 selectNamespace）⇒
+ * 权限相关对话框（用户组-角色绑定的作用域）用它，而不是 k8s 直连。
+ * 语义（`biz/service/cluster_cache.go:231`）：读 `kb_cluster_sync_data` 里
+ * `k8s_api_group='' AND k8s_resource_name='namespaces'` 的行、按名字升序去重；
+ * `authApiGroup` 与 `authVerb` **同时在场**才按名称空间作用域做授权过滤。
+ */
+export interface SelectNamespaceItem {
+  name?: string;
+}
+
+export function selectNamespace(params: {
+  authApiGroup?: string;
+  authResource?: string;
+  authVerb?: string;
+  clusterId: string;
+}) {
+  return requestClient.get<SelectNamespaceItem[]>(
+    '/api/cluster.kubuddy.cn/v4/cluster-cache/select-namespace',
+    { params },
+  );
+}
+
 /** 首页：缓存资源的健康状态（按 apiGroup + resource 查各集群缓存状态）。 */
 export function getCacheStatus(params: { apiGroup: string; resource: string }) {
   return requestClient.get<{

@@ -16,14 +16,13 @@ import { useRoute } from 'vue-router';
 
 import { ElMessage, ElMessageBox } from '#/adapter/element-plus';
 import {
-  bindGroupRole,
   getAuthorityCatalog,
   getRole,
   listGroupRoleBindings,
-  listUserGroups,
   unbindGroupRole,
   updateRole,
 } from '#/api/core/auth';
+import BindGroupToRoleDialog from '#/views/auth/components/BindGroupToRoleDialog.vue';
 
 defineOptions({ name: 'AuthRolePage' });
 
@@ -104,13 +103,12 @@ const saving = ref(false);
 const role = ref<any>(null);
 const catalog = ref<AuthorityNode[]>([]);
 const groupBindings = ref<any[]>([]);
-const groupOptions = ref<any[]>([]);
 const viewMode = ref<'api' | 'business'>('business');
 const onlyKubuddy = ref(false);
 const keyword = ref('');
 const treeRef = ref<any>(null);
+/** 「关联用户组」对话框（按角色作用域决定集群/名称空间，见 BindGroupToRoleDialog）。 */
 const bindOpen = ref(false);
-const bindGroupId = ref('');
 const templateId = ref('');
 
 /** 角色自身的作用域（决定哪些叶子可勾选）。 */
@@ -256,16 +254,14 @@ async function load() {
   try {
     const detail: any = await getRole(uid.value);
     role.value = detail ?? null;
-    const [tree, binds, groups]: any[] = await Promise.all([
+    const [tree, binds]: any[] = await Promise.all([
       Promise.all(SCOPE_TYPES.map((t) => getAuthorityCatalog(t))).then(
         (lists) => mergeCatalogs(lists as AuthorityNode[][]),
       ),
       listGroupRoleBindings({ pageNum: 1, pageSize: 100, roleUid: uid.value }),
-      listUserGroups({ pageNum: 1, pageSize: 100 }),
     ]);
     catalog.value = tree ?? [];
     groupBindings.value = binds?.list ?? [];
-    groupOptions.value = groups?.list ?? [];
     await nextTick();
     treeRef.value?.setCheckedKeys(checkedKeysOf(detail?.spec?.rules ?? []));
   } catch (error: any) {
@@ -334,17 +330,11 @@ async function onApplyTemplate(id: string) {
 }
 
 function openBind() {
-  bindGroupId.value = '';
   bindOpen.value = true;
 }
 
-async function onBind() {
-  if (!bindGroupId.value) {
-    ElMessage.warning('请选择用户组');
-    return;
-  }
-  await bindGroupRole({ kbGroupId: bindGroupId.value, kbRoleId: uid.value });
-  ElMessage.success('新增用户组角色绑定成功');
+/** 对话框自己负责提交与文案（按角色作用域拼数组），这里只做重载。 */
+function onBindingSaved() {
   bindOpen.value = false;
   load();
 }
@@ -503,28 +493,11 @@ onMounted(load);
       </el-table>
     </el-card>
 
-    <el-dialog v-model="bindOpen" title="新增用户组角色绑定">
-      <el-form label-width="90px">
-        <el-form-item label="用户组">
-          <el-select
-            v-model="bindGroupId"
-            class="w-320"
-            placeholder="请选择用户组"
-          >
-            <el-option
-              v-for="g in groupOptions"
-              :key="g?.metadata?.uid"
-              :label="g?.metadata?.name"
-              :value="g?.metadata?.uid"
-            />
-          </el-select>
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="bindOpen = false">取消</el-button>
-        <el-button type="primary" @click="onBind">确定</el-button>
-      </template>
-    </el-dialog>
+    <BindGroupToRoleDialog
+      v-model="bindOpen"
+      :role="role"
+      @saved="onBindingSaved"
+    />
   </div>
 </template>
 

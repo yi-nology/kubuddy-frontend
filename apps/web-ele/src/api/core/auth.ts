@@ -194,6 +194,11 @@ export function listUsers(params: {
 
 /** 列出用户组（列表页走 /group，/user-group 是成员关联接口）。 */
 export function listUserGroups(params: {
+  /**
+   * 排除已绑定到该角色的用户组（后端 `auth.go:2197` 的 excludeRole）。
+   * 上游 `KbSelectGroup` 的 `exclude-role` 对应它。
+   */
+  excludeRole?: string;
   name?: string;
   pageNum?: number;
   pageSize?: number;
@@ -206,9 +211,16 @@ export function listUserGroups(params: {
 
 /** 列出角色。 */
 export function listRoles(params: {
+  /**
+   * 排除已绑定到该用户组的角色（后端 `auth.go:2490` 的 excludeGroup）。
+   * 上游 `KbSelectRole` 的 `exclude-group` 对应它。
+   */
+  excludeGroup?: string;
   name?: string;
   pageNum?: number;
   pageSize?: number;
+  /** 按作用域类型过滤（后端 `auth.go:2487`；上游 `KbSelectRole` 的 `scope-type`）。 */
+  scopeType?: string;
 }) {
   return requestClient.get<Page<KubuddyRole>>('/api/auth.kubuddy.cn/v4/role', {
     params,

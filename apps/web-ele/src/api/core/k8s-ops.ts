@@ -126,6 +126,51 @@ export function startNodeShell(body: {
   );
 }
 
+/**
+ * 集群节点项（list-nodes 返回的是 **apiserver 的 NodeList 原生体**，无 KuBuddy 信封）。
+ *
+ * 上游真相源：`NodeSelectionNode-*.js` / `NodeSelectionMatchLabels-*.js` 都只用到
+ * `metadata.name` / `metadata.labels` / `spec.taints` / `status.addresses`。
+ */
+export interface K8sNodeItem {
+  metadata: {
+    [key: string]: unknown;
+    labels?: null | Record<string, string>;
+    name: string;
+  };
+  spec?: {
+    [key: string]: unknown;
+    taints?: Array<{ effect?: string; key?: string }> | null;
+  };
+  status?: {
+    [key: string]: unknown;
+    addresses?: Array<{ address: string; type: string }> | null;
+  };
+}
+
+/**
+ * 列取集群节点（GET /api/k8s.kubuddy.cn/v4/list-nodes）。
+ *
+ * 上游签名（NodeInfoController.java:49-85）：`listNodes(clusterId, namespace, resource,
+ * resourceName)` —— 后三个参数**只用于鉴权作用域判定**（命名空间级 / 集群级，verb=list），
+ * 节点本身是原样 GET `/api/v1/nodes`、**不做任何过滤**。
+ *
+ * ⚠️ 响应**没有 `code` 段**（不是 KuBuddy 信封）⇒ `requestClient` 的拦截器按「无 code」
+ * 判定把响应体原样返回（见 `api/request.ts` 的非信封分支）。
+ */
+export function listNodes(params: {
+  apiGroup?: string;
+  clusterId: string;
+  namespace?: string;
+  resource?: string;
+  resourceName?: string;
+}) {
+  return requestClient.get<{ items?: K8sNodeItem[] }>(
+    '/api/k8s.kubuddy.cn/v4/list-nodes',
+    { params },
+  );
+}
+
 /** 清理节点 Shell（DELETE /api/cluster.kubuddy.cn/v4/node-shell/{podName}）。 */
 export function cleanupNodeShell(
   podName: string,
