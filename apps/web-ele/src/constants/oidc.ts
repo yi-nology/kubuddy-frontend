@@ -176,3 +176,35 @@ export function fillOidcTemplate(
     return v === undefined ? whole : v;
   });
 }
+
+/* ------------------------------------------------------------------ *
+ * OIDC 在 IdP 侧需要登记的地址（上游 OidcGuide 展示口径）
+ * ------------------------------------------------------------------ */
+
+/**
+ * 回调地址的**服务端路径**：IdP 侧登记的 redirect_uri =
+ * `${origin}/api/anonymous.kuboard.cn/v4/oidc/callback`。
+ *
+ * 上游把这段硬编码在 OidcLoginController.java:94（不是可配项）⇒ 前端只负责展示。
+ */
+export const OIDC_CALLBACK_ENDPOINT =
+  '/api/anonymous.kuboard.cn/v4/oidc/callback';
+
+/**
+ * backchannel logout 的**服务端路径**：IdP 侧登记的地址 =
+ * `${origin}/api/anonymous.kuboard.cn/v4/oidc/backchannel-logout`。
+ *
+ * 上游只在管理页（OidcGuide）把它展示给管理员去 IdP 登记，前端不主动调用。
+ */
+export const OIDC_BACKCHANNEL_LOGOUT_ENDPOINT =
+  '/api/anonymous.kuboard.cn/v4/oidc/backchannel-logout';
+
+/** 拼出某个 origin 对应的回调地址（供管理员复制到 IdP）。 */
+export function oidcCallbackUri(origin: string) {
+  return `${origin.replace(/\/+$/, '')}${OIDC_CALLBACK_ENDPOINT}`;
+}
+
+/** 拼出某个 origin 对应的 backchannel logout 地址。 */
+export function oidcBackchannelLogoutUri(origin: string) {
+  return `${origin.replace(/\/+$/, '')}${OIDC_BACKCHANNEL_LOGOUT_ENDPOINT}`;
+}

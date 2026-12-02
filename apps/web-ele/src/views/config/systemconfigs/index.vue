@@ -5,9 +5,13 @@ import { onMounted, ref } from 'vue';
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { requestClient } from '#/api/request';
 
+import OidcLoginSettingsDialog from './components/OidcLoginSettingsDialog.vue';
+
 defineOptions({ name: 'SystemConfigs' });
 
 const loading = ref(false);
+/** OIDC SSO 设置对话框（只对 ConfigLogin 行开放）。 */
+const oidcVisible = ref(false);
 
 function toRow(c: any) {
   return {
@@ -26,6 +30,13 @@ const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
       { field: 'uid', title: 'UID', width: 160 },
       { field: 'targetType', title: '类型', width: 320 },
       { field: 'updatedAt', title: '更新时间', width: 220 },
+      // 操作列：OIDC 的配置面（ConfigLogin 一行专属）。
+      {
+        field: 'action',
+        slots: { default: 'action' },
+        title: '操作',
+        width: 140,
+      },
     ],
     data: [],
     height: 'auto',
@@ -57,7 +68,20 @@ onMounted(load);
     <div class="toolbar">
       <el-button type="primary" @click="load">刷新</el-button>
     </div>
-    <Grid />
+    <Grid>
+      <template #action="{ row }">
+        <a
+          v-if="row.name === 'ConfigLogin'"
+          class="row-action"
+          data-testid="btn-oidc-settings"
+          @click.stop="oidcVisible = true"
+        >
+          OIDC 设置
+        </a>
+      </template>
+    </Grid>
+
+    <OidcLoginSettingsDialog v-model="oidcVisible" @saved="load" />
   </div>
 </template>
 
@@ -68,5 +92,11 @@ onMounted(load);
 
 .toolbar {
   margin-bottom: 12px;
+}
+
+.row-action {
+  margin-right: 12px;
+  color: var(--el-color-primary);
+  cursor: pointer;
 }
 </style>
