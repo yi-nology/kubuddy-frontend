@@ -14,13 +14,18 @@ import { ElMessage, ElMessageBox } from '#/adapter/element-plus';
 import {
   bindUserGroup,
   getUser,
-  getUserAccessRules,
   listUserGroupBindings,
   listUserGroups,
-  resetUserMfa,
   resetUserPassword,
   unbindUserGroup,
+  unlockUser,
 } from '#/api/core/auth';
+import { formatJacksonDate } from '#/utils/date-format';
+import ReviewAccessRuleTable from '#/views/auth/components/ReviewAccessRuleTable.vue';
+import UserGroupBindingDialog from '#/views/auth/components/UserGroupBindingDialog.vue';
+
+import UserFormDrawer from './components/UserFormDrawer.vue';
+import UserMfaActions from './components/UserMfaActions.vue';
 
 defineOptions({ name: 'AuthUserPage' });
 
@@ -39,34 +44,49 @@ const uid = computed(() => String(route.params.uid ?? ''));
 const loading = ref(false);
 const user = ref<any>(null);
 const bindings = ref<any[]>([]);
-const accessRules = ref<any[]>([]);
 const groupOptions = ref<any[]>([]);
 const bindOpen = ref(false);
 const bindGroupId = ref('');
+/** 新增绑定的有效期（后端 KubuddyUserGroupCreate.expiryDate 是 @NotNull）。 */
+const bindExpiryDate = ref<Date | null>(null);
+/** 编辑用户抽屉。 */
+const drawerVisible = ref(false);
+/** 编辑用户-用户组绑定（PUT /user-group/{id}）。 */
+const bindingVisible = ref(false);
+const bindingRow = ref<any>(null);
+/** 「拥有权限」表：绑定变更后要主动重算（见 ReviewAccessRuleTable 的 defineExpose）。 */
+const accessRef = ref<any>(null);
+
+function reloadAccessRules() {
+  accessRef.value?.reload?.();
+}
+
+/** 绑定行保存后：刷新绑定表 + 重算「拥有权限」（绑定状态/有效期都会改变派生权限）。 */
+function onBindingSaved() {
+  load();
+  reloadAccessRules();
+}
 
 function dash(v: any): string {
   return v === undefined || v === null || v === '' ? '--' : String(v);
 }
 
-function scopeText(s?: string): string {
-  if (s === 'kuboard') return 'KuBuddy';
-  if (s === 'cluster') return '集群';
-  if (s === 'namespace') return '名称空间';
-  return s ?? '--';
+function openBindingEdit(row: any) {
+  bindingRow.value = row;
+  bindingVisible.value = true;
 }
 
 async function load() {
   loading.value = true;
   try {
-    const [detail, binds, rules, groups]: any[] = await Promise.all([
-      getUser(uid.value),
-      listUserGroupBindings({ pageNum: 1, pageSize: 100, userId: uid.value }),
-      getUserAccessRules(uid.value),
+    // 用户来源要先从详情里读出来（review-access-rule 的 userSource 用它）
+    const detail: any = await getUser(uid.value, source.value);
+    const [binds, groups]: any[] = await Promise.all([
+      listUserGroupBindings({ pageNum: 1, pageSize: 100, userUid: uid.value }),
       listUserGroups({ pageNum: 1, pageSize: 100 }),
     ]);
     user.value = detail ?? null;
     bindings.value = binds?.list ?? [];
-    accessRules.value = rules ?? [];
     groupOptions.value = groups?.list ?? [];
   } catch (error: any) {
     ElMessage.error(error?.message ?? '加载失败');
@@ -75,34 +95,75 @@ async function load() {
   }
 }
 
+/** 用户来源（对齐上游：详情页会读 `?source=`，缺省 dao）。 */
+const source = computed(() => {
+  const s = String(route.query.source ?? 'dao');
+  return s === 'oidc' || s === 'webhook' ? s : 'dao';
+});
+
+/** 重置密码（后端固定重置为 Kuboard123；文案照上游带出该口令）。 */
 async function onResetPassword() {
-  await resetUserPassword(uid.value, {});
-  ElMessage.success('重置密码成功');
+  try {
+    await resetUserPassword(uid.value, {});
+    ElMessage.success(
+      `重置【${user.value?.metadata?.name ?? uid.value}】用户密码为 【Kuboard123】`,
+    );
+  } catch (error: any) {
+    ElMessage.error(error?.message ?? '重置密码失败');
+  }
 }
 
-async function onResetMfa() {
-  await resetUserMfa(uid.value);
-  ElMessage.success('重置 MFA 成功');
+/** 解锁账号（与列表页同一个端点，仅账号已锁定时才有意义）。 */
+async function onUnlock() {
+  try {
+    await unlockUser(uid.value);
+    ElMessage.success('解锁用户成功');
+    load();
+  } catch (error: any) {
+    ElMessage.error(error?.message ?? '解锁失败');
+  }
+}
+
+function openEdit() {
+  drawerVisible.value = true;
 }
 
 function openBind() {
   bindGroupId.value = '';
+  bindExpiryDate.value = null;
   bindOpen.value = true;
 }
 
+/**
+ * 新增绑定。
+ *
+ * body 是一层数组、键是 `userId`/`groupId`（不是 `userUid`/`userGroupUid`），
+ * 见 api/core/auth.ts 的 bindUserGroup 注记与 `biz/service/auth.go:3029`。
+ * 成功文案对齐上游 zh 表：`bindGroupToUserSuccess` = 「绑定用户组到用户」+ 用户名。
+ */
 async function onBind() {
   if (!bindGroupId.value) {
     ElMessage.warning('请选择用户组');
     return;
   }
-  await bindUserGroup({
-    kbGroupId: bindGroupId.value,
-    kbUserId: uid.value,
-    kbUserSource: user.value?.spec?.source ?? 'dao',
-  });
-  ElMessage.success('新增用户用户组绑定成功');
+  if (!bindExpiryDate.value) {
+    ElMessage.warning('请指定有效期');
+    return;
+  }
+  await bindUserGroup([
+    {
+      expiryDate: formatJacksonDate(bindExpiryDate.value),
+      groupId: bindGroupId.value,
+      userId: uid.value,
+      userSource: user.value?.spec?.source ?? 'dao',
+    },
+  ]);
+  ElMessage.success(
+    `绑定用户组到用户 ${user.value?.metadata?.name ?? uid.value}`,
+  );
   bindOpen.value = false;
   load();
+  reloadAccessRules();
 }
 
 async function onUnbind(row: any) {
@@ -118,6 +179,7 @@ async function onUnbind(row: any) {
   await unbindUserGroup([row.id]);
   ElMessage.success('删除成功');
   load();
+  reloadAccessRules();
 }
 
 async function onBatchUnbind() {
@@ -138,6 +200,7 @@ async function onBatchUnbind() {
   await unbindUserGroup(ids);
   ElMessage.success('删除成功');
   load();
+  reloadAccessRules();
 }
 
 onMounted(load);
@@ -159,8 +222,23 @@ onMounted(load);
         />
       </el-select>
       <el-button @click="onResetPassword">重置密码</el-button>
-      <el-button>编辑</el-button>
-      <el-button @click="onResetMfa">重置 MFA</el-button>
+      <el-button @click="openEdit">编辑</el-button>
+      <!-- 解锁：仅账号已锁定时出现（对齐上游 UserPage 的 accountLocked 条件渲染） -->
+      <el-popover
+        v-if="user?.status?.accountLocked"
+        placement="bottom-end"
+        title="您是否确认解锁此用户？"
+        trigger="click"
+        width="240"
+      >
+        <template #reference>
+          <el-button>解锁</el-button>
+        </template>
+        <el-button size="small" type="primary" @click="onUnlock">
+          解锁
+        </el-button>
+      </el-popover>
+      <UserMfaActions :user="user" @refresh="load" />
     </div>
 
     <el-card class="block">
@@ -212,8 +290,9 @@ onMounted(load);
         <el-table-column label="用户组名称" prop="groupName" width="200" />
         <el-table-column label="状态" prop="groupStatus" width="110" />
         <el-table-column label="更新时间" prop="updateTime" width="200" />
-        <el-table-column label="操作" width="100">
+        <el-table-column label="操作" width="140">
           <template #default="{ row }">
+            <span class="link" @click="openBindingEdit(row)">编辑</span>
             <span class="link danger" @click="onUnbind(row)">删除</span>
           </template>
         </el-table-column>
@@ -222,37 +301,31 @@ onMounted(load);
 
     <el-card class="block">
       <template #header>拥有权限</template>
-      <el-table :data="accessRules" size="small">
-        <el-table-column label="作用域类型" width="130">
-          <template #default="{ row }">
-            {{ scopeText(row?.scopeType) }}
-          </template>
-        </el-table-column>
-        <el-table-column label="关联集群" prop="scopeClusterName" width="160" />
-        <el-table-column
-          label="关联名称空间"
-          prop="scopeNamespace"
-          width="160"
-        />
-        <el-table-column label="来源用户组" width="220">
-          <template #default="{ row }">
-            {{ (row?.derivedFromGroup ?? []).join('、') || '--' }}
-          </template>
-        </el-table-column>
-        <el-table-column label="来源角色" width="220">
-          <template #default="{ row }">
-            {{ (row?.derivedFromRole ?? []).join('、') || '--' }}
-          </template>
-        </el-table-column>
-        <el-table-column label="权限规则" min-width="260">
-          <template #default="{ row }">
-            {{
-              (row?.rules ?? []).map((r: any) => r.resource).join('、') || '--'
-            }}
-          </template>
-        </el-table-column>
-      </el-table>
+      <!--
+        树表口径对齐上游 ReviewAccessRule：父行=作用域，子行=该作用域下的规则；
+        userSource 取该用户自己的 spec.source（webhook/oidc 用户要解析外部分组）。
+      -->
+      <ReviewAccessRuleTable
+        ref="accessRef"
+        mode="user"
+        :uid="uid"
+        :user-source="user?.spec?.source || source"
+      />
     </el-card>
+
+    <UserGroupBindingDialog
+      v-model="bindingVisible"
+      :row="bindingRow"
+      @saved="onBindingSaved"
+    />
+
+    <UserFormDrawer
+      v-model="drawerVisible"
+      :is-add="false"
+      :uid="uid"
+      :user-source="source"
+      @saved="load"
+    />
 
     <el-dialog v-model="bindOpen" title="新增用户用户组绑定">
       <el-form label-width="90px">
@@ -269,6 +342,16 @@ onMounted(load);
               :value="g?.metadata?.uid"
             />
           </el-select>
+        </el-form-item>
+        <!-- 有效期：上游 GroupUserAddGroup 的表单里 expiryDate 带 required 规则 -->
+        <el-form-item label="有效期">
+          <el-date-picker
+            v-model="bindExpiryDate"
+            class="w-320"
+            format="YYYY-MM-DD HH:mm:ss"
+            placeholder="请指定有效期"
+            type="datetime"
+          />
         </el-form-item>
       </el-form>
       <template #footer>

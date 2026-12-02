@@ -13,7 +13,6 @@ import { ElMessage, ElMessageBox } from '#/adapter/element-plus';
 import {
   bindGroupRole,
   bindUserGroup,
-  getGroupAccessRules,
   getUserGroup,
   listGroupRoleBindings,
   listRoles,
@@ -22,6 +21,9 @@ import {
   unbindGroupRole,
   unbindUserGroup,
 } from '#/api/core/auth';
+import { formatJacksonDate } from '#/utils/date-format';
+import ReviewAccessRuleTable from '#/views/auth/components/ReviewAccessRuleTable.vue';
+import UserGroupBindingDialog from '#/views/auth/components/UserGroupBindingDialog.vue';
 
 defineOptions({ name: 'AuthGroupPage' });
 
@@ -40,13 +42,34 @@ const loading = ref(false);
 const group = ref<any>(null);
 const members = ref<any[]>([]);
 const roleBindings = ref<any[]>([]);
-const accessRules = ref<any[]>([]);
+/** 编辑用户-用户组绑定（PUT /user-group/{id}）。 */
+const bindingVisible = ref(false);
+const bindingRow = ref<any>(null);
 const userOptions = ref<any[]>([]);
 const roleOptions = ref<any[]>([]);
 const bindUserOpen = ref(false);
 const bindUserId = ref('');
+/** 新增绑定的有效期（KubuddyUserGroupCreate.expiryDate 是 @NotNull）。 */
+const bindExpiryDate = ref<Date | null>(null);
 const bindRoleOpen = ref(false);
 const bindRoleId = ref('');
+/** 「拥有权限」表：角色绑定变更后要主动重算（见 ReviewAccessRuleTable 的 defineExpose）。 */
+const accessRef = ref<any>(null);
+
+function reloadAccessRules() {
+  accessRef.value?.reload?.();
+}
+
+/** 绑定行保存后：刷新绑定表 + 重算「拥有权限」（绑定状态/有效期都会改变派生权限）。 */
+function onBindingSaved() {
+  load();
+  reloadAccessRules();
+}
+
+function openBindingEdit(row: any) {
+  bindingRow.value = row;
+  bindingVisible.value = true;
+}
 
 function dash(v: any): string {
   return v === undefined || v === null || v === '' ? '--' : String(v);
@@ -62,27 +85,25 @@ function scopeText(s?: string): string {
 async function load() {
   loading.value = true;
   try {
-    const [detail, memberBinds, roleBinds, rules, users, roles]: any[] =
+    const [detail, memberBinds, roleBinds, users, roles]: any[] =
       await Promise.all([
         getUserGroup(uid.value),
         listUserGroupBindings({
-          groupId: uid.value,
+          groupUid: uid.value,
           pageNum: 1,
           pageSize: 100,
         }),
         listGroupRoleBindings({
-          groupId: uid.value,
+          groupUid: uid.value,
           pageNum: 1,
           pageSize: 100,
         }),
-        getGroupAccessRules(uid.value),
         listUserGroups({ pageNum: 1, pageSize: 100 }),
         listRoles({ pageNum: 1, pageSize: 100 }),
       ]);
     group.value = detail ?? null;
     members.value = memberBinds?.list ?? [];
     roleBindings.value = roleBinds?.list ?? [];
-    accessRules.value = rules ?? [];
     userOptions.value = users?.list ?? [];
     roleOptions.value = roles?.list ?? [];
   } catch (error: any) {
@@ -94,22 +115,40 @@ async function load() {
 
 function openBindUser() {
   bindUserId.value = '';
+  bindExpiryDate.value = null;
   bindUserOpen.value = true;
 }
 
+/**
+ * 把用户绑定到当前用户组。
+ *
+ * body = 一层数组，键 `userId`/`groupId`/`userSource`/`expiryDate`
+ * （`biz/service/auth.go:3029`，上游 `GroupUserAddUser-*.js` 同形）。
+ * 成功文案对齐上游 zh 表：`bindUserToGroupSuccess` = 「绑定用户到用户组」+ 组名。
+ */
 async function onBindUser() {
   if (!bindUserId.value) {
     ElMessage.warning('请选择用户');
     return;
   }
-  await bindUserGroup({
-    kbGroupId: uid.value,
-    kbUserId: bindUserId.value,
-    kbUserSource: 'dao',
-  });
-  ElMessage.success('新增用户用户组绑定成功');
+  if (!bindExpiryDate.value) {
+    ElMessage.warning('请指定有效期');
+    return;
+  }
+  await bindUserGroup([
+    {
+      expiryDate: formatJacksonDate(bindExpiryDate.value),
+      groupId: uid.value,
+      userId: bindUserId.value,
+      userSource: 'dao',
+    },
+  ]);
+  ElMessage.success(
+    `绑定用户到用户组 ${group.value?.metadata?.name ?? uid.value}`,
+  );
   bindUserOpen.value = false;
   load();
+  reloadAccessRules();
 }
 
 function openBindRole() {
@@ -126,6 +165,7 @@ async function onBindRole() {
   ElMessage.success('新增用户组角色绑定成功');
   bindRoleOpen.value = false;
   load();
+  reloadAccessRules();
 }
 
 async function removeBinding(
@@ -149,6 +189,7 @@ async function removeBinding(
   await remove(ids);
   ElMessage.success('删除成功');
   load();
+  reloadAccessRules();
 }
 
 onMounted(load);
@@ -225,8 +266,9 @@ onMounted(load);
         <el-table-column label="姓名" prop="userFullName" width="160" />
         <el-table-column label="用户状态" prop="userStatus" width="120" />
         <el-table-column label="更新时间" prop="updateTime" width="200" />
-        <el-table-column label="操作" width="100">
+        <el-table-column label="操作" width="140">
           <template #default="{ row }">
+            <span class="link" @click="openBindingEdit(row)">编辑</span>
             <span
               class="link danger"
               @click="
@@ -296,32 +338,15 @@ onMounted(load);
 
     <el-card class="block">
       <template #header>拥有权限</template>
-      <el-table :data="accessRules" size="small">
-        <el-table-column label="作用域类型" width="130">
-          <template #default="{ row }">
-            {{ scopeText(row?.scopeType) }}
-          </template>
-        </el-table-column>
-        <el-table-column label="关联集群" prop="scopeClusterName" width="160" />
-        <el-table-column
-          label="关联名称空间"
-          prop="scopeNamespace"
-          width="160"
-        />
-        <el-table-column label="来源角色" width="220">
-          <template #default="{ row }">
-            {{ (row?.derivedFromRole ?? []).join('、') || '--' }}
-          </template>
-        </el-table-column>
-        <el-table-column label="权限规则" min-width="260">
-          <template #default="{ row }">
-            {{
-              (row?.rules ?? []).map((r: any) => r.resource).join('、') || '--'
-            }}
-          </template>
-        </el-table-column>
-      </el-table>
+      <!-- 树表口径同用户详情：父行=作用域，子行=规则；group 模式的派生提示是「从以下角色中获得：」 -->
+      <ReviewAccessRuleTable ref="accessRef" mode="group" :uid="uid" />
     </el-card>
+
+    <UserGroupBindingDialog
+      v-model="bindingVisible"
+      :row="bindingRow"
+      @saved="onBindingSaved"
+    />
 
     <el-dialog v-model="bindUserOpen" title="新增用户用户组绑定">
       <el-form label-width="90px">
@@ -338,6 +363,16 @@ onMounted(load);
               :value="g?.metadata?.uid"
             />
           </el-select>
+        </el-form-item>
+        <!-- 有效期：上游 GroupUserAddUser 的表单里 expiryDate 带 required 规则 -->
+        <el-form-item label="有效期">
+          <el-date-picker
+            v-model="bindExpiryDate"
+            class="w-320"
+            format="YYYY-MM-DD HH:mm:ss"
+            placeholder="请指定有效期"
+            type="datetime"
+          />
         </el-form-item>
       </el-form>
       <template #footer>

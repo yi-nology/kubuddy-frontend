@@ -260,7 +260,7 @@ async function load() {
       Promise.all(SCOPE_TYPES.map((t) => getAuthorityCatalog(t))).then(
         (lists) => mergeCatalogs(lists as AuthorityNode[][]),
       ),
-      listGroupRoleBindings({ pageNum: 1, pageSize: 100, roleId: uid.value }),
+      listGroupRoleBindings({ pageNum: 1, pageSize: 100, roleUid: uid.value }),
       listUserGroups({ pageNum: 1, pageSize: 100 }),
     ]);
     catalog.value = tree ?? [];

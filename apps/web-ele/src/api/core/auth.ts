@@ -15,6 +15,8 @@ export interface LoginResult {
   mfaRecoveryCodesRemaining?: number;
   mfaRequired?: boolean;
   mfaVerified?: boolean;
+  /** 信封时间戳（续期节流的基准，见 store/auth.ts 的 setTokenRefreshTime）。 */
+  timestamp?: string;
   tokenId?: string;
 }
 
@@ -33,13 +35,29 @@ export function encodePassword(password: string): string {
   return btoa(bin);
 }
 
-/** 登录。 */
+/**
+ * 登录。
+ *
+ * ⚠️ 用 `responseReturn: 'body'` 拿**整份信封**：上游登录成功后立刻把信封的
+ * `timestamp` 写成透明续期的时间戳基准
+ * （原版 bundle `LoginForm-DT2HgWvP.js`：`x.setTokenRefreshTime(ge(p.timestamp))`）。
+ * 只解 `data` 段会丢掉它 ⇒ 续期节流失效（每个请求都会续期一次）。
+ * 这里把 `timestamp` 摊平进返回值，保持上游两处信息在同一次调用里。
+ */
 export async function loginApi(data: LoginParams) {
-  return requestClient.post<LoginResult>('/api/login.kubuddy.cn/v4/login', {
-    ...data,
-    password: encodePassword(data.password),
-    userSource: data.userSource ?? 'dao',
-  });
+  const envelope = await requestClient.post<any>(
+    '/api/login.kubuddy.cn/v4/login',
+    {
+      ...data,
+      password: encodePassword(data.password),
+      userSource: data.userSource ?? 'dao',
+    },
+    { responseReturn: 'body' },
+  );
+  return {
+    ...envelope?.data,
+    timestamp: envelope?.timestamp,
+  } as LoginResult;
 }
 
 /** 退出登录。 */
@@ -221,10 +239,24 @@ export function deleteUsers(uids: string[]) {
   });
 }
 
-/** 重置用户的 MFA 绑定。 */
-export function resetUserMfa(uid: string) {
+/**
+ * 回置用户的 MFA 绑定（管理员操作）。
+ *
+ * ⚠️ **body 必填**：后端 `resetMfa` 走 `@Valid AdminResetMfaRequest`
+ * （`auth.go:1933+`）⇒ `reason` @NotEmpty、`issueRecoveryCodes` @NotNull，
+ * 任一缺失即 400（空体时文案是「重置原因不能为空」）。
+ * 复刻端此前无 body 调用 ⇒ 该按钮一直是坏的。
+ *
+ * 返回 `{emergencyCodes?: string[], emergencyCodesCount: number}`：
+ * `issueRecoveryCodes=false` 时 `emergencyCodes` 键**整体省略**（后端 NON_NULL 语义）。
+ */
+export function resetUserMfa(
+  uid: string,
+  data: { issueRecoveryCodes: boolean; reason: string },
+) {
   return requestClient.post<any>(
     `/api/auth.kubuddy.cn/v4/users/${encodeURIComponent(uid)}/reset-mfa`,
+    data,
   );
 }
 
@@ -286,43 +318,100 @@ export function deleteRoles(uids: string[]) {
   });
 }
 
-/** 用户-用户组绑定列表。 */
+/**
+ * 用户-用户组绑定列表。
+ *
+ * ⚠️ 参数名必须是 `groupUid` / `userUid`：后端只读这两个键
+ * （`biz/service/auth.go:2980/2983`），发 `groupId` / `userId` 不会报错、
+ * 条件是**静默被忽略** ⇒ 列表返回全部绑定（实测踩过：用户详情页把 admin 的绑定
+ * 显示到了新用户名下）。上游 SDK 同名（`index-8E-ewyVQ.js` 的 listUserGroup）。
+ */
 export function listUserGroupBindings(params: {
-  groupId?: string;
+  groupUid?: string;
   pageNum?: number;
   pageSize?: number;
-  userId?: string;
+  userUid?: string;
 }) {
   return requestClient.get<Page<any>>('/api/auth.kubuddy.cn/v4/user-group', {
     params,
   });
 }
 
-/** 新增用户-用户组绑定。 */
-export function bindUserGroup(data: Record<string, any>) {
-  return requestClient.post<any>('/api/auth.kubuddy.cn/v4/user-group', data);
+/**
+ * 新增用户-用户组绑定。
+ *
+ * ⚠️ body 是**顶层 JSON 数组**，元素字段 `{userSource, userId, groupId, expiryDate}`
+ * 且四者都 @NotNull：
+ *   - 后端签名 `createUserGroup(@Valid @RequestBody List<KuboardUserGroupCreate>)`
+ *     （`biz/service/auth.go:3029`），元素模型见 `model/auth/auth.go:1101`；
+ *   - 上游同形：`GroupUserAddGroup-*.js` 里
+ *     `o.push({userId, userSource, groupId, expiryDate})` 再
+ *     `createUserGroup({kuboardUserGroupCreate: o})`。
+ * 注意这里的键**就是** `userId` / `groupId`，与列表接口的查询参数
+ * `userUid` / `groupUid` 不同名（两套 DTO，别互相抄）。
+ * 发成单个对象 ⇒ 400「Failed to read request」（实测踩过）。
+ * `expiryDate` 用 `formatJacksonDate` 的格式（后端 `authDateLayout`）。
+ */
+export function bindUserGroup(
+  items: Array<{
+    expiryDate: string;
+    groupId: string;
+    userId: string;
+    userSource: string;
+  }>,
+) {
+  return requestClient.post<any>('/api/auth.kubuddy.cn/v4/user-group', items);
 }
 
 /** 批量删除用户-用户组绑定。 */
+/**
+ * 修改用户-用户组绑定（PUT /user-group/{uid}）。
+ *
+ * ⚠️ 别用 `updateUserGroup` —— 那个函数 PUT 的是 **`/v4/group/{uid}`（用户组本身）**，
+ * 不是绑定行。两者名字撞了：`updateUserGroup` 属于用户组 CRUD，本函数才属于绑定表。
+ * 实测踩过：绑定「编辑」保存时 400「Failed to read request」（绑定体被发给了用户组端点）。
+ * body 是**扁平的 KuboardUserGroup 绑定对象**，12 个 @NotNull 字段全要回写
+ * （`biz/service/auth.go:881` 的 authCheckUserGroupBody），并带 `resourceVersion` 乐观锁。
+ */
+export function updateUserGroupBinding(uid: string, data: Record<string, any>) {
+  return requestClient.put<any>(
+    `/api/auth.kubuddy.cn/v4/user-group/${encodeURIComponent(uid)}`,
+    data,
+  );
+}
+
 export function unbindUserGroup(uids: string[]) {
   return requestClient.delete<any>('/api/auth.kubuddy.cn/v4/user-group', {
     params: { uid: uids },
   });
 }
 
-/** 用户组-角色绑定列表。 */
+/**
+ * 用户组-角色绑定列表。
+ *
+ * ⚠️ 参数名必须是 `groupUid` / `roleUid`（`biz/service/auth.go:3342/3345`），
+ * 错写 `groupId` / `roleId` 会被静默忽略、返回全部绑定。
+ */
 export function listGroupRoleBindings(params: {
-  groupId?: string;
+  groupUid?: string;
   pageNum?: number;
   pageSize?: number;
-  roleId?: string;
+  roleUid?: string;
 }) {
   return requestClient.get<Page<any>>('/api/auth.kubuddy.cn/v4/group-role', {
     params,
   });
 }
 
-/** 新增用户组-角色绑定。 */
+/**
+ * 新增用户组-角色绑定。
+ *
+ * ⚠️ 已知缺口（台账 ISSUE-127）：body 同样必须是**顶层数组**，元素
+ * `{groupId, roleId, scopeCluster?, scopeNamespace?}`（`model/auth/auth.go:523`；
+ * 上游 `GroupRoleAddRole-*.js` 按 `role.spec.scopeType` 决定是否带 scope 字段）。
+ * 当前调用点仍发单个对象 ⇒ 后端 400；补齐需要「作用域选择」对话框
+ * （集群 / 名称空间），留待下一轮。
+ */
 export function bindGroupRole(data: Record<string, any>) {
   return requestClient.post<any>('/api/auth.kubuddy.cn/v4/group-role', data);
 }
@@ -360,14 +449,31 @@ export function getRole(uid: string) {
   );
 }
 
-/** 用户「拥有权限」（继承自用户组与角色）。 */
-export function getUserAccessRules(uid: string) {
+/**
+ * 用户「拥有权限」（继承自用户组与角色）。
+ *
+ * `userSource` 是后端 `reviewUserAccessRule` 的枚举参数（dao | webhook | oidc），
+ * 缺省按 `dao`。上游传的是**该用户自己的** `spec.source`
+ * （原版 `ReviewAccessRule-BzPsudMM.js`：`userSource: i.user.spec.source`）——
+ * 因为 webhook/oidc 用户要另外解析外部分组
+ * （后端 `authAppendWebhookGroupEntities`）。
+ *
+ * 返回**数组**（`reviewUserAccessRule` 直接 `response.OK(c, out)`）。
+ */
+export function getUserAccessRules(uid: string, userSource = 'dao') {
   return requestClient.get<AccessRule[]>(
     `/api/auth.kubuddy.cn/v4/users/${encodeURIComponent(uid)}/review-access-rule`,
+    { params: { userSource } },
   );
 }
 
-/** 用户组「拥有权限」。 */
+/**
+ * 用户组「拥有权限」。
+ *
+ * ⚠️ 返回值同样是**数组**，不是 `{rules:[...]}` 包裹：后端
+ * `reviewGroupAccessRule` 与用户版走同一段 `out := make([]any, …)`
+ * 后 `response.OK(c, out)`（`biz/service/auth_authority.go:158-164`）。
+ */
 export function getGroupAccessRules(uid: string) {
   return requestClient.get<AccessRule[]>(
     `/api/auth.kubuddy.cn/v4/group/${encodeURIComponent(uid)}/review-access-rule`,

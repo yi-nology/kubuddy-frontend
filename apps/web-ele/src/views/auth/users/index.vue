@@ -17,12 +17,19 @@ import { useRouter } from 'vue-router';
 import { Plus } from '@kubuddy/icons';
 
 import { ElMessage, ElMessageBox } from '#/adapter/element-plus';
-import { deleteUsers, listUsers, resetUserMfa } from '#/api/core/auth';
+import {
+  deleteUsers,
+  listUsers,
+  resetUserPassword,
+  unlockUser,
+} from '#/api/core/auth';
 import { getLoginConfig } from '#/api/core/oidc';
 import AuthListPage from '#/components/AuthListPage.vue';
 import { OIDC_PREBIND_BUTTON } from '#/constants/oidc';
 
 import PrebindOidcUserDialog from './components/PrebindOidcUserDialog.vue';
+import UserFormDrawer from './components/UserFormDrawer.vue';
+import UserMfaActions from './components/UserMfaActions.vue';
 
 defineOptions({ name: 'AuthUsers' });
 
@@ -41,6 +48,12 @@ const loading = ref(false);
 const oidcEnabled = ref(false);
 /** 预创建对话框是否显示。 */
 const prebindVisible = ref(false);
+
+/** 用户新增/编辑抽屉。 */
+const drawerVisible = ref(false);
+const drawerIsAdd = ref(false);
+const drawerUid = ref('');
+const drawerSource = ref('dao');
 
 const columns: AuthColumn[] = [
   { field: 'source', title: '来源', width: 120 },
@@ -82,6 +95,7 @@ function toRow(u: KubuddyUser) {
   const st = u?.status ?? {};
   return {
     __raw: u,
+    accountLocked: st.accountLocked === true,
     createdAt: dash(meta.createTime),
     email: dash(spec.email),
     expiryDate: dash(spec.userExpiryDate),
@@ -161,9 +175,48 @@ async function onDelete(row: any) {
   load();
 }
 
-async function onResetMfa(row: any) {
-  await resetUserMfa(row.uid);
-  ElMessage.success('重置 MFA 成功');
+/** 重置密码（后端固定重置为 Kuboard123，文案照上游带出这个口令）。 */
+async function onResetPassword(row: any) {
+  try {
+    await resetUserPassword(row.uid, {});
+    ElMessage.success(`重置【${row.name}】用户密码为 【Kuboard123】`);
+  } catch (error: any) {
+    ElMessage.error(error?.message ?? '重置密码失败');
+  }
+  load();
+}
+
+/** 解锁账号（后端清 password_try_count / password_lock_count）。 */
+async function onUnlock(row: any) {
+  try {
+    await unlockUser(row.uid);
+    ElMessage.success('解锁用户成功');
+  } catch (error: any) {
+    ElMessage.error(error?.message ?? '解锁失败');
+  }
+  load();
+}
+
+function openCreate() {
+  drawerIsAdd.value = true;
+  drawerUid.value = '';
+  drawerSource.value = source.value || 'dao';
+  drawerVisible.value = true;
+}
+
+function openEdit(row: any) {
+  drawerIsAdd.value = false;
+  drawerUid.value = row.uid;
+  drawerSource.value = source.value || 'dao';
+  drawerVisible.value = true;
+}
+
+function onDrawerSaved(uid: string, isAdd: boolean) {
+  if (isAdd && uid) {
+    // 上游新增成功后直接跳到新用户详情页
+    router.push(`/auth/users/${uid}`);
+    return;
+  }
   load();
 }
 
@@ -196,10 +249,10 @@ onMounted(async () => {
     detail-title="用户详情"
     :loading="loading"
     :total="total"
-    @add="ElMessage.info('新增用户表单待接入')"
+    @add="openCreate"
     @batch-delete="onBatchDelete"
     @delete="onDelete"
-    @edit="(row: any) => router.push(`/auth/users/${row.uid}`)"
+    @edit="openEdit"
     @refresh="load"
     @reset="onReset"
   >
@@ -273,12 +326,31 @@ onMounted(async () => {
       />
     </template>
 
+    <!--
+      行操作对齐上游 ListDao-CWbq8DTc.js 的 operation 列：
+        编辑（开抽屉）/ 重置密码 / **解锁（仅 status.accountLocked 为真时出现）** /
+        重置 MFA（子组件，未绑定 MFA 时置灰）/ 删除
+      上游的「解锁」是 KbPopconfirm（底层 el-popover，title=unLockTip
+      「您是否确认解锁此用户？」）⇒ 这里用同样形态的 el-popover。
+    -->
     <template #action="{ row }">
-      <span class="link" @click.stop="router.push(`/auth/users/${row.uid}`)"
-        >编辑</span
+      <span class="link" @click.stop="openEdit(row)">编辑</span>
+      <span class="link" @click.stop="onResetPassword(row)">重置密码</span>
+      <el-popover
+        v-if="row.accountLocked"
+        placement="bottom-end"
+        trigger="click"
+        title="您是否确认解锁此用户？"
+        width="240"
       >
-      <span class="link" @click.stop="onResetMfa(row)">重置密码</span>
-      <span class="link" @click.stop="onResetMfa(row)">重置 MFA</span>
+        <template #reference>
+          <span class="link" @click.stop>解锁</span>
+        </template>
+        <el-button size="small" type="primary" @click="onUnlock(row)">
+          解锁
+        </el-button>
+      </el-popover>
+      <UserMfaActions :user="row.__raw" @refresh="load" />
       <span class="link danger" @click.stop="onDelete(row)">删除</span>
     </template>
 
@@ -307,6 +379,14 @@ onMounted(async () => {
   </AuthListPage>
 
   <PrebindOidcUserDialog v-model="prebindVisible" @created="onPrebindCreated" />
+
+  <UserFormDrawer
+    v-model="drawerVisible"
+    :is-add="drawerIsAdd"
+    :uid="drawerUid"
+    :user-source="drawerSource"
+    @saved="onDrawerSaved"
+  />
 </template>
 
 <style scoped lang="scss">

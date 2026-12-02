@@ -95,15 +95,132 @@ export function setUnauthorizedHandler(
   unauthorizedHandler = fn;
 }
 
+/**
+ * 透明续期的跳过名单（不含 query，只比路径）。
+ *
+ * 逐字对齐上游 `K$`（原版 bundle `index-8E-ewyVQ.js` off≈1599791）的排除条件：
+ * 登录、待办列表、`/api/anonymous.*` 前缀。**复刻端追加两条**：
+ *   - `login-refresh-token` 自身：上游续期用的是**另建的 axios 实例**（只挂
+ *     Authorization 拦截器）⇒ 天然不会递归；复刻端续期走独立的裸客户端，
+ *     这里再加一道判等，防未来改回 requestClient 时静默递归；
+ *   - `login-password-policy` 不跳过（上游也没跳）。
+ */
+const REFRESH_SKIP_PATHS = new Set([
+  '/api/login.kubuddy.cn/v4/login',
+  '/api/login.kubuddy.cn/v4/login-refresh-token',
+  '/api/login.kubuddy.cn/v4/login-todo-list',
+]);
+
+/** 续期节流窗口（毫秒）：上游是 `diff(tokenRefreshTime, 'minute') < 1`。 */
+const REFRESH_THROTTLE_MS = 60_000;
+
+/**
+ * 续期专用客户端：**只**加 Authorization / Accept-Language，不挂本模块的信封
+ * 拆解与续期拦截器（否则续期请求会再次触发续期）。
+ */
+const refreshClient = new RequestClient({ baseURL: apiURL, timeout: 15_000 });
+refreshClient.addRequestInterceptor({
+  fulfilled: async (config) => {
+    const token = useAccessStore().accessToken;
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+    config.headers['Accept-Language'] = preferences.app.locale;
+    return config;
+  },
+});
+
+/** 进行中的续期（并发请求共用一次；上游会并发打 N 次，结果等价）。 */
+let refreshing: null | Promise<void> = null;
+
+/**
+ * 请求前透明续期当前令牌（对齐上游 axios 请求拦截器里的 `K$`）。
+ *
+ * 触发条件（全满足）：有令牌 ⇒ 不在跳过名单 ⇒ 距上次续期 ≥ 1 分钟。
+ * 成功：覆盖 accessToken ＋ 用**信封的 timestamp** 重置节流基准；
+ * 401：走统一的令牌失效处理（清态回登录页）。
+ *
+ * ⚠️ 与上游唯一的实现差异：上游用拼好的整条 URL 判「事件列表」那条
+ * （`...cluster-cache?pageSize=50&apiGroup=&resource=events&namespaced=true&...`），
+ * 而本仓 requestClient 把 query 放在 `config.params` 里 ⇒ 这里改成按
+ * `params.resource === 'events'` 精确判等（语义等价，且不会误伤其它 cluster-cache 请求）。
+ */
+async function maybeRefreshToken(config: {
+  params?: any;
+  url?: string;
+}): Promise<void> {
+  const accessStore = useAccessStore();
+  if (!accessStore.accessToken) {
+    return;
+  }
+  const path = String(config.url ?? '');
+  if (
+    REFRESH_SKIP_PATHS.has(path) ||
+    path.startsWith('/api/anonymous.kubuddy.cn/')
+  ) {
+    return;
+  }
+  if (config.params?.resource === 'events') {
+    return;
+  }
+  const last = accessStore.tokenRefreshTime;
+  if (last && Date.now() - new Date(last).getTime() < REFRESH_THROTTLE_MS) {
+    return;
+  }
+  if (refreshing) {
+    await refreshing;
+    return;
+  }
+  refreshing = (async () => {
+    try {
+      const res: any = await refreshClient.post(
+        '/api/login.kubuddy.cn/v4/login-refresh-token',
+      );
+      const body = res?.data ?? {};
+      const next = body?.data?.accessToken;
+      if (next) {
+        accessStore.setAccessToken(next);
+      }
+      // 上游：setTokenRefreshTime(dayjs(o.timestamp))；无 timestamp 时退回本地时钟，
+      // 否则节流失效 ⇒ 每个请求都会续期一次。
+      accessStore.setTokenRefreshTime(
+        typeof body?.timestamp === 'string'
+          ? body.timestamp
+          : new Date().toISOString(),
+      );
+    } catch (error: any) {
+      if (error?.response?.status === 401) {
+        await unauthorizedHandler?.();
+      }
+    } finally {
+      refreshing = null;
+    }
+  })();
+  await refreshing;
+}
+
 function createRequestClient(baseURL: string, options?: RequestClientOptions) {
   const client = new RequestClient({
     ...options,
     baseURL,
+    // 数组参数一律序列化成**重复同名参数**（`uid=a&uid=b`）。
+    //
+    // ⚠️ 这不是可有可无的样式选择：后端（hertz）对 `?uid=a&uid=b` 的切片绑定
+    // 只认重复参数形态：
+    //   - axios 默认会发 `uid[]=a` ⇒ 后端报
+    //     「Required parameter 'uid' is not present.」（本轮 43 实测复现：
+    //     删除访问密钥 400）；
+    //   - 上游 SPA 用的是 `arrayFormat: 'comma'`（`uid=a,b`），Java Spring 会把
+    //     逗号串自动拆成 List ⇒ 上游能过；复刻端的 Go 后端不拆 ⇒ 必须用 repeat。
+    // ⇒ 该差异是「后端绑定的实现事实」，不是随意偏差。
+    paramsSerializer: 'repeat',
   });
 
   // 请求头：Bearer 令牌 + 语言
   client.addRequestInterceptor({
     fulfilled: async (config) => {
+      // 透明续期：先续期，再取（可能已被覆盖的）令牌
+      await maybeRefreshToken(config as any);
       const accessStore = useAccessStore();
       const token = accessStore.accessToken;
       if (token) {

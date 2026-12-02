@@ -43,6 +43,14 @@ interface AccessState {
    * 登录 accessToken
    */
   refreshToken: AccessToken;
+  /**
+   * 上次调用 `login-refresh-token` 的时间戳（ISO 字符串）。
+   *
+   * 对齐上游 auth store 的 `tokenRefreshTime`：登录成功、透明续期成功、
+   * OIDC 静默续期成功三处都会写入，请求拦截器用它做 1 分钟节流
+   * （原版 bundle `index-8E-ewyVQ.js` off≈1599791 的 `K$`）。
+   */
+  tokenRefreshTime?: string;
 }
 
 /**
@@ -94,6 +102,9 @@ export const useAccessStore = defineStore('core-access', {
     setRefreshToken(token: AccessToken) {
       this.refreshToken = token;
     },
+    setTokenRefreshTime(time?: string) {
+      this.tokenRefreshTime = time;
+    },
     unlockScreen() {
       this.isLockScreen = false;
       this.lockScreenPassword = undefined;
@@ -104,6 +115,7 @@ export const useAccessStore = defineStore('core-access', {
     pick: [
       'accessToken',
       'refreshToken',
+      'tokenRefreshTime',
       'accessCodes',
       'isLockScreen',
       'lockScreenPassword',
@@ -119,6 +131,7 @@ export const useAccessStore = defineStore('core-access', {
     lockScreenPassword: undefined,
     loginExpired: false,
     refreshToken: null,
+    tokenRefreshTime: undefined,
   }),
 });
 

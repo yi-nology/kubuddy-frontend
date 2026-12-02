@@ -9,9 +9,13 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { ElMessage } from '#/adapter/element-plus';
+import { updateUserPasswordApi } from '#/api/core/account';
 import { getKubuddyProfileApi } from '#/api/core/user';
 import { requestClient } from '#/api/request';
 import { useMenuStore } from '#/store/menu';
+
+import RegenerateRecoveryCodesDialog from './components/RegenerateRecoveryCodesDialog.vue';
+import UserKeySecretTab from './components/UserKeySecretTab.vue';
 
 defineOptions({ name: 'Profile' });
 
@@ -30,8 +34,9 @@ const menuStore = useMenuStore();
 
 const profile = ref<any>(null);
 const groups = ref<any[]>([]);
-const keySecrets = ref<any[]>([]);
 const loading = ref(false);
+/** 「重新生成恢复码」对话框（仅 mfaEnabled 时可开）。 */
+const regenerateVisible = ref(false);
 
 const tab = computed(() => {
   const t = String(route.query.tab ?? 'profile');
@@ -41,8 +46,16 @@ const tab = computed(() => {
 /** MFA tab 仅在管理员启用 MFA 时显示（对齐原版）。 */
 const showMfa = computed(() => menuStore.enableMfa);
 
+/**
+ * 修改密码表单。
+ *
+ * ⚠️ 只有「新密码 / 确认新密码」两个字段：后端
+ * `POST /api/login.kubuddy.cn/v4/login-update-password` 只接**一个** query 参数
+ * `password`（Base64），没有任何「当前密码」入参（原版 `LoginServiceUserInfo`
+ * 也是直接按登录态改）。此前复刻端发 JSON `{currentPassword,newPassword}` ⇒
+ * 后端两个字段都不认 ⇒ 恒 400「Required parameter 'password' is not present.」。
+ */
 const passwordForm = ref({
-  currentPassword: '',
   newPassword: '',
   confirmPassword: '',
 });
@@ -118,17 +131,6 @@ async function loadGroups() {
   }
 }
 
-async function loadKeySecrets() {
-  try {
-    const res: any = await requestClient.get<any>(
-      '/api/login.kubuddy.cn/v4/user-key-secret',
-    );
-    keySecrets.value = res?.list ?? res?.data?.list ?? [];
-  } catch {
-    keySecrets.value = [];
-  }
-}
-
 async function saveProfile() {
   try {
     await requestClient.post<any>(
@@ -150,20 +152,17 @@ async function changePassword() {
     ElMessage.warning('两次输入的新密码不一致');
     return;
   }
+  if (!passwordForm.value.newPassword) {
+    ElMessage.warning('请输入新密码');
+    return;
+  }
   try {
-    await requestClient.post<any>(
-      '/api/login.kubuddy.cn/v4/login-update-password',
-      {
-        currentPassword: passwordForm.value.currentPassword,
-        newPassword: passwordForm.value.newPassword,
-      },
-    );
-    ElMessage.success('密码已更新');
-    passwordForm.value = {
-      confirmPassword: '',
-      currentPassword: '',
-      newPassword: '',
-    };
+    // 密码策略（长度 / 大小写 / 数字 / 特殊字符 / 历史密码 / 默认密码）全部由后端判，
+    // 文案也是后端的中文原文 ⇒ 前端不重复实现一遍规则（避免两套口径漂移）。
+    await updateUserPasswordApi(passwordForm.value.newPassword);
+    ElMessage.success('已更新密码');
+    passwordForm.value = { confirmPassword: '', newPassword: '' };
+    load();
   } catch (error: any) {
     ElMessage.error(error?.message ?? '修改失败');
   }
@@ -177,7 +176,6 @@ watch(
   tab,
   (t) => {
     if (t === 'groups') loadGroups();
-    if (t === 'keySecrets') loadKeySecrets();
   },
   { immediate: true },
 );
@@ -207,9 +205,6 @@ onMounted(load);
 
       <el-tab-pane label="修改密码" name="password">
         <el-form :model="passwordForm" label-width="120px" class="form">
-          <el-form-item label="当前密码">
-            <el-input v-model="passwordForm.currentPassword" type="password" />
-          </el-form-item>
           <el-form-item label="新密码">
             <el-input v-model="passwordForm.newPassword" type="password" />
           </el-form-item>
@@ -227,9 +222,21 @@ onMounted(load);
       <el-tab-pane v-if="showMfa" label="MFA 认证" name="mfa">
         <div class="form">
           <p>状态：{{ profile?.status?.mfaEnabled ? '已开启' : '未开启' }}</p>
-          <el-button type="primary" @click="router.push('/profile/mfa')">
-            {{ profile?.status?.mfaEnabled ? '解绑 MFA' : '绑定 MFA' }}
-          </el-button>
+          <div class="mfa-actions">
+            <el-button type="primary" @click="router.push('/profile/mfa')">
+              {{ profile?.status?.mfaEnabled ? '解绑 MFA' : '绑定 MFA' }}
+            </el-button>
+            <!--
+              上游「重新生成恢复码」卡片只在 mfaEnabled === true 时出现
+              （原版 ProfileMfa-C-WPceEI.js）⇒ 这里同样条件渲染。
+            -->
+            <el-button
+              v-if="profile?.status?.mfaEnabled"
+              @click="regenerateVisible = true"
+            >
+              重新生成恢复码
+            </el-button>
+          </div>
         </div>
       </el-tab-pane>
 
@@ -257,17 +264,14 @@ onMounted(load);
       </el-tab-pane>
 
       <el-tab-pane label="访问密钥" name="keySecrets">
-        <el-table :data="keySecrets" empty-text="暂无访问密钥" size="small">
-          <el-table-column label="名称" prop="metadata.name" width="200" />
-          <el-table-column label="状态" prop="status.status" width="140" />
-          <el-table-column
-            label="创建时间"
-            prop="metadata.createTime"
-            width="220"
-          />
-        </el-table>
+        <UserKeySecretTab />
       </el-tab-pane>
     </el-tabs>
+
+    <RegenerateRecoveryCodesDialog
+      v-model="regenerateVisible"
+      @generated="load"
+    />
   </div>
 </template>
 
@@ -278,5 +282,10 @@ onMounted(load);
 
 .form {
   max-width: 520px;
+}
+
+.mfa-actions {
+  display: flex;
+  gap: 8px;
 }
 </style>

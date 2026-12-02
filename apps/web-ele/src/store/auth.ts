@@ -59,6 +59,10 @@ export const useAuthStore = defineStore('auth', () => {
       }
 
       accessStore.setAccessToken(result.accessToken);
+      // 续期节流基准（上游登录成功后同款：setTokenRefreshTime(信封 timestamp)）
+      accessStore.setTokenRefreshTime(
+        result.timestamp ?? new Date().toISOString(),
+      );
       mfaRequired.value = false;
 
       const userInfo = await fetchUserInfo();
