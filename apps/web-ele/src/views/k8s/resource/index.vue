@@ -22,6 +22,11 @@ import { useClusterStore } from '#/store/cluster';
 import { useMenuStore } from '#/store/menu';
 
 import { apiRefUrl, columnsOf, officialDocUrl, toRow } from './columns';
+import ExportCsvDialog from './components/ExportCsvDialog.vue';
+import LabelKeyFilter from './components/LabelKeyFilter.vue';
+import NodeShellDialog from './components/NodeShellDialog.vue';
+import NodeSummaryBar from './components/NodeSummaryBar.vue';
+import { isExportable } from './exportColumns';
 import {
   objectDetailPath,
   resolveResourceContext,
@@ -40,6 +45,23 @@ const keyword = ref('');
 const namespace = ref('');
 const allRows = ref<Record<string, any>[]>([]);
 const loading = ref(false);
+
+/** 导出 CSV 弹窗（对齐上游 v4.3.7.1 的 ExportCsvDialog）。 */
+const exportVisible = ref(false);
+/** 标签筛选（kubectl -l 语法），由 LabelKeyFilter 上抛。 */
+const labelSelector = ref('');
+/** 节点 Shell 对话框（仅节点资源可用）。 */
+const nodeShellVisible = ref(false);
+const nodeShellNodeName = ref('');
+
+/** 打开节点 Shell。 */
+function openNodeShell(row: any) {
+  // 表格行是 toRow() 的扁平行，原始 K8s 对象在 __raw 里
+  // （metadata.name 不在扁平行上 ⇒ 直接读 metadata.name 会拿到空串）。
+  const raw = row?.__raw ?? row;
+  nodeShellNodeName.value = String(raw?.metadata?.name ?? row?.name ?? '');
+  nodeShellVisible.value = true;
+}
 
 /** 路由 ⇒ 资源定位（族 A / 族 B 通用）。 */
 const ctx = computed(() => resolveResourceContext(route));
@@ -76,6 +98,31 @@ const namespaced = computed(
 const hasDetailsPage = computed(
   () => currentMenuNode.value?.meta?.hasDetailsPage !== false,
 );
+
+/** 当前资源是否支持 CSV 导出（首版仅 nodes / pods / deployments）。 */
+const exportable = computed(() =>
+  isExportable(ctx.value.apiGroup, ctx.value.resource),
+);
+
+/** 是否节点资源（节点汇总条 + 标签键补全只对 nodes 生效）。 */
+const isNodeResource = computed(
+  () => ctx.value.apiGroup === '' && ctx.value.resource === 'nodes',
+);
+
+/** 导出用的筛选条件（与列表请求同名同义）。 */
+const exportFilters = computed(() => ({
+  labelSelector: labelSelector.value || undefined,
+  name: keyword.value.trim() || undefined,
+}));
+
+/** 导出范围（当前集群；命名空间级资源带上命名空间）。 */
+const exportScopes = computed(() => {
+  const id = ctx.value.clusterId || clusterStore.currentId;
+  if (!id) return [];
+  return namespaced.value && namespace.value
+    ? [`¤{id}/¤{namespace.value}`]
+    : [id];
+});
 
 /** 资源中文名（菜单节点标题，如「配置字典」）⇒ 「新增配置字典」。 */
 const resourceTitle = computed(() => {
@@ -148,7 +195,30 @@ function applyFilter() {
   if (kw) {
     rows = rows.filter((r) => String(r.name ?? '').includes(kw));
   }
+  if (labelSelector.value) {
+    // 标签筛选：后端 cluster-cache 列表接口目前还不接 labelSelector，
+    // 而导出接口是支持的 ⇒ 这里对缓存行里的标签文本做**客户端**过滤
+    // （AND 语义，同 kubectl -l），导出会把同一个 selector 交给服务端。
+    const terms = labelSelector.value
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean);
+    rows = rows.filter((r) => {
+      const pairs = new Set(
+        String(r.labels ?? '')
+          .split(',')
+          .map((kv) => kv.trim()),
+      );
+      return terms.every((t) => pairs.has(t));
+    });
+  }
   gridApi.setGridOptions({ data: rows });
+}
+
+/** 标签筛选变化 ⇒ 重刷表格。 */
+function onLabelChange(selector: string) {
+  labelSelector.value = selector;
+  applyFilter();
 }
 
 /** 拉取资源列表：先走集群缓存，缓存没有再直连 apiserver。 */
@@ -318,6 +388,17 @@ onMounted(async () => {
         <el-button size="small" type="success" @click="goCreate">
           新增{{ resourceTitle }}
         </el-button>
+        <el-button v-if="exportable" size="small" @click="exportVisible = true">
+          导出 CSV
+        </el-button>
+        <LabelKeyFilter
+          v-if="isNodeResource"
+          api-group=""
+          :cluster-id="ctx.clusterId || clusterStore.currentId"
+          :namespaced="false"
+          resource="nodes"
+          @change="onLabelChange"
+        />
         <span class="doc-links">
           <a
             class="doc-link"
@@ -336,6 +417,10 @@ onMounted(async () => {
         </span>
         <span class="loaded">已加载 {{ allRows.length }} 条</span>
       </div>
+      <NodeSummaryBar
+        v-if="isNodeResource"
+        :cluster-id="ctx.clusterId || clusterStore.currentId"
+      />
       <Grid v-loading="loading">
         <template #action="{ row }">
           <a
@@ -345,9 +430,31 @@ onMounted(async () => {
             >查看</a
           >
           <a class="row-action" @click.stop="goEdit(row)">编辑</a>
+          <a
+            v-if="isNodeResource"
+            class="row-action"
+            @click.stop="openNodeShell(row)"
+            >Shell</a
+          >
         </template>
       </Grid>
     </section>
+
+    <ExportCsvDialog
+      v-model="exportVisible"
+      :api-group="ctx.apiGroup"
+      :cluster-id="ctx.clusterId || clusterStore.currentId"
+      :filters="exportFilters"
+      :namespaced="namespaced"
+      :resource="ctx.resource"
+      :resource-label="resourceTitle"
+      :scopes="exportScopes"
+    />
+    <NodeShellDialog
+      v-model="nodeShellVisible"
+      :cluster-id="ctx.clusterId || clusterStore.currentId"
+      :node-name="nodeShellNodeName"
+    />
   </div>
 </template>
 

@@ -125,6 +125,25 @@ export function resolveResourceContext(route: RouteLike): ResourceContext {
   };
 }
 
+/**
+ * Pod 终端页路径（族 B 形态）。
+ *
+ * 上游 execUrl 形如
+ * /k8s/{clusterId}/api/v1/namespaces/{ns}/pods/{pod}/exec?container=xxx
+ * ⇒ 复刻端直接跳该路由（后端菜单里注册了同 pattern 的 Pod 终端页）。
+ */
+export function podExecPath(params: {
+  clusterId: string;
+  container?: string;
+  namespace: string;
+  podName: string;
+}): string {
+  const q = params.container
+    ? `?container=${encodeURIComponent(params.container)}`
+    : '';
+  return `/k8s/${encodeURIComponent(params.clusterId)}/api/v1/namespaces/${encodeURIComponent(params.namespace)}/pods/${encodeURIComponent(params.podName)}/exec${q}`;
+}
+
 /** 资源对象详情页路径。 */
 export function objectDetailPath(params: {
   apiGroup?: string;

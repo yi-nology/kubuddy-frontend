@@ -38,6 +38,7 @@ import ClusterCard from './components/ClusterCard.vue';
 import NodePodChart from './components/NodePodChart.vue';
 import RecentEvents from './components/RecentEvents.vue';
 import ResourceCountChart from './components/ResourceCountChart.vue';
+import SyncFailureCard from './components/SyncFailureCard.vue';
 import { HEALTH_STATUS, HOME_TEXT } from './constants';
 
 defineOptions({ name: 'KubuddyHome' });
@@ -91,6 +92,10 @@ const clusters = ref<ClusterBrief[]>([]);
 /** clusterId → 'error' | 'ready' | 'unknown' */
 const healthStatus = ref<Record<string, string>>({});
 const selectedId = ref('');
+/** 当前选中集群名（同步失败卡片里的重启同步按钮要用）。 */
+const selectedClusterName = computed(
+  () => clusters.value.find((c) => c.id === selectedId.value)?.name ?? '',
+);
 
 const counts = ref<CountItem[] | null>(null);
 const countsLoading = ref(false);
@@ -358,6 +363,12 @@ onMounted(async () => {
       <div v-else class="empty-state">
         <el-empty :description="HOME_TEXT.noAccessibleClusters" />
       </div>
+
+      <!-- 同步失败待办（上游 v4.3.7.1 新增：登录待办聚合卡片）。 -->
+      <SyncFailureCard
+        :cluster-id="selectedId"
+        :cluster-name="selectedClusterName"
+      />
 
       <div v-if="selectedId" class="dashboard-grid">
         <div class="grid-col-left">

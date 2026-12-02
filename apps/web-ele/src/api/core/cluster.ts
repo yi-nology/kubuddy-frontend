@@ -157,3 +157,168 @@ export function getClusterNamespaceTree(params: {
     { params },
   );
 }
+
+/* ------------------------------------------------------------------ *
+ * 集群证书（对齐上游 Kuboard v4.3.7.1 ClusterCertificateService）
+ *
+ * 上游语义（重要，前端必须照做）：
+ *  - 快照**不是实时的**：GET 返回的是「最近一次采集的快照」，快照过期
+ *    （> 6h）时会**异步**触发一次后台采集，本次仍返回旧快照 ⇒
+ *    refreshing=true 时列表可能为空 ⇒ 前端要轮询重读，不能当错误处理。
+ *  - POST .../certificates/refresh 同样**不阻塞**：立即返回当前快照并置
+ *    refreshing=true，采集完成后再次读取即可。
+ * ------------------------------------------------------------------ */
+
+/** 证书条目（对应 KuboardClusterCertificate）。 */
+export interface ClusterCertificate {
+  /** 是否 CA 证书。 */
+  ca?: boolean;
+  /** 剩余天数（负数 = 已过期天数）。 */
+  daysRemaining?: number;
+  /** 签发者。 */
+  issuer?: string;
+  /** 证书条目键（apiserver-serving / kuboard-client / cluster-ca …）。 */
+  key?: string;
+  /** 附加说明。 */
+  message?: string;
+  /** 到期时间。 */
+  notAfter?: string;
+  /** 生效时间。 */
+  notBefore?: string;
+  /** 作用域（apiserver / kuboard-client / access-token / ca）。 */
+  scope?: string;
+  /** 采集来源。 */
+  source?: string;
+  /** 状态：valid / expiring / expired / not-yet-valid / unknown。 */
+  status?: string;
+  /** 主体。 */
+  subject?: string;
+}
+
+/** 采集告警（对应 KuboardClusterCertificateWarning）。 */
+export interface ClusterCertificateWarning {
+  /** 告警码（kubeconfig-cert-parse-failed / apiserver-cert-probe-failed …）。 */
+  code?: string;
+  /** 告警详情。 */
+  detail?: string;
+}
+
+/** 证书快照（对应 KuboardClusterCertificateReport）。 */
+export interface ClusterCertificateReport {
+  /** 集群 id。 */
+  clusterId?: string;
+  /** 集群名。 */
+  clusterName?: string;
+  /** 采集时间。 */
+  collectedAt?: string;
+  /** 导入方式。 */
+  importType?: string;
+  /** 证书条目。 */
+  items?: ClusterCertificate[];
+  /** 是否正在后台采集。 */
+  refreshing?: boolean;
+  /** 快照是否已过期（> 6h）。 */
+  stale?: boolean;
+  /** 采集告警。 */
+  warnings?: ClusterCertificateWarning[];
+}
+
+/** 集群证书快照（GET .../cluster/{uid}/certificates）。 */
+export function getClusterCertificates(uid: string) {
+  return requestClient.get<ClusterCertificateReport>(
+    `/api/cluster.kuboard.cn/v4/cluster/${encodeURIComponent(uid)}/certificates`,
+  );
+}
+
+/** 触发证书重新采集（POST .../cluster/{uid}/certificates/refresh）。 */
+export function refreshClusterCertificates(uid: string) {
+  return requestClient.post<ClusterCertificateReport>(
+    `/api/cluster.kuboard.cn/v4/cluster/${encodeURIComponent(uid)}/certificates/refresh`,
+  );
+}
+
+/* ------------------------------------------------------------------ *
+ * 节点汇总 / 标签键补全（对齐上游 v4.3.7.1 cluster-cache 增量端点）
+ * ------------------------------------------------------------------ */
+
+/** 节点汇总计数（对应 KubuddyNodeSummaryTotals）。 */
+export interface NodeSummaryTotals {
+  /** 可分配 CPU（milli）。 */
+  allocatableCpuMilli?: number;
+  /** 可分配内存（字节）。 */
+  allocatableMemoryByte?: number;
+  /** 可分配 Pod 数。 */
+  allocatablePods?: number;
+  /** 已封禁（cordon）节点数。 */
+  cordonedCount?: number;
+  /** 节点总数。 */
+  nodeCount?: number;
+  /** Ready 节点数。 */
+  readyCount?: number;
+}
+
+/** 节点精简投影（对应 KubuddyNodeSlim）。 */
+export interface NodeSlim {
+  allocatableCpuMilli?: number;
+  allocatableMemoryByte?: number;
+  allocatablePods?: number;
+  cordoned?: boolean;
+  creationTimestamp?: string;
+  deletionTimestamp?: string;
+  instanceType?: string;
+  internalIp?: string;
+  name?: string;
+  poolId?: string;
+  poolName?: string;
+  ready?: boolean;
+  roleLabels?: Record<string, string>;
+  taints?: Array<Record<string, string>>;
+  unschedulable?: boolean;
+}
+
+/** 节点汇总（对应 KubuddyNodeSummary）。 */
+export interface NodeSummary {
+  /** 是否命中缓存（false = 集群缓存未就绪，汇总为 0）。 */
+  cached?: boolean;
+  /** 节点池分组 id。 */
+  nodePoolGroupId?: string;
+  /** 节点池分组名。 */
+  nodePoolGroupName?: string;
+  /** 节点精简列表（includeNodes=true 时才有）。 */
+  nodes?: NodeSlim[];
+  /** 汇总计数。 */
+  summary?: NodeSummaryTotals;
+}
+
+/** 节点汇总（GET .../cluster-cache/node-summary）。 */
+export function getNodeSummary(params: {
+  clusterId: string;
+  includeNodes?: boolean;
+}) {
+  return requestClient.get<NodeSummary>(
+    '/api/cluster.kuboard.cn/v4/cluster-cache/node-summary',
+    { params },
+  );
+}
+
+/** 标签键补全（GET .../cluster-cache/label-keys）。 */
+export function getLabelKeys(params: {
+  apiGroup?: string;
+  clusterIds?: string[];
+  limit?: number;
+  namespaced?: boolean;
+  prefix?: string;
+  resource?: string;
+}) {
+  return requestClient.get<{ keys?: string[] }>(
+    '/api/cluster.kuboard.cn/v4/cluster-cache/label-keys',
+    { params },
+  );
+}
+
+/** 重启集群全量同步（POST .../cluster/{uid}/restart-full-sync）。 */
+export function restartFullSync(uid: string) {
+  return requestClient.post<any>(
+    `/api/cluster.kuboard.cn/v4/cluster/${encodeURIComponent(uid)}/restart-full-sync`,
+  );
+}

@@ -1,4 +1,6 @@
 <script lang="ts" setup>
+import type { FormInstance, FormRules } from 'element-plus';
+
 /**
  * KuBuddy 登录页（**自绘卡片**，对齐原版 Java v4.3.3.0 登录页）。
  *
@@ -16,27 +18,76 @@
  *   → 底部有一个指向官网的链接（原版指向 kuboard.cn；
  *     KuBuddy 侧已切本站，见下方 SITE_URL）
  */
-import type { FormInstance, FormRules } from 'element-plus';
+import type { UserInfo } from '@kubuddy/types';
 
-import { reactive, ref } from 'vue';
+import type { LoginConfig } from '#/api/core/oidc';
+import type { UserSource } from '#/constants/oidc';
 
-import { Lock, User } from '@kubuddy/icons';
+import { computed, onMounted, reactive, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+
+import { Lock, LockKeyhole, User } from '@kubuddy/icons';
+import { preferences } from '@kubuddy/preferences';
 
 import { ElMessage } from '#/adapter/element-plus';
+import { getLoginConfig, oidcLoginStartUrl } from '#/api/core/oidc';
 import logoUrl from '#/assets/kubuddy-logo.svg';
+import {
+  OIDC_LAST_LOGIN_SOURCE_KEY,
+  OIDC_LOGIN_BTN_LABEL,
+  OIDC_REDIRECT_STORAGE_KEY,
+  oidcErrorMessage,
+  USER_SOURCE_LABEL,
+  USER_SOURCE_LABELS,
+} from '#/constants/oidc';
 import { SITE_URL } from '#/constants/site';
 import { useAuthStore } from '#/store';
+import { resolveLoginRedirect, sanitizeRedirect } from '#/utils/oidc';
 
 defineOptions({ name: 'Login' });
 
 const authStore = useAuthStore();
 const formRef = ref<FormInstance>();
+const route = useRoute();
+const router = useRouter();
 
 /** 官网地址（单一真相源，见 #/constants/site）。 */
 const siteUrl = SITE_URL;
 
 /** 后端返回 mfaRequired 时才追加 TOTP 输入框（后端挑战，不需要预检）。 */
 const mfaRequired = ref(false);
+
+/** 登录配置（OIDC 入口、来源开关等；对应上游 anonymous/login-config）。 */
+const loginConfig = ref<LoginConfig>({});
+
+/** 当前登录方式（dao / webhook / oidc）。 */
+const userSource = ref<UserSource>('dao');
+
+/** OIDC 失败错误码（上游出错时 302 到 /login?oidcError=<code>）。 */
+const oidcError = ref('');
+
+/** OIDC 失败文案（逐字取自上游 zh 语言包）。 */
+const oidcErrorText = computed(() =>
+  oidcError.value ? oidcErrorMessage(oidcError.value) : '',
+);
+
+/** 是否展示「用户来源」单选组（上游：两个来源开关至少开一个才渲染）。 */
+const showSourceSelector = computed(
+  () =>
+    Boolean(loginConfig.value.enableOidc) ||
+    Boolean(loginConfig.value.enableUserRepositoryWebhook),
+);
+
+/** 是否展示用户名/口令输入框（OIDC 来源不展示）。 */
+const showPasswordForm = computed(() => userSource.value !== 'oidc');
+
+/** OIDC 主按钮文案（上游 oidcLoginBtnWithName = 「使用 {name} 登录」）。 */
+const oidcButtonText = computed(() =>
+  OIDC_LOGIN_BTN_LABEL.replace(
+    '{name}',
+    loginConfig.value.oidcDisplayName || 'OIDC',
+  ),
+);
 
 const form = reactive({
   password: '',
@@ -59,7 +110,24 @@ async function handleSubmit() {
     return;
   }
   try {
-    const result = await authStore.authLogin({ ...form });
+    const result = await authStore.authLogin(
+      { ...form },
+      async (userInfo: UserInfo) => {
+        // 上游：登录成功后按 to 参数落回原页面；目标不存在 / 无权访问 ⇒ 回首页
+        // 并提示「无权访问您刚才打开的页面，已返回首页」（上游 login.redirectNoPermission）。
+        const defaultPath =
+          userInfo?.homePath || preferences.app.defaultHomePath;
+        const { path, fallback } = resolveLoginRedirect(
+          router,
+          redirectTarget.value,
+          defaultPath,
+        );
+        if (fallback) {
+          ElMessage.warning('无权访问您刚才打开的页面，已返回首页');
+        }
+        await router.push(path);
+      },
+    );
     if (result?.mfaRequired) {
       mfaRequired.value = true;
     }
@@ -74,6 +142,84 @@ function handleReset() {
   form.totpCode = '';
   formRef.value?.clearValidate();
 }
+
+/**
+ * 登录前要跳回的目标路径。
+ *
+ * 上游读的是 **to** 参数（`oEe(query) = Jf(query.to)`）；复刻端的路由守卫
+ * 历史上写的是 **redirect** ⇒ 两个都读，**to 优先**（上游口径）。
+ *
+ * ⚠️ vue-router 已经把 query 值解码过了 ⇒ 这里**不能再解一次**
+ * （上游 Jf 也不解码）。
+ */
+const redirectTarget = computed(
+  () => route.query.to ?? route.query.redirect ?? '',
+);
+
+/**
+ * 决定默认选中的登录方式。
+ *
+ * 上游 LoginForm 的 q()：上次那一路（dao / webhook / oidc）的开关还开着
+ * 就沿用；否则按 **oidc > webhook > dao** 回落（启用了 OIDC 就默认停在 OIDC）。
+ */
+function resolveUserSource(cfg: LoginConfig): UserSource {
+  const enabled: UserSource[] = ['dao'];
+  if (cfg.enableUserRepositoryWebhook) {
+    enabled.push('webhook');
+  }
+  if (cfg.enableOidc) {
+    enabled.push('oidc');
+  }
+  // 回落优先级 oidc > webhook > dao（上游同序）；写成顺序赋值而非嵌套三元，
+  // 避免 unicorn/no-nested-ternary，语义不变。
+  let fallback: UserSource = 'dao';
+  if (enabled.includes('webhook')) fallback = 'webhook';
+  if (enabled.includes('oidc')) fallback = 'oidc';
+  const last = localStorage.getItem(OIDC_LAST_LOGIN_SOURCE_KEY);
+  return last && enabled.includes(last as UserSource)
+    ? (last as UserSource)
+    : fallback;
+}
+
+onMounted(async () => {
+  // 上游出错时 302 到 /login?oidcError=<code> ⇒ 这里把错误码读出来展示
+  const err = route.query.oidcError;
+  if (err) {
+    oidcError.value = String(err);
+  }
+  try {
+    const cfg = (await getLoginConfig()) ?? {};
+    loginConfig.value = cfg;
+    userSource.value = resolveUserSource(cfg);
+  } catch {
+    // 拉不到登录配置 ⇒ 退回「只有账号口令登录」
+  }
+});
+
+/**
+ * 发起 OIDC 登录：跳到上游的 login-start（**带 origin**）。
+ *
+ * 上游 LoginForm 的点击处理逐字：
+ *   记「上次登录方式」⇒ 暂存登录前目标路径 ⇒
+ *   `${oidcLoginUrl}${sep}origin=${encodeURIComponent(location.origin)}` ⇒
+ *   window.location.assign(...)。
+ */
+function startOidcLogin() {
+  const redirect = sanitizeRedirect(redirectTarget.value);
+  try {
+    if (redirect) {
+      sessionStorage.setItem(OIDC_REDIRECT_STORAGE_KEY, redirect);
+    } else {
+      sessionStorage.removeItem(OIDC_REDIRECT_STORAGE_KEY);
+    }
+    localStorage.setItem(OIDC_LAST_LOGIN_SOURCE_KEY, 'oidc');
+  } catch {
+    // 浏览器禁用了存储 ⇒ 忽略（不影响跳转）
+  }
+  window.location.assign(
+    oidcLoginStartUrl(window.location.origin, loginConfig.value.oidcLoginUrl),
+  );
+}
 </script>
 
 <template>
@@ -86,6 +232,15 @@ function handleReset() {
       <p class="kb-login__subtitle">Kubernetes 多集群管理</p>
     </div>
 
+    <el-alert
+      v-if="oidcErrorText"
+      class="kb-login__error"
+      data-testid="login-error-message"
+      :title="oidcErrorText"
+      type="error"
+      :closable="false"
+    />
+
     <el-form
       ref="formRef"
       :model="form"
@@ -95,20 +250,41 @@ function handleReset() {
       @keyup.enter="handleSubmit"
       @submit.prevent
     >
-      <el-form-item prop="username">
+      <el-form-item v-if="showSourceSelector" :label="USER_SOURCE_LABEL">
+        <el-radio-group v-model="userSource" data-testid="user-source-radio">
+          <el-radio value="dao">{{ USER_SOURCE_LABELS.dao }}</el-radio>
+          <el-radio
+            v-if="loginConfig.enableUserRepositoryWebhook"
+            value="webhook"
+          >
+            {{ USER_SOURCE_LABELS.webhook }}
+          </el-radio>
+          <el-radio
+            v-if="loginConfig.enableOidc"
+            value="oidc"
+            data-testid="user-source-oidc"
+          >
+            {{ USER_SOURCE_LABELS.oidc }}
+          </el-radio>
+        </el-radio-group>
+      </el-form-item>
+
+      <el-form-item v-if="showPasswordForm" prop="username">
         <el-input
           v-model="form.username"
           autocomplete="username"
+          data-testid="username-input"
           placeholder="用户名："
           size="large"
           :prefix-icon="User"
         />
       </el-form-item>
 
-      <el-form-item prop="password">
+      <el-form-item v-if="showPasswordForm" prop="password">
         <el-input
           v-model="form.password"
           autocomplete="current-password"
+          data-testid="password-input"
           placeholder="请输入密码"
           show-password
           size="large"
@@ -117,7 +293,7 @@ function handleReset() {
         />
       </el-form-item>
 
-      <el-form-item v-if="mfaRequired" prop="totpCode">
+      <el-form-item v-if="mfaRequired && showPasswordForm" prop="totpCode">
         <el-input
           v-model="form.totpCode"
           autocomplete="one-time-code"
@@ -127,15 +303,24 @@ function handleReset() {
       </el-form-item>
 
       <div class="kb-login__actions">
-        <el-button round size="large" @click="handleReset"> 重置 </el-button>
         <el-button
+          v-if="showPasswordForm"
+          round
+          size="large"
+          @click="handleReset"
+        >
+          重置
+        </el-button>
+        <el-button
+          :icon="userSource === 'oidc' ? LockKeyhole : User"
           :loading="authStore.loginLoading"
+          data-testid="login-btn"
           round
           size="large"
           type="primary"
-          @click="handleSubmit"
+          @click="userSource === 'oidc' ? startOidcLogin() : handleSubmit()"
         >
-          登录
+          {{ userSource === 'oidc' ? oidcButtonText : '登录' }}
         </el-button>
       </div>
     </el-form>
@@ -186,6 +371,10 @@ function handleReset() {
   margin: 6px 0 0;
   font-size: 13px;
   color: #8a94a6;
+}
+
+.kb-login__error {
+  margin-bottom: 16px;
 }
 
 .kb-login__form :deep(.el-form-item) {

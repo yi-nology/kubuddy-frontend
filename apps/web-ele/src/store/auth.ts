@@ -11,9 +11,11 @@ import { resetAllStores, useAccessStore, useUserStore } from '@kubuddy/stores';
 import { defineStore } from 'pinia';
 
 import { loginApi, logoutApi } from '#/api/core/auth';
+import { oidcLogout } from '#/api/core/oidc';
 import { getUserInfoApi } from '#/api/core/user';
 import { setUnauthorizedHandler } from '#/api/request';
 import { KUBUDDY_LOGIN_PATH } from '#/router/constants';
+import { isOidcToken } from '#/utils/oidc';
 
 /**
  * KuBuddy 认证 store。
@@ -32,9 +34,15 @@ export const useAuthStore = defineStore('auth', () => {
   /** 后端要求 MFA 验证（登录页据此显示 TOTP 输入框）。 */
   const mfaRequired = ref(false);
 
+  /**
+   * 登录。
+   *
+   * `onSuccess` 会收到拉回来的 userInfo（登录页要用它算「登录后跳哪」，
+   * 对齐上游 ZBe 的落地路径解析）。
+   */
   async function authLogin(
     params: Recordable<any>,
-    onSuccess?: () => Promise<void> | void,
+    onSuccess?: (userInfo: UserInfo) => Promise<void> | void,
   ) {
     loginLoading.value = true;
     try {
@@ -56,7 +64,7 @@ export const useAuthStore = defineStore('auth', () => {
       const userInfo = await fetchUserInfo();
 
       await (onSuccess
-        ? onSuccess()
+        ? onSuccess(userInfo)
         : router.push(userInfo.homePath || preferences.app.defaultHomePath));
 
       return { mfaRequired: false, userInfo };
@@ -65,19 +73,48 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  /**
+   * 登出（对齐上游头像菜单的登出链）。
+   *
+   * 上游逐字（bundle `index-Bjmm7dPl.js` 的 Avatar setup）：
+   *   1. 令牌是 OIDC 登录来的（**JWT 载荷的 source === "oidc"**，不是
+   *      userInfo.spec.source）⇒ 先 `POST /api/auth.kuboard.cn/v4/oidc/logout`
+   *      取 IdP 的 end_session URL；失败只告警，不阻断；
+   *   2. **总是**再调 `POST /api/login.kuboard.cn/v4/logout`（普通登出）；
+   *   3. 清令牌；
+   *   4. 有 IdP 登出 URL ⇒ `window.location.assign` 跳 IdP（RP-Initiated Logout）；
+   *      没有 ⇒ 回 `/login?to=<当前路径>`（上游用 `location.href` 整页跳，
+   *      复刻端用路由跳转，差别只在那 300ms 延迟与整页刷新）。
+   */
   async function logout(redirect: boolean = true) {
+    const token = accessStore.accessToken;
+    let idpLogoutUrl: string | undefined;
+    if (token && isOidcToken(token)) {
+      try {
+        const result = await oidcLogout();
+        idpLogoutUrl = result?.idpLogoutUrl;
+      } catch {
+        // 忽略：IdP 侧登出失败也要继续本地登出（上游同款）
+      }
+    }
     try {
       await logoutApi();
     } catch {
       // 忽略：后端登出失败也要清本地态
     }
     resetAllStores();
+    accessStore.setAccessToken(null);
     accessStore.setLoginExpired(false);
+    if (idpLogoutUrl) {
+      window.location.assign(idpLogoutUrl);
+      return;
+    }
+    const current = router.currentRoute.value;
     await router.replace({
       path: KUBUDDY_LOGIN_PATH,
       query: redirect
         ? {
-            redirect: encodeURIComponent(router.currentRoute.value.fullPath),
+            to: encodeURIComponent(current.fullPath),
           }
         : {},
     });

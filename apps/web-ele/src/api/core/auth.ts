@@ -152,14 +152,22 @@ export interface AccessRule {
   scopeType?: string;
 }
 
-/** 列出用户。 */
+/**
+ * 列出用户。
+ *
+ * ⚠️ 查询参数名是 **name**（不是 username）——对齐上游
+ * `UserController.listUser`（`@RequestParam(value = "name") String name`，
+ * 语义 = `username LIKE %name%`，见 cn/kuboard/auth/UserService.java:308-310）。
+ * 后端**不认** username 这个参数 ⇒ 之前写 username 时筛选条件被静默丢弃
+ * （实测：`?username=admin` 返回未筛选列表，`?name=admin` 才真的只剩 1 条）。
+ */
 export function listUsers(params: {
+  name?: string;
   pageNum?: number;
   pageSize?: number;
   source?: string;
   status?: string;
   uid?: string;
-  username?: string;
 }) {
   return requestClient.get<Page<KubuddyUser>>('/api/auth.kubuddy.cn/v4/users', {
     params,

@@ -2,6 +2,8 @@ import type { RouteRecordRaw } from 'vue-router';
 
 import { preferences } from '@kubuddy/preferences';
 
+import { OIDC_CALLBACK_PATH } from '#/constants/oidc';
+
 import { KUBUDDY_LOGIN_PATH } from '../constants';
 
 const BasicLayout = () => import('#/layouts/basic.vue');
@@ -61,6 +63,29 @@ const coreRoutes: RouteRecordRaw[] = [
           title: '',
         },
         name: 'Login',
+        path: '',
+      },
+    ],
+  },
+  {
+    component: AuthPageLayout,
+    meta: {
+      hideInMenu: true,
+      hideInTab: true,
+      title: 'OIDC 登录',
+    },
+    name: 'OidcCallbackLayout',
+    path: OIDC_CALLBACK_PATH,
+    children: [
+      {
+        component: () =>
+          import('#/views/_core/authentication/oidc-callback.vue'),
+        meta: {
+          hideInMenu: true,
+          hideInTab: true,
+          title: '',
+        },
+        name: 'OidcCallback',
         path: '',
       },
     ],

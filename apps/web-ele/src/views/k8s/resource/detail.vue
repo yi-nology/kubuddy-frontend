@@ -10,6 +10,12 @@ import { useRoute } from 'vue-router';
 
 import { requestClient } from '#/api/request';
 
+import DebugContainerDialog from './components/DebugContainerDialog.vue';
+import MetricsPanel from './components/MetricsPanel.vue';
+import ResourceHistory from './components/ResourceHistory.vue';
+import RestartWorkloadDialog from './components/RestartWorkloadDialog.vue';
+import UpdateImageTagDialog from './components/UpdateImageTagDialog.vue';
+
 defineOptions({ name: 'K8sResourceDetail' });
 
 const route = useRoute();
@@ -82,6 +88,27 @@ const rows = computed(() => {
   return out;
 });
 
+// ---------------------------------------------------------------------------
+// 运维动作（上游 cd.kuboard.cn + 调试容器）
+// ---------------------------------------------------------------------------
+
+/** 工作负载类型 ⇒ 可重启 / 可改镜像 tag（kind 取上游枚举值）。 */
+const WORKLOAD_KINDS = new Set(['daemonsets', 'deployments', 'statefulsets']);
+
+const workloadKind = computed(() => {
+  const r = parsed.value.resource;
+  return WORKLOAD_KINDS.has(r) ? r : '';
+});
+
+/** Pod ⇒ 可注入调试容器。 */
+const isPod = computed(() => parsed.value.resource === 'pods');
+
+const restartVisible = ref(false);
+const imageTagVisible = ref(false);
+const debugVisible = ref(false);
+/** 变更历史（上游 K8sHistory：按月加载审计修订记录）。 */
+const historyVisible = ref(false);
+
 onMounted(load);
 </script>
 
@@ -94,6 +121,44 @@ onMounted(load);
       :title="error"
       type="error"
     />
+    <!-- 变更历史对所有资源可用；工作负载 / Pod 另有专属运维按钮 -->
+    <div v-if="detail" class="ops">
+      <el-button size="small" @click="historyVisible = true">
+        变更历史
+      </el-button>
+      <el-button
+        v-if="workloadKind"
+        size="small"
+        @click="restartVisible = true"
+      >
+        重启工作负载
+      </el-button>
+      <el-button
+        v-if="workloadKind"
+        size="small"
+        @click="imageTagVisible = true"
+      >
+        修改镜像 tag
+      </el-button>
+      <el-button v-if="isPod" size="small" @click="debugVisible = true">
+        注入调试容器
+      </el-button>
+    </div>
+    <!-- 监控面板只对 Pod / Node 渲染（原版 MetricsPanel 的 targetType 收敛） -->
+    <MetricsPanel
+      v-if="parsed.resource === 'pods'"
+      :cluster-id="parsed.cid"
+      :target-name="parsed.name"
+      :target-namespace="parsed.namespace"
+      target-type="pod"
+    />
+    <MetricsPanel
+      v-else-if="parsed.resource === 'nodes'"
+      :cluster-id="parsed.cid"
+      :target-name="parsed.name"
+      :target-namespace="parsed.namespace"
+      target-type="node"
+    />
     <el-descriptions v-if="detail" :column="2" border>
       <el-descriptions-item
         v-for="row in rows"
@@ -104,6 +169,37 @@ onMounted(load);
       </el-descriptions-item>
     </el-descriptions>
     <el-empty v-else-if="!loading && !error" description="暂无数据" />
+
+    <ResourceHistory
+      v-model="historyVisible"
+      :api-group="parsed.apiGroup"
+      :cluster-id="parsed.cid"
+      :name="parsed.name"
+      :namespace="parsed.namespace"
+      :namespaced="!!parsed.namespace"
+      :resource="parsed.resource"
+    />
+    <RestartWorkloadDialog
+      v-model="restartVisible"
+      :cluster="parsed.cid"
+      :kind="workloadKind"
+      :name="parsed.name"
+      :namespace="parsed.namespace"
+    />
+    <UpdateImageTagDialog
+      v-model="imageTagVisible"
+      :cluster="parsed.cid"
+      :kind="workloadKind"
+      :name="parsed.name"
+      :namespace="parsed.namespace"
+      :workload="detail"
+    />
+    <DebugContainerDialog
+      v-model="debugVisible"
+      :cluster-id="parsed.cid"
+      :namespace="parsed.namespace"
+      :pod-name="parsed.name"
+    />
   </div>
 </template>
 
@@ -114,6 +210,12 @@ onMounted(load);
 
 .mb-4 {
   margin-bottom: 16px;
+}
+
+.ops {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
 }
 
 .raw {

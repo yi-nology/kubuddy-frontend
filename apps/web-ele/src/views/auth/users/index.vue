@@ -14,9 +14,15 @@ import type { AuthColumn } from '#/components/auth-column';
 import { onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
+import { Plus } from '@kubuddy/icons';
+
 import { ElMessage, ElMessageBox } from '#/adapter/element-plus';
 import { deleteUsers, listUsers, resetUserMfa } from '#/api/core/auth';
+import { getLoginConfig } from '#/api/core/oidc';
 import AuthListPage from '#/components/AuthListPage.vue';
+import { OIDC_PREBIND_BUTTON } from '#/constants/oidc';
+
+import PrebindOidcUserDialog from './components/PrebindOidcUserDialog.vue';
 
 defineOptions({ name: 'AuthUsers' });
 
@@ -30,6 +36,11 @@ const createRange = ref<any>([]);
 const rows = ref<any[]>([]);
 const total = ref(0);
 const loading = ref(false);
+
+/** 「+ 预创建 OIDC 用户」入口是否可用（OIDC 已启用才有意义）。 */
+const oidcEnabled = ref(false);
+/** 预创建对话框是否显示。 */
+const prebindVisible = ref(false);
 
 const columns: AuthColumn[] = [
   { field: 'source', title: '来源', width: 120 },
@@ -91,12 +102,12 @@ async function load() {
   loading.value = true;
   try {
     const res: any = await listUsers({
+      name: username.value || undefined,
       pageNum: 1,
       pageSize: 100,
       source: source.value || undefined,
       status: status.value || undefined,
       uid: uid.value || undefined,
-      username: username.value || undefined,
     });
     const list = (res?.list ?? []) as KubuddyUser[];
     rows.value = list.map((u) => toRow(u));
@@ -156,7 +167,24 @@ async function onResetMfa(row: any) {
   load();
 }
 
-onMounted(load);
+/**
+ * 预创建成功 ⇒ 切到 OIDC 来源并刷新（新建的是 oidc 用户；停在 dao 列表里看不到）。
+ */
+function onPrebindCreated(uid: string, email: string) {
+  source.value = 'oidc';
+  load();
+  ElMessage.success(`已预创建 OIDC 占位用户【${email}】（uid=${uid}）`);
+}
+
+onMounted(async () => {
+  await load();
+  try {
+    const cfg = await getLoginConfig();
+    oidcEnabled.value = Boolean(cfg?.enableOidc);
+  } catch {
+    oidcEnabled.value = false;
+  }
+});
 </script>
 
 <template>
@@ -175,6 +203,19 @@ onMounted(load);
     @refresh="load"
     @reset="onReset"
   >
+    <template #toolbar-extra>
+      <el-button
+        v-if="oidcEnabled"
+        :icon="Plus"
+        data-testid="btn-prebind-oidc-user"
+        size="small"
+        type="primary"
+        @click="prebindVisible = true"
+      >
+        {{ OIDC_PREBIND_BUTTON }}
+      </el-button>
+    </template>
+
     <template #filters>
       <span class="fl">来源 :</span>
       <el-select v-model="source" class="w-200" size="small">
@@ -264,6 +305,8 @@ onMounted(load);
       </el-descriptions>
     </template>
   </AuthListPage>
+
+  <PrebindOidcUserDialog v-model="prebindVisible" @created="onPrebindCreated" />
 </template>
 
 <style scoped lang="scss">

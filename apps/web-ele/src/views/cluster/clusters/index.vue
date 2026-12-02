@@ -6,11 +6,17 @@ import { useRouter } from 'vue-router';
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { listClusters } from '#/api/core/cluster';
 
+import CertificatesDrawer from './components/CertificatesDrawer.vue';
+
 defineOptions({ name: 'ClusterList' });
 
 const router = useRouter();
 const keyword = ref('');
 const loading = ref(false);
+
+/** 证书抽屉（对齐上游 v4.3.7.1 新增的 Certificates 入口）。 */
+const certVisible = ref(false);
+const certRow = ref<null | Record<string, any>>(null);
 
 function toRow(c: any) {
   return {
@@ -36,6 +42,13 @@ const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
       { field: 'timeZone', title: '时区', width: 140 },
       { field: 'description', title: '描述', width: 240 },
       { field: 'createdAt', title: '创建时间', width: 200 },
+      // 操作列：上游 v4.3.7.1 的证书能力挂在这里（menu.yaml 未变 ⇒ 不新增菜单项）。
+      {
+        field: 'action',
+        slots: { default: 'action' },
+        title: '操作',
+        width: 160,
+      },
     ],
     data: [],
     height: 'auto',
@@ -61,6 +74,12 @@ async function load() {
 
 function goDetail(row: any) {
   router.push(`/cluster/clusters/${row.uid}`);
+}
+
+/** 打开证书抽屉（快照由后端异步采集，抽屉内轮询读取）。 */
+function openCertificates(row: any) {
+  certRow.value = row;
+  certVisible.value = true;
 }
 
 onMounted(load);
@@ -95,8 +114,15 @@ onMounted(load);
     <Grid>
       <template #action="{ row }">
         <a class="row-action" @click.stop="goDetail(row)">查看</a>
+        <a class="row-action" @click.stop="openCertificates(row)">证书</a>
       </template>
     </Grid>
+
+    <CertificatesDrawer
+      v-model="certVisible"
+      :cluster-id="certRow?.uid ?? ''"
+      :cluster-name="certRow?.name ?? ''"
+    />
   </div>
 </template>
 
@@ -116,6 +142,7 @@ onMounted(load);
 }
 
 .row-action {
+  margin-right: 10px;
   color: var(--el-color-primary);
   cursor: pointer;
 }

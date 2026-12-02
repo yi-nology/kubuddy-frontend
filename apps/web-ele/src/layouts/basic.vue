@@ -8,6 +8,7 @@ import { preferences } from '@kubuddy/preferences';
 import { useUserStore } from '@kubuddy/stores';
 
 import KubuddyClusterPicker from '#/components/KubuddyClusterPicker.vue';
+import KubuddyGlobalSearch from '#/components/KubuddyGlobalSearch.vue';
 import KubuddyNotice from '#/components/KubuddyNotice.vue';
 import { $t } from '#/locales';
 import { useAuthStore } from '#/store';
@@ -39,8 +40,15 @@ const avatar = computed(() => {
   return userStore.userInfo?.avatar || preferences.app.defaultAvatar;
 });
 
+/**
+ * 头像菜单「退出登录」/「清除偏好并退出」。
+ *
+ * ⚠️ 传 **true**（带上 `to=<当前路径>`）：上游登出链逐字是
+ * `location.href = "/login?to=" + encodeURI(pathname + search)`
+ * ⇒ 重新登录后回到登出前的那一页。复刻端用路由跳转实现，参数口径一致。
+ */
 async function handleLogout() {
-  await authStore.logout(false);
+  await authStore.logout(true);
 }
 </script>
 
@@ -57,6 +65,14 @@ async function handleLogout() {
     -->
     <template #header-left-1>
       <KubuddyClusterPicker />
+    </template>
+    <!--
+      全局搜索放 header-left-2（header-left-1 已被集群选择器占用）：
+      顶栏插槽是**动态**的（header.vue 按 useSlots() 的键名渲染），
+      传了 header-left-2 就会出现在集群选择器右侧、面包屑左侧。
+    -->
+    <template #header-left-2>
+      <KubuddyGlobalSearch />
     </template>
     <template #user-dropdown>
       <UserDropdown

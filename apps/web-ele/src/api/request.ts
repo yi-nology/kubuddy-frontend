@@ -43,6 +43,49 @@ export class KubuddyApiError extends Error {
   }
 }
 
+/**
+ * HTTP 层失败的归一化错误。
+ *
+ * ⚠️ **为什么必须归一**：`@kubuddy/request` 的 RequestClient 在 axios reject 时
+ * 会把**响应体原样抛出**（packages/effects/request/src/request-client/request-client.ts:158
+ * `throw error.response ? error.response.data : error`）
+ * ⇒ 调用方拿到的**不是** axios error，而是 `{code, message, timestamp}` 这样的裸响应体
+ * ⇒ `error.response.status` / `error.response.data.message` **恒为 undefined**。
+ * （上游用的是裸 axios ⇒ 那个形状在上游是能用的；复刻端换了客户端 ⇒ 必须跟着改。）
+ *
+ * 归一后的字段：
+ *   - `message` —— 响应体的 message（**与归一前完全一致** ⇒ 业务提示文案不变），
+ *     没有 message 时依次回退 detail / title / `HTTP <status>`；
+ *   - `status`  —— HTTP 状态码；
+ *   - `code`    —— 响应体里的业务码（没有则等于 HTTP 状态码）；
+ *   - `data`    —— 响应体原样（Blob / ProblemDetail 等都在这里）。
+ *
+ * ⚠️ 归一对象**不能带 `response` 字段**：带的话 RequestClient 的 catch 会再把它
+ * 拆回 `response.data`（裸响应体）⇒ 归一等于白做。
+ */
+export class KubuddyHttpError extends Error {
+  /** 业务码（响应体里的 code；没有则等于 HTTP 状态码）。 */
+  readonly code: number;
+  /** 响应体原样。 */
+  readonly data?: unknown;
+  /** HTTP 状态码。 */
+  readonly status: number;
+
+  constructor(status: number, body: unknown) {
+    const record = (body ?? {}) as Record<string, unknown>;
+    const message =
+      (typeof record.message === 'string' && record.message) ||
+      (typeof record.detail === 'string' && record.detail) ||
+      (typeof record.title === 'string' && record.title) ||
+      `HTTP ${status}`;
+    super(message);
+    this.name = 'KubuddyHttpError';
+    this.status = status;
+    this.code = typeof record.code === 'number' ? record.code : status;
+    this.data = body;
+  }
+}
+
 /** 令牌失效回调（由 store/auth 注册：清令牌 + 回登录页）。 */
 let unauthorizedHandler: (() => Promise<void> | void) | null = null;
 
@@ -104,9 +147,15 @@ function createRequestClient(baseURL: string, options?: RequestClientOptions) {
       throw new KubuddyApiError(status, `HTTP ${status}`);
     },
     rejected: async (error) => {
+      const status = error?.response?.status;
       // HTTP 401 ⇒ 令牌无效/过期
-      if (error?.response?.status === 401) {
+      if (status === 401) {
         await unauthorizedHandler?.();
+      }
+      // 归一 HTTP 失败（见 KubuddyHttpError 注释）：
+      // 不保留 `response` 字段，否则 RequestClient 的 catch 会把它拆回裸响应体。
+      if (typeof status === 'number') {
+        throw new KubuddyHttpError(status, error?.response?.data);
       }
       throw error;
     },

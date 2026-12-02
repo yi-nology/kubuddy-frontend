@@ -152,6 +152,8 @@ function onBatchDelete() {
       <el-button size="small" type="danger" @click="onBatchDelete">
         {{ batchDeleteText }}
       </el-button>
+      <!-- 额外动作插槽（如「+ 预创建 OIDC 用户」）：紧跟新增/批量删除之后 -->
+      <slot name="toolbar-extra"></slot>
       <el-button size="small" @click="drawerOpen = true">列设置</el-button>
       <span class="hint">共 {{ total ?? 0 }} 条</span>
     </div>

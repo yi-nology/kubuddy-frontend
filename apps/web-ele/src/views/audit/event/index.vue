@@ -1,6 +1,12 @@
 <script setup lang="ts">
 /**
- * 审计事件页（vben VxeGrid 版）。
+ * 审计事件页（按事件 / 按会话 两种视图）。
+ *
+ * 对齐上游 v4.3.7.1（/tmp/kb_audit/index-C9K6LUez.pretty.js）：
+ *   - 顶部视图切换「按事件 / 按会话」，会话视图下多一行提示；
+ *   - 会话视图请求 session-summary，clientKind **固定 mcp**（上游强制）；
+ *   - 点会话行 ⇒ 把 sessionId 填进筛选条件并切回「按事件」视图重新查询（上游下钻）；
+ *   - 点事件行 ⇒ 打开审计详情对话框（metadata.uid + spec.reqTime）。
  *
  * ⚠️ 后端返回的是 **KuBuddy CRD 形态**（metadata/spec/status），不是扁平字段：
  *      spec.reqTime / spec.userName / spec.remoteIp / spec.scopeType /
@@ -12,25 +18,41 @@
  *   ⇒ 必须服务端分页（total 取后端 total，翻页重新查询），对齐原版。
  *
  * 时间窗口：后端 audit-event **必填 startTime**，且按 startTime 所在月份查分表
- *   （kb_audit_event_YYYYMM）⇒ 默认窗口对齐原版「今天 00:00–23:59」。
+ *   （kb_audit_event_YYYYMM）⇒ 默认窗口对齐原版「今天 00:00–23:59」；
+ *   跨月时提示「只会命中起始月份的表」（上游 crossMonth）。
  */
-import { onMounted, ref } from 'vue';
+import type { AuditEvent, AuditSessionSummary } from '#/api/core/audit';
 
-import { useVbenVxeGrid } from '#/adapter/vxe-table';
-import { listAuditEvents } from '#/api/core/audit';
+import { computed, onMounted, ref } from 'vue';
+
+import dayjs from 'dayjs';
+
+import { ElMessage } from '#/adapter/element-plus';
+import { listAuditEvents, listAuditSessionSummary } from '#/api/core/audit';
+
+import AuditEventDialog from './components/AuditEventDialog.vue';
 
 defineOptions({ name: 'AuditEvent' });
+
+type ViewMode = 'event' | 'session';
+
+const viewMode = ref<ViewMode>('event');
 
 const keyword = ref('');
 const sessionId = ref('');
 const userId = ref('');
 const loading = ref(false);
 
-const todayStart = new Date();
-todayStart.setHours(0, 0, 0, 0);
-const todayEnd = new Date();
-todayEnd.setHours(23, 59, 59, 999);
-const range = ref<[Date, Date]>([todayStart, todayEnd]);
+const eventRows = ref<AuditEvent[]>([]);
+const sessionRows = ref<AuditSessionSummary[]>([]);
+const total = ref(0);
+const pageNum = ref(1);
+const pageSize = ref(20);
+
+const range = ref<[Date, Date]>([
+  dayjs().startOf('day').toDate(),
+  dayjs().endOf('day').toDate(),
+]);
 
 /** 枚举文案对齐原版。 */
 const verbText: Record<string, string> = {
@@ -42,18 +64,36 @@ const verbText: Record<string, string> = {
 };
 const scopeText: Record<string, string> = {
   cluster: '集群',
-  kuboard: 'KuBuddy',
+  kubuddy: 'KuBuddy',
   namespace: '名称空间',
 };
 
 const dash = (v: any) =>
   v === undefined || v === null || v === '' ? '--' : String(v);
 
-/** CRD 形态 → 展示行。 */
-function toRow(e: any) {
+const dateTime = (v?: string) =>
+  v ? dayjs(v).format('YYYY-MM-DD HH:mm:ss') : '--';
+
+/** 状态码色阶（上游：<200 primary、200–299 success、300–399 warning、其余 danger）。 */
+function statusType(
+  code?: number,
+): 'danger' | 'primary' | 'success' | 'warning' {
+  if (code === undefined || code === null) return 'danger';
+  if (code < 200) return 'primary';
+  if (code < 300) return 'success';
+  if (code < 400) return 'warning';
+  return 'danger';
+}
+
+const sessionClient = (row: AuditSessionSummary) =>
+  `${row.clientName || '?'}/${row.clientVersion || '?'}`;
+
+/** 事件行：CRD ⇒ 展示行（保留 __raw 供行点击打开详情）。 */
+function toRow(e: AuditEvent) {
   const spec = e?.spec ?? {};
   const status = e?.status ?? {};
   return {
+    __raw: e,
     client: dash(spec.clientName),
     cluster: dash(spec.clusterId),
     duration:
@@ -63,108 +103,160 @@ function toRow(e: any) {
     instance: dash(spec.instance),
     namespace: dash(spec.namespace),
     remoteIp: dash(spec.remoteIp),
-    reqTime: dash(spec.reqTime),
+    reqTime: dateTime(spec.reqTime),
     requestId: dash(spec.requestId),
     resourceGroup: spec.apiGroup === '' ? 'api' : dash(spec.apiGroup),
     resourceType: dash(spec.resource),
-    scope: scopeText[spec.scopeType] ?? dash(spec.scopeType),
-    status: dash(status.status),
+    scope: scopeText[spec.scopeType ?? ''] ?? dash(spec.scopeType),
+    status: status.status,
     uid: dash(e?.metadata?.uid),
     userId: dash(spec.userId),
     userName: dash(spec.userName),
-    verb: verbText[spec.verb] ?? dash(spec.verb),
+    verb: verbText[spec.verb ?? ''] ?? dash(spec.verb),
   };
 }
 
-const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
-  // 自己接管 pageChange ⇒ 服务端分页（适配层不做客户端切片）
-  gridEvents: {
-    pageChange: (params: any) => {
-      load(
-        Number(params?.currentPage ?? 1) || 1,
-        Number(params?.pageSize ?? 20) || 20,
-      );
-    },
-  },
-  gridOptions: {
-    columns: [
-      { field: 'reqTime', title: '发起时间', width: 190 },
-      { field: 'userName', title: '用户名', width: 120 },
-      { field: 'userId', title: '用户 ID', width: 140 },
-      { field: 'remoteIp', title: '客户端 IP', width: 130 },
-      { field: 'scope', title: '作用域', width: 100 },
-      { field: 'cluster', title: '集群', width: 140 },
-      { field: 'namespace', title: '名称空间', width: 130 },
-      { field: 'resourceGroup', title: '资源分组', width: 130 },
-      { field: 'resourceType', title: '资源类型', width: 130 },
-      { field: 'instance', title: 'ID/名称', width: 150 },
-      { field: 'verb', title: '操作', width: 80 },
-      { field: 'status', title: '状态码', width: 80 },
-      { field: 'duration', title: '耗时', width: 90 },
-      { field: 'requestId', title: '请求编号', width: 140 },
-      { field: 'uid', title: '事件 ID', width: 130 },
-      { field: 'client', title: '客户端', width: 100 },
-    ],
-    data: [],
-    height: 'auto',
-    pagerConfig: { pageSize: 20, pageSizes: [10, 20, 50, 100] },
-  },
-});
+const eventView = computed(() => eventRows.value.map((e) => toRow(e)));
 
-async function load(pageNum = 1, pageSize = 20) {
+/** 时间窗（清空日期选择器时回落到「今天 00:00–23:59」，后端必填 startTime）。 */
+function bounds(): [Date, Date] {
+  const [start, end] = range.value ?? [];
+  return [
+    start ?? dayjs().startOf('day').toDate(),
+    end ?? dayjs().endOf('day').toDate(),
+  ];
+}
+
+/** 跨月提示（上游 crossMonth）：一次查询只会命中起始月份的分表。 */
+function checkCrossMonth() {
+  const [start, end] = bounds();
+  const s = dayjs(start);
+  const e = dayjs(end);
+  if (s.year() !== e.year() || s.month() !== e.month()) {
+    ElMessage({
+      message: `审计日志按月份分表，跨月查询只会命中起始月份（${s.format('YYYY-MM')}）的表`,
+      type: 'error',
+      duration: 5000,
+      showClose: true,
+    });
+  }
+}
+
+/** 事件视图与会话视图共用的筛选条件（会话视图再固定 clientKind=mcp）。 */
+function baseParams() {
+  const [start, end] = bounds();
+  return {
+    endTime: end.toISOString(),
+    sessionId: sessionId.value.trim() || undefined,
+    startTime: start.toISOString(),
+    userId: userId.value.trim() || undefined,
+  };
+}
+
+/** 当前页关键字过滤（后端无按名过滤的入参，维持原实现的「本页过滤」语义）。 */
+function filterEvents(rows: AuditEvent[]): AuditEvent[] {
+  const kw = keyword.value.trim();
+  if (!kw) return rows;
+  return rows.filter((item) => {
+    const row = toRow(item);
+    return (
+      String(row.userName).includes(kw) ||
+      String(row.instance).includes(kw) ||
+      String(row.verb).includes(kw) ||
+      String(row.resourceType).includes(kw)
+    );
+  });
+}
+
+function filterSessions(rows: AuditSessionSummary[]): AuditSessionSummary[] {
+  const kw = keyword.value.trim();
+  if (!kw) return rows;
+  return rows.filter(
+    (row) =>
+      String(row.userName ?? '').includes(kw) ||
+      String(row.sessionId ?? '').includes(kw) ||
+      String(row.clientName ?? '').includes(kw),
+  );
+}
+
+async function load() {
+  checkCrossMonth();
   loading.value = true;
   try {
-    const res: any = await listAuditEvents({
-      endTime: range.value?.[1]?.toISOString(),
-      pageNum,
-      pageSize,
-      sessionId: sessionId.value.trim() || undefined,
-      startTime: range.value?.[0]?.toISOString(),
-      userId: userId.value.trim() || undefined,
-    });
-    const rows = (res?.list ?? []).map((item: any) => toRow(item));
-    const kw = keyword.value.trim();
-    // 关键字只作用于当前页（后端无按名过滤的入参），标题里已注明
-    const data = kw
-      ? rows.filter(
-          (r: any) =>
-            String(r.userName).includes(kw) ||
-            String(r.instance).includes(kw) ||
-            String(r.verb).includes(kw) ||
-            String(r.resourceType).includes(kw),
-        )
-      : rows;
-    gridApi.setGridOptions({
-      data,
-      // 服务端分页：currentPage 必须一起回传，否则分页器高亮还停在第 1 页
-      pagerConfig: {
-        currentPage: pageNum,
-        pageSize,
-        total: res?.total ?? data.length,
-      },
-    });
+    if (viewMode.value === 'session') {
+      const res = await listAuditSessionSummary({
+        ...baseParams(),
+        // 上游会话视图固定只聚合 MCP 操作
+        clientKind: 'mcp',
+        pageNum: pageNum.value,
+        pageSize: pageSize.value,
+      });
+      sessionRows.value = filterSessions(res?.list ?? []);
+      total.value = res?.total ?? 0;
+    } else {
+      const res = await listAuditEvents({
+        ...baseParams(),
+        pageNum: pageNum.value,
+        pageSize: pageSize.value,
+      });
+      eventRows.value = filterEvents(res?.list ?? []);
+      total.value = res?.total ?? 0;
+    }
   } catch {
-    gridApi.setGridOptions({
-      data: [],
-      pagerConfig: { currentPage: pageNum, pageSize, total: 0 },
-    });
+    if (viewMode.value === 'session') sessionRows.value = [];
+    else eventRows.value = [];
+    total.value = 0;
   } finally {
     loading.value = false;
   }
 }
 
+/** 视图切换：回到第 1 页重新查询（上游 ProTable 换 requestApi 的等价语义）。 */
+function onViewChange() {
+  pageNum.value = 1;
+  load();
+}
+
 function onSearch() {
-  load(1, 20);
+  pageNum.value = 1;
+  load();
 }
 
 function onReset() {
   keyword.value = '';
   sessionId.value = '';
   userId.value = '';
-  load(1, 20);
+  range.value = [
+    dayjs().startOf('day').toDate(),
+    dayjs().endOf('day').toDate(),
+  ];
+  pageNum.value = 1;
+  load();
 }
 
-onMounted(() => load(1, 20));
+function onSizeChange() {
+  pageNum.value = 1;
+  load();
+}
+
+/** 事件详情对话框（列表与修订历史共用同一组件）。 */
+const detailRef = ref<InstanceType<typeof AuditEventDialog>>();
+
+/** 点事件行 ⇒ 打开详情（metadata.uid + spec.reqTime）。 */
+function onEventRowClick(row: { __raw: AuditEvent }) {
+  const e = row.__raw;
+  detailRef.value?.show(e.metadata?.uid ?? '', e.spec?.reqTime ?? '');
+}
+
+/** 点会话行 ⇒ 把 sessionId 填进筛选条件并切回「按事件」视图（上游下钻）。 */
+function onSessionRowClick(row: AuditSessionSummary) {
+  sessionId.value = row.sessionId ?? '';
+  viewMode.value = 'event';
+  pageNum.value = 1;
+  load();
+}
+
+onMounted(load);
 </script>
 
 <template>
@@ -202,8 +294,148 @@ onMounted(() => load(1, 20));
       />
       <el-button type="primary" @click="onSearch">查询</el-button>
       <el-button @click="onReset">重置</el-button>
+
+      <div class="view-switch">
+        <el-radio-group v-model="viewMode" size="small" @change="onViewChange">
+          <el-radio-button value="event">按事件</el-radio-button>
+          <el-radio-button value="session">按会话</el-radio-button>
+        </el-radio-group>
+      </div>
     </div>
-    <Grid />
+
+    <div v-if="viewMode === 'session'" class="view-hint">
+      按会话聚合查看 MCP 操作，点击会话行下钻查看该会话的事件明细
+    </div>
+
+    <!-- 按事件 -->
+    <el-table
+      v-if="viewMode === 'event'"
+      class="clickable"
+      :data="eventView"
+      empty-text="暂无审计事件"
+      @row-click="onEventRowClick"
+    >
+      <el-table-column label="发起时间" prop="reqTime" width="180" />
+      <el-table-column label="用户名" prop="userName" width="120" />
+      <el-table-column label="用户 ID" prop="userId" width="140" />
+      <el-table-column label="客户端 IP" prop="remoteIp" width="130" />
+      <el-table-column label="作用域" prop="scope" width="100" />
+      <el-table-column label="集群" prop="cluster" width="140" />
+      <el-table-column label="名称空间" prop="namespace" width="130" />
+      <el-table-column label="资源分组" prop="resourceGroup" width="130" />
+      <el-table-column label="资源类型" prop="resourceType" width="130" />
+      <el-table-column label="ID/名称" prop="instance" width="150" />
+      <el-table-column label="操作" prop="verb" width="80" />
+      <el-table-column label="状态码" width="90">
+        <template #default="{ row }">
+          <el-tag
+            v-if="row.status !== undefined && row.status !== null"
+            :type="statusType(row.status)"
+            effect="dark"
+            round
+            size="small"
+          >
+            {{ row.status }}
+          </el-tag>
+          <span v-else>--</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="耗时" prop="duration" width="90" />
+      <el-table-column label="请求编号" prop="requestId" width="140" />
+      <el-table-column label="事件 ID" prop="uid" width="140" />
+      <el-table-column label="客户端" prop="client" width="110" />
+    </el-table>
+
+    <!-- 按会话 -->
+    <el-table
+      v-else
+      class="clickable"
+      :data="sessionRows"
+      empty-text="暂无会话记录"
+      @row-click="onSessionRowClick"
+    >
+      <el-table-column label="客户端" min-width="130">
+        <template #default="{ row }">
+          <el-tag type="success" effect="light" round>
+            {{ sessionClient(row) }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="会话 ID" min-width="220">
+        <template #default="{ row }">
+          <span class="text-mono">{{ row.sessionId ?? '--' }}</span>
+          <el-tag
+            v-if="row.sessionIdOrigin === 'header'"
+            class="origin-tag"
+            size="small"
+            type="success"
+            effect="plain"
+          >
+            agent
+          </el-tag>
+          <el-tag
+            v-else-if="row.sessionIdOrigin === 'fallback'"
+            class="origin-tag"
+            size="small"
+            type="info"
+            effect="plain"
+          >
+            fb
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="用户" prop="userName" min-width="110" />
+      <el-table-column label="会话时间" min-width="330">
+        <template #default="{ row }">
+          <span class="text-mono">
+            {{ dateTime(row.startTime) }}
+            <span class="text-muted">~</span>
+            {{ dateTime(row.endTime) }}
+          </span>
+        </template>
+      </el-table-column>
+      <el-table-column align="right" label="操作数" width="80">
+        <template #default="{ row }">
+          <span class="text-mono">{{ row.opCount ?? 0 }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column align="right" label="成功" width="80">
+        <template #default="{ row }">
+          <span class="text-mono success">{{ row.successCount ?? 0 }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column align="right" label="失败" width="80">
+        <template #default="{ row }">
+          <span class="text-mono" :class="{ danger: (row.failCount ?? 0) > 0 }">
+            {{ row.failCount ?? 0 }}
+          </span>
+        </template>
+      </el-table-column>
+      <el-table-column align="right" label="Plan 数" width="90">
+        <template #default="{ row }">
+          <span class="text-mono">{{ row.planCount ?? 0 }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column align="right" label="集群数" width="90">
+        <template #default="{ row }">
+          <span class="text-mono">{{ row.clusterCount ?? 0 }}</span>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <div class="pager">
+      <el-pagination
+        v-model:current-page="pageNum"
+        v-model:page-size="pageSize"
+        :page-sizes="[10, 20, 50, 100]"
+        :total="total"
+        layout="total, sizes, prev, pager, next, jumper"
+        @current-change="load"
+        @size-change="onSizeChange"
+      />
+    </div>
+
+    <AuditEventDialog ref="detailRef" />
   </div>
 </template>
 
@@ -214,8 +446,20 @@ onMounted(() => load(1, 20));
 
 .toolbar {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
+  align-items: center;
   margin-bottom: 12px;
+}
+
+.view-switch {
+  margin-left: auto;
+}
+
+.view-hint {
+  margin-bottom: 10px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 
 .w-48 {
@@ -224,5 +468,36 @@ onMounted(() => load(1, 20));
 
 .w-64 {
   width: 260px;
+}
+
+.clickable :deep(.el-table__row) {
+  cursor: pointer;
+}
+
+.origin-tag {
+  margin-left: 6px;
+}
+
+.pager {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+.text-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+
+.text-muted {
+  color: var(--el-text-color-secondary);
+}
+
+.success {
+  color: var(--el-color-success);
+}
+
+.danger {
+  color: var(--el-color-danger);
 }
 </style>
