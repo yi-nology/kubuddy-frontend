@@ -88,35 +88,3 @@ function onRowClick(row: CacheItem) {
   </div>
 </template>
 
-<style scoped>
-.recent-events {
-  padding: 16px;
-  background: var(--el-bg-color-overlay);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 8px;
-}
-
-.section-title {
-  margin-bottom: 12px;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--el-text-color-primary);
-}
-
-:deep(.el-table__body tr) {
-  cursor: pointer;
-}
-
-.list-placeholder {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 100px;
-  font-size: 13px;
-  color: var(--el-text-color-secondary);
-}
-
-.event-warning {
-  font-weight: 600;
-}
-</style>

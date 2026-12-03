@@ -1,3 +1,5 @@
+import { parseCPU, parseMemory } from '#/utils/quantity';
+
 import { HOME_TEXT } from './constants';
 
 /** 集群缓存里的一条对象（原版 ClusterCacheItem：clusterId + data + healthValue …）。 */
@@ -192,4 +194,142 @@ export function formatDateTime(raw?: string): string {
   if (Number.isNaN(d.getTime())) return raw.replace('T', ' ').slice(0, 19);
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+// ===== 集群用量（原版 ClusterCard 的 Z / ee / te / $ 与首页 he / fe / _e / le / ne 口径）=====
+
+/** 用量条 / 仪表盘的色调（原版 F()：>90 danger，>=80 warning，否则 primary）。 */
+export type UsageTone = 'danger' | 'primary' | 'warning';
+
+/** 当前集群用量（原版 ClusterCard Z() 的返回值）。 */
+export interface ClusterUsage {
+  available: boolean;
+  cpuPercent: number;
+  cpuTotalMilli: number;
+  cpuUsedMilli: number;
+  memoryPercent: number;
+  memoryTotalBytes: number;
+  memoryUsedBytes: number;
+}
+
+const GIB = 1024 ** 3;
+
+/**
+ * 由「节点列表 + metrics-server 节点用量」聚合出集群用量。
+ *
+ * 口径逐字对齐原版：容量取 nodes[].status.allocatable，用量取
+ * nodeMetrics[].usage；可用性 = 容量 > 0 且 metrics 有数据。
+ */
+export function computeClusterUsage(
+  nodes: any[] | null | undefined,
+  nodeMetrics: any[] | null | undefined,
+): ClusterUsage {
+  const nodeList = Array.isArray(nodes) ? nodes : [];
+  const metricList = Array.isArray(nodeMetrics) ? nodeMetrics : [];
+  const cpuTotal = nodeList.reduce(
+    (sum, n) => sum + parseCPU(n?.status?.allocatable?.cpu),
+    0,
+  );
+  const memTotal = nodeList.reduce(
+    (sum, n) => sum + parseMemory(n?.status?.allocatable?.memory),
+    0,
+  );
+  const cpuUsed = metricList.reduce(
+    (sum, m) => sum + parseCPU(m?.usage?.cpu),
+    0,
+  );
+  const memUsed = metricList.reduce(
+    (sum, m) => sum + parseMemory(m?.usage?.memory),
+    0,
+  );
+  return {
+    available: cpuTotal > 0 && memTotal > 0 && metricList.length > 0,
+    cpuPercent: cpuTotal > 0 ? (cpuUsed / cpuTotal) * 100 : 0,
+    cpuTotalMilli: cpuTotal * 1000,
+    cpuUsedMilli: cpuUsed * 1000,
+    memoryPercent: memTotal > 0 ? (memUsed / memTotal) * 100 : 0,
+    memoryTotalBytes: memTotal,
+    memoryUsedBytes: memUsed,
+  };
+}
+
+/** 百分比 ⇒ 色调（原版 F()）。 */
+export function toneForPercent(percent: number): UsageTone {
+  if (percent > 90) return 'danger';
+  if (percent >= 80) return 'warning';
+  return 'primary';
+}
+
+/** mCPU ⇒ 核数文案（原版 ee()：>=100 取整，否则一位小数）。 */
+export function formatCores(milli: number): string {
+  const cores = milli / 1000;
+  return cores >= 100 ? cores.toFixed(0) : cores.toFixed(1);
+}
+
+/** 字节 ⇒ GiB 文案（原版 te()：一位小数）。 */
+export function formatGiB(bytes: number): string {
+  return (bytes / GIB).toFixed(1);
+}
+
+/** 百分比文案（原版 $()：一位小数 + %）。 */
+export function formatPercent(percent: number): string {
+  return `${percent.toFixed(1)}%`;
+}
+
+/** 百分比收敛到 0–100（null / 非有限值 ⇒ null）。 */
+export function clampPercent(value: unknown): null | number {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  return Math.max(0, Math.min(100, value));
+}
+
+/** 节点 Pod 总量（原版 Q()：无数据 ⇒ null）。 */
+export function podCountOnNodes(
+  list: Array<{ count?: number }> | null | undefined,
+): null | number {
+  if (!Array.isArray(list)) return null;
+  return list.reduce((sum, item) => sum + (item?.count || 0), 0);
+}
+
+/** 事件列表里的 Warning 条数（原版 X()）。 */
+export function warningEventCount(
+  items: Array<{ data?: { type?: string } }> | null | undefined,
+): number {
+  if (!Array.isArray(items)) return 0;
+  return items.filter((item) => item?.data?.type === 'Warning').length;
+}
+
+/** 问题面板「同步异常的资源」一行（原版 Re() 的返回项）。 */
+export interface ResourceProblemRow {
+  apiGroup: string;
+  failureInfo?: any;
+  fullSyncStatus?: string;
+  incrementalSyncStatus?: string;
+  key: string;
+  objectCount?: number;
+  reason?: string;
+  resource: string;
+}
+
+/** 集群问题类别（原版 ClusterProblemPanel N()）。 */
+export type ClusterProblemKind =
+  | 'healthy'
+  | 'import-failed'
+  | 'syncing'
+  | 'unknown'
+  | 'unreachable';
+
+/** 集群问题类别判定（原版 N()：importStatus 优先，其次 healthStatus）。 */
+export function clusterProblemKind(cluster: any): ClusterProblemKind {
+  if (!cluster) return 'unknown';
+  if (cluster.importStatus === 'importing') return 'syncing';
+  if (cluster.importStatus === 'failed') return 'import-failed';
+  if (cluster.healthStatus === 'error') return 'unreachable';
+  if (cluster.healthStatus === 'ready') return 'healthy';
+  return 'unknown';
+}
+
+/** 集群是否健康（原版 Ae()：非 healthy 就要展示问题面板）。 */
+export function isClusterHealthy(cluster: any): boolean {
+  return clusterProblemKind(cluster) !== 'healthy';
 }

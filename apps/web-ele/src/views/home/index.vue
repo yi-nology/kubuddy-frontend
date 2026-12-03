@@ -1,25 +1,31 @@
 <script setup lang="ts">
-import type { CacheItem } from './helpers';
-
 /**
- * KuBuddy 首页 / 集群总览（对齐原版 KuBuddy v4.3.3.0 的 home/index）。
+ * KuBuddy 首页 / 集群总览（逐结构对齐原版 Kuboard v4.3.7.1 的 home/index）。
  *
- * 原版结构（assets/js/index-BXK9-szx.js）：
+ * 原版结构（assets/js/index-BvW7psOp.js）：
  *
  *   div.home-dashboard
- *     ├ div.cluster-cards        （有可访问集群时）/ div.empty-state（el-empty）
- *     └ div.dashboard-grid       （选中集群后）
- *         ├ div.grid-col-left    资源对象计数图 + 节点 Pod 分布图
- *         └ div.grid-col-right   异常工作负载 + 最近事件
+ *     ├ section.dashboard-section  集群概览（section-head + cluster-cards）
+ *     ├ [选中集群存在时]
+ *     │   ├ div.stale-banner       集群清单刷新失败时的过期提示
+ *     │   ├ ClusterProblemPanel    集群不健康 ⇒ 替代 KPI / 资源用量两段
+ *     │   ├ section.dashboard-section  当前集群概览（5 张 KbStatCard）
+ *     │   ├ section.dashboard-section  资源用量（双 KbGauge + 双 KbSparkline）
+ *     │   └ div.dashboard-grid     左：资源对象计数 / 节点 Pod 分布
+ *     │                            右：异常工作负载 / 最近事件
  *
  * 取数（全部走后端缓存接口，与原版同源）：
- *   · select-cluster      → 集群清单（名称 / 版本）
- *   · cache-status       → 7 类资源 × 每集群 healthStatus ⇒ 聚合出健康徽标
- *   · cache-data-count   → 资源对象计数（一次取全，替代逐类型查列表）
- *   · pod-count-on-nodes → 节点 Pod 分布
- *   · cluster-cache      → 6 类负载的异常工作负载 + 最近事件
+ *   · select-cluster?includeAllImportStatus=true → 集群清单（名称 / 版本 / 健康态）
+ *   · cache-status × 7                         → 集群健康徽标
+ *   · cache-data-count                         → 资源对象计数
+ *   · pod-count-on-nodes                       → 节点 Pod 分布（同时是「节点」KPI 口径）
+ *   · cluster-cache（6 类 onlyAbnormal）        → 异常工作负载（round-robin 合并）
+ *   · cluster-cache（events 最近 10 条）        → 最近事件 + 告警事件 KPI
+ *   · /k8s-api/{id}/api/v1/nodes + metrics-server/nodes → 集群 CPU / 内存用量
  */
-import { computed, onMounted, ref, watch } from 'vue';
+import type { CacheItem, ClusterUsage, ResourceProblemRow } from './helpers';
+
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { Page } from '@kubuddy/common-ui';
@@ -31,15 +37,32 @@ import {
   listClusterCache,
   selectCluster,
 } from '#/api/core/cluster';
+import { k8sNodes } from '#/api/core/k8s';
+import { metricsServerNodes } from '#/api/core/metrics';
 import { useMenuStore } from '#/store/menu';
+
+import './styles/home.css';
 
 import AbnormalWorkloadList from './components/AbnormalWorkloadList.vue';
 import ClusterCard from './components/ClusterCard.vue';
+import ClusterProblemPanel from './components/ClusterProblemPanel.vue';
+import KbGauge from './components/KbGauge.vue';
+import KbSparkline from './components/KbSparkline.vue';
+import KbStatCard from './components/KbStatCard.vue';
 import NodePodChart from './components/NodePodChart.vue';
 import RecentEvents from './components/RecentEvents.vue';
 import ResourceCountChart from './components/ResourceCountChart.vue';
-import SyncFailureCard from './components/SyncFailureCard.vue';
 import { HEALTH_STATUS, HOME_TEXT } from './constants';
+import {
+  clusterProblemKind,
+  computeClusterUsage,
+  formatCores,
+  formatGiB,
+  formatPercent,
+  podCountOnNodes,
+  toneForPercent,
+  warningEventCount,
+} from './helpers';
 
 defineOptions({ name: 'KubuddyHome' });
 
@@ -68,8 +91,14 @@ const ABNORMAL_SOURCES = [
 const PAGE_SIZE = 10;
 const MAX_ABNORMAL = 50;
 
+/** 资源用量采样：15s 一次、保留最近 30 个点（原版 Ha / Me）。 */
+const SAMPLE_INTERVAL_MS = 15_000;
+const SAMPLE_CAPACITY = 30;
+
 interface ClusterBrief {
+  healthStatus?: string;
   id: string;
+  importStatus?: string;
   name: string;
   version?: string;
 }
@@ -85,22 +114,27 @@ interface NodePodItem {
   nodeName?: string;
 }
 
+type LoadState = 'error' | 'loading' | 'ready';
+
 const router = useRouter();
 const menuStore = useMenuStore();
 
 const clusters = ref<ClusterBrief[]>([]);
+const clustersLoaded = ref(false);
+const clustersError = ref(false);
+const clustersLoading = ref(false);
+const clustersErrorReason = ref('');
+
 /** clusterId → 'error' | 'ready' | 'unknown' */
 const healthStatus = ref<Record<string, string>>({});
 const selectedId = ref('');
-/** 当前选中集群名（同步失败卡片里的重启同步按钮要用）。 */
-const selectedClusterName = computed(
-  () => clusters.value.find((c) => c.id === selectedId.value)?.name ?? '',
-);
 
 const counts = ref<CountItem[] | null>(null);
 const countsLoading = ref(false);
+const countsError = ref(false);
 const nodePods = ref<NodePodItem[] | null>(null);
 const nodePodsLoading = ref(false);
+const nodePodsError = ref(false);
 const abnormalItems = ref<CacheItem[]>([]);
 const abnormalLoading = ref(false);
 const abnormalError = ref(false);
@@ -109,13 +143,22 @@ const eventItems = ref<CacheItem[]>([]);
 const eventsLoading = ref(false);
 const eventsError = ref(false);
 
+/** 集群用量（节点容量 + metrics-server 用量）。 */
+const usage = ref<ClusterUsage | null>(null);
+const usageLoading = ref(false);
+const nodeAccessDenied = ref(false);
+/** 资源用量趋势采样（CPU / 内存）。 */
+const cpuSeries = ref<number[]>([]);
+const memorySeries = ref<number[]>([]);
+let sampleTimer: ReturnType<typeof setInterval> | undefined;
+
 /**
  * 可访问集群。
  *
  * 原版口径：授权规则里 scopeType ∈ {cluster, namespace} 且 scopeCluster 为 '*'
  * 或命中该集群 id；scopeType='kuboard' 的规则不算集群授权。
  */
-const accessibleClusters = computed(() => {
+const accessibleClusters = computed<ClusterBrief[]>(() => {
   const rules = (menuStore.accessRules ?? []) as Array<{
     scopeCluster?: string;
     scopeType?: string;
@@ -129,43 +172,212 @@ const accessibleClusters = computed(() => {
     if (r.scopeCluster === '*') wildcard = true;
     else allowed.add(r.scopeCluster);
   }
-  return clusters.value.filter((c) => wildcard || allowed.has(c.id));
+  const list = clusters.value.map((c) => ({
+    ...c,
+    healthStatus: c.healthStatus || healthStatus.value[c.id] || HEALTH_STATUS.unknown,
+  }));
+  return list.filter((c) => wildcard || allowed.has(c.id));
 });
 
-/** 集群清单（select-cluster：id / name / version）。 */
+const selectedCluster = computed(
+  () => accessibleClusters.value.find((c) => c.id === selectedId.value) ?? null,
+);
+
+const selectedHealthy = computed(() => {
+  const c = selectedCluster.value;
+  return c ? clusterProblemKind(c) === 'healthy' : false;
+});
+
+/** 集群概览右上角汇总（原版 je）。 */
+const clusterSummary = computed(() => {
+  const total = accessibleClusters.value.length;
+  const abnormal = accessibleClusters.value.filter(
+    (c) => clusterProblemKind(c) !== 'healthy',
+  ).length;
+  return abnormal > 0
+    ? HOME_TEXT.clusterSummaryAbnormal(total, abnormal)
+    : HOME_TEXT.clusterSummaryHealthy(total);
+});
+
+/** cache-status 原始明细（原版 J：clusterId → 该集群的全部资源状态项）。 */
+const healthItems = ref<Record<string, any[]>>({});
+
+/** 集群卡片上的「N 项同步异常」（原版 Oe：按集群统计 error 资源数）。 */
+const healthItemCount = ref<Record<string, number>>({});
+function issueCountOf(clusterId: string): number {
+  return healthItemCount.value[clusterId] ?? 0;
+}
+
+
+/**
+ * 当前集群的同步异常资源（原版 Re()）：healthStatus=error 或
+ * fullSyncStatus / incrementalSyncStatus = failed 的缓存项，按组名+资源名排序。
+ */
+const resourceProblems = computed<ResourceProblemRow[]>(() => {
+  const items = healthItems.value[selectedId.value] ?? [];
+  return items
+    .filter(
+      (it) =>
+        it.healthStatus === 'error' ||
+        it.fullSyncStatus === 'failed' ||
+        it.incrementalSyncStatus === 'failed',
+    )
+    .map((it) => ({
+      apiGroup: it.k8sApiGroup || '',
+      failureInfo: it.failureInfo ?? null,
+      fullSyncStatus: it.fullSyncStatus,
+      incrementalSyncStatus: it.incrementalSyncStatus,
+      key: `${it.clusterId || ''}|${it.k8sApiGroup || ''}|${it.k8sResourceName || ''}`,
+      objectCount:
+        typeof it.cachedRows === 'number' && it.cachedRows > 0
+          ? it.cachedRows
+          : typeof it.objectCount === 'number'
+            ? it.objectCount
+            : undefined,
+      reason: it.healthStatusReason,
+      resource: it.k8sResourceName || '',
+    }))
+    .sort((a, b) =>
+      a.apiGroup === b.apiGroup
+        ? a.resource.localeCompare(b.resource)
+        : a.apiGroup.localeCompare(b.apiGroup),
+    )
+    .filter((row, index, arr) => arr.findIndex((r) => r.key === row.key) === index);
+});
+
+const clustersState = computed<LoadState>(() => {
+  if (accessibleClusters.value.length > 0) return 'ready';
+  if (clustersError.value) return 'error';
+  return clustersLoaded.value ? 'ready' : 'loading';
+});
+
+/** 节点 KPI：节点数 & 容器组数（原版 Ve / me）。 */
+const nodeCount = computed<null | number>(() => nodePods.value?.length ?? null);
+const podsTotal = computed<null | number>(() => podCountOnNodes(nodePods.value));
+const podsHint = computed(() => {
+  if (nodePodsLoading.value || podsTotal.value === null) return '';
+  return HOME_TEXT.kpiPodsHint(podsTotal.value);
+});
+
+const cpuValue = computed(() =>
+  usage.value?.available ? formatPercent(usage.value.cpuPercent) : '—',
+);
+const memoryValue = computed(() =>
+  usage.value?.available ? formatPercent(usage.value.memoryPercent) : '—',
+);
+
+/** 用量不可用时的统一副文案（原版 he）。 */
+function unavailableHint(): string {
+  const u = usage.value;
+  const metricsHint = HOME_TEXT.kpiMetricsUnavailable;
+  if (!u || u.cpuTotalMilli <= 0) {
+    return nodeAccessDenied.value ? HOME_TEXT.kpiNodeNoAccess : metricsHint;
+  }
+  return `${HOME_TEXT.kpiCapacityHint(formatCores(u.cpuTotalMilli), formatGiB(u.memoryTotalBytes))} · ${metricsHint}`;
+}
+
+const cpuHint = computed(() => {
+  if (usageLoading.value) return '';
+  const u = usage.value;
+  if (!u?.available) return unavailableHint();
+  return HOME_TEXT.kpiCpuHint(
+    formatCores(u.cpuUsedMilli),
+    formatCores(u.cpuTotalMilli),
+  );
+});
+
+const memoryHint = computed(() => {
+  if (usageLoading.value) return '';
+  const u = usage.value;
+  if (!u?.available) return unavailableHint();
+  return HOME_TEXT.kpiMemoryHint(
+    formatGiB(u.memoryUsedBytes),
+    formatGiB(u.memoryTotalBytes),
+  );
+});
+
+const cpuTone = computed<'danger' | 'primary' | 'warning'>(() =>
+  usage.value?.available ? toneForPercent(usage.value.cpuPercent) : 'primary',
+);
+const memoryTone = computed<'danger' | 'primary' | 'warning'>(() =>
+  usage.value?.available ? toneForPercent(usage.value.memoryPercent) : 'primary',
+);
+const usageAvailable = computed(() => usage.value?.available === true);
+
+const abnormalCount = computed(() => abnormalItems.value.length);
+const abnormalValue = computed(() =>
+  abnormalTruncated.value ? `${abnormalCount.value}+` : abnormalCount.value,
+);
+const abnormalHint = computed(() => {
+  if (abnormalLoading.value) return '';
+  if (abnormalError.value) return HOME_TEXT.loadFailed;
+  return abnormalCount.value > 0
+    ? HOME_TEXT.kpiAbnormalHint(abnormalCount.value)
+    : HOME_TEXT.noAbnormalWorkloads;
+});
+
+const warningCount = computed(() => warningEventCount(eventItems.value));
+const eventsHint = computed(() => {
+  if (eventsLoading.value) return '';
+  if (eventsError.value) return HOME_TEXT.loadFailed;
+  if (eventItems.value.length === 0) return HOME_TEXT.noRecentEvents;
+  return HOME_TEXT.kpiEventsHint(eventItems.value.length);
+});
+
+/** 集群清单（select-cluster：id / name / version / 健康态）。 */
 async function loadClusters() {
+  clustersLoading.value = true;
+  clustersError.value = false;
   try {
-    const res = await selectCluster();
+    const res = await selectCluster({ includeAllImportStatus: true });
     clusters.value = Array.isArray(res)
       ? res.map((c: any) => ({
+          healthStatus: c?.healthStatus ?? '',
           id: c?.id ?? c?.uid ?? '',
+          importStatus: c?.importStatus ?? '',
           name: c?.name ?? '',
           version: c?.version ?? '',
         }))
       : [];
-  } catch {
-    clusters.value = [];
+    clustersLoaded.value = true;
+    clustersErrorReason.value = '';
+  } catch (error: any) {
+    clustersError.value = true;
+    const status = error?.response?.status;
+    clustersErrorReason.value =
+      typeof status === 'number' && status > 0
+        ? `HTTP ${status}`
+        : HOME_TEXT.networkError;
+  } finally {
+    clustersLoading.value = false;
   }
 }
 
-/**
- * 集群健康状态：对 7 类资源并行取 cache-status，按 clusterId 聚合。
- * 含 error ⇒ error；全 ready ⇒ ready；否则 unknown。
- */
+/** 集群健康状态：对 7 类资源并行取 cache-status，按 clusterId 聚合。 */
 async function loadHealthStatus() {
   const settled = await Promise.allSettled(
     HEALTH_RESOURCES.map((r) => getCacheStatus(r)),
   );
   const byCluster = new Map<string, string[]>();
+  const itemCounts: Record<string, number> = {};
+  const rawItems: Record<string, any[]> = {};
   for (const s of settled) {
     if (s.status !== 'fulfilled') continue;
-    for (const it of s.value?.items ?? []) {
-      if (!it?.clusterId || !it?.healthStatus) continue;
+    for (const it of (s.value as any)?.items ?? []) {
+      if (!it?.clusterId) continue;
+      const bucket = (rawItems[it.clusterId] ??= []);
+      bucket.push(it);
+      if (it.healthStatus === HEALTH_STATUS.error) {
+        itemCounts[it.clusterId] = (itemCounts[it.clusterId] ?? 0) + 1;
+      }
+      if (!it?.healthStatus) continue;
       const list = byCluster.get(it.clusterId) ?? [];
       list.push(it.healthStatus);
       byCluster.set(it.clusterId, list);
     }
   }
+  healthItems.value = rawItems;
+  healthItemCount.value = itemCounts;
   const map: Record<string, string> = {};
   for (const [cid, list] of byCluster) {
     if (list.includes(HEALTH_STATUS.error)) map[cid] = HEALTH_STATUS.error;
@@ -179,29 +391,60 @@ async function loadHealthStatus() {
 /** 资源对象计数（一次取全，含全部 namespaced 缓存资源）。 */
 async function loadCounts(clusterId: string) {
   countsLoading.value = true;
+  countsError.value = false;
   counts.value = null;
   try {
     const res = await getCacheDataCount({ clusterId });
     counts.value = Array.isArray(res) ? res : [];
   } catch {
     counts.value = null;
+    countsError.value = true;
   } finally {
     countsLoading.value = false;
   }
 }
 
-/** 节点 Pod 分布。 */
+/** 节点 Pod 分布（同时提供「节点」KPI 的节点数与容器组数）。 */
 async function loadNodePods(clusterId: string) {
   nodePodsLoading.value = true;
+  nodePodsError.value = false;
   nodePods.value = null;
   try {
     const res = await getPodCountOnNodes({ clusterId });
     nodePods.value = Array.isArray(res) ? res : [];
   } catch {
     nodePods.value = null;
+    nodePodsError.value = true;
   } finally {
     nodePodsLoading.value = false;
   }
+}
+
+/**
+ * 集群用量：节点容量（/k8s-api nodes）+ metrics-server 用量。
+ * metrics-server 失败时后端仍返回 HTTP 200 + errorCode ⇒ 必须判 errorCode。
+ */
+async function loadUsage(clusterId: string) {
+  usageLoading.value = true;
+  usage.value = null;
+  nodeAccessDenied.value = false;
+  let nodes: any[] = [];
+  try {
+    const res = await k8sNodes(clusterId);
+    nodes = res?.items ?? [];
+  } catch {
+    nodeAccessDenied.value = true;
+  }
+  let metricsItems: any[] = [];
+  try {
+    const res = await metricsServerNodes(clusterId);
+    if (res && !res.errorCode) metricsItems = res.response?.items ?? [];
+  } catch {
+    /* metrics-server 不可用 ⇒ 用量不可用（不视为错误） */
+  }
+  usage.value = computeClusterUsage(nodes, metricsItems);
+  pushSample();
+  usageLoading.value = false;
 }
 
 /**
@@ -229,7 +472,6 @@ async function loadAbnormal(clusterId: string) {
         }),
       ),
     );
-    // 全部失败才报「该模块数据加载失败」（原版 Promise.allSettled 语义）
     abnormalError.value = settled.every((s) => s.status === 'rejected');
     const lists: CacheItem[][] = settled.map((s) => {
       if (s.status === 'rejected') return [];
@@ -282,12 +524,23 @@ async function loadEvents(clusterId: string) {
   }
 }
 
+/** 资源用量趋势采样（原版 Ga：15s 一次，容量 30）。 */
+function pushSample() {
+  const u = usage.value;
+  if (!u?.available) return;
+  cpuSeries.value = [...cpuSeries.value, u.cpuPercent].slice(-SAMPLE_CAPACITY);
+  memorySeries.value = [...memorySeries.value, u.memoryPercent].slice(
+    -SAMPLE_CAPACITY,
+  );
+}
+
 async function loadAll(clusterId: string) {
   await Promise.allSettled([
     loadCounts(clusterId),
     loadNodePods(clusterId),
     loadAbnormal(clusterId),
     loadEvents(clusterId),
+    loadUsage(clusterId),
   ]);
 }
 
@@ -295,8 +548,7 @@ async function loadAll(clusterId: string) {
  * 行点击跳对象详情页。
  *
  * ⚠️ 对齐原版：原版先查路由表，**详情页路由不存在就不跳**
- *    ⇒ 这里用 router.resolve().matched 判存在性，
- *    避免跳到一个不存在的地址把用户带到 404。
+ *    ⇒ 这里用 router.resolve().matched 判存在性。
  */
 function goDetail(path: string) {
   const resolved = router.resolve(path);
@@ -309,17 +561,33 @@ function goDetail(path: string) {
   });
 }
 
-// 选中集群变化 ⇒ 重新拉四个模块的数据（原版：watch selectedId → loadAll）。
-//
-// ⚠️ 去重：onMounted 装配集群后会和上面那个 watcher 同时命中同一个集群
-//    （watcher 回调在微任务里跑，可能早于也可能晚于 onMounted 的续体），
-//    不去重就会出现「拉两遍」⇒ 异常工作负载表先清空再回填（肉眼可见的闪烁）。
+/** 「查看集群」跳转集群同步页（原版：/cluster/clusters/{id}?tab=sync）。 */
+function goCluster(id: string) {
+  if (!id) return;
+  router.push(`/cluster/clusters/${id}?tab=sync`).catch(() => {
+    /* 导航失败静默忽略 */
+  });
+}
+
+/** 重启同步 / 数据刷新后重新拉取（问题面板 onUpdated）。 */
+async function refreshSelected() {
+  await loadClusters();
+  await loadHealthStatus();
+  if (selectedId.value && selectedHealthy.value) {
+    cpuSeries.value = [];
+    memorySeries.value = [];
+    await loadAll(selectedId.value);
+  }
+}
+
+// 选中集群变化 ⇒ 重新拉各模块数据（原版 watch selectedId）。
 const loadedClusterId = ref('');
 watch(selectedId, (id) => {
   if (!id) return;
   if (loadedClusterId.value === id) return;
   loadedClusterId.value = id;
-  // 原版在切换集群时同时刷新健康徽标与四个模块的数据。
+  cpuSeries.value = [];
+  memorySeries.value = [];
   void loadHealthStatus();
   void loadAll(id);
 });
@@ -335,109 +603,262 @@ watch(
 );
 
 onMounted(async () => {
-  await loadClusters();
+  await Promise.allSettled([loadClusters(), loadHealthStatus()]);
   const first = accessibleClusters.value[0];
-  if (!selectedId.value && first) {
-    selectedId.value = first.id;
+  if (!selectedId.value && first) selectedId.value = first.id;
+  if (selectedId.value) {
+    // 集群清单晚于 watcher 就绪时补一次（watcher 只认 selectedId 的变更）。
+    if (loadedClusterId.value !== selectedId.value) {
+      loadedClusterId.value = selectedId.value;
+      void loadAll(selectedId.value);
+    }
   }
-  // 集群清单就绪 ⇒ 拉一次健康徽标（选中集群的数据由 selectedId 的 watch 负责）。
-  void loadHealthStatus();
+  sampleTimer = setInterval(pushSample, SAMPLE_INTERVAL_MS);
+});
+
+onBeforeUnmount(() => {
+  if (sampleTimer) clearInterval(sampleTimer);
 });
 </script>
 
 <template>
   <Page>
-    <div class="home-dashboard">
-      <div v-if="accessibleClusters.length > 0" class="cluster-cards">
-        <ClusterCard
-          v-for="c in accessibleClusters"
-          :key="c.id"
-          :cluster-id="c.id"
-          :cluster-name="c.name"
-          :cluster-version="c.version ?? ''"
-          :health-status="healthStatus[c.id] || HEALTH_STATUS.unknown"
-          :is-selected="c.id === selectedId"
-          @select="selectedId = c.id"
+    <div class="kb-home home-dashboard">
+      <!-- 集群概览 -->
+      <section class="dashboard-section">
+        <div class="section-head">
+          <span class="section-head__title">
+            {{ HOME_TEXT.clusterCards }}
+          </span>
+          <span
+            v-if="accessibleClusters.length"
+            class="section-head__meta"
+            data-testid="dashboard-cluster-summary"
+          >
+            {{ clusterSummary }}
+          </span>
+        </div>
+        <div v-if="accessibleClusters.length > 0" class="cluster-cards">
+          <ClusterCard
+            v-for="c in accessibleClusters"
+            :key="c.id"
+            :cluster-id="c.id"
+            :cluster-name="c.name"
+            :cluster-version="c.version ?? ''"
+            :health-status="c.healthStatus ?? HEALTH_STATUS.unknown"
+            :import-status="c.importStatus ?? ''"
+            :is-selected="c.id === selectedId"
+            :issue-count="issueCountOf(c.id)"
+            :usage="c.id === selectedId ? usage : null"
+            @select="selectedId = c.id"
+          />
+        </div>
+        <div
+          v-else-if="clustersState === 'loading'"
+          class="cluster-cards"
+          data-testid="dashboard-cluster-loading"
+        >
+          <div v-for="i in 3" :key="i" class="card">
+            <el-skeleton :rows="2" animated />
+          </div>
+        </div>
+        <div
+          v-else-if="clustersState === 'error'"
+          class="empty-state"
+          data-testid="dashboard-cluster-error"
+        >
+          <el-empty :description="HOME_TEXT.clustersLoadFailed">
+            <template #default>
+              <p class="empty-state__hint">
+                {{
+                  HOME_TEXT.clustersLoadFailedHint(clustersErrorReason || HOME_TEXT.networkError)
+                }}
+              </p>
+              <el-button :loading="clustersLoading" type="primary" @click="refreshSelected">
+                {{ HOME_TEXT.retry }}
+              </el-button>
+            </template>
+          </el-empty>
+        </div>
+        <div v-else class="empty-state">
+          <el-empty :description="HOME_TEXT.noAccessibleClusters">
+            <template #default>
+              <p class="empty-state__hint">
+                {{ HOME_TEXT.noAccessibleClustersHint }}
+              </p>
+            </template>
+          </el-empty>
+        </div>
+      </section>
+
+      <template v-if="selectedId">
+        <div
+          v-if="clustersError"
+          class="stale-banner"
+          data-testid="dashboard-stale-banner"
+          role="status"
+        >
+          <span class="stale-banner__text">
+            {{ HOME_TEXT.dataMayBeStale(clustersErrorReason || HOME_TEXT.networkError) }}
+          </span>
+          <el-button :loading="clustersLoading" link type="primary" @click="refreshSelected">
+            {{ HOME_TEXT.retry }}
+          </el-button>
+        </div>
+
+        <!-- 集群不健康 ⇒ 问题面板替代 KPI / 资源用量 -->
+        <ClusterProblemPanel
+          v-if="!selectedHealthy && selectedCluster"
+          :cluster="selectedCluster"
+          :resource-problems="resourceProblems"
+          @updated="refreshSelected"
+          @view="goCluster(selectedId)"
         />
-      </div>
-      <div v-else class="empty-state">
-        <el-empty :description="HOME_TEXT.noAccessibleClusters" />
-      </div>
 
-      <!-- 同步失败待办（上游 v4.3.7.1 新增：登录待办聚合卡片）。 -->
-      <SyncFailureCard
-        :cluster-id="selectedId"
-        :cluster-name="selectedClusterName"
-      />
+        <template v-else>
+          <!-- 当前集群概览（5 张 KPI） -->
+          <section class="dashboard-section" data-testid="dashboard-kpi">
+            <div class="section-head">
+              <span class="section-head__title">{{ HOME_TEXT.kpiTitle }}</span>
+              <span class="section-head__meta">{{ selectedCluster?.name }}</span>
+            </div>
+            <div class="kpi-grid">
+              <KbStatCard
+                data-testid="dashboard-kpi-nodes"
+                :hint="podsHint"
+                :label="HOME_TEXT.kpiNodes"
+                :loading="nodePodsLoading"
+                :value="nodeCount ?? ''"
+                icon="monitor"
+                tone="primary"
+              />
+              <KbStatCard
+                data-testid="dashboard-kpi-cpu"
+                :hint="cpuHint"
+                :label="HOME_TEXT.kpiCpu"
+                :loading="usageLoading"
+                :muted="!usageAvailable && !usageLoading"
+                :tone="usageAvailable ? cpuTone : 'primary'"
+                :value="cpuValue"
+                icon="cpu"
+              />
+              <KbStatCard
+                data-testid="dashboard-kpi-memory"
+                :hint="memoryHint"
+                :label="HOME_TEXT.kpiMemory"
+                :loading="usageLoading"
+                :muted="!usageAvailable && !usageLoading"
+                :tone="usageAvailable ? memoryTone : 'primary'"
+                :value="memoryValue"
+                icon="memory"
+              />
+              <KbStatCard
+                data-testid="dashboard-kpi-abnormal"
+                :hint="abnormalHint"
+                :label="HOME_TEXT.kpiAbnormal"
+                :loading="abnormalLoading"
+                :tone="abnormalCount > 0 ? 'danger' : 'success'"
+                :value="abnormalValue"
+                icon="warning"
+              />
+              <KbStatCard
+                data-testid="dashboard-kpi-events"
+                :hint="eventsHint"
+                :label="HOME_TEXT.kpiEvents"
+                :loading="eventsLoading"
+                :tone="warningCount > 0 ? 'warning' : 'success'"
+                :value="warningCount"
+                icon="bell"
+              />
+            </div>
+          </section>
 
-      <div v-if="selectedId" class="dashboard-grid">
-        <div class="grid-col-left">
-          <ResourceCountChart :data="counts" :loading="countsLoading" />
-          <NodePodChart :data="nodePods" :loading="nodePodsLoading" />
+          <!-- 资源用量（双环 + 双趋势线） -->
+          <section class="dashboard-section" data-testid="dashboard-usage">
+            <div class="section-head">
+              <span class="section-head__title">{{ HOME_TEXT.usageTitle }}</span>
+              <span class="section-head__meta">{{ selectedCluster?.name }}</span>
+            </div>
+            <div class="card usage-panel">
+              <template v-if="usageAvailable && usage">
+                <div class="usage-panel__col">
+                  <KbGauge
+                    :percent="usage.cpuPercent"
+                    :label="HOME_TEXT.usageCpu"
+                    :detail="cpuHint"
+                    :tone="cpuTone"
+                    test-id="dashboard-gauge-cpu"
+                  />
+                  <KbSparkline
+                    :points="cpuSeries"
+                    :empty-text="HOME_TEXT.usageNotEnoughSamples"
+                    :max="100"
+                  />
+                </div>
+                <div class="usage-panel__col">
+                  <KbGauge
+                    :percent="usage.memoryPercent"
+                    :label="HOME_TEXT.usageMemory"
+                    :detail="memoryHint"
+                    :tone="memoryTone"
+                    test-id="dashboard-gauge-memory"
+                  />
+                  <KbSparkline
+                    :points="memorySeries"
+                    :empty-text="HOME_TEXT.usageNotEnoughSamples"
+                    :max="100"
+                  />
+                </div>
+              </template>
+              <div
+                v-else
+                class="usage-panel__unavailable"
+                data-testid="dashboard-usage-unavailable"
+              >
+                <span class="usage-panel__unavailable-title">
+                  {{ HOME_TEXT.usageUnavailable }}
+                </span>
+                <span class="usage-panel__unavailable-hint">
+                  {{ HOME_TEXT.usageUnavailableHint }}
+                </span>
+              </div>
+            </div>
+          </section>
+        </template>
+
+        <!-- 图表 + 列表 -->
+        <div class="dashboard-grid">
+          <div class="grid-col-left">
+            <ResourceCountChart
+              :data="counts"
+              :error="countsError"
+              :loading="countsLoading"
+              @retry="selectedId && loadCounts(selectedId)"
+            />
+            <NodePodChart
+              :data="nodePods"
+              :error="nodePodsError"
+              :loading="nodePodsLoading"
+              @retry="selectedId && loadNodePods(selectedId)"
+            />
+          </div>
+          <div class="grid-col-right">
+            <AbnormalWorkloadList
+              :error="abnormalError"
+              :items="abnormalItems"
+              :loading="abnormalLoading"
+              :truncated="abnormalTruncated"
+              @navigate="goDetail"
+            />
+            <RecentEvents
+              :error="eventsError"
+              :items="eventItems"
+              :loading="eventsLoading"
+              @navigate="goDetail"
+            />
+          </div>
         </div>
-        <div class="grid-col-right">
-          <AbnormalWorkloadList
-            :error="abnormalError"
-            :items="abnormalItems"
-            :loading="abnormalLoading"
-            :truncated="abnormalTruncated"
-            @navigate="goDetail"
-          />
-          <RecentEvents
-            :error="eventsError"
-            :items="eventItems"
-            :loading="eventsLoading"
-            @navigate="goDetail"
-          />
-        </div>
-      </div>
+      </template>
     </div>
   </Page>
 </template>
-
-<style scoped>
-.home-dashboard {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  height: 100%;
-  padding: 16px;
-  overflow-y: auto;
-}
-
-.cluster-cards {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
-.empty-state {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 300px;
-  padding: 32px;
-  background-color: var(--el-bg-color-overlay);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 8px;
-}
-
-.dashboard-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-}
-
-.grid-col-left,
-.grid-col-right {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-@media (max-width: 1200px) {
-  .dashboard-grid {
-    grid-template-columns: 1fr;
-  }
-}
-</style>
