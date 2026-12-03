@@ -12,8 +12,10 @@ import { requestClient } from '#/api/request';
 
 import DebugContainerDialog from './components/DebugContainerDialog.vue';
 import MetricsPanel from './components/MetricsPanel.vue';
+import PodFilesDialog from './components/PodFilesDialog.vue';
 import ResourceHistory from './components/ResourceHistory.vue';
 import RestartWorkloadDialog from './components/RestartWorkloadDialog.vue';
+import ServiceProxyDialog from './components/ServiceProxyDialog.vue';
 import UpdateImageTagDialog from './components/UpdateImageTagDialog.vue';
 
 defineOptions({ name: 'K8sResourceDetail' });
@@ -100,12 +102,31 @@ const workloadKind = computed(() => {
   return WORKLOAD_KINDS.has(r) ? r : '';
 });
 
-/** Pod ⇒ 可注入调试容器。 */
+/** Pod ⇒ 可注入调试容器 / 容器文件。 */
 const isPod = computed(() => parsed.value.resource === 'pods');
+
+/** Service ⇒ 可做端口代理（Pod 也可以，走 podIP）。 */
+const isService = computed(() => parsed.value.resource === 'services');
+
+/** 端口代理支持的对象类型（后端 proxy-discover 只认这两个）。 */
+const proxyResource = computed(() =>
+  isPod.value ? 'pods' : (isService.value ? 'services' : ''),
+);
+
+/** Pod 里的容器名（文件上传/下载要能选容器）。 */
+const containers = computed<string[]>(() =>
+  ((detail.value?.spec?.containers ?? []) as any[])
+    .map((c) => String(c?.name ?? ''))
+    .filter(Boolean),
+);
 
 const restartVisible = ref(false);
 const imageTagVisible = ref(false);
 const debugVisible = ref(false);
+/** 容器文件（下载/上传）。 */
+const filesVisible = ref(false);
+/** 端口代理。 */
+const proxyVisible = ref(false);
 /** 变更历史（上游 K8sHistory：按月加载审计修订记录）。 */
 const historyVisible = ref(false);
 
@@ -142,6 +163,22 @@ onMounted(load);
       </el-button>
       <el-button v-if="isPod" size="small" @click="debugVisible = true">
         注入调试容器
+      </el-button>
+      <el-button
+        v-if="isPod"
+        data-testid="btn-pod-files"
+        size="small"
+        @click="filesVisible = true"
+      >
+        容器文件
+      </el-button>
+      <el-button
+        v-if="proxyResource"
+        data-testid="btn-port-proxy"
+        size="small"
+        @click="proxyVisible = true"
+      >
+        端口代理
       </el-button>
     </div>
     <!-- 监控面板只对 Pod / Node 渲染（原版 MetricsPanel 的 targetType 收敛） -->
@@ -201,6 +238,20 @@ onMounted(load);
       :cluster-id="parsed.cid"
       :namespace="parsed.namespace"
       :pod-name="parsed.name"
+    />
+    <PodFilesDialog
+      v-model="filesVisible"
+      :cluster-id="parsed.cid"
+      :containers="containers"
+      :namespace="parsed.namespace"
+      :pod-name="parsed.name"
+    />
+    <ServiceProxyDialog
+      v-model="proxyVisible"
+      :cluster-id="parsed.cid"
+      :name="parsed.name"
+      :namespace="parsed.namespace"
+      :resource="proxyResource"
     />
   </div>
 </template>
