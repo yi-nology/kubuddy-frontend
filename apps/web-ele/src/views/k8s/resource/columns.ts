@@ -20,7 +20,7 @@ export interface ResourceColumn {
 /** 默认列（未登记的资源类型）。 */
 export const DEFAULT_COLUMNS: ResourceColumn[] = [
   { field: 'name', title: '名称', width: 240 },
-  { field: 'namespace', title: '命名空间', width: 160 },
+  { field: 'namespace', title: '名称空间', width: 160 },
   { field: 'createdAt', title: '创建时间', width: 200 },
 ];
 
@@ -77,16 +77,20 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
   ],
   daemonsets: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '命名空间', width: 160 },
+    { field: 'namespace', title: '名称空间', width: 160 },
     { field: 'desiredNumberScheduled', title: '计划调度数', width: 120 },
     { field: 'numberReady', title: '就绪数', width: 100 },
     { field: 'createdAt', title: '创建时间', width: 200 },
   ],
   deployments: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '命名空间', width: 160 },
-    { field: 'replicas', title: '副本数', width: 100 },
-    { field: 'readyReplicas', title: '就绪副本数', width: 120 },
+    { field: 'namespace', title: '名称空间', width: 160 },
+    {
+      field: 'ready',
+      slots: { default: 'ready' },
+      title: '就绪',
+      width: 100,
+    },
     { field: 'createdAt', title: '创建时间', width: 200 },
   ],
   endpointslices: [
@@ -97,7 +101,7 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
   ],
   events: [
     { field: 'name', title: '名称', width: 220 },
-    { field: 'namespace', title: '命名空间', width: 160 },
+    { field: 'namespace', title: '名称空间', width: 160 },
     { field: 'type', title: '类型', width: 110 },
     { field: 'reason', title: '原因', width: 160 },
     { field: 'count', title: '次数', width: 90 },
@@ -237,7 +241,7 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
   ],
   pods: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '命名空间', width: 160 },
+    { field: 'namespace', title: '名称空间', width: 160 },
     { field: 'phase', title: '状态', width: 120 },
     { field: 'podIP', title: 'Pod IP', width: 150 },
     { field: 'nodeName', title: '节点', width: 190 },
@@ -269,7 +273,7 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
   ],
   replicasets: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '命名空间', width: 160 },
+    { field: 'namespace', title: '名称空间', width: 160 },
     { field: 'replicas', title: '副本数', width: 100 },
     { field: 'readyReplicas', title: '就绪副本数', width: 120 },
     { field: 'createdAt', title: '创建时间', width: 200 },
@@ -326,14 +330,14 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
   ],
   services: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '命名空间', width: 160 },
+    { field: 'namespace', title: '名称空间', width: 160 },
     { field: 'serviceType', title: '类型', width: 110 },
     { field: 'clusterIP', title: 'Cluster IP', width: 150 },
     { field: 'createdAt', title: '创建时间', width: 200 },
   ],
   statefulsets: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '命名空间', width: 160 },
+    { field: 'namespace', title: '名称空间', width: 160 },
     { field: 'replicas', title: '副本数', width: 100 },
     { field: 'readyReplicas', title: '就绪副本数', width: 120 },
     { field: 'createdAt', title: '创建时间', width: 200 },

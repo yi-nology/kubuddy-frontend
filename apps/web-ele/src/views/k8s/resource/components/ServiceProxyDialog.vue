@@ -348,8 +348,8 @@ watch(visible, (open) => {
   overflow: auto;
   font-family: monospace;
   font-size: 12px;
-  background: var(--el-fill-color-light);
-  white-space: pre-wrap;
   word-break: break-all;
+  white-space: pre-wrap;
+  background: var(--el-fill-color-light);
 }
 </style>
