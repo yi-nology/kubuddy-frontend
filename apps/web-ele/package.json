@@ -43,6 +43,7 @@
     "@kubuddy/utils": "workspace:*",
     "@vueuse/core": "catalog:",
     "dayjs": "catalog:",
+    "elkjs": "^0.12.2",
     "element-plus": "catalog:",
     "pinia": "catalog:",
     "vue": "catalog:",
