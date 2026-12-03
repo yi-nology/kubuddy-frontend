@@ -19,6 +19,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { preferences } from '@kubuddy/preferences';
 import { useAccessStore } from '@kubuddy/stores';
 
+import { oidcFinish } from '#/api/core/oidc';
 import { OIDC_REDIRECT_STORAGE_KEY } from '#/constants/oidc';
 import { KUBUDDY_LOGIN_PATH } from '#/router/constants';
 import { useAuthStore } from '#/store';
@@ -51,6 +52,27 @@ function readSavedRedirect() {
   }
 }
 
+/**
+ * 拿到令牌后的收尾：写令牌 ⇒ 拉用户信息 ⇒ 跳落地页。
+ *
+ * 两条落地分支（`#token` 与 `code+state`）共用这一段，避免两份逻辑漂移。
+ */
+async function finishLogin(token: string) {
+  accessStore.setAccessToken(token);
+  const userInfo = await authStore.fetchUserInfo();
+  // 暂存的是**已净化**的站内路径（上游同款：写进去之前就净化过）⇒ 不再解码。
+  const target =
+    readSavedRedirect() ||
+    userInfo.homePath ||
+    preferences.app.defaultHomePath;
+  try {
+    sessionStorage.removeItem(OIDC_REDIRECT_STORAGE_KEY);
+  } catch {
+    // 忽略：清不掉不影响登录
+  }
+  await router.replace(target);
+}
+
 onMounted(async () => {
   const oidcError = route.query.oidcError;
   if (oidcError) {
@@ -62,6 +84,32 @@ onMounted(async () => {
     return;
   }
 
+  // ---- 分支 1：IdP 的 redirect_uri 指向**前端**（code + state 落在本页）----
+  //
+  // 上游两条落地路径分工（OidcLoginController）：
+  //   - redirect_uri 指向后端 ⇒ 后端 /oidc/callback 换完 token 再 302 到本页的
+  //     `#token=` 片段（下面分支 2）；
+  //   - redirect_uri 指向前端 ⇒ 由 SPA 自己 POST /oidc/finish 换 token（本分支）。
+  // 复刻端此前只实现了分支 2 ⇒ redirect_uri 配成前端 URL 的部署会永远停在登录页。
+  const code = String(route.query.code ?? '');
+  const state = String(route.query.state ?? '');
+  if (code && state) {
+    try {
+      const res = await oidcFinish({ code, state });
+      const token = res?.accessToken ?? '';
+      if (!token) {
+        throw new Error('OIDC finish 未返回访问令牌');
+      }
+      await finishLogin(token);
+    } catch (error: any) {
+      accessStore.setAccessToken(null);
+      failure.value = error?.message ?? 'OIDC 登录失败，请重新登录';
+      await router.replace(KUBUDDY_LOGIN_PATH);
+    }
+    return;
+  }
+
+  // ---- 分支 2：后端已换好 token，本页从 URL 片段里取 ----
   const token = readTokenFromHash();
   if (!token) {
     await router.replace(KUBUDDY_LOGIN_PATH);
@@ -69,19 +117,7 @@ onMounted(async () => {
   }
 
   try {
-    accessStore.setAccessToken(token);
-    const userInfo = await authStore.fetchUserInfo();
-    // 暂存的是**已净化**的站内路径（上游同款：写进去之前就净化过）⇒ 不再解码。
-    const target =
-      readSavedRedirect() ||
-      userInfo.homePath ||
-      preferences.app.defaultHomePath;
-    try {
-      sessionStorage.removeItem(OIDC_REDIRECT_STORAGE_KEY);
-    } catch {
-      // 忽略：清不掉不影响登录
-    }
-    await router.replace(target);
+    await finishLogin(token);
   } catch (error: any) {
     accessStore.setAccessToken(null);
     failure.value = error?.message ?? 'OIDC 登录失败，请重新登录';

@@ -178,3 +178,33 @@ export async function findOidcUserByEmail(email: string) {
   );
   return target ?? null;
 }
+
+/** OIDC finish 的响应（对齐后端 `KuboardLoginResponse` 的三个字段）。 */
+export interface OidcFinishResult {
+  /** 签发的 Kuboard 访问令牌。 */
+  accessToken?: string;
+  /** 令牌 id（复刻侧恒为空串，保持字段存在以对齐形态）。 */
+  tokenId?: string;
+  /** 剩余 MFA 恢复码数（OIDC 登录恒为 0）。 */
+  mfaRecoveryCodesRemaining?: number;
+}
+
+/**
+ * SPA 侧完成 OIDC 登录（POST /api/anonymous.kuboard.cn/v4/oidc/finish）。
+ *
+ * 与 `/oidc/callback` 的分工（上游 OidcLoginController）：
+ *   - `callback`：IdP 的 redirect_uri 指向**后端**时用 —— 后端 302 到
+ *     `<origin>/login/oidc-callback#token=<jwt>`，前端只读 URL 片段；
+ *   - `finish`：redirect_uri 指向**前端**时用 —— 浏览器带着 `code`+`state`
+ *     落在前端页面上，由前端 POST 到这里换 token（本函数）。
+ *
+ * 参数走 **query**（后端 `@RequestParam code/state`，都是必填）。
+ * 未配置 IdP ⇒ 503 `oidc_not_configured`；state 无效 ⇒ 400 `state_invalid`。
+ */
+export function oidcFinish(params: { code: string; state: string }) {
+  return requestClient.post<OidcFinishResult>(
+    '/api/anonymous.kuboard.cn/v4/oidc/finish',
+    undefined,
+    { params },
+  );
+}

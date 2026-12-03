@@ -84,3 +84,63 @@ export function reportProxyProbe(body: ProxyProbeReport) {
     body,
   );
 }
+
+/**
+ * 反向代理**请求体大小**探测（GET /k8s-ws/request-size，裸路径无域名段）。
+ *
+ * 后端 `ProxyProbeController.probeRequestSize` 恒返回 `{accepted: true}`，
+ * **不回显请求体内容** ⇒ 这个端点的用途是「用越来越大的请求打一下」，
+ * 看反向代理在哪一档开始返回 413/400，从而量出 body 上限。
+ *
+ * 对应原版 bundle `RequestSizePanel-D0Dl24gv.js`。
+ */
+export function probeRequestSize(params?: {
+  /**
+   * 填充串：探测「能带多大的请求」时就靠它把 URL/请求体撑大。
+   *
+   * 后端不看这个参数（probeRequestSize 恒返回 {accepted:true}），
+   * 真正判定发生在**反向代理/网关**层（超限时返回 413 或直接断连）。
+   */
+  pad?: string;
+}) {
+  return requestClient.get<{ accepted?: boolean }>('/k8s-ws/request-size', {
+    // 探测本身就是「带大 body 的 GET」，默认 30s 不够时可以调大
+    params,
+    timeout: 60_000,
+  });
+}
+
+/**
+ * 上报一次请求体大小探测结果（POST …/diagnostics/request-size-probe）。
+ *
+ * 上报内容会进诊断快照（`biz/service/diagnostics_request_size.go` 存最近一次），
+ * 用来在健康页/诊断快照里给出「当前部署的 body 预算 ≈ 可容纳多少命名空间」。
+ *
+ * ⚠️ 后端口径：body 缺失或字面量 `null` ⇒ 400「缺少请求体」；
+ * 空对象 `{}` 是**非 null 的空对象** ⇒ 200。
+ */
+export interface RequestSizeProbeReport {
+  /** 探测结论：如 'ok' / 'rejected' / 'unknown'。 */
+  acceptedBytes?: number;
+  /** 是否带上了 Authorization 头（带与不带的上限可能不同）。 */
+  authIncluded?: boolean;
+  /** 浏览器侧 host（便于区分是不是同一层反代）。 */
+  browserHost?: string;
+  /** 失败说明。 */
+  message?: string;
+  /** 探测路径（一般是 /k8s-ws/request-size）。 */
+  path?: string;
+  /** 被拒绝的首个字节数。 */
+  rejectedBytes?: number;
+  /** 探测状态。 */
+  status?: string;
+  /** 上报时间（缺省后端补当前时间）。 */
+  timestamp?: string;
+}
+
+export function reportRequestSizeProbe(body: RequestSizeProbeReport) {
+  return requestClient.post<{ accepted?: boolean }>(
+    '/api/health.kubuddy.cn/v4/diagnostics/request-size-probe',
+    body,
+  );
+}
