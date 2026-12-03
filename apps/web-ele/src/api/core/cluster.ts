@@ -118,9 +118,15 @@ export interface SelectClusterItem {
   version?: string;
 }
 
-export function selectCluster() {
+export function selectCluster(options?: {
+  /** 连「导入中 / 导入失败」一起返回（原版 includeAllImportStatus）。 */
+  includeAllImportStatus?: boolean;
+  /** 只返回 cache_health_status=ready 的集群（原版 KbSelectCluster 的 readyStatusOnly）。 */
+  readyStatusOnly?: boolean;
+}) {
   return requestClient.get<SelectClusterItem[]>(
     '/api/cluster.kubuddy.cn/v4/cluster-cache/select-cluster',
+    { params: options },
   );
 }
 

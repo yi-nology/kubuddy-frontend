@@ -501,7 +501,8 @@ export const RELATION_RULES: RelationRule[] = [
     toSource: 'serviceaccounts',
     label: '使用 SA',
     category: 'rbac',
-    predicate: (s, e) => podSpec(s)?.serviceAccountName === nameOf(e),
+    // Job 的 Pod 模板在 spec.template.spec（不是 spec），用 podSpec 会一条边都取不到。
+    predicate: (s, e) => tmplSpec(s)?.serviceAccountName === nameOf(e),
   },
 
   /* ---------------- storage：PVC 挂载 ---------------- */
@@ -1194,7 +1195,7 @@ export const RELATION_INDEX: Record<string, RelationIndex> = {
     targetKeys: byName,
   },
   'jobs>serviceaccounts': {
-    sourceKeys: (s) => saKeys(podSpec(s)),
+    sourceKeys: (s) => saKeys(tmplSpec(s)),
     targetKeys: byName,
   },
   'cronjobs>serviceaccounts': {

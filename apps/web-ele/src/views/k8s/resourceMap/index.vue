@@ -1,25 +1,39 @@
 <script setup lang="ts">
-import type { DataSource, GraphEdge, GraphNode } from './graph';
+import type {
+  DataSource,
+  DataSourceGroup,
+  GraphEdge,
+  GraphNode,
+  GroupMode,
+} from './graph';
+import type { ElkLayoutResult } from './layout-elk';
+import type { ObjStatus } from './status';
 
 /**
- * 资源全景图（K8s 资源关系视图）。
+ * 资源全景图（K8s 资源关系视图），口径对齐原版 v4.3.7.1 的
+ * 「资源 / 资源全景图」页面：
  *
- * 取数：GET /api/cluster.kubuddy.cn/v4/cluster-cache
- *   ?pageNum&pageSize&apiGroup&resource&namespaced&clusterId&aliveType=alive&orderBy=name,asc
- *   （缓存项的 K8s 对象在 data 字段里；缓存为空时用 /cluster-cache/direct 直连兜底）
+ * · 取数：GET /api/cluster.kubuddy.cn/v4/cluster-cache（缓存项里的 K8s
+ *   对象在 data 字段）；缓存为空时用 /cluster-cache/direct 直连兜底。
+ * · 工具条：数据源（多选弹层）/ 集群 / 命名空间 / 分组方式（命名空间·实例·节点）
+ *   / 状态（正常·警告·错误）/ 关系类别（n/8 弹层）/ 搜索 / 刷新。
+ * · 画布：左侧分组树（可全部展开·折叠）+ 右侧 SVG 关系画布（节点按健康状态
+ *   着色）+ 缩略图 + 「适应屏幕 / 100% / 居中」控件。
+ * · 详情抽屉：元数据 / 状态（最近事件 + Kind 专属信息）/ YAML / 相关（上游·下游）。
  *
- * 渲染：左侧命名空间分组树（el-tree，可折叠、带 Kind×N 摘要）
- *      + 右侧原生 SVG 关系画布（节点 = SVG rect/text，关系 = 贝塞尔曲线 + 标签）
- *      + 右侧抽屉展示对象关键字段与 YAML。
+ * 与原版的差异：原版把分组画在 vue-flow 画布上（组节点包住对象节点）；
+ * 本实现保留「左树 + 右图」的可读布局，分组语义、控件与文案与原版一致。
  */
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 
 import { refDebounced } from '@vueuse/core';
 
 import {
+  getClusterNamespaceTree,
   listClusterCache,
-  listClusters,
   listK8sObjectDirectly,
+  selectCluster,
   unwrapList,
 } from '#/api/core/cluster';
 import DetailPanel from '#/views/_shared/DetailPanel.vue';
@@ -28,10 +42,12 @@ import {
   buildEdges,
   collectExpandedByDefault,
   countLeaves,
-  DATA_SOURCES,
+  crdSources,
+  DATA_SOURCE_GROUPS,
   dedupeNodes,
   defaultSourceIds,
-  groupByNamespace,
+  expandByContext,
+  groupByMode,
   kindSummary,
   layoutGraph,
   selectRenderSubset,
@@ -39,19 +55,48 @@ import {
   toYaml,
   truncate,
 } from './graph';
+import { layoutWithElk } from './layout-elk';
 import {
   DEFAULT_RELATION_CATEGORIES,
   RELATION_CATEGORIES,
   RELATION_RULES,
 } from './relations';
+import { objectStatus, worstStatus } from './status';
 
 defineOptions({ name: 'KubernetesResourceMap' });
 
-/** 画布最多渲染的节点数（超出按关联度裁剪，并如实回报裁掉的数量）。 */
-const MAX_RENDER_NODES = 1200;
+/**
+ * 深链读写用。原版口径（从 30895 线上 bundle 取证）：`clusterId` / `namespaces` /
+ * `sources` / `groupBy`(namespace|instance|node) / `selectedNodeId`；原版有关系类别
+ * 筛选（GraphCanvas 的 relationCategories prop）但不写进 URL ⇒ `relCats` 是本复刻端扩展。
+ * 读取兼容本端旧链接的 `group` / `node`。 */
+const route = useRoute();
+const router = useRouter();
+
+/**
+ * 画布渲染的崩溃安全阀（超出按关联度裁剪，并如实回报裁掉的数量）。
+ *
+ * 注意：上游 Kuboard v4 原版**没有**这个截断，全量交给 elkjs 布局。这里的
+ * 4000 是复刻端为防浏览器卡死/worker 内存爆掉的**有意偏差**——正常集群规模
+ * 不会碰到；真触发时画布会显示「另有 N 个未渲染」的提示。
+ */
+const MAX_RENDER_NODES = 4000;
 
 /** 关系数超过该阈值时，边标签只显示与选中对象相关的那些。 */
 const EDGE_LABEL_LIMIT = 60;
+
+/** 最近事件最多展示的条数。 */
+const EVENT_LIMIT = 10;
+
+/**
+ * 画布缩放下限。
+ *
+ * ELK 复合布局的大图包围盒可达 15000×11000（实测 1279 节点 / 37 个分组容器
+ * 时是 15534×11181），1600×900 窗口里要缩到 ≈0.06 才装得下 ⇒ 沿用 0.15 会
+ * 让「适应屏幕」只显示左上角一块、右侧大片空白。下限取 0.02 保证大图能整体
+ * 入屏，同时仍挡住「缩到看不见」。
+ */
+const MIN_ZOOM = 0.02;
 
 /** 集群选项（标识用 metadata.uid）。 */
 interface ClusterOpt {
@@ -79,8 +124,26 @@ interface TreeRow {
   namespace: string;
   /** 真实对象节点 id（分组节点为空串）。 */
   nodeId: string;
+  /** 健康状态。 */
+  status: ObjStatus;
   /** 子节点。 */
   children?: TreeRow[];
+}
+
+/** 关联关系条目（详情抽屉「相关」用）。 */
+interface RelationRow {
+  /** 关系类别。 */
+  category: string;
+  /** 唯一键。 */
+  key: string;
+  /** 关系标签（Owner / Selector / …）。 */
+  label: string;
+  /** 对端名称。 */
+  name: string;
+  /** 对端节点 id。 */
+  otherId: string;
+  /** 对端副标题。 */
+  sub: string;
 }
 
 /* ------------------------------------------------------------------ */
@@ -96,7 +159,22 @@ const keyword = ref('');
 /** 去抖后的名称过滤（避免大图上每敲一个字符就重建整棵树）。 */
 const keywordDebounced = refDebounced(keyword, 250);
 const namespaceFilter = ref<string[]>([]);
-const showEdgeLabels = ref(true);
+const statusFilter = ref<ObjStatus[]>([]);
+const groupMode = ref<GroupMode>('namespace');
+/** 数据源弹层里的搜索词。 */
+const sourceKeyword = ref('');
+/** 「自定义资源」组的源：运行时由集群里的 CRD 生成（原版同）。 */
+const crdSourceList = ref<DataSource[]>([]);
+
+/** 数据源分组（8 组；最后一组由 CRD 动态填充）。 */
+const sourceGroups = computed(() =>
+  DATA_SOURCE_GROUPS.map((g) =>
+    g.id === 'customresource' ? { ...g, sources: crdSourceList.value } : g,
+  ),
+);
+
+/** 全部数据源（静态 48 项 + CRD 动态项）。 */
+const allSources = computed(() => sourceGroups.value.flatMap((g) => g.sources));
 
 /** 取数序号：响应乱序时只认最后一次（防过期覆盖）。 */
 let loadSeq = 0;
@@ -106,30 +184,90 @@ const errorMsg = ref('');
 const rawNodes = ref<GraphNode[]>([]);
 const selectedId = ref('');
 const drawerVisible = ref(false);
-const detailTab = ref('overview');
-/** 树数据版本号（重新取数后强制重建 el-tree，让默认展开状态生效）。 */
+const detailTab = ref('meta');
+/** 树数据版本号（重新取数或展开状态变化后强制重建 el-tree）。 */
 const treeKey = ref(0);
+/** 全部展开 / 折叠（null = 按默认规则）。 */
+const expandAll = ref<boolean | null>(null);
+
+/** 最近事件。 */
+const events = ref<any[]>([]);
+const eventsLoading = ref(false);
 
 /* ------------------------------------------------------------------ */
 /* 取数                                                                */
 /* ------------------------------------------------------------------ */
 
-/** 拉集群列表。 */
+/**
+ * 拉可访问集群。
+ *
+ * 原版资源全景图的集群下拉是 `KbSelectCluster` + `ready-status-only`，
+ * 取数口是 `cluster-cache/select-cluster`（只返回 import_status=success 且
+ * cache_health_status=ready 的集群）—— 不是通用的 `/cluster` 列表。
+ * 用通用列表会把不可用集群也放进下拉，选它必然整图空白。
+ */
 async function loadClusters() {
   try {
-    const res: any = await listClusters({ pageNum: 1, pageSize: 200 });
+    // readyStatusOnly=true 与原版 KbSelectCluster(readyStatusOnly) 一致：
+    // 只把 ready 的集群放进下拉，避免选中不可用集群后整图空白。
+    const res: any = await selectCluster({ readyStatusOnly: true });
+    const list = Array.isArray(res) ? res : (unwrapList(res) as any[]);
     const opts: ClusterOpt[] = [];
-    for (const c of unwrapList(res) as any[]) {
-      const uid = c?.metadata?.uid ?? '';
+    for (const c of list as any[]) {
+      const uid = String(c?.id ?? '');
       if (!uid) continue;
-      opts.push({ name: c?.metadata?.name ?? uid, uid });
+      opts.push({ name: String(c?.name ?? uid), uid });
     }
     clusters.value = opts;
-    const first = opts[0];
-    if (!clusterId.value && first) clusterId.value = first.uid;
+    // 原版 Toolbar：可访问集群恰好 1 个 ⇒ 自动选中（并全选命名空间）。
+    if (!clusterId.value && opts.length === 1) clusterId.value = opts[0]!.uid;
   } catch {
     clusters.value = [];
   }
+}
+
+/**
+ * 拉「当前集群可见的命名空间」。
+ *
+ * 原版 `useAuthorizedScopes` 用 cluster-namespace-tree（pods + rbac roles
+ * 两次取并集）构造 `namespacesByCluster`，命名空间下拉就来自它 —— 因此
+ * 「没有勾选数据源的命名空间」也会出现在下拉里。复刻此前用已加载对象反推，
+ * 会漏掉这类命名空间。
+ */
+/** 命名空间取数序号（切集群时丢弃过期响应）。 */
+let nsLoadSeq = 0;
+
+async function loadNamespaces(cid: string) {
+  // 换集群时先清空：否则新集群两次树请求都失败时，下拉会残留上一个集群的
+  // 命名空间（还带着旧集群的 clusterId，选中必然查不到数据）。
+  namespaces.value = [];
+  const seq = ++nsLoadSeq;
+  if (!cid) return;
+  const set = new Set<string>();
+  const queries = [
+    { apiGroupName: '', resource: 'pods' },
+    { apiGroupName: 'rbac.authorization.k8s.io', resource: 'roles' },
+  ];
+  for (const q of queries) {
+    try {
+      const res: any = await getClusterNamespaceTree({
+        ...q,
+        namespaced: true,
+      });
+      const items: any[] = res?.treeItems ?? [];
+      const hit =
+        items.find((it: any) => it?.id === cid) ??
+        (items.length === 1 ? items[0] : null);
+      for (const ch of hit?.children ?? []) {
+        if (ch?.name) set.add(String(ch.name));
+      }
+    } catch {
+      // 单个 apiGroup 取数失败不影响另一个（原版两路 Promise.all + catch(null)）
+    }
+  }
+  // 丢弃过期响应：切集群后旧请求才返回时不能覆盖新集群的结果。
+  if (seq !== nsLoadSeq) return;
+  namespaces.value = [...set].toSorted();
 }
 
 /** 走集群缓存分页拉某一种资源的全部对象。 */
@@ -167,6 +305,38 @@ async function fetchDirect(src: DataSource, cid: string): Promise<any[]> {
   return res?.list ?? [];
 }
 
+/** 取 CRD 用的数据源描述（集群级对象）。 */
+const CRD_SOURCE: DataSource = {
+  apiGroup: 'apiextensions.k8s.io',
+  apiVersion: 'apiextensions.k8s.io/v1',
+  defaultChecked: false,
+  label: 'CustomResourceDefinition',
+  namespaced: false,
+  resource: 'customresourcedefinitions',
+};
+
+/**
+ * 拉集群里的 CRD → 生成「自定义资源」组的数据源。
+ *
+ * 对齐原版 `p()`：只读集群缓存（不发直连请求），因此「同步没覆盖到的
+ * CRD」不会出现在这里 —— 与原版口径一致。
+ */
+async function loadCRDSources(cid: string) {
+  crdSourceList.value = [];
+  if (!cid) return;
+  try {
+    crdSourceList.value = crdSources(await fetchFromCache(CRD_SOURCE, cid));
+  } catch {
+    crdSourceList.value = [];
+  }
+  // 换集群后 CRD 集合变了 ⇒ 清掉已经不存在的勾选项，否则会一直取不到数。
+  const avail = new Set(allSources.value.map((s) => s.resource));
+  const next = selectedSources.value.filter((id) => avail.has(id));
+  if (next.length !== selectedSources.value.length) {
+    selectedSources.value = next;
+  }
+}
+
 /** 按已勾选的数据源取数 → 节点列表。 */
 async function load() {
   const cid = clusterId.value;
@@ -178,7 +348,7 @@ async function load() {
   loading.value = true;
   errorMsg.value = '';
   try {
-    const sources = DATA_SOURCES.filter((s) =>
+    const sources = allSources.value.filter((s) =>
       selectedSources.value.includes(s.resource),
     );
     const results = await Promise.all(
@@ -204,7 +374,11 @@ async function load() {
     }
     if (seq !== loadSeq) return;
     rawNodes.value = dedupeNodes(nodes);
-    namespaces.value = [...nsSet].toSorted();
+    // 树接口已给出可见命名空间时以它为准（含未勾选数据源的空命名空间）；
+    // 树取不到（如无权限/接口失败）才退化为按已加载对象反推。
+    if (namespaces.value.length === 0) {
+      namespaces.value = [...nsSet].toSorted();
+    }
     selectedId.value = '';
     drawerVisible.value = false;
     treeKey.value += 1;
@@ -226,15 +400,11 @@ const activeRules = computed(() =>
   RELATION_RULES.filter((r) => enabledCategories.value.includes(r.category)),
 );
 
-/** 名称 / 命名空间过滤后的节点。 */
-const visibleNodes = computed(() => {
-  const kw = keywordDebounced.value.trim();
-  const ns = namespaceFilter.value;
-  return rawNodes.value.filter((n) => {
-    if (ns.length > 0 && !ns.includes(n.namespace)) return false;
-    if (kw && !n.label.includes(kw)) return false;
-    return true;
-  });
+/** 对象 id → 健康状态。 */
+const statusById = computed(() => {
+  const map = new Map<string, ObjStatus>();
+  for (const n of rawNodes.value) map.set(n.id, objectStatus(n.kubeObject));
+  return map;
 });
 
 /**
@@ -247,15 +417,40 @@ const allEdges = computed<GraphEdge[]>(() =>
   buildEdges(rawNodes.value, activeRules.value),
 );
 
+/**
+ * 名称 / 命名空间 / 状态过滤后的节点。
+ *
+ * 状态过滤对齐原版语义：先取命中对象，再保留它们所在的连通分量（否则
+ * 过滤完只剩孤立节点、边全消失，看不出异常对象跟什么有关）。
+ */
+const visibleNodes = computed(() => {
+  const ns = namespaceFilter.value;
+  const st = statusFilter.value;
+  const inScope = rawNodes.value.filter((n) => {
+    // 集群级对象（namespace 为空）不受命名空间过滤影响 —— 原版同样只对
+    // 命名空间级对象应用该过滤，否则选中全部命名空间会把 Node/Namespace/
+    // CRD 这类对象整批藏掉。
+    if (ns.length > 0 && n.namespace && !ns.includes(n.namespace)) return false;
+    return true;
+  });
+  if (st.length === 0) return inScope;
+  const seeds = new Set(
+    inScope
+      .filter((n) => st.includes(statusById.value.get(n.id) ?? 'success'))
+      .map((n) => n.id),
+  );
+  return expandByContext(inScope, allEdges.value, seeds);
+});
+
 /** 当前视图的关系边（两端都在视图内）。 */
 const visibleEdges = computed<GraphEdge[]>(() => {
   const ids = new Set(visibleNodes.value.map((n) => n.id));
   return allEdges.value.filter((e) => ids.has(e.source) && ids.has(e.target));
 });
 
-/** 命名空间分组树。 */
+/** 按「分组方式」分组。 */
 const groups = computed(() =>
-  groupByNamespace(visibleNodes.value, visibleEdges.value),
+  groupByMode(visibleNodes.value, visibleEdges.value, groupMode.value),
 );
 
 /** 参与渲染的节点子集（大图保护）。 */
@@ -268,16 +463,161 @@ const renderSet = computed(() =>
   ),
 );
 
-/** SVG 画布布局。 */
-const layout = computed(() =>
-  layoutGraph(renderSet.value.nodes, renderSet.value.edges),
-);
+/**
+ * SVG 画布布局（异步写入）。
+ *
+ * 布局交给 ELK 的 layered 复合算法（分组容器包住成员，对齐上游），算完才回写；
+ * 未完成时画布为空 + 轻量忙碌态，避免把半成品画上去抖动。
+ */
+const layout = ref<ElkLayoutResult>({
+  edges: [],
+  groups: [],
+  height: 0,
+  nodes: [],
+  width: 0,
+});
+
+/** 是否正在算布局（画布忙碌态）。 */
+const layoutPending = ref(false);
+
+/**
+ * 深链要求的选中对象。
+ *
+ * 必须声明在 runLayout 之前 —— 下面的 `watch(..., runLayout, { immediate: true })`
+ * 在 setup 期就会执行一次，晚声明会踩 TDZ。
+ */
+const pendingSelectedNodeId = ref('');
+
+/** 应用深链选中：布局里真有这个节点才选中，否则静默丢弃（不报错、不清图）。 */
+function applyPendingSelection() {
+  const id = pendingSelectedNodeId.value;
+  if (!id) return;
+  if (layout.value.nodes.some((n) => n.id === id)) {
+    selectedId.value = id;
+  }
+  pendingSelectedNodeId.value = '';
+}
+
+/** 布局序号：只回写最后一次触发的结果（防过期覆盖）。 */
+let layoutSeq = 0;
+
+/** 重算画布布局：ELK 优先，失败回落手写分层。 */
+async function runLayout() {
+  const seq = ++layoutSeq;
+  const nodeList = renderSet.value.nodes;
+  const edgeList = renderSet.value.edges;
+  if (nodeList.length === 0) {
+    layout.value = { edges: [], groups: [], height: 0, nodes: [], width: 0 };
+    layoutPending.value = false;
+    return;
+  }
+  layoutPending.value = true;
+  try {
+    const next = await layoutWithElk(nodeList, edgeList, groups.value);
+    if (seq !== layoutSeq) return;
+    layout.value = next;
+    applyPendingSelection();
+    autoFitIfNeeded();
+  } catch (error) {
+    if (seq !== layoutSeq) return;
+    // ELK 不可用（worker 加载失败且主线程版也失败）⇒ 回落到手写分层布局，
+    // 画布不会空着；分组容器此时没有坐标，只能留空。
+    console.warn('[resourceMap] ELK 布局不可用，回落到手写分层布局：', error);
+    layout.value = { ...layoutGraph(nodeList, edgeList), groups: [] };
+    applyPendingSelection();
+    autoFitIfNeeded();
+  } finally {
+    if (seq === layoutSeq) layoutPending.value = false;
+  }
+}
+
+/**
+ * 布局输入的内容签名。
+ *
+ * 不能直接 watch(renderSet)：它的引用会随「选中对象」一起变（selectRenderSubset
+ * 的 focusId 就取自 selectedId），于是点一下节点就触发整图重排——实测第二次 ELK
+ * 布局不返回，画布永久停在「加载中」。所以只让内容变化驱动重排，选中只影响高亮。
+ */
+const layoutSignature = computed(() => {
+  let hash = 2_166_136_261;
+  for (const n of renderSet.value.nodes) {
+    for (let i = 0; i < n.id.length; i++) {
+      hash ^= n.id.codePointAt(i) ?? 0;
+      hash = Math.imul(hash, 16_777_619);
+    }
+  }
+  const groupIds = groups.value
+    .map((g) => `${g.id}/${g.nodes?.length ?? 0}`)
+    .join(',');
+  return `${renderSet.value.nodes.length}:${renderSet.value.edges.length}:${hash >>> 0}:${groupIds}`;
+});
+
+/**
+ * 串行调度布局：ELK 同一时刻只跑一次，避免并发调用卡死。
+ *
+ * 期间来的新请求排在上一次之后；runLayout 内部的 layoutSeq 会丢弃过期结果。
+ */
+let layoutQueue: Promise<void> = Promise.resolve();
+function scheduleLayout() {
+  layoutQueue = layoutQueue.then(runLayout, runLayout);
+}
+
+// 渲染集合的内容或分组树变化即重排；分组树与左侧树同源。
+watch(layoutSignature, scheduleLayout, { immediate: true });
 
 /** 被裁掉、未渲染的节点数。 */
 const omittedCount = computed(() => renderSet.value.omitted);
 
-/** 默认展开的树节点。 */
-const expandedKeys = computed(() => collectExpandedByDefault(groups.value));
+/** 全部分组 id（「全部展开」用）。 */
+const allGroupIds = computed(() => {
+  const ids: string[] = [];
+  const visit = (n: GraphNode) => {
+    if (!n.nodes?.length) return;
+    ids.push(n.id);
+    for (const child of n.nodes) visit(child);
+  };
+  for (const g of groups.value) visit(g);
+  return ids;
+});
+
+/** 当前生效的展开集合。 */
+const expandedKeys = computed(() => {
+  if (expandAll.value === true) return allGroupIds.value;
+  if (expandAll.value === false) return [];
+  return collectExpandedByDefault(groups.value);
+});
+
+/** 图规模（节点 + 关系），原版用它决定是否显示「全部展开」。 */
+const graphSize = computed(
+  () => visibleNodes.value.length + visibleEdges.value.length,
+);
+
+/**
+ * 搜索结果命中集。
+ *
+ * 原版语义（ResourceMapView 的 searchChange）：不改变图的前提下，按 label
+ * 或 kind 不区分大小写匹配，命中节点高亮、其余置灰。复刻此前把搜索词当过滤
+ * 条件用，搜 Pod 这种 Kind 名会把整图清空（没有任何对象叫 Pod），与占位文案
+ * 「搜索数据源」的意图也相悖。
+ */
+const searchHits = computed(() => {
+  const kw = keywordDebounced.value.trim().toLowerCase();
+  if (!kw) return [];
+  return visibleNodes.value.filter(
+    (n) =>
+      (n.label || '').toLowerCase().includes(kw) ||
+      (n.kind || '').toLowerCase().includes(kw),
+  );
+});
+
+/** 命中节点的 id 集合（画布高亮 / 置灰用）。 */
+const searchHitIds = computed(() => new Set(searchHits.value.map((n) => n.id)));
+
+/** 组的健康状态 = 组内最严重的状态。 */
+function groupStatus(n: GraphNode): ObjStatus {
+  if (!n.nodes?.length) return statusById.value.get(n.id) ?? 'success';
+  return worstStatus(n.nodes.map((c) => groupStatus(c)));
+}
 
 /** 分组节点 → 树行。 */
 function toTreeRow(n: GraphNode): TreeRow {
@@ -291,6 +631,9 @@ function toTreeRow(n: GraphNode): TreeRow {
     label: n.label,
     namespace: n.namespace,
     nodeId: isGroup ? '' : n.id,
+    status: isGroup
+      ? groupStatus(n)
+      : (statusById.value.get(n.id) ?? 'success'),
   };
   const children = (n.nodes ?? []).map((c) => toTreeRow(c));
   if (children.length > 0) row.children = children;
@@ -319,43 +662,86 @@ const selectedNode = computed(
   () => visibleNodes.value.find((n) => n.id === selectedId.value) ?? null,
 );
 
-/** 选中对象的详情行。 */
-const detailRows = computed(() => {
+/** 选中对象 → 状态。 */
+const selectedStatus = computed<ObjStatus>(() =>
+  selectedId.value
+    ? (statusById.value.get(selectedId.value) ?? 'success')
+    : 'success',
+);
+
+/** 相对时间（对齐原版：刚刚 / N 秒前 / N 分钟前 / N 小时前 / N 天前）。 */
+function ageText(value: unknown): string {
+  const ts = new Date(String(value ?? '')).getTime();
+  if (!Number.isFinite(ts)) return '';
+  const diff = Math.max(0, Date.now() - ts);
+  const sec = Math.floor(diff / 1000);
+  if (sec < 5) return '刚刚';
+  if (sec < 60) return `${sec} 秒前`;
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min} 分钟前`;
+  const hour = Math.floor(min / 60);
+  if (hour < 24) return `${hour} 小时前`;
+  return `${Math.floor(hour / 24)} 天前`;
+}
+
+/** 元数据行。 */
+const metaRows = computed(() => {
   const n = selectedNode.value;
   if (!n) return [];
   const meta = n.kubeObject?.metadata ?? {};
-  const labels = meta?.labels ?? {};
-  const labelText = Object.entries(labels)
+  const labels = Object.entries(meta?.labels ?? {})
     .map(([k, v]) => `${k}=${v}`)
-    .join('  ');
+    .join('\n');
+  const annotations = Object.entries(meta?.annotations ?? {})
+    .map(([k, v]) => `${k}: ${v}`)
+    .join('\n');
   return [
-    { label: 'Kind', value: n.kind },
     { label: '名称', value: n.label },
+    { label: '类型', value: n.kind },
     { label: '命名空间', value: n.namespace || '（集群级）' },
     { label: 'UID', value: n.id },
-    { label: '创建时间', value: meta?.creationTimestamp ?? '' },
-    { label: '标签', value: labelText || '（无）' },
+    { label: '集群', value: n.clusterId || clusterId.value },
+    { label: '创建时间', value: ageText(meta?.creationTimestamp) },
+    { label: '标签', value: labels || '（无）' },
+    { label: '注解', value: annotations || '（无）' },
   ];
 });
 
-/** 选中对象的关联关系。 */
-const selectedRelations = computed(() => {
+/** 选中对象的下游（我指向的关系）。 */
+const relatedOut = computed<RelationRow[]>(() => {
   const id = selectedId.value;
   if (!id) return [];
   const byId = new Map(visibleNodes.value.map((n) => [n.id, n]));
   return visibleEdges.value
-    .filter((e) => e.source === id || e.target === id)
+    .filter((e) => e.source === id)
     .map((e) => {
-      const outbound = e.source === id;
-      const otherId = outbound ? e.target : e.source;
-      const other = byId.get(otherId);
+      const other = byId.get(e.target);
       return {
         category: e.category,
-        key: `${outbound ? 'out' : 'in'}-${otherId}-${e.label}`,
+        key: `out-${e.target}-${e.label}`,
         label: e.label,
-        name: other?.label ?? otherId,
-        outbound,
-        otherId,
+        name: other?.label ?? e.target,
+        otherId: e.target,
+        sub: other?.subtitle ?? '',
+      };
+    });
+});
+
+/** 选中对象的上游（指向我的关系）。 */
+const relatedIn = computed<RelationRow[]>(() => {
+  const id = selectedId.value;
+  if (!id) return [];
+  const byId = new Map(visibleNodes.value.map((n) => [n.id, n]));
+  return visibleEdges.value
+    .filter((e) => e.target === id)
+    .map((e) => {
+      const other = byId.get(e.source);
+      return {
+        category: e.category,
+        key: `in-${e.source}-${e.label}`,
+        label: e.label,
+        name: other?.label ?? e.source,
+        otherId: e.source,
         sub: other?.subtitle ?? '',
       };
     });
@@ -366,6 +752,102 @@ const selectedYaml = computed(() =>
   selectedNode.value ? toYaml(selectedNode.value.kubeObject) : '',
 );
 
+/** 状态 tab 的 Kind 专属信息。 */
+const kindDetails = computed<Array<{ label: string; value: string }>>(() => {
+  const n = selectedNode.value;
+  if (!n) return [];
+  const obj = n.kubeObject ?? {};
+  switch (n.kind) {
+    case 'ConfigMap': {
+      const keys = Object.keys(obj?.data ?? {});
+      const binary = Object.keys(obj?.binaryData ?? {});
+      return [
+        {
+          label: '数据项',
+          value: keys.length > 0 ? keys.join('\n') : '（无）',
+        },
+        ...(binary.length > 0
+          ? [{ label: '二进制项', value: binary.join('\n') }]
+          : []),
+      ];
+    }
+    case 'DaemonSet': {
+      return [
+        {
+          label: '就绪',
+          value: `${String(obj?.status?.numberReady ?? 0)} / ${String(
+            obj?.status?.desiredNumberScheduled ?? 0,
+          )}`,
+        },
+      ];
+    }
+    case 'Deployment':
+    case 'ReplicaSet':
+    case 'StatefulSet': {
+      const desired = obj?.spec?.replicas ?? 1;
+      return [
+        {
+          label: '副本',
+          value: `${String(obj?.status?.readyReplicas ?? 0)} / ${String(desired)}`,
+        },
+        {
+          label: '镜像',
+          value:
+            (obj?.spec?.template?.spec?.containers ?? [])
+              .map((c: any) => c?.image)
+              .filter(Boolean)
+              .join('\n') || '（无）',
+        },
+      ];
+    }
+    case 'Ingress': {
+      const hosts = (obj?.spec?.rules ?? [])
+        .map((r: any) => r?.host)
+        .filter(Boolean);
+      return [{ label: '主机', value: hosts.join('\n') || '（无）' }];
+    }
+    case 'Pod': {
+      const cs = (obj?.spec?.containers ?? []).map(
+        (c: any) => `${c?.name ?? ''}  ${c?.image ?? ''}`,
+      );
+      return [
+        { label: '阶段', value: String(obj?.status?.phase ?? '') },
+        { label: '节点', value: String(obj?.spec?.nodeName ?? '（未调度）') },
+        { label: '容器', value: cs.join('\n') || '（无）' },
+      ];
+    }
+    case 'Secret': {
+      const keys = Object.keys(obj?.data ?? {});
+      return [
+        {
+          label: '数据项',
+          value: keys.length > 0 ? keys.join('\n') : '（无）',
+        },
+      ];
+    }
+    case 'Service': {
+      return [
+        { label: '类型', value: String(obj?.spec?.type ?? 'ClusterIP') },
+        { label: 'ClusterIP', value: String(obj?.spec?.clusterIP ?? '') },
+        {
+          label: '端口',
+          value: (obj?.spec?.ports ?? [])
+            .map(
+              (p: any) =>
+                `${String(p?.port ?? '')}/${String(
+                  p?.protocol ?? 'TCP',
+                )} → ${String(p?.targetPort ?? '')}`,
+            )
+            .join('\n'),
+        },
+      ];
+    }
+    default: {
+      return [];
+    }
+  }
+});
+
 /* ------------------------------------------------------------------ */
 /* 交互                                                                */
 /* ------------------------------------------------------------------ */
@@ -373,7 +855,7 @@ const selectedYaml = computed(() =>
 /** 选中一个对象（打开详情抽屉）。 */
 function selectNode(id: string) {
   selectedId.value = id;
-  detailTab.value = 'overview';
+  detailTab.value = 'meta';
   drawerVisible.value = true;
 }
 
@@ -412,16 +894,22 @@ function isEdgeActive(e: GraphEdge): boolean {
 
 /** 是否显示该边的标签（关系数多时只显示与选中对象相关的）。 */
 function shouldShowLabel(e: GraphEdge): boolean {
-  if (!showEdgeLabels.value) return false;
   if (visibleEdges.value.length <= EDGE_LABEL_LIMIT) return true;
   return isEdgeActive(e);
 }
 
 /** 节点是否淡化（选中后，与选中对象无关的节点淡化）。 */
 function isNodeDim(id: string): boolean {
+  // 有搜索命中时非命中节点置灰（原版语义：高亮命中、其余淡化）。
+  if (searchHitIds.value.size > 0) return !searchHitIds.value.has(id);
   if (!selectedId.value) return false;
   if (id === selectedId.value) return false;
   return !relatedIds.value.has(id);
+}
+
+/** 节点状态（画布着色 / 图例）。 */
+function nodeStatus(id: string): ObjStatus {
+  return statusById.value.get(id) ?? 'success';
 }
 
 /* --- 画布缩放 / 平移 --- */
@@ -429,29 +917,96 @@ function isNodeDim(id: string): boolean {
 const svgRef = ref<null | SVGSVGElement>(null);
 const zoom = ref(0.8);
 const pan = ref({ x: 0, y: 0 });
+/** 视图是否已被用户动过（动过就不再自动「适应屏幕」，避免抢走用户视角）。 */
+const viewTouched = ref(false);
+/** 是否已经做过首帧自动「适应屏幕」（只做一次）。 */
+let autoFitDone = false;
 /** 画布变换。 */
 const canvasTransform = computed(
   () => `translate(${pan.value.x},${pan.value.y}) scale(${zoom.value})`,
 );
 
-function zoomBy(factor: number) {
-  zoom.value = Math.min(3, Math.max(0.15, zoom.value * factor));
+/**
+ * 适应屏幕：按内容包围盒缩放并居中。
+ *
+ * 包围盒优先用 ELK 根图宽高（含分组 padding，比节点极值更贴真实内容）；
+ * 手写回落布局没有根图宽高时，才退回节点/分组极值。
+ */
+function fitToScreen() {
+  const nodes = layout.value.nodes;
+  const el = svgRef.value;
+  if (nodes.length === 0 || !el) return;
+  const rect = el.getBoundingClientRect();
+  const w = rect.width || 800;
+  const h = rect.height || 600;
+  // 分组容器比节点外扩一圈（padding），一并算进包围盒，否则组框会被裁掉。
+  const boxes = [
+    ...nodes.map((n) => ({ h: n.h, w: n.w, x: n.x, y: n.y })),
+    ...layout.value.groups.map((g) => ({ h: g.h, w: g.w, x: g.x, y: g.y })),
+  ];
+  const maxX = Math.max(...boxes.map((b) => b.x + b.w), 1);
+  const maxY = Math.max(...boxes.map((b) => b.y + b.h), 1);
+  const contentW = layout.value.width > 0 ? layout.value.width : maxX;
+  const contentH = layout.value.height > 0 ? layout.value.height : maxY;
+  const next = Math.min(
+    2,
+    Math.max(MIN_ZOOM, Math.min((w - 48) / contentW, (h - 48) / contentH)),
+  );
+  zoom.value = next;
+  pan.value = { x: (w - contentW * next) / 2, y: (h - contentH * next) / 2 };
 }
 
-function resetView() {
-  zoom.value = 0.8;
+/** 工具条「适应屏幕」按钮（用户主动操作 ⇒ 之后不再自动适应）。 */
+function onFitToScreenClick() {
+  viewTouched.value = true;
+  fitToScreen();
+}
+
+/**
+ * 首帧布局完成后自动「适应屏幕」。
+ *
+ * 只在用户还没动过视图、且还没自动适应过时执行一次；之后改筛选（数据源 /
+ * 命名空间 / 关系类别）导致的重排保持用户当前视角，不强制重置。
+ * 走 nextTick 等画布拿到最终尺寸再算，不引入定时器。
+ */
+function autoFitIfNeeded() {
+  if (autoFitDone || viewTouched.value) return;
+  if (layout.value.nodes.length === 0) return;
+  autoFitDone = true;
+  void nextTick(() => fitToScreen());
+}
+
+/** 缩放至 100%（内容左上角对齐）。 */
+function zoom100() {
+  viewTouched.value = true;
+  zoom.value = 1;
   pan.value = { x: 0, y: 0 };
 }
 
+/** 居中到搜索结果。 */
+function centerOnResults() {
+  viewTouched.value = true;
+  const hit = searchHits.value[0];
+  if (hit) focusNode(hit.id);
+}
+
+/** 切换「全部展开 / 全部折叠」。 */
+function toggleExpandAll() {
+  expandAll.value = expandAll.value !== true;
+  treeKey.value += 1;
+}
+
+/** 滚轮缩放。 */
 function onWheel(ev: WheelEvent) {
   const el = svgRef.value;
   if (!el) return;
   const rect = el.getBoundingClientRect();
   const mx = ev.clientX - rect.left;
   const my = ev.clientY - rect.top;
+  viewTouched.value = true;
   const next = Math.min(
     3,
-    Math.max(0.15, zoom.value * (ev.deltaY < 0 ? 1.1 : 1 / 1.1)),
+    Math.max(MIN_ZOOM, zoom.value * (ev.deltaY < 0 ? 1.1 : 1 / 1.1)),
   );
   const k = next / zoom.value;
   pan.value = {
@@ -465,6 +1020,7 @@ let dragStart: null | { x: number; y: number } = null;
 let dragMoved = false;
 
 function onPointerDown(ev: PointerEvent) {
+  viewTouched.value = true;
   dragStart = { x: ev.clientX, y: ev.clientY };
   dragMoved = false;
 }
@@ -483,23 +1039,387 @@ function onPointerUp() {
   dragStart = null;
 }
 
-watch(clusterId, () => {
-  load();
+/* --- 数据源 / 关系类别弹层 --- */
+
+/** 数据源弹层里按关键字过滤后的分组（空组按情况隐藏）。 */
+const filteredSourceGroups = computed(() => {
+  const kw = sourceKeyword.value.trim().toLowerCase();
+  return sourceGroups.value
+    .map((g) =>
+      kw
+        ? {
+            ...g,
+            sources: g.sources.filter((s) =>
+              `${s.label} ${s.resource}`.toLowerCase().includes(kw),
+            ),
+          }
+        : g,
+    )
+    .filter((g) =>
+      // 原版弹层常驻「自定义资源」组（集群没有 CRD 时组内为空）；
+      // 搜索时则只留下有命中的组。
+      kw
+        ? g.sources.length > 0
+        : g.sources.length > 0 || g.id === 'customresource',
+    );
+});
+
+/** 全选可用（原版「选择已启用」：默认勾选的那批源）。 */
+function selectUsableSources() {
+  selectedSources.value = defaultSourceIds();
+}
+
+/** 组内数据源是否全被勾选（原版分组标题就是个「全选整组」的复选框）。 */
+function groupAllChecked(g: DataSourceGroup): boolean {
+  return (
+    g.sources.length > 0 &&
+    g.sources.every((s) => selectedSources.value.includes(s.resource))
+  );
+}
+
+/** 点分组标题：整组勾选 / 整组取消（原版同）。 */
+function toggleGroup(g: DataSourceGroup, checked: unknown) {
+  const set = new Set(selectedSources.value);
+  for (const s of g.sources) {
+    if (checked) set.add(s.resource);
+    else set.delete(s.resource);
+  }
+  selectedSources.value = [...set];
+}
+
+/** 全选数据源（含 CRD 动态项）。 */
+function selectAllSources() {
+  selectedSources.value = allSources.value.map((s) => s.resource);
+}
+
+/** 取消全选。 */
+function clearSources() {
+  selectedSources.value = [];
+}
+
+/** 全选关系类别。 */
+function selectAllCategories() {
+  enabledCategories.value = RELATION_CATEGORIES.map((c) => c.id);
+}
+
+/** 全不选关系类别。 */
+function clearCategories() {
+  enabledCategories.value = [];
+}
+
+/* --- 最近事件 --- */
+
+/** 拉取选中对象的最近事件（集群缓存里的 events，按 involvedObject.uid 过滤）。 */
+async function loadEvents(id: string) {
+  events.value = [];
+  if (!id) return;
+  eventsLoading.value = true;
+  try {
+    const res: any = await listClusterCache({
+      aliveType: 'alive',
+      apiGroup: '',
+      clusterId: clusterId.value,
+      namespaced: 'true',
+      pageNum: 1,
+      pageSize: 200,
+      resource: 'events',
+    });
+    events.value = unwrapList(res)
+      .filter((e: any) => {
+        const involved = e?.data?.involvedObject ?? e?.data?.regarding ?? {};
+        return involved?.uid === id;
+      })
+      .toSorted((a: any, b: any) => {
+        const ta = new Date(
+          a?.data?.lastTimestamp ?? a?.data?.metadata?.creationTimestamp ?? 0,
+        ).getTime();
+        const tb = new Date(
+          b?.data?.lastTimestamp ?? b?.data?.metadata?.creationTimestamp ?? 0,
+        ).getTime();
+        return tb - ta;
+      })
+      .slice(0, EVENT_LIMIT);
+  } catch {
+    events.value = [];
+  } finally {
+    eventsLoading.value = false;
+  }
+}
+
+/** 画布缩略图（按内容包围盒等比缩放）。 */
+const minimap = computed(() => {
+  const nodes = layout.value.nodes;
+  const out: Array<{
+    h: number;
+    id: string;
+    st: ObjStatus;
+    w: number;
+    x: number;
+    y: number;
+  }> = [];
+  if (nodes.length === 0) return out;
+  const maxX = Math.max(...nodes.map((n) => n.x + n.w), 1);
+  const maxY = Math.max(...nodes.map((n) => n.y + n.h), 1);
+  const scale = Math.min(140 / maxX, 90 / maxY);
+  const step = Math.max(1, Math.ceil(nodes.length / 400));
+  for (let i = 0; i < nodes.length; i += step) {
+    const n = nodes[i];
+    if (!n) continue;
+    out.push({
+      h: Math.max(1, n.h * scale),
+      id: n.id,
+      st: nodeStatus(n.id),
+      w: Math.max(1, n.w * scale),
+      x: 5 + n.x * scale,
+      y: 5 + n.y * scale,
+    });
+  }
+  return out;
+});
+
+/* ------------------------------------------------------------------ */
+/* 深链（URL 参数，对齐原版可分享链接）                                */
+/* ------------------------------------------------------------------ */
+
+/**
+ * URL 深链参数。
+ *
+ * 原版把 clusterId / namespaces / sources / groupBy / selectedNodeId 写进 query
+ * 供分享；复刻端先在拿到集群与命名空间列表后校验、再应用，避免脏值把整图
+ * 过滤成空白。
+ */
+interface DeepLink {
+  /** 集群 uid（须在可选集群列表里）。 */
+  clusterId?: string;
+  /** 分组方式。 */
+  group?: GroupMode;
+  /** 命名空间（须在当前集群可见命名空间里）。 */
+  namespaces?: string[];
+  /** 关系类别 id（须是 RELATION_CATEGORIES 里的）。 */
+  relCats?: string[];
+  /** 数据源 resource id（须是 DATA_SOURCE_GROUPS 里的）。 */
+  sources?: string[];
+  /** 选中的对象 id（原版 selectedNodeId）；布局就位后若节点存在才应用。 */
+  selectedNodeId?: string;
+}
+
+/** query 值 → 去空、去重的字符串数组（兼容 ?a=1,2 与 ?a=1&a=2）。 */
+function queryList(value: unknown): string[] {
+  const raw = Array.isArray(value) ? value.map(String).join(',') : value;
+  const text = typeof raw === 'string' ? raw : '';
+  return [
+    ...new Set(
+      text
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    ),
+  ];
+}
+
+/** 解析一次 query（只取值与去空，不做存在性校验）。 */
+function parseDeepLink(): DeepLink {
+  const q = route.query;
+  const link: DeepLink = {};
+  if (typeof q.clusterId === 'string' && q.clusterId) {
+    link.clusterId = q.clusterId;
+  }
+  const namespaces = queryList(q.namespaces);
+  if (namespaces.length > 0) link.namespaces = namespaces;
+  const sources = queryList(q.sources);
+  if (sources.length > 0) link.sources = sources;
+  const relCats = queryList(q.relCats);
+  if (relCats.length > 0) link.relCats = relCats;
+  // 分组方式是枚举，非法值直接忽略（保持默认「按命名空间」）。
+  // 原版参数名是 groupBy，本端早期链接写的是 group，两者都认。
+  const groupRaw = q.groupBy ?? q.group;
+  if (
+    groupRaw === 'namespace' ||
+    groupRaw === 'instance' ||
+    groupRaw === 'node'
+  ) {
+    link.group = groupRaw;
+  }
+  // 选中对象：原版 selectedNodeId，本端早期链接写的是 node。
+  const selectedRaw = q.selectedNodeId ?? q.node;
+  if (typeof selectedRaw === 'string' && selectedRaw) {
+    link.selectedNodeId = selectedRaw;
+  }
+  return link;
+}
+
+/** 待应用的深链（集群 / 命名空间列表到位后校验并清空，只应用一次）。 */
+const pendingDeepLink = ref<DeepLink | null>(null);
+/** 深链是否已处理完（没处理完不回写 URL，避免把原始参数冲掉）。 */
+const deepLinkReady = ref(false);
+
+/**
+ * 应用深链里的筛选条件（在命名空间与数据源表就位后调用）。
+ *
+ * 校验口径：命名空间必须在当前集群可见集合里、数据源必须是 allSources 里的
+ * resource、关系类别必须是 RELATION_CATEGORIES 里的 id；过滤后为空则不动
+ * 当前默认值（而不是把图过滤成空白）。
+ */
+function applyDeepLink() {
+  const link = pendingDeepLink.value ?? {};
+  pendingDeepLink.value = null;
+  if (link.group) groupMode.value = link.group;
+  if (link.namespaces) {
+    const visible = new Set(namespaces.value);
+    const hit = link.namespaces.filter((ns) => visible.has(ns));
+    if (hit.length > 0) namespaceFilter.value = hit;
+  }
+  if (link.sources) {
+    const avail = new Set(allSources.value.map((s) => s.resource));
+    const hit = link.sources.filter((id) => avail.has(id));
+    if (hit.length > 0) selectedSources.value = hit;
+  }
+  if (link.relCats) {
+    const avail = new Set(RELATION_CATEGORIES.map((c) => c.id));
+    const hit = link.relCats.filter((id) => avail.has(id));
+    if (hit.length > 0) enabledCategories.value = hit;
+  }
+  // 选中对象要等布局算出节点坐标后才谈得上「存在」，先挂起。
+  if (link.selectedNodeId) pendingSelectedNodeId.value = link.selectedNodeId;
+  deepLinkReady.value = true;
+}
+
+/**
+ * 当前筛选条件对应的 query。
+ *
+ * 名字与原版对齐（clusterId / namespaces / sources / groupBy / selectedNodeId），
+ * `relCats` 是本复刻端扩展（原版该筛选不进 URL）。
+ */
+const linkQuery = computed<Record<string, string>>(() => {
+  const query: Record<string, string> = {};
+  if (clusterId.value) query.clusterId = clusterId.value;
+  if (namespaceFilter.value.length > 0) {
+    query.namespaces = namespaceFilter.value.join(',');
+  }
+  query.sources = selectedSources.value.join(',');
+  query.relCats = enabledCategories.value.join(',');
+  query.groupBy = groupMode.value;
+  if (selectedId.value) query.selectedNodeId = selectedId.value;
+  return query;
+});
+
+/** 序列化后的 query（去抖比较用，避免每点一下就写一次地址栏）。 */
+const linkSignature = computed(() => JSON.stringify(linkQuery.value));
+const linkSignatureDebounced = refDebounced(linkSignature, 400);
+
+// 筛选条件变化 → 回写 URL（replace 不新增历史记录），保持链接可分享。
+watch(linkSignatureDebounced, () => {
+  if (!deepLinkReady.value) return;
+  // 只改地址栏，不走 router：vben 按 fullPath 缓存视图，router.replace 会让
+  // 整个资源图页面重建（实测：点一下节点就触发 onMounted → 全量重新取数 →
+  // 画布空白约 5 秒且选中丢失）。这条链接只用于分享/回填，不需要路由响应。
+  const href = router.resolve({ query: linkQuery.value }).fullPath;
+  window.history.replaceState(window.history.state, '', href);
+});
+
+watch(clusterId, async (cid) => {
+  namespaceFilter.value = [];
+  await loadNamespaces(cid);
+  // 原版 Toolbar：可访问集群恰好 1 个时，选中集群的同时全选该集群命名空间。
+  if (cid && clusters.value.length === 1) {
+    namespaceFilter.value = [...namespaces.value];
+  }
+  // 「自定义资源」组要靠当前集群的 CRD 生成 ⇒ 先把源表补齐再取数。
+  await loadCRDSources(cid);
+  // 深链的命名空间 / 数据源要用上面两份列表校验，校验完才真正取数。
+  const sourcesBefore = selectedSources.value;
+  applyDeepLink();
+  // 深链改了数据源时由 watch(selectedSources) 触发取数，避免重复请求。
+  if (selectedSources.value === sourcesBefore) load();
 });
 
 watch(selectedSources, () => {
   load();
 });
 
+watch(selectedId, (id) => {
+  loadEvents(id);
+});
+
+watch(
+  () => [groups.value, groupMode.value],
+  () => {
+    if (expandAll.value === null) treeKey.value += 1;
+  },
+);
+
 onMounted(async () => {
+  pendingDeepLink.value = parseDeepLink();
+  const wanted = pendingDeepLink.value.clusterId;
   await loadClusters();
+  // clusterId 只接受集群列表里存在的值（否则选中不存在的集群 ⇒ 整图空白）；
+  // 单个集群时沿用 loadClusters 的自动选中。
+  if (wanted && clusters.value.some((c) => c.uid === wanted)) {
+    // 触发下面的 watch：loadNamespaces → 校验深链 → 取数。
+    clusterId.value = wanted;
+  }
+  // 没有任何可用集群 ⇒ 深链无从应用，允许回写（写回空 query）。
+  if (!clusterId.value) {
+    pendingDeepLink.value = null;
+    deepLinkReady.value = true;
+  }
 });
 </script>
 
 <template>
   <div class="resource-map">
-    <!-- 工具条 -->
+    <!-- 工具条（顺序对齐原版：数据源 / 集群 / 命名空间 / 分组方式 / 状态 / 关系类别 / 搜索 / 刷新） -->
     <div class="rm-toolbar">
+      <el-popover placement="bottom-start" :width="320" trigger="click">
+        <template #reference>
+          <el-button class="toolbar-select">
+            数据源
+            <el-tag class="count-tag" effect="plain" size="small" type="info">
+              {{ selectedSources.length }}
+            </el-tag>
+          </el-button>
+        </template>
+        <div class="source-picker">
+          <el-input
+            v-model="sourceKeyword"
+            clearable
+            placeholder="搜索数据源"
+            size="small"
+          />
+          <div class="picker-actions">
+            <el-button size="small" @click="selectUsableSources">
+              全选可用
+            </el-button>
+            <el-button size="small" @click="selectAllSources">全选</el-button>
+            <el-button size="small" @click="clearSources">取消全选</el-button>
+          </div>
+          <div class="picker-list">
+            <div
+              v-for="g in filteredSourceGroups"
+              :key="g.id"
+              class="picker-group"
+            >
+              <el-checkbox
+                :model-value="groupAllChecked(g)"
+                class="picker-group-title"
+                @change="(v: any) => toggleGroup(g, v)"
+              >
+                {{ g.label }}
+              </el-checkbox>
+              <el-checkbox-group v-model="selectedSources">
+                <el-checkbox
+                  v-for="s in g.sources"
+                  :key="`${g.id}:${s.resource}`"
+                  :label="s.resource"
+                >
+                  {{ s.label }}
+                </el-checkbox>
+              </el-checkbox-group>
+            </div>
+          </div>
+        </div>
+      </el-popover>
+
       <el-select v-model="clusterId" class="rm-cluster" placeholder="选择集群">
         <el-option
           v-for="c in clusters"
@@ -507,41 +1427,6 @@ onMounted(async () => {
           :label="c.name"
           :value="c.uid"
         />
-      </el-select>
-
-      <el-select
-        v-model="selectedSources"
-        class="rm-sources"
-        collapse-tags
-        collapse-tags-tooltip
-        multiple
-        placeholder="数据源"
-      >
-        <el-option
-          v-for="s in DATA_SOURCES"
-          :key="s.resource"
-          :label="s.label"
-          :value="s.resource"
-        />
-      </el-select>
-
-      <el-select
-        v-model="enabledCategories"
-        class="rm-categories"
-        collapse-tags
-        collapse-tags-tooltip
-        multiple
-        placeholder="关系类别"
-      >
-        <el-option
-          v-for="c in RELATION_CATEGORIES"
-          :key="c.id"
-          :label="c.label"
-          :value="c.id"
-        >
-          <span>{{ c.label }}</span>
-          <span class="opt-hint">{{ c.hint }}</span>
-        </el-option>
       </el-select>
 
       <el-select
@@ -555,28 +1440,73 @@ onMounted(async () => {
         <el-option v-for="ns in namespaces" :key="ns" :label="ns" :value="ns" />
       </el-select>
 
+      <el-select v-model="groupMode" class="rm-group" placeholder="分组方式">
+        <el-option label="命名空间" value="namespace" />
+        <el-option label="实例" value="instance" />
+        <el-option label="节点" value="node" />
+      </el-select>
+
+      <el-select
+        v-model="statusFilter"
+        class="rm-status"
+        clearable
+        multiple
+        placeholder="状态"
+      >
+        <el-option label="正常" value="success" />
+        <el-option label="警告" value="warning" />
+        <el-option label="错误" value="error" />
+      </el-select>
+
+      <el-popover placement="bottom-start" :width="300" trigger="click">
+        <template #reference>
+          <el-button class="toolbar-select">
+            关系类别
+            <el-tag class="count-tag" effect="plain" size="small" type="info">
+              {{ enabledCategories.length }}/{{ RELATION_CATEGORIES.length }}
+            </el-tag>
+          </el-button>
+        </template>
+        <div class="relation-picker">
+          <div class="picker-actions">
+            <el-button link size="small" @click="selectAllCategories">
+              全选
+            </el-button>
+            <el-button link size="small" @click="clearCategories">
+              全不选
+            </el-button>
+          </div>
+          <el-checkbox-group v-model="enabledCategories" class="picker-list">
+            <el-checkbox
+              v-for="c in RELATION_CATEGORIES"
+              :key="c.id"
+              :label="c.id"
+            >
+              {{ c.label }}
+            </el-checkbox>
+          </el-checkbox-group>
+        </div>
+      </el-popover>
+
       <el-input
         v-model="keyword"
         class="rm-keyword"
         clearable
-        placeholder="按名称过滤"
+        placeholder="搜索数据源"
       />
 
-      <el-checkbox v-model="showEdgeLabels" class="rm-toggle">
-        边标签
-      </el-checkbox>
-
-      <el-button type="primary" :loading="loading" @click="load">
-        刷新
+      <el-button
+        v-if="graphSize > 0 && graphSize < 50"
+        :type="expandAll ? 'primary' : 'default'"
+        @click="toggleExpandAll"
+      >
+        {{ expandAll ? '全部折叠' : '全部展开' }}
       </el-button>
 
-      <span class="rm-stats">
-        对象 {{ visibleNodes.length }} · 关系 {{ visibleEdges.length }} · 渲染
-        {{ layout.nodes.length
-        }}<template v-if="omittedCount > 0">
-          （已裁剪 {{ omittedCount }}）</template
-        >
-      </span>
+      <div class="toolbar-right">
+        <el-tag v-if="loading" size="small" type="info">加载中...</el-tag>
+        <el-button @click="load">刷新</el-button>
+      </div>
     </div>
 
     <el-alert
@@ -589,11 +1519,19 @@ onMounted(async () => {
     />
 
     <div class="rm-body">
-      <!-- 左：命名空间分组树 -->
+      <!-- 左：分组树 -->
       <aside class="rm-tree-pane">
         <div class="pane-title">
           资源分组
-          <span class="pane-hint">按命名空间</span>
+          <span class="pane-hint">
+            {{
+              groupMode === 'instance'
+                ? '按实例'
+                : groupMode === 'node'
+                  ? '按节点'
+                  : '按命名空间'
+            }}
+          </span>
         </div>
         <el-tree
           :key="treeKey"
@@ -606,6 +1544,7 @@ onMounted(async () => {
         >
           <template #default="{ data }">
             <div class="tree-row">
+              <i class="status-dot" :class="data.status"></i>
               <span class="tree-label" :class="{ 'is-group': data.isGroup }">
                 {{ data.label }}
               </span>
@@ -623,7 +1562,7 @@ onMounted(async () => {
           </template>
         </el-tree>
         <div v-if="!loading && treeData.length === 0" class="rm-empty">
-          暂无资源数据
+          当前选择范围下没有资源
         </div>
       </aside>
 
@@ -639,6 +1578,21 @@ onMounted(async () => {
           @wheel.prevent="onWheel"
         >
           <g :transform="canvasTransform">
+            <!-- 分组容器（ELK 复合布局；在边与节点之下，不参与选中） -->
+            <g v-for="g in layout.groups" :key="g.id" class="rm-group-box">
+              <rect
+                class="group-box"
+                :height="g.h"
+                rx="10"
+                :width="g.w"
+                :x="g.x"
+                :y="g.y"
+              />
+              <text class="group-label" :x="g.x + 14" :y="g.y + 20">
+                {{ g.label }} · {{ g.count }}
+              </text>
+            </g>
+
             <g
               v-for="e in layout.edges"
               :key="e.id"
@@ -661,9 +1615,10 @@ onMounted(async () => {
               :key="n.id"
               class="rm-node"
               :class="[
-                n.tone,
+                nodeStatus(n.id),
                 {
                   'is-dim': isNodeDim(n.id),
+                  'is-hit': searchHitIds.has(n.id),
                   'is-selected': n.id === selectedId,
                 },
               ]"
@@ -688,18 +1643,21 @@ onMounted(async () => {
           </g>
         </svg>
 
+        <div v-if="layoutPending && !loading" class="rm-layouting">布局中…</div>
+
         <div v-if="omittedCount > 0" class="rm-omitted">
           对象较多，画布只渲染关联度最高的 {{ layout.nodes.length }} 个（另有
           {{ omittedCount }} 个未渲染）；可用名称过滤或减少数据源缩小范围。
         </div>
 
         <div class="rm-legend">
-          <span class="legend-item"><i class="dot workload"></i>工作负载</span>
-          <span class="legend-item"><i class="dot pod"></i>Pod</span>
-          <span class="legend-item"><i class="dot service"></i>服务</span>
-          <span class="legend-item"><i class="dot config"></i>配置</span>
-          <span class="legend-item"><i class="dot storage"></i>存储</span>
-          <span class="legend-item"><i class="dot other"></i>其他</span>
+          <span class="legend-item"
+            ><i class="status-dot success"></i>正常</span
+          >
+          <span class="legend-item"
+            ><i class="status-dot warning"></i>警告</span
+          >
+          <span class="legend-item"><i class="status-dot error"></i>错误</span>
           <span
             v-if="visibleEdges.length > EDGE_LABEL_LIMIT"
             class="legend-hint"
@@ -708,10 +1666,37 @@ onMounted(async () => {
           </span>
         </div>
 
-        <div class="rm-zoom">
-          <el-button size="small" @click="zoomBy(1.2)">放大</el-button>
-          <el-button size="small" @click="zoomBy(1 / 1.2)">缩小</el-button>
-          <el-button size="small" @click="resetView">重置</el-button>
+        <!-- 缩略图（对齐原版 150×100） -->
+        <svg class="rm-minimap" height="100" viewBox="0 0 150 100" width="150">
+          <title>Vue Flow mini map</title>
+          <rect
+            v-for="r in minimap"
+            :key="r.id"
+            class="minimap-node"
+            :class="r.st"
+            :height="r.h"
+            rx="1"
+            :width="r.w"
+            :x="r.x"
+            :y="r.y"
+          />
+        </svg>
+
+        <div class="rm-controls">
+          <el-button size="small" title="适应屏幕" @click="onFitToScreenClick">
+            适应屏幕
+          </el-button>
+          <el-button size="small" title="缩放至 100%" @click="zoom100">
+            100%
+          </el-button>
+          <el-button
+            :disabled="searchHits.length === 0"
+            size="small"
+            title="居中到搜索结果"
+            @click="centerOnResults"
+          >
+            居中
+          </el-button>
           <span class="zoom-value">{{ Math.round(zoom * 100) }}%</span>
         </div>
 
@@ -719,55 +1704,118 @@ onMounted(async () => {
           v-if="!loading && layout.nodes.length === 0"
           class="rm-empty rm-empty-canvas"
         >
-          暂无资源数据
+          {{
+            clusterId ? '当前选择范围下没有资源' : '请选择集群以查看资源全景图'
+          }}
         </div>
       </section>
     </div>
 
-    <!-- 对象详情抽屉 -->
-    <el-drawer
-      v-model="drawerVisible"
-      :size="560"
-      destroy-on-close
-      title="对象详情"
-    >
-      <div v-if="selectedNode" class="rm-detail">
-        <div class="detail-head">
-          <span class="detail-kind">{{ selectedNode.kind }}</span>
-          <span class="detail-name">{{ selectedNode.label }}</span>
-          <span class="detail-ns">{{
-            selectedNode.namespace || '集群级'
-          }}</span>
+    <!-- 对象详情抽屉（元数据 / 状态 / YAML / 相关） -->
+    <el-drawer v-model="drawerVisible" :size="600" destroy-on-close>
+      <template #header>
+        <div class="drawer-head">
+          <div class="drawer-title">
+            <span class="drawer-kind">{{ selectedNode?.kind }}</span>
+            <span class="drawer-name">{{ selectedNode?.label }}</span>
+            <i class="status-dot" :class="selectedStatus"></i>
+          </div>
+          <div v-if="selectedNode" class="drawer-sub">
+            {{ selectedNode.namespace || '集群级' }} · {{ selectedNode.kind }}
+          </div>
         </div>
+      </template>
 
-        <el-tabs v-model="detailTab">
-          <el-tab-pane label="概览" name="overview">
-            <DetailPanel :rows="detailRows" />
-            <div class="rel-title">
-              关联关系（{{ selectedRelations.length }}）
-            </div>
-            <div v-if="selectedRelations.length === 0" class="rel-empty">
-              无关联关系
-            </div>
-            <ul v-else class="rel-list">
-              <li
-                v-for="r in selectedRelations"
-                :key="r.key"
-                class="rel-item"
-                @click="selectNode(r.otherId)"
+      <el-tabs v-model="detailTab">
+        <el-tab-pane label="元数据" name="meta">
+          <DetailPanel :rows="metaRows" />
+        </el-tab-pane>
+
+        <el-tab-pane label="状态" name="status">
+          <div class="sec-title">最近事件</div>
+          <div v-if="eventsLoading" class="rel-empty">加载中...</div>
+          <div v-else-if="events.length === 0" class="rel-empty">暂无事件</div>
+          <ul v-else class="event-list">
+            <li
+              v-for="e in events"
+              :key="e?.id ?? e?.data?.metadata?.uid"
+              class="event-item"
+            >
+              <span
+                class="event-type"
+                :class="e?.data?.type === 'Warning' ? 'warning' : 'normal'"
               >
-                <span class="rel-dir">{{ r.outbound ? '→' : '←' }}</span>
-                <span class="rel-label">{{ r.label }}</span>
-                <span class="rel-name">{{ r.name }}</span>
-                <span class="rel-sub">{{ r.sub }}</span>
-              </li>
-            </ul>
-          </el-tab-pane>
-          <el-tab-pane label="YAML" name="yaml">
-            <pre class="rm-yaml">{{ selectedYaml }}</pre>
-          </el-tab-pane>
-        </el-tabs>
-      </div>
+                {{ e?.data?.type ?? 'Normal' }}
+              </span>
+              <span class="event-age">
+                {{
+                  ageText(
+                    e?.data?.lastTimestamp ??
+                      e?.data?.metadata?.creationTimestamp,
+                  )
+                }}
+              </span>
+              <div class="event-msg">{{ e?.data?.message }}</div>
+            </li>
+          </ul>
+
+          <template v-if="kindDetails.length > 0">
+            <div class="sec-title">对象信息</div>
+            <DetailPanel :rows="kindDetails" />
+          </template>
+        </el-tab-pane>
+
+        <el-tab-pane label="YAML" name="yaml">
+          <pre class="rm-yaml">{{ selectedYaml }}</pre>
+        </el-tab-pane>
+
+        <el-tab-pane
+          :label="`相关 (${relatedIn.length + relatedOut.length})`"
+          name="related"
+        >
+          <template v-if="relatedIn.length === 0 && relatedOut.length === 0">
+            <div class="rel-empty">没有相关资源</div>
+          </template>
+          <template v-else>
+            <template v-if="relatedIn.length > 0">
+              <div class="sec-title">
+                上游 <span class="sec-hint">指向当前对象</span>
+              </div>
+              <ul class="rel-list">
+                <li
+                  v-for="r in relatedIn"
+                  :key="r.key"
+                  class="rel-item"
+                  @click="selectNode(r.otherId)"
+                >
+                  <span class="rel-dir">入</span>
+                  <span class="rel-label">{{ r.label }}</span>
+                  <span class="rel-name">{{ r.name }}</span>
+                  <span class="rel-sub">{{ r.sub }}</span>
+                </li>
+              </ul>
+            </template>
+            <template v-if="relatedOut.length > 0">
+              <div class="sec-title">
+                下游 <span class="sec-hint">当前对象指向</span>
+              </div>
+              <ul class="rel-list">
+                <li
+                  v-for="r in relatedOut"
+                  :key="r.key"
+                  class="rel-item"
+                  @click="selectNode(r.otherId)"
+                >
+                  <span class="rel-dir">出</span>
+                  <span class="rel-label">{{ r.label }}</span>
+                  <span class="rel-name">{{ r.name }}</span>
+                  <span class="rel-sub">{{ r.sub }}</span>
+                </li>
+              </ul>
+            </template>
+          </template>
+        </el-tab-pane>
+      </el-tabs>
     </el-drawer>
   </div>
 </template>
@@ -780,6 +1828,7 @@ onMounted(async () => {
   overflow: hidden;
 }
 
+/* --- 工具条 --- */
 .rm-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -790,36 +1839,86 @@ onMounted(async () => {
   border-bottom: 1px solid var(--el-border-color-light);
 }
 
+.toolbar-select {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.count-tag {
+  margin-left: 2px;
+}
+
 .rm-cluster {
-  width: 200px;
-}
-
-.rm-sources {
-  width: 260px;
-}
-
-.rm-categories {
-  width: 220px;
+  width: 180px;
 }
 
 .rm-namespaces {
   width: 200px;
 }
 
+.rm-group,
+.rm-status {
+  width: 140px;
+}
+
 .rm-keyword {
   width: 180px;
 }
 
-.rm-stats {
+.toolbar-right {
+  display: flex;
+  gap: 8px;
+  align-items: center;
   margin-left: auto;
-  font-size: 13px;
+}
+
+.source-picker,
+.relation-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.picker-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 320px;
+  overflow: auto;
+}
+
+/* 数据源分组（原版 8 类目：工作负载 / 存储 / 网络 / … / 自定义资源） */
+.picker-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.picker-group-title {
+  margin-top: 2px;
+  margin-right: 0;
+  font-size: 12px;
+  font-weight: 600;
   color: var(--el-text-color-secondary);
+}
+
+.picker-group .el-checkbox {
+  margin-right: 0;
+  margin-left: 8px;
 }
 
 .rm-error {
   margin: 8px 12px;
 }
 
+/* --- 主体 --- */
 .rm-body {
   display: flex;
   flex: 1;
@@ -900,6 +1999,25 @@ onMounted(async () => {
   border-radius: 3px;
 }
 
+/* --- 状态点 --- */
+.status-dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  background: var(--el-color-success);
+  border-radius: 50%;
+}
+
+.status-dot.warning {
+  background: var(--el-color-warning);
+}
+
+.status-dot.error {
+  background: var(--el-color-danger);
+}
+
+/* --- 画布 --- */
 .rm-canvas-pane {
   position: relative;
   flex: 1;
@@ -921,7 +2039,6 @@ onMounted(async () => {
   cursor: grabbing;
 }
 
-/* --- 边 --- */
 .edge-path {
   fill: none;
   stroke: var(--el-border-color-dark);
@@ -973,34 +2090,19 @@ onMounted(async () => {
   paint-order: stroke fill;
 }
 
-/* --- 节点 --- */
+/* --- 节点（按健康状态着色，对齐原版 primary / warning / danger） --- */
 .node-box {
-  fill: var(--el-fill-color-light);
-  stroke: var(--el-border-color);
+  fill: var(--el-color-primary-light-9);
+  stroke: var(--el-color-primary);
   stroke-width: 1;
 }
 
-.rm-node.workload .node-box {
-  fill: var(--el-color-primary-light-9);
-  stroke: var(--el-color-primary);
-}
-
-.rm-node.pod .node-box {
-  fill: var(--el-color-success-light-9);
-  stroke: var(--el-color-success);
-}
-
-.rm-node.service .node-box {
-  fill: var(--el-color-info-light-9);
-  stroke: var(--el-color-info);
-}
-
-.rm-node.config .node-box {
+.rm-node.warning .node-box {
   fill: var(--el-color-warning-light-9);
   stroke: var(--el-color-warning);
 }
 
-.rm-node.storage .node-box {
+.rm-node.error .node-box {
   fill: var(--el-color-danger-light-9);
   stroke: var(--el-color-danger);
 }
@@ -1017,6 +2119,12 @@ onMounted(async () => {
   opacity: 0.25;
 }
 
+/* 搜索命中：描边加粗 + 高亮色（原版是命中高亮、非命中淡化）。 */
+.rm-node.is-hit .node-box {
+  stroke: var(--el-color-primary);
+  stroke-width: 2.4;
+}
+
 .node-kind {
   font-size: 10px;
   fill: var(--el-text-color-secondary);
@@ -1025,6 +2133,37 @@ onMounted(async () => {
 .node-name {
   font-size: 12px;
   fill: var(--el-text-color-primary);
+}
+
+/* --- 分组容器（ELK 复合布局；不参与点击，画在边与节点之下） --- */
+/* 注意：不要用 .rm-group —— 工具条的「分组方式」el-select 已占用该 class。 */
+.rm-group-box {
+  pointer-events: none;
+}
+
+.group-box {
+  fill: var(--el-fill-color-lighter);
+  stroke: var(--el-border-color-light);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+}
+
+.group-label {
+  font-size: 12px;
+  font-weight: 600;
+  fill: var(--el-text-color-secondary);
+}
+
+.rm-layouting {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 4px 10px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  background: var(--el-bg-color-overlay);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
 }
 
 /* --- 画布浮层 --- */
@@ -1048,46 +2187,46 @@ onMounted(async () => {
   align-items: center;
 }
 
-.dot {
-  width: 10px;
-  height: 10px;
-  border: 1px solid var(--el-border-color);
-  border-radius: 2px;
+.legend-hint {
+  color: var(--el-text-color-secondary);
 }
 
-.dot.workload {
-  background: var(--el-color-primary-light-9);
-  border-color: var(--el-color-primary);
-}
-
-.dot.pod {
-  background: var(--el-color-success-light-9);
-  border-color: var(--el-color-success);
-}
-
-.dot.service {
-  background: var(--el-color-info-light-9);
-  border-color: var(--el-color-info);
-}
-
-.dot.config {
-  background: var(--el-color-warning-light-9);
-  border-color: var(--el-color-warning);
-}
-
-.dot.storage {
-  background: var(--el-color-danger-light-9);
-  border-color: var(--el-color-danger);
-}
-
-.rm-zoom {
+/* --- 缩略图（对齐原版 150×100） --- */
+.rm-minimap {
   position: absolute;
-  top: 10px;
   right: 10px;
+  bottom: 10px;
+  z-index: 5;
+  background: var(--el-bg-color-overlay);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+}
+
+.minimap-node {
+  fill: var(--el-color-primary-light-5);
+  stroke: transparent;
+  stroke-width: 1;
+}
+
+.minimap-node.warning {
+  fill: var(--el-color-warning-light-5);
+}
+
+.minimap-node.error {
+  fill: var(--el-color-danger-light-5);
+}
+
+/* --- 画布控件 --- */
+.rm-controls {
+  position: absolute;
+  right: 10px;
+  bottom: 120px;
+  z-index: 5;
   display: flex;
+  flex-direction: column;
   gap: 6px;
-  align-items: center;
-  padding: 6px 8px;
+  align-items: stretch;
+  padding: 6px;
   background: var(--el-bg-color-overlay);
   border: 1px solid var(--el-border-color-lighter);
   border-radius: 6px;
@@ -1096,6 +2235,7 @@ onMounted(async () => {
 .zoom-value {
   font-size: 12px;
   color: var(--el-text-color-secondary);
+  text-align: center;
 }
 
 .rm-omitted {
@@ -1109,10 +2249,6 @@ onMounted(async () => {
   background: var(--el-color-warning-light-9);
   border: 1px solid var(--el-color-warning-light-7);
   border-radius: 6px;
-}
-
-.legend-hint {
-  color: var(--el-text-color-secondary);
 }
 
 .rm-empty {
@@ -1129,18 +2265,19 @@ onMounted(async () => {
 }
 
 /* --- 详情抽屉 --- */
-.rm-detail {
-  padding: 0 4px;
+.drawer-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
-.detail-head {
+.drawer-title {
   display: flex;
   gap: 8px;
-  align-items: baseline;
-  margin-bottom: 8px;
+  align-items: center;
 }
 
-.detail-kind {
+.drawer-kind {
   padding: 1px 8px;
   font-size: 12px;
   color: var(--el-color-primary);
@@ -1148,19 +2285,26 @@ onMounted(async () => {
   border-radius: 4px;
 }
 
-.detail-name {
+.drawer-name {
   font-size: 15px;
   font-weight: 600;
 }
 
-.detail-ns {
+.drawer-sub {
   font-size: 12px;
   color: var(--el-text-color-secondary);
 }
 
-.rel-title {
+.sec-title {
   margin: 16px 0 8px;
   font-weight: 600;
+}
+
+.sec-hint {
+  margin-left: 6px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--el-text-color-secondary);
 }
 
 .rel-empty {
@@ -1206,6 +2350,40 @@ onMounted(async () => {
   color: var(--el-text-color-secondary);
 }
 
+.event-list {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.event-item {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.event-type {
+  margin-right: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.event-type.warning {
+  color: var(--el-color-warning);
+}
+
+.event-age {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.event-msg {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+  word-break: break-all;
+}
+
 .rm-yaml {
   max-height: 60vh;
   padding: 12px;
@@ -1216,11 +2394,5 @@ onMounted(async () => {
   white-space: pre-wrap;
   background: var(--el-fill-color-lighter);
   border-radius: 6px;
-}
-
-.opt-hint {
-  margin-left: 10px;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
 }
 </style>

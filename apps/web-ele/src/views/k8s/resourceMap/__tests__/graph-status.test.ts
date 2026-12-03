@@ -1,0 +1,199 @@
+import type { GraphEdge, GraphNode } from '../graph';
+
+import { describe, expect, it } from 'vitest';
+
+import {
+  expandByContext,
+  groupByInstance,
+  groupByMode,
+  groupByNamespace,
+  groupByNode,
+} from '../graph';
+import { objectStatus } from '../status';
+
+/** 造一个对象节点（只填分组/状态用到的字段）。 */
+function node(
+  id: string,
+  kind: string,
+  name: string,
+  namespace: string,
+  extra: Record<string, any> = {},
+): GraphNode {
+  return {
+    clusterId: 'c1',
+    id,
+    kind,
+    kubeObject: {
+      kind,
+      metadata: {
+        labels: extra.labels ?? {},
+        name,
+        namespace,
+        ownerReferences: extra.ownerReferences ?? [],
+        uid: id,
+      },
+      spec: extra.spec ?? {},
+      status: extra.status ?? {},
+    },
+    label: name,
+    namespace,
+    sourceId: kind.toLowerCase(),
+    subtitle: namespace ? `${kind} / ${namespace}` : kind,
+    weight: 500,
+  } as GraphNode;
+}
+
+/** 造一条关系边。 */
+function edge(source: string, target: string): GraphEdge {
+  return {
+    category: 'owner',
+    id: `${source}->${target}`,
+    label: 'owner',
+    source,
+    target,
+  };
+}
+
+describe('objectStatus（对齐原版 正常/警告/错误）', () => {
+  it('pod：CrashLoopBackOff ⇒ 错误', () => {
+    const pod = node('p1', 'Pod', 'web-1', 'ns', {
+      status: {
+        containerStatuses: [
+          { ready: false, state: { waiting: { reason: 'CrashLoopBackOff' } } },
+        ],
+        phase: 'Running',
+      },
+    });
+    expect(objectStatus(pod.kubeObject)).toBe('error');
+  });
+
+  it('pod：Running 且容器全部 Ready ⇒ 正常', () => {
+    const pod = node('p2', 'Pod', 'web-2', 'ns', {
+      status: {
+        containerStatuses: [{ ready: true, state: { running: {} } }],
+        phase: 'Running',
+      },
+    });
+    expect(objectStatus(pod.kubeObject)).toBe('success');
+  });
+
+  it('pod：Pending ⇒ 警告', () => {
+    const pod = node('p3', 'Pod', 'web-3', 'ns', {
+      status: { phase: 'Pending' },
+    });
+    expect(objectStatus(pod.kubeObject)).toBe('warning');
+  });
+
+  it('deployment：期望 1 就绪 0 ⇒ 错误；1/2 ⇒ 警告；1/1 ⇒ 正常', () => {
+    const zero = node('d1', 'Deployment', 'a', 'ns', {
+      spec: { replicas: 1 },
+      status: { readyReplicas: 0 },
+    });
+    const half = node('d2', 'Deployment', 'b', 'ns', {
+      spec: { replicas: 2 },
+      status: { readyReplicas: 1 },
+    });
+    const full = node('d3', 'Deployment', 'c', 'ns', {
+      spec: { replicas: 1 },
+      status: { readyReplicas: 1 },
+    });
+    expect(objectStatus(zero.kubeObject)).toBe('error');
+    expect(objectStatus(half.kubeObject)).toBe('warning');
+    expect(objectStatus(full.kubeObject)).toBe('success');
+  });
+
+  it('pVC：Pending ⇒ 警告，Bound ⇒ 正常', () => {
+    const pending = node('v1', 'PersistentVolumeClaim', 'pvc-1', 'ns', {
+      status: { phase: 'Pending' },
+    });
+    const bound = node('v2', 'PersistentVolumeClaim', 'pvc-2', 'ns', {
+      status: { phase: 'Bound' },
+    });
+    expect(objectStatus(pending.kubeObject)).toBe('warning');
+    expect(objectStatus(bound.kubeObject)).toBe('success');
+  });
+});
+
+describe('groupByMode（原版「分组方式」）', () => {
+  const rs = node('rs1', 'ReplicaSet', 'web-5d8f9c7b6', 'shop', {
+    ownerReferences: [{ name: 'web', uid: 'dep1' }],
+  });
+  const pod = node('p1', 'Pod', 'web-5d8f9c7b6-abcde', 'shop', {
+    labels: { app: 'web' },
+    spec: { nodeName: 'node-1' },
+    status: { phase: 'Running' },
+  });
+  const secret = node('s1', 'Secret', 'web-secret', 'shop');
+  const dep = node('dep1', 'Deployment', 'web', 'shop', {
+    labels: { app: 'web' },
+    spec: { replicas: 1 },
+    status: { readyReplicas: 1 },
+  });
+  const nodes = [dep, rs, pod, secret];
+  const edges = [edge('p1', 'rs1'), edge('rs1', 'dep1')];
+
+  it('按命名空间：一个 shop 组，含 4 个对象', () => {
+    const groups = groupByNamespace(nodes, edges);
+    expect(groups).toHaveLength(1);
+    expect(groups[0]?.label).toBe('shop');
+    const count = (g: GraphNode): number =>
+      g.nodes?.reduce((sum, c) => sum + count(c), 0) ?? 1;
+    if (!groups[0]) throw new Error('missing namespace group');
+    expect(count(groups[0])).toBe(4);
+  });
+
+  it('按实例：标签 app 相同的对象归到 web，无实例标签的归到（无实例）', () => {
+    const groups = groupByInstance(nodes, edges);
+    const byLabel = new Map(groups.map((g) => [g.label, g]));
+    expect(byLabel.get('web')?.groupSubtitle).toBe('实例');
+    expect((byLabel.get('web')?.nodes ?? []).length).toBe(3);
+    expect((byLabel.get('（无实例）')?.nodes ?? []).length).toBe(1);
+  });
+
+  it('按节点：Pod 及其 owner 链归到 node-1，未绑定节点的 Secret 挂顶层', () => {
+    const groups = groupByNode(nodes, edges);
+    const byLabel = new Map(groups.map((g) => [g.label, g]));
+    expect(byLabel.get('node-1')?.groupSubtitle).toBe('节点');
+    const members = (byLabel.get('node-1')?.nodes ?? []).length;
+    expect(members).toBe(3);
+    expect(byLabel.has('web-secret')).toBe(true);
+  });
+
+  it('groupByMode 分发：未知口径回落到命名空间', () => {
+    const groups = groupByMode(nodes, edges, 'namespace');
+    expect(groups[0]?.groupSubtitle).toBe('命名空间');
+  });
+});
+
+describe('expandByContext（状态过滤保留连通上下文）', () => {
+  it('种子节点所在连通分量整块保留，孤立的无关节点被裁掉', () => {
+    const a = node('a', 'Pod', 'a', 'ns');
+    const b = node('b', 'ReplicaSet', 'b', 'ns');
+    const c = node('c', 'Deployment', 'c', 'ns');
+    const d = node('d', 'ConfigMap', 'd', 'ns');
+    const edges = [edge('a', 'b'), edge('b', 'c')];
+    const out = expandByContext([a, b, c, d], edges, new Set(['a'])).map(
+      (n) => n.id,
+    );
+    expect(out.toSorted()).toEqual(['a', 'b', 'c']);
+  });
+
+  it('多个种子落在不同连通分量时取并集', () => {
+    const a = node('a', 'Pod', 'a', 'ns');
+    const b = node('b', 'ReplicaSet', 'b', 'ns');
+    const c = node('c', 'Pod', 'c', 'ns');
+    const d = node('d', 'Secret', 'd', 'ns');
+    const edges = [edge('a', 'b'), edge('c', 'd')];
+    const out = expandByContext([a, b, c, d], edges, new Set(['a', 'c'])).map(
+      (n) => n.id,
+    );
+    expect(out.toSorted()).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  it('没有种子时返回空集；指向集合外的边不影响结果', () => {
+    const a = node('a', 'Pod', 'a', 'ns');
+    expect(expandByContext([a], [edge('a', 'x')], new Set())).toEqual([]);
+    const out = expandByContext([a], [edge('a', 'x')], new Set(['a']));
+    expect(out.map((n) => n.id)).toEqual(['a']);
+  });
+});

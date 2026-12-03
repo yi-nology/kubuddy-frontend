@@ -131,169 +131,225 @@ export interface DataSource {
   resource: string;
   /** apiVersion（直连兜底时用）。 */
   apiVersion: string;
-  /** 中文名。 */
+  /** 展示名（对齐原版 i18n：Pod 显示「容器组」、PVC 显示「PVC」）。 */
   label: string;
   /** 是否命名空间级。 */
   namespaced: boolean;
   /** 是否默认勾选。 */
   defaultChecked: boolean;
+  /** 由 CRD 动态生成的源（原版「自定义资源」组）。 */
+  dynamicCR?: boolean;
 }
 
-/* ------------------------------------------------------------------ */
-/* 数据源                                                              */
-/* ------------------------------------------------------------------ */
+/** 数据源分组（对齐原版 resourceMapSources 的 8 个类目）。 */
+export interface DataSourceGroup {
+  /** 分组是否默认启用（仅展示用；勾选粒度仍是单个源）。 */
+  defaultEnabled: boolean;
+  /** 分组 id（workloads / storage / …）。 */
+  id: string;
+  /** 分组名。 */
+  label: string;
+  /** 组内数据源。 */
+  sources: DataSource[];
+}
+
+/** 目录表一行：[resource, label, apiVersion, namespaced, defaultChecked]。 */
+type SourceRow = [
+  resource: string,
+  label: string,
+  apiVersion: string,
+  namespaced: boolean,
+  defaultChecked: boolean,
+];
 
 /**
- * 可选数据源。
+ * 数据源目录。
  *
- * 前 10 个是旧前端默认启用的源；其余为可选补充（默认不勾选）。
+ * 逐项照抄 Kuboard v4.3.7.1 的 `resourceMapSources` 表（8 个分组、项内顺序、
+ * apiVersion 与 namespaced 标志全按原版），apiGroup 由 apiVersion 前缀推导
+ * （`v1` ⇒ 核心组空串）。这样「数据源」弹层的分组、条目与默认勾选与原版一一
+ * 对应：默认仍是旧的 10 项（容器组 / Deployment / StatefulSet / DaemonSet /
+ * ReplicaSet / PVC / Service / Ingress / ConfigMap / Secret），顺序也一致。
  */
-export const DATA_SOURCES: DataSource[] = [
+const SOURCE_TABLE: Array<{
+  defaultEnabled: boolean;
+  id: string;
+  label: string;
+  rows: SourceRow[];
+}> = [
   {
-    apiGroup: '',
-    apiVersion: 'v1',
-    defaultChecked: true,
-    label: 'Pod',
-    namespaced: true,
-    resource: 'pods',
+    id: 'workloads',
+    label: '工作负载',
+    defaultEnabled: true,
+    rows: [
+      ['pods', '容器组', 'v1', true, true],
+      ['deployments', 'Deployment', 'apps/v1', true, true],
+      ['statefulsets', 'StatefulSet', 'apps/v1', true, true],
+      ['daemonsets', 'DaemonSet', 'apps/v1', true, true],
+      ['replicasets', 'ReplicaSet', 'apps/v1', true, true],
+      ['jobs', 'Job', 'batch/v1', true, false],
+      ['cronjobs', 'CronJob', 'batch/v1', true, false],
+      ['jobsets', 'JobSet', 'jobset.x-k8s.io/v1', true, false],
+    ],
   },
   {
-    apiGroup: 'apps',
-    apiVersion: 'apps/v1',
-    defaultChecked: true,
-    label: 'Deployment',
-    namespaced: true,
-    resource: 'deployments',
+    id: 'storage',
+    label: '存储',
+    defaultEnabled: true,
+    rows: [
+      ['persistentvolumeclaims', 'PVC', 'v1', true, true],
+      ['persistentvolumes', 'PV', 'v1', false, false],
+      ['storageclasses', 'StorageClass', 'storage.k8s.io/v1', false, false],
+      ['csidrivers', 'CSIDriver', 'storage.k8s.io/v1', false, false],
+      ['csinodes', 'CSINode', 'storage.k8s.io/v1', false, false],
+      ['volumeattachments', 'VolumeAttachment', 'storage.k8s.io/v1', false, false],
+    ],
   },
   {
-    apiGroup: 'apps',
-    apiVersion: 'apps/v1',
-    defaultChecked: true,
-    label: 'StatefulSet',
-    namespaced: true,
-    resource: 'statefulsets',
+    id: 'network',
+    label: '网络',
+    defaultEnabled: true,
+    rows: [
+      ['services', 'Service', 'v1', true, true],
+      ['endpoints', 'Endpoints', 'v1', true, false],
+      ['endpointslices', 'EndpointSlice', 'discovery.k8s.io/v1', true, false],
+      ['ingresses', 'Ingress', 'networking.k8s.io/v1', true, true],
+      ['ingressclasses', 'IngressClass', 'networking.k8s.io/v1', false, false],
+      ['networkpolicies', 'NetworkPolicy', 'networking.k8s.io/v1', true, false],
+    ],
   },
   {
-    apiGroup: 'apps',
-    apiVersion: 'apps/v1',
-    defaultChecked: true,
-    label: 'DaemonSet',
-    namespaced: true,
-    resource: 'daemonsets',
+    id: 'security',
+    label: '安全',
+    defaultEnabled: false,
+    rows: [
+      ['serviceaccounts', 'ServiceAccount', 'v1', true, false],
+      ['roles', 'Role', 'rbac.authorization.k8s.io/v1', true, false],
+      ['rolebindings', 'RoleBinding', 'rbac.authorization.k8s.io/v1', true, false],
+      ['clusterroles', 'ClusterRole', 'rbac.authorization.k8s.io/v1', false, false],
+      ['clusterrolebindings', 'ClusterRoleBinding', 'rbac.authorization.k8s.io/v1', false, false],
+    ],
   },
   {
-    apiGroup: 'apps',
-    apiVersion: 'apps/v1',
-    defaultChecked: true,
-    label: 'ReplicaSet',
-    namespaced: true,
-    resource: 'replicasets',
+    id: 'configuration',
+    label: '配置',
+    defaultEnabled: true,
+    rows: [
+      ['configmaps', 'ConfigMap', 'v1', true, true],
+      ['secrets', 'Secret', 'v1', true, true],
+      ['horizontalpodautoscalers', 'HPA', 'autoscaling/v2', true, false],
+      ['verticalpodautoscalers', 'VPA', 'autoscaling.k8s.io/v1', true, false],
+      ['poddisruptionbudgets', 'PDB', 'policy/v1', true, false],
+      ['resourcequotas', 'ResourceQuota', 'v1', true, false],
+      ['limitranges', 'LimitRange', 'v1', true, false],
+      ['priorityclasses', 'PriorityClass', 'scheduling.k8s.io/v1', false, false],
+      ['runtimeclasses', 'RuntimeClass', 'node.k8s.io/v1', false, false],
+      ['leases', 'Lease', 'coordination.k8s.io/v1', false, false],
+    ],
   },
   {
-    apiGroup: '',
-    apiVersion: 'v1',
-    defaultChecked: true,
-    label: 'PersistentVolumeClaim',
-    namespaced: true,
-    resource: 'persistentvolumeclaims',
+    id: 'cluster',
+    label: '集群',
+    defaultEnabled: false,
+    rows: [
+      ['nodes', '节点', 'v1', false, false],
+      ['namespaces', '名称空间', 'v1', false, false],
+      ['events', '事件', 'v1', true, false],
+    ],
   },
   {
-    apiGroup: '',
-    apiVersion: 'v1',
-    defaultChecked: true,
-    label: 'Service',
-    namespaced: true,
-    resource: 'services',
+    id: 'gateway-beta',
+    label: 'Gateway (Beta)',
+    defaultEnabled: false,
+    rows: [
+      ['gatewayclasses', 'GatewayClass', 'gateway.networking.k8s.io/v1', false, false],
+      ['gateways', 'Gateway', 'gateway.networking.k8s.io/v1', true, false],
+      ['httproutes', 'HTTPRoute', 'gateway.networking.k8s.io/v1', true, false],
+      ['grpcroutes', 'GRPCRoute', 'gateway.networking.k8s.io/v1', true, false],
+      ['tcproutes', 'TCPRoute', 'gateway.networking.k8s.io/v1', true, false],
+      ['tlsroutes', 'TLSRoute', 'gateway.networking.k8s.io/v1', true, false],
+      ['udproutes', 'UDPRoute', 'gateway.networking.k8s.io/v1', true, false],
+      ['referencegrants', 'ReferenceGrant', 'gateway.networking.k8s.io/v1', true, false],
+      ['backendtlspolicies', 'BackendTLSPolicy', 'gateway.networking.k8s.io/v1alpha3', true, false],
+      ['backendtrafficpolicies', 'BackendTrafficPolicy', 'gateway.networking.k8s.io/v1alpha3', true, false],
+    ],
   },
   {
-    apiGroup: 'networking.k8s.io',
-    apiVersion: 'networking.k8s.io/v1',
-    defaultChecked: true,
-    label: 'Ingress',
-    namespaced: true,
-    resource: 'ingresses',
-  },
-  {
-    apiGroup: '',
-    apiVersion: 'v1',
-    defaultChecked: true,
-    label: 'ConfigMap',
-    namespaced: true,
-    resource: 'configmaps',
-  },
-  {
-    apiGroup: '',
-    apiVersion: 'v1',
-    defaultChecked: true,
-    label: 'Secret',
-    namespaced: true,
-    resource: 'secrets',
-  },
-  {
-    apiGroup: '',
-    apiVersion: 'v1',
-    defaultChecked: false,
-    label: 'ServiceAccount',
-    namespaced: true,
-    resource: 'serviceaccounts',
-  },
-  {
-    apiGroup: 'batch',
-    apiVersion: 'batch/v1',
-    defaultChecked: false,
-    label: 'Job',
-    namespaced: true,
-    resource: 'jobs',
-  },
-  {
-    apiGroup: 'batch',
-    apiVersion: 'batch/v1',
-    defaultChecked: false,
-    label: 'CronJob',
-    namespaced: true,
-    resource: 'cronjobs',
-  },
-  {
-    apiGroup: '',
-    apiVersion: 'v1',
-    defaultChecked: false,
-    label: 'PersistentVolume',
-    namespaced: false,
-    resource: 'persistentvolumes',
-  },
-  {
-    apiGroup: 'autoscaling',
-    apiVersion: 'autoscaling/v2',
-    defaultChecked: false,
-    label: 'HorizontalPodAutoscaler',
-    namespaced: true,
-    resource: 'horizontalpodautoscalers',
-  },
-  {
-    apiGroup: 'networking.k8s.io',
-    apiVersion: 'networking.k8s.io/v1',
-    defaultChecked: false,
-    label: 'NetworkPolicy',
-    namespaced: true,
-    resource: 'networkpolicies',
-  },
-  {
-    apiGroup: 'rbac.authorization.k8s.io',
-    apiVersion: 'rbac.authorization.k8s.io/v1',
-    defaultChecked: false,
-    label: 'RoleBinding',
-    namespaced: true,
-    resource: 'rolebindings',
-  },
-  {
-    apiGroup: 'rbac.authorization.k8s.io',
-    apiVersion: 'rbac.authorization.k8s.io/v1',
-    defaultChecked: false,
-    label: 'ClusterRoleBinding',
-    namespaced: false,
-    resource: 'clusterrolebindings',
+    // 原版：这一组运行时由集群里的 CRD 动态生成，静态表里为空。
+    id: 'customresource',
+    label: '自定义资源',
+    defaultEnabled: false,
+    rows: [],
   },
 ];
+
+/** 目录表一行 → 数据源（apiGroup 由 apiVersion 前缀推导）。 */
+function toSource([
+  resource,
+  label,
+  apiVersion,
+  namespaced,
+  defaultChecked,
+]: SourceRow): DataSource {
+  const slash = apiVersion.indexOf('/');
+  return {
+    apiGroup: slash > 0 ? apiVersion.slice(0, slash) : '',
+    apiVersion,
+    defaultChecked,
+    label,
+    namespaced,
+    resource,
+  };
+}
+
+/** 数据源分组（原版 8 个类目，最后一个运行时填充 CRD 源）。 */
+export const DATA_SOURCE_GROUPS: DataSourceGroup[] = SOURCE_TABLE.map((g) => ({
+  defaultEnabled: g.defaultEnabled,
+  id: g.id,
+  label: g.label,
+  sources: g.rows.map((row) => toSource(row)),
+}));
+
+/** 全部静态数据源（扁平，供取数与全选用）。 */
+export const DATA_SOURCES: DataSource[] = DATA_SOURCE_GROUPS.flatMap(
+  (g) => g.sources,
+);
+
+/**
+ * 由集群内的 CRD 生成「自定义资源」组的数据源。
+ *
+ * 对齐原版 `resourceMapSources.js` 的 `W()`：只读集群缓存里的
+ * `apiextensions.k8s.io/customresourcedefinitions`，取 spec.group /
+ * spec.names.plural / spec.names.kind / spec.versions[0].name / spec.scope；
+ * 原版没有直连兜底，这里也不做（拿不到就是空组）。
+ *
+ * 顺序照抄缓存返回顺序（原版 `W()` 也不排序），只有一处刻意不同：同一
+ * `group/plural` 的重复 CRD 只保留第一条 —— 我们的勾选状态是按 resource
+ * 名存的，重复条目会互相串勾（原版同样共享 id，只是会显示两行）。
+ */
+export function crdSources(crdItems: any[]): DataSource[] {
+  const out: DataSource[] = [];
+  const seen = new Set<string>();
+  for (const item of crdItems) {
+    const spec = (item?.data ?? item)?.spec;
+    const plural = spec?.names?.plural;
+    if (!plural) continue;
+    const group = String(spec.group ?? '');
+    const key = `${group}/${plural}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({
+      apiGroup: group,
+      apiVersion: `${group}/${spec.versions?.[0]?.name || 'v1'}`,
+      defaultChecked: false,
+      dynamicCR: true,
+      label: String(spec.names.kind || plural),
+      namespaced: spec.scope === 'Namespaced',
+      resource: String(plural),
+    });
+  }
+  return out;
+}
 
 /** 默认勾选的数据源（资源名）。 */
 export function defaultSourceIds(): string[] {
@@ -563,6 +619,101 @@ function sortTree(nodes: GraphNode[]): GraphNode[] {
 }
 
 /**
+ * 分组口径（对齐原版工具条的「分组方式」：命名空间 / 实例 / 节点）。
+ */
+export type GroupMode = 'instance' | 'namespace' | 'node';
+
+/** 分组规格。 */
+interface GroupingSpec {
+  /** 分组键（返回空串 ⇒ 该对象直接挂在顶层）。 */
+  keyOf: (n: GraphNode) => string;
+  /** 组的显示名。 */
+  labelOf: (key: string, members: GraphNode[]) => string;
+  /** 组的命名空间。 */
+  namespaceOf?: (key: string, members: GraphNode[]) => string;
+  /** 组副标题（同时进 id 前缀）。 */
+  subtitle: string;
+}
+
+/** 连通分量 → 组节点（单体分量直接返回对象节点）。 */
+function componentNode(
+  comp: { edges: GraphEdge[]; nodes: GraphNode[] },
+  subtitle: string,
+): GraphNode {
+  const only = comp.nodes[0];
+  if (comp.nodes.length === 1 && only) return only;
+  const rep = representative(comp.nodes);
+  const compId = `cc:${rep?.namespace ?? ''}:${rep?.id ?? 'unknown'}`;
+  const sub = `连通子图 (${comp.nodes.length} 个资源)`;
+  return {
+    clusterId: rep?.clusterId ?? '',
+    edges: comp.edges,
+    groupSubtitle: sub,
+    id: compId,
+    kind: rep?.kind ?? '',
+    kubeObject: rep?.kubeObject,
+    label: rep?.label ?? '连通子图',
+    namespace: rep?.namespace ?? '',
+    nodes: comp.nodes.toSorted((a, b) => (b.weight ?? 500) - (a.weight ?? 500)),
+    sourceId: rep?.sourceId ?? '',
+    subtitle: subtitle || sub,
+    weight: 500,
+  } as GraphNode;
+}
+
+/** 通用分组：按 key 归组 → 组内拆连通分量 → 排序。 */
+function groupByKey(
+  nodes: GraphNode[],
+  edges: GraphEdge[],
+  spec: GroupingSpec,
+): GraphNode[] {
+  const buckets = new Map<string, GraphNode[]>();
+  const top: GraphNode[] = [];
+  for (const n of nodes) {
+    const key = spec.keyOf(n);
+    if (!key) {
+      top.push(n);
+      continue;
+    }
+    const bucket = buckets.get(key);
+    if (bucket) bucket.push(n);
+    else buckets.set(key, [n]);
+  }
+
+  const out: GraphNode[] = [];
+  for (const [key, members] of buckets) {
+    const memberIds = new Set(members.map((m) => m.id));
+    const inner = edges.filter(
+      (e) => memberIds.has(e.source) && memberIds.has(e.target),
+    );
+    let children: GraphNode[] = members;
+    if (members.length > 1 && inner.length > 0) {
+      const comps = connectedComponents(members, inner);
+      if (comps.length > 1) {
+        children = comps.map((comp) => componentNode(comp, spec.subtitle));
+      }
+    }
+    out.push({
+      clusterId: members[0]?.clusterId ?? '',
+      groupSubtitle: spec.subtitle,
+      id: `group:${spec.subtitle}-${key}`,
+      kind: '',
+      kubeObject: representative(members)?.kubeObject,
+      label: spec.labelOf(key, members),
+      namespace: spec.namespaceOf
+        ? spec.namespaceOf(key, members)
+        : (members[0]?.namespace ?? ''),
+      nodes: children,
+      sourceId: '',
+      subtitle: spec.subtitle,
+      weight: 500,
+    } as GraphNode);
+  }
+  out.push(...top);
+  return sortTree(out);
+}
+
+/**
  * 按命名空间分组，组内再拆「连通分量」。
  *
  * · 命名空间组：label = 命名空间名，副标题 = 「命名空间」；
@@ -573,75 +724,113 @@ export function groupByNamespace(
   nodes: GraphNode[],
   edges: GraphEdge[],
 ): GraphNode[] {
-  const groups = new Map<string, GraphNode[]>();
+  return groupByKey(nodes, edges, {
+    keyOf: (n) => n.namespace || '',
+    labelOf: (key) => key,
+    subtitle: '命名空间',
+  });
+}
+
+/**
+ * 实例名（「分组方式 = 实例」用）。
+ *
+ * 口径：标准标签 app.kubernetes.io/instance → app → k8s-app → name；
+ * 都没有则退到 ownerReferences 的名字，并去掉 ReplicaSet/Job 的 hash 后缀
+ * （`web-5d8f9c7b6` ⇒ `web`），最后退到对象自身的名字。
+ */
+function instanceNameOf(n: GraphNode): string {
+  const meta = n.kubeObject?.metadata ?? {};
+  const labels = meta.labels ?? {};
+  for (const key of ['app.kubernetes.io/instance', 'app', 'k8s-app', 'name']) {
+    const value = labels[key];
+    if (typeof value === 'string' && value) return value;
+  }
+  const owner = meta.ownerReferences?.[0]?.name;
+  if (typeof owner === 'string' && owner) {
+    const stripped = owner.replace(/-[a-z0-9]{5,10}(-[a-z0-9]{4,6})?$/i, '');
+    return stripped || owner;
+  }
+  // 既无实例标签、也无 owner ⇒ 归到「（无实例）」桶，避免每个对象各成一组。
+  return '';
+}
+
+/**
+ * 对象 → 所在节点名（「分组方式 = 节点」用）。
+ *
+ * Pod 直接取 spec.nodeName，再沿无向边扩散到同一条 owner / selector 链上的
+ * 对象（Deployment → ReplicaSet → Pod 同节点）⇒ 未调度的对象仍然落在顶层。
+ */
+function nodeNameMap(
+  nodes: GraphNode[],
+  edges: GraphEdge[],
+): Map<string, string> {
+  const map = new Map<string, string>();
   for (const n of nodes) {
-    const key = n.namespace || '__ungrouped__';
-    let bucket = groups.get(key);
-    if (!bucket) {
-      bucket = [];
-      groups.set(key, bucket);
-    }
-    bucket.push(n);
+    if (n.kind !== 'Pod') continue;
+    const name = n.kubeObject?.spec?.nodeName;
+    if (typeof name === 'string' && name) map.set(n.id, name);
   }
-
-  const out: GraphNode[] = [];
-  for (const [ns, members] of groups) {
-    if (ns === '__ungrouped__') {
-      out.push(...members);
-      continue;
+  const adj = adjacencyOf(nodes, edges);
+  const queue = [...map.keys()];
+  for (let i = 0; i < queue.length; i += 1) {
+    const id = queue[i];
+    if (!id) continue;
+    const host = map.get(id);
+    if (!host) continue;
+    for (const nb of adj.get(id) ?? []) {
+      if (map.has(nb)) continue;
+      map.set(nb, host);
+      queue.push(nb);
     }
-
-    const memberIds = new Set(members.map((m) => m.id));
-    const inner = edges.filter(
-      (e) => memberIds.has(e.source) && memberIds.has(e.target),
-    );
-
-    let children: GraphNode[] = members;
-    if (members.length > 1 && inner.length > 0) {
-      const comps = connectedComponents(members, inner);
-      if (comps.length > 1) {
-        children = comps.map((comp) => {
-          const only = comp.nodes[0];
-          if (comp.nodes.length === 1 && only) return only;
-          const rep = representative(comp.nodes);
-          const compId = `cc:${rep?.namespace ?? ns}:${rep?.id ?? 'unknown'}`;
-          const subtitle = `连通子图 (${comp.nodes.length} 个资源)`;
-          return {
-            clusterId: rep?.clusterId ?? '',
-            edges: comp.edges,
-            groupSubtitle: subtitle,
-            id: compId,
-            kind: rep?.kind ?? '',
-            kubeObject: rep?.kubeObject,
-            label: rep?.label ?? '连通子图',
-            namespace: rep?.namespace ?? ns,
-            nodes: comp.nodes.toSorted(
-              (a, b) => (b.weight ?? 500) - (a.weight ?? 500),
-            ),
-            sourceId: rep?.sourceId ?? '',
-            subtitle,
-            weight: 500,
-          } as GraphNode;
-        });
-      }
-    }
-
-    out.push({
-      clusterId: members[0]?.clusterId ?? '',
-      groupSubtitle: '命名空间',
-      id: `group:namespace-${ns}`,
-      kind: '',
-      kubeObject: representative(members)?.kubeObject,
-      label: ns,
-      namespace: ns,
-      nodes: children,
-      sourceId: '',
-      subtitle: '命名空间',
-      weight: 500,
-    } as GraphNode);
   }
+  return map;
+}
 
-  return sortTree(out);
+/** 按实例分组（命名空间内同名实例归一组，组内再拆连通分量）。 */
+export function groupByInstance(
+  nodes: GraphNode[],
+  edges: GraphEdge[],
+): GraphNode[] {
+  return groupByKey(nodes, edges, {
+    keyOf: (n) =>
+      n.namespace ? `${n.namespace}/${instanceNameOf(n) || '（无实例）'}` : '',
+    labelOf: (key) => key.slice(key.indexOf('/') + 1),
+    namespaceOf: (key) => key.slice(0, key.indexOf('/')),
+    subtitle: '实例',
+  });
+}
+
+/** 按节点分组（Pod 及其同链对象归到所在节点；未调度的对象挂顶层）。 */
+export function groupByNode(
+  nodes: GraphNode[],
+  edges: GraphEdge[],
+): GraphNode[] {
+  const hostOf = nodeNameMap(nodes, edges);
+  return groupByKey(nodes, edges, {
+    keyOf: (n) => hostOf.get(n.id) ?? '',
+    labelOf: (key) => key,
+    namespaceOf: () => '',
+    subtitle: '节点',
+  });
+}
+
+/** 按工具条选择的「分组方式」分组。 */
+export function groupByMode(
+  nodes: GraphNode[],
+  edges: GraphEdge[],
+  mode: GroupMode,
+): GraphNode[] {
+  switch (mode) {
+    case 'instance': {
+      return groupByInstance(nodes, edges);
+    }
+    case 'node': {
+      return groupByNode(nodes, edges);
+    }
+    default: {
+      return groupByNamespace(nodes, edges);
+    }
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -1000,6 +1189,51 @@ export function toYaml(value: any, indent = 0): string {
       return `${pad}${k}:\n${toYaml(v, indent + 2)}`;
     })
     .join('\n');
+}
+
+/* ------------------------------------------------------------------ */
+/* 状态过滤：保留命中对象的连通上下文                                  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 按「种子节点 + 其所在连通分量」裁剪节点。
+ *
+ * 原版资源全景图的状态过滤不是严格过滤：GraphCanvas 的 filterByStatus 先取出
+ * 命中的节点，再沿边做一次 BFS 把它们所在的连通分量整块留下 —— 目的是过滤
+ * 后仍能看到「这些异常对象跟什么有关」。复刻此前是严格过滤，过滤完只剩孤立
+ * 节点、边全消失。
+ *
+ * @param nodes 候选节点（已按命名空间过滤）
+ * @param edges 候选节点之间的边
+ * @param seeds 命中节点 id 集合
+ */
+export function expandByContext(
+  nodes: GraphNode[],
+  edges: GraphEdge[],
+  seeds: Set<string>,
+): GraphNode[] {
+  if (seeds.size === 0) return [];
+  const keep = new Set(seeds);
+  const adj = new Map<string, string[]>();
+  for (const e of edges) {
+    const a = adj.get(e.source);
+    if (a) a.push(e.target);
+    else adj.set(e.source, [e.target]);
+    const b = adj.get(e.target);
+    if (b) b.push(e.source);
+    else adj.set(e.target, [e.source]);
+  }
+  const queue = [...keep];
+  while (queue.length > 0) {
+    const cur = queue.pop()!;
+    for (const nb of adj.get(cur) ?? []) {
+      if (!keep.has(nb)) {
+        keep.add(nb);
+        queue.push(nb);
+      }
+    }
+  }
+  return nodes.filter((n) => keep.has(n.id));
 }
 
 /* ------------------------------------------------------------------ */
