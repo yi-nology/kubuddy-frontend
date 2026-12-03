@@ -31,7 +31,6 @@ import { preferences } from '@kubuddy/preferences';
 
 import { ElMessage } from '#/adapter/element-plus';
 import { getLoginConfig, oidcLoginStartUrl } from '#/api/core/oidc';
-import logoUrl from '#/assets/kubuddy-logo.svg';
 import {
   OIDC_LAST_LOGIN_SOURCE_KEY,
   OIDC_LOGIN_BTN_LABEL,
@@ -41,18 +40,35 @@ import {
   USER_SOURCE_LABELS,
 } from '#/constants/oidc';
 import { SITE_URL } from '#/constants/site';
-import { useAuthStore } from '#/store';
+import { useAuthStore, useBrandingStore } from '#/store';
 import { resolveLoginRedirect, sanitizeRedirect } from '#/utils/oidc';
 
 defineOptions({ name: 'Login' });
 
 const authStore = useAuthStore();
+const brandingStore = useBrandingStore();
 const formRef = ref<FormInstance>();
 const route = useRoute();
 const router = useRouter();
 
 /** 官网地址（单一真相源，见 #/constants/site）。 */
 const siteUrl = SITE_URL;
+
+/**
+ * 品牌区三件（logo / 标题 / 副标题）。
+ *
+ * 上游登录页逐字（index-DN8SFgvP.js @9774）：
+ *   img.login-brand-logo :src = branding?.favicon
+ *   h1                        = branding?.title
+ *   p (仅 productName 有值才渲染) = branding?.productName
+ * ⇒ 复刻端取数于品牌 store（store/branding.ts，缺省值兜底）。
+ * ⚠️ 有意偏差：副标题**总是**渲染（缺省「Kubernetes 多集群管理」），
+ *    上游在 productName 为空时整段不渲染 —— 复刻端后端始终给默认值，
+ *    保持原样可避免未配置部署出现「只有标题没有副标题」的残缺感。
+ */
+const brandLogo = computed(() => brandingStore.logoUrl);
+const brandTitle = computed(() => brandingStore.title);
+const brandProductName = computed(() => brandingStore.productName);
 
 /** 后端返回 mfaRequired 时才追加 TOTP 输入框（后端挑战，不需要预检）。 */
 const mfaRequired = ref(false);
@@ -182,6 +198,9 @@ function resolveUserSource(cfg: LoginConfig): UserSource {
 }
 
 onMounted(async () => {
+  // 品牌配置（幂等：App.vue 也会触发一次；直连登录页时这里保证不空）
+  void brandingStore.loadBranding();
+
   // 上游出错时 302 到 /login?oidcError=<code> ⇒ 这里把错误码读出来展示
   const err = route.query.oidcError;
   if (err) {
@@ -226,10 +245,10 @@ function startOidcLogin() {
   <div class="kb-login">
     <div class="kb-login__brand">
       <div class="kb-login__brand-row">
-        <img :src="logoUrl" alt="KuBuddy" class="kb-login__logo" />
-        <h1 class="kb-login__title">KuBuddy</h1>
+        <img :src="brandLogo" :alt="brandTitle" class="kb-login__logo" />
+        <h1 class="kb-login__title">{{ brandTitle }}</h1>
       </div>
-      <p class="kb-login__subtitle">Kubernetes 多集群管理</p>
+      <p class="kb-login__subtitle">{{ brandProductName }}</p>
     </div>
 
     <el-alert

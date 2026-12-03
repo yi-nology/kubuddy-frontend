@@ -6,6 +6,7 @@ import { useElementPlusDesignTokens } from '@kubuddy/hooks';
 import { ElConfigProvider } from '#/adapter/element-plus';
 import { useOidcSilentRefresh } from '#/composables/useOidcSilentRefresh';
 import { elementLocale } from '#/locales';
+import { useBrandingStore } from '#/store';
 
 defineOptions({ name: 'App' });
 
@@ -19,8 +20,18 @@ useElementPlusDesignTokens();
  */
 const { start: startOidcSilentRefresh } = useOidcSilentRefresh();
 
+/**
+ * 品牌配置（侧栏 logo/名称、favicon、document.title）。
+ *
+ * 上游同款（bundle App setup，index-8E-ewyVQ.js @2021932）：
+ * `onMounted(() => { loadBranding() })` ⇒ 匿名接口 + 落地到主题/标题。
+ * 取数幂等（登录页也会触发一次），失败静默。
+ */
+const brandingStore = useBrandingStore();
+
 onMounted(() => {
   startOidcSilentRefresh();
+  void brandingStore.loadBranding();
 });
 </script>
 
