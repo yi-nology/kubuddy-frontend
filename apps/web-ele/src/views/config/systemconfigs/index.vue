@@ -6,12 +6,15 @@ import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { requestClient } from '#/api/request';
 
 import OidcLoginSettingsDialog from './components/OidcLoginSettingsDialog.vue';
+import ResourceDisablePanel from './components/ResourceDisablePanel.vue';
 
 defineOptions({ name: 'SystemConfigs' });
 
 const loading = ref(false);
 /** OIDC SSO 设置对话框（只对 ConfigLogin 行开放）。 */
 const oidcVisible = ref(false);
+/** 「禁用 K8s 资源」对话框（ConfigMenu 的界面）。 */
+const disableVisible = ref(false);
 
 function toRow(c: any) {
   return {
@@ -67,6 +70,9 @@ onMounted(load);
   <div v-loading="loading" class="page">
     <div class="toolbar">
       <el-button type="primary" @click="load">刷新</el-button>
+      <el-button data-testid="btn-resource-disable" @click="disableVisible = true">
+        禁用 K8s 资源
+      </el-button>
     </div>
     <Grid>
       <template #action="{ row }">
@@ -82,6 +88,15 @@ onMounted(load);
     </Grid>
 
     <OidcLoginSettingsDialog v-model="oidcVisible" @saved="load" />
+
+    <el-dialog
+      v-model="disableVisible"
+      append-to-body
+      title="禁用 K8s 资源"
+      width="820px"
+    >
+      <ResourceDisablePanel v-if="disableVisible" />
+    </el-dialog>
   </div>
 </template>
 

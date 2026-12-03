@@ -21,6 +21,7 @@ import { getDiagnostics } from '#/api/core/diagnostics';
 import ClusterTable from './components/ClusterTable.vue';
 import FindingList from './components/FindingList.vue';
 import ProxyProbePanel from './components/ProxyProbePanel.vue';
+import RequestSizePanel from './components/RequestSizePanel.vue';
 
 defineOptions({ name: 'ConfigHealth' });
 
@@ -74,6 +75,8 @@ onMounted(load);
       :clusters="diagnostics?.clusters ?? []"
       @changed="load"
     />
+
+    <RequestSizePanel class="mt-4" />
   </div>
 </template>
 
