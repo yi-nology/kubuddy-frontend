@@ -7,6 +7,8 @@ import { getCluster } from '#/api/core/cluster';
 import { requestClient } from '#/api/request';
 import DetailPanel from '#/views/_shared/DetailPanel.vue';
 
+import CapabilityPanel from './components/CapabilityPanel.vue';
+
 defineOptions({ name: 'ClusterDetail' });
 
 const route = useRoute();
@@ -80,6 +82,8 @@ onMounted(load);
       :request-url="requestUrl"
       :rows="rows"
     />
+
+    <CapabilityPanel v-if="uid" :cluster-id="uid" class="mt-3" />
   </div>
 </template>
 
@@ -92,5 +96,9 @@ onMounted(load);
   display: flex;
   gap: 8px;
   margin-bottom: 12px;
+}
+
+.mt-3 {
+  margin-top: 12px;
 }
 </style>
