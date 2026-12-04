@@ -54,6 +54,14 @@ const tagToComponent = (tag) =>
     .map((s) => s.charAt(0).toUpperCase() + s.slice(1))
     .join('')}`;
 
+/** 取出 SFC 的 <template> 块（含内部插槽 template），用于标签扫描。 */
+const extractTemplate = (text) => {
+  const start = text.indexOf('<template');
+  const end = text.lastIndexOf('</template>');
+  if (start < 0 || end < 0) return '';
+  return text.slice(start, end + '</template>'.length);
+};
+
 /** `ElTableColumn` → `table-column` */
 const componentToDir = (name) =>
   name
@@ -88,13 +96,16 @@ for (const f of walk(SRC)) {
   // 标签只扫 .vue 的模板：.ts 里出现 "<ElTimePicker>" 的只可能是字符串/类型注释，
   // 一并当标签算会误报（变异测试 M5 覆盖这一点）。
   if (f.endsWith('.vue')) {
+    // 只扫 <template> 块：<script setup> 里的字符串（如 `const s = '<ElTimePicker>'`）
+    // 不是标签，整文件扫会误报（变异测试 M7 覆盖）。
+    const tpl = extractTemplate(text);
     // kebab-case 标签
-    for (const m of text.matchAll(/<el-([a-z][a-z0-9-]*)/g)) {
+    for (const m of tpl.matchAll(/<el-([a-z][a-z0-9-]*)/g)) {
       const name = tagToComponent(m[1]);
       if (!used.has(name)) used.set(name, rel);
     }
     // PascalCase 标签（<ElCollapse> 这种：早先只扫 kebab，整类漏检）
-    for (const m of text.matchAll(/<(El[A-Z][A-Za-z0-9]*)/g)) {
+    for (const m of tpl.matchAll(/<(El[A-Z][A-Za-z0-9]*)/g)) {
       if (!used.has(m[1])) used.set(m[1], rel);
     }
   }
