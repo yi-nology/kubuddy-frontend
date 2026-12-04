@@ -1,22 +1,33 @@
 #!/usr/bin/env node
 /**
- * 构建期门禁（EP 按需引入）：
+ * 构建期门禁（EP 按需引入）：四条判据，任一不满足即 rc=1。
  *
- * ① 模板里用到的每一个 `<el-xxx>` 都必须在 `src/adapter/element-plus.ts`
- *    的注册表里登记 —— 否则该标签会渲染成**未解析的自定义元素**
- *    （DOM 里出现字面量 <el-xxx>，生产构建又剥掉 Vue 告警 ⇒ 假绿）；
- * ② 源码不得从 `'element-plus'` **根入口** import —— 根入口会把 122 个组件
+ * ① 模板里用到的每一个 `<el-xxx>` / `<ElXxx>` 都必须在
+ *    `src/adapter/element-plus.ts` 的注册表里登记 —— 否则该标签会渲染成
+ *    **未解析的自定义元素**（DOM 里出现字面量 <el-xxx>，生产构建又剥掉
+ *    Vue 告警 ⇒ 假绿）；
+ * ② 每个**已登记**的组件都必须有对应的 `<dir>/style/css` 引入 ——
+ *    EP 的样式是**按组件目录**拆的：`form/style/css` 只带 `el-form.css`，
+ *    `el-form-item.css` 在**另一个模块** `form-item/style/css` 里。
+ *    少引一个，整份子组件样式就静默丢失（历史真事故：`ElFormItem` 登记了
+ *    却只引了 `form/style/css` ⇒ 全站表单行距、label 盒模型全错）；
+ * ③ 源码不得从 `'element-plus'` **根入口** import —— 根入口会把 122 个组件
  *    全部拉回首屏（实测约 1.1MB 原始体积），按需引入就白做了。
- *    （`import type ... from 'element-plus'` 允许：编译期即擦除。）
+ *    （`import type ... from 'element-plus'` 允许：编译期即擦除；
+ *    多行 import 同样要拦 —— 早先的单行正则漏掉了这种写法。）
  *
- * 退出码：0 = 通过；1 = 有未登记组件 / 根入口 import。
+ * 退出码：0 = 通过；1 = 有违规。
  */
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const SRC = join(ROOT, 'apps/web-ele/src');
 const REGISTRY = join(SRC, 'adapter/element-plus.ts');
+const EP_COMPONENTS_DIR = join(
+  ROOT,
+  'apps/web-ele/node_modules/element-plus/es/components',
+);
 
 /** 递归收集源码文件。 */
 function walk(dir, out = []) {
@@ -43,7 +54,14 @@ const tagToComponent = (tag) =>
     .map((s) => s.charAt(0).toUpperCase() + s.slice(1))
     .join('')}`;
 
-// ① 注册表里的组件名
+/** `ElTableColumn` → `table-column` */
+const componentToDir = (name) =>
+  name
+    .slice(2)
+    .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
+    .toLowerCase();
+
+/** 解析注册表（EP_COMPONENTS 的键集合 = 已注册组件）。 */
 const regSrc = readFileSync(REGISTRY, 'utf8');
 const mapBody = regSrc.match(
   /export const EP_COMPONENTS = \{([\s\S]*?)\n\} as const;/,
@@ -59,7 +77,7 @@ const registered = new Set(
     .filter((s) => /^El[A-Za-z]+$/.test(s)),
 );
 
-// ② 扫描模板与源码（注册表自身跳过：它的注释里会提到组件名）
+// ① 扫描模板与源码（注册表自身跳过：它的注释里会提到组件名）
 const used = new Map();
 const rootImports = [];
 
@@ -67,24 +85,56 @@ for (const f of walk(SRC)) {
   if (f === REGISTRY) continue;
   const text = stripComments(readFileSync(f, 'utf8'));
   const rel = f.slice(SRC.length + 1);
+  // kebab-case 标签
   for (const m of text.matchAll(/<el-([a-z][a-z0-9-]*)/g)) {
     const name = tagToComponent(m[1]);
     if (!used.has(name)) used.set(name, rel);
   }
-  for (const m of text.matchAll(
-    /import\s+(type\s+)?[\w*\s{},]+from\s+'element-plus';/g,
+  // PascalCase 标签（<ElCollapse> 这种：早先只扫 kebab，整类漏检）
+  for (const m of text.matchAll(/<(El[A-Z][A-Za-z0-9]*)/g)) {
+    if (!used.has(m[1])) used.set(m[1], rel);
+  }
+  // 根入口 import：先摘掉副作用 import，再允许跨行匹配（早先单行正则漏掉多行写法）
+  const noSideEffect = text.replace(/^import\s+['"][^'"]+['"];?$/gm, '');
+  for (const m of noSideEffect.matchAll(
+    /import\s+([\s\S]*?)\s+from\s+['"]element-plus['"]/g,
   )) {
-    if (m[1]) continue; // import type ⇒ 编译期擦除
+    if (/^type\s/.test(m[1].trim())) continue; // import type ⇒ 编译期擦除
+    rootImports.push(rel);
+  }
+  for (const m of noSideEffect.matchAll(
+    /export\s+([\s\S]*?)\s+from\s+['"]element-plus['"]/g,
+  )) {
+    if (/^type\s/.test(m[1].trim())) continue;
     rootImports.push(rel);
   }
 }
 
 const missing = [...used.entries()].filter(([n]) => !registered.has(n));
 
+// ② 样式引入覆盖：每个已登记组件都要有 <dir>/style/css
+const styleMissing = [];
+const noStyleDir = [];
+for (const name of registered) {
+  const dir = componentToDir(name);
+  const styleEntry = join(EP_COMPONENTS_DIR, dir, 'style', 'css.mjs');
+  if (!existsSync(styleEntry)) {
+    noStyleDir.push(name);
+    continue;
+  }
+  if (!regSrc.includes(`element-plus/es/components/${dir}/style/css'`)) {
+    styleMissing.push(`${name} → ${dir}/style/css`);
+  }
+}
+
 console.log(
   `模板用到的 el 组件: ${used.size} 个 / 注册表: ${registered.size} 个`,
 );
+
+let bad = false;
+
 if (missing.length > 0) {
+  bad = true;
   console.error(
     '\n✗ 以下组件在模板里用了但**未在 adapter/element-plus.ts 登记**：',
   );
@@ -93,7 +143,28 @@ if (missing.length > 0) {
     '\n  修法：在 adapter/element-plus.ts 的 EP_COMPONENTS 里补上（并 import 对应 style/css）。',
   );
 }
+
+if (noStyleDir.length > 0) {
+  bad = true;
+  console.error(
+    '\n✗ 以下已登记组件在 element-plus 里找不到 style/css 模块（名字写错了？）：',
+  );
+  for (const n of noStyleDir) console.error(`    ${n}`);
+}
+
+if (styleMissing.length > 0) {
+  bad = true;
+  console.error(
+    '\n✗ 以下已登记组件**没有引入自己的 style/css**（子组件样式会静默丢失）：',
+  );
+  for (const s of styleMissing) console.error(`    ${s}`);
+  console.error(
+    "\n  修法：在 adapter/element-plus.ts 的样式引入清单里补 import 'element-plus/es/components/<dir>/style/css'。",
+  );
+}
+
 if (rootImports.length > 0) {
+  bad = true;
   console.error(
     "\n✗ 以下文件从 'element-plus' **根入口** import（会把整库拉回首屏）：",
   );
@@ -103,8 +174,6 @@ if (rootImports.length > 0) {
   );
 }
 
-if (missing.length === 0 && rootImports.length === 0) {
-  console.log('✓ EP 注册门禁通过');
-  process.exit(0);
-}
-process.exit(1);
+if (bad) process.exit(1);
+console.log('✓ EP 注册门禁通过（登记 / 样式 / 根入口 全部合规）');
+process.exit(0);

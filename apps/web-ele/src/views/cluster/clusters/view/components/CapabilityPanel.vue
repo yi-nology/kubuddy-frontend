@@ -15,8 +15,7 @@ import { onMounted, ref } from 'vue';
  * 把 26 项默认能力的原始判定结果摊开，既能自证能力探测通了，也为后续把
  * useK8sCapability 接进各表单提供唯一真相源。
  */
-import { ElMessage } from 'element-plus';
-
+import { ElMessage } from '#/adapter/element-plus';
 import {
   getCapabilities,
   K8S_CAPABILITY_FEATURES,

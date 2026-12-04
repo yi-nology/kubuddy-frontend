@@ -17,7 +17,7 @@
   "type": "module",
   "scripts": {
     "dev": "pnpm vite --mode development",
-    "build": "pnpm vite build --mode production",
+    "build": "node ../../tools/kb_ep_registry_check.mjs && pnpm vite build --mode production",
     "build:analyze": "pnpm vite build --mode analyze",
     "preview": "vite preview",
     "typecheck": "vue-tsc --noEmit --skipLibCheck",

@@ -4,7 +4,7 @@
  * 为什么要按需：
  * - 全量 `app.use(ElementPlus)` 会把 122 个组件全部打进首屏：实测首屏
  *   element-plus 约 **1.1MB 原始体积**（es 466KB + button 397KB + tree-select/date-picker/
- *   tooltip/select-v2/motion 等子块），而我们模板实际只用到 **31 个**；
+ *   tooltip/select-v2/motion 等子块），而我们模板实际只用到 **46 个**；
  * - 全量引入还会掩盖「Element Plus 未全局注册」这类问题：未解析的 `<el-xxx>`
  *   在生产构建里被剥掉告警，控制台 0 报错也掩盖不了（ISSUE-072 ② 的假绿）。
  *
@@ -16,18 +16,30 @@
  *    **不要从 'element-plus' 根入口 import** —— 根入口会把整库拉回首屏
  *    （构建期门禁同样会拦）。
  * 4. 类型导入（`import type ... from 'element-plus'`）不受此限：编译期即被擦除。
+ * 5. 每个登记的组件**都要引它自己目录的** `<dir>/style/css` —— EP 的样式按
+ *    **组件目录**拆分，父目录的 style 不带子组件的 css：`form/style/css` 只含
+ *    `el-form.css`，`el-form-item.css` 在独立模块 `form-item/style/css` 里。
+ *    少引一个，整份子组件样式静默丢失（历史真事故：全站表单行距 18px→0、
+ *    label 内边距/行高全无）。门禁按「登记名 → kebab 目录」逐个比对。
  */
 import type { App } from 'vue';
 
 import { ElAlert } from 'element-plus/es/components/alert/index';
 import { ElBadge } from 'element-plus/es/components/badge/index';
-import { ElButton } from 'element-plus/es/components/button/index';
+import {
+  ElButton,
+  ElButtonGroup,
+} from 'element-plus/es/components/button/index';
 import { ElCard } from 'element-plus/es/components/card/index';
 import {
   ElCheckbox,
   ElCheckboxGroup,
 } from 'element-plus/es/components/checkbox/index';
 import { ElCol } from 'element-plus/es/components/col/index';
+import {
+  ElCollapse,
+  ElCollapseItem,
+} from 'element-plus/es/components/collapse/index';
 import { ElConfigProvider } from 'element-plus/es/components/config-provider/index';
 import { ElDatePicker } from 'element-plus/es/components/date-picker/index';
 import {
@@ -37,6 +49,11 @@ import {
 import { ElDialog } from 'element-plus/es/components/dialog/index';
 import { ElDivider } from 'element-plus/es/components/divider/index';
 import { ElDrawer } from 'element-plus/es/components/drawer/index';
+import {
+  ElDropdown,
+  ElDropdownItem,
+  ElDropdownMenu,
+} from 'element-plus/es/components/dropdown/index';
 import { ElEmpty } from 'element-plus/es/components/empty/index';
 import { ElForm, ElFormItem } from 'element-plus/es/components/form/index';
 import { ElIcon } from 'element-plus/es/components/icon/index';
@@ -69,30 +86,45 @@ import 'element-plus/es/components/notification/style/css';
 import 'element-plus/es/components/alert/style/css';
 import 'element-plus/es/components/badge/style/css';
 import 'element-plus/es/components/button/style/css';
+import 'element-plus/es/components/button-group/style/css';
 import 'element-plus/es/components/card/style/css';
 import 'element-plus/es/components/checkbox/style/css';
+import 'element-plus/es/components/checkbox-group/style/css';
+import 'element-plus/es/components/collapse/style/css';
+import 'element-plus/es/components/collapse-item/style/css';
 import 'element-plus/es/components/col/style/css';
 import 'element-plus/es/components/config-provider/style/css';
 import 'element-plus/es/components/date-picker/style/css';
 import 'element-plus/es/components/descriptions/style/css';
+import 'element-plus/es/components/descriptions-item/style/css';
 import 'element-plus/es/components/dialog/style/css';
 import 'element-plus/es/components/divider/style/css';
 import 'element-plus/es/components/drawer/style/css';
+import 'element-plus/es/components/dropdown/style/css';
+import 'element-plus/es/components/dropdown-item/style/css';
+import 'element-plus/es/components/dropdown-menu/style/css';
 import 'element-plus/es/components/empty/style/css';
 import 'element-plus/es/components/form/style/css';
+import 'element-plus/es/components/form-item/style/css';
 import 'element-plus/es/components/icon/style/css';
 import 'element-plus/es/components/image/style/css';
 import 'element-plus/es/components/input/style/css';
 import 'element-plus/es/components/input-number/style/css';
 import 'element-plus/es/components/pagination/style/css';
 import 'element-plus/es/components/popover/style/css';
+import 'element-plus/es/components/option/style/css';
 import 'element-plus/es/components/radio/style/css';
+import 'element-plus/es/components/radio-button/style/css';
+import 'element-plus/es/components/radio-group/style/css';
 import 'element-plus/es/components/row/style/css';
 import 'element-plus/es/components/select/style/css';
 import 'element-plus/es/components/skeleton/style/css';
+import 'element-plus/es/components/step/style/css';
 import 'element-plus/es/components/steps/style/css';
 import 'element-plus/es/components/switch/style/css';
 import 'element-plus/es/components/table/style/css';
+import 'element-plus/es/components/table-column/style/css';
+import 'element-plus/es/components/tab-pane/style/css';
 import 'element-plus/es/components/tabs/style/css';
 import 'element-plus/es/components/tag/style/css';
 import 'element-plus/es/components/tooltip/style/css';
@@ -109,10 +141,13 @@ export {
   ElAlert,
   ElBadge,
   ElButton,
+  ElButtonGroup,
   ElCard,
   ElCheckbox,
   ElCheckboxGroup,
   ElCol,
+  ElCollapse,
+  ElCollapseItem,
   ElConfigProvider,
   ElDatePicker,
   ElDescriptions,
@@ -120,6 +155,9 @@ export {
   ElDialog,
   ElDivider,
   ElDrawer,
+  ElDropdown,
+  ElDropdownItem,
+  ElDropdownMenu,
   ElEmpty,
   ElForm,
   ElFormItem,
@@ -154,10 +192,13 @@ export const EP_COMPONENTS = {
   ElAlert,
   ElBadge,
   ElButton,
+  ElButtonGroup,
   ElCard,
   ElCheckbox,
   ElCheckboxGroup,
   ElCol,
+  ElCollapse,
+  ElCollapseItem,
   ElConfigProvider,
   ElDatePicker,
   ElDescriptions,
@@ -165,6 +206,9 @@ export const EP_COMPONENTS = {
   ElDialog,
   ElDivider,
   ElDrawer,
+  ElDropdown,
+  ElDropdownItem,
+  ElDropdownMenu,
   ElEmpty,
   ElForm,
   ElFormItem,

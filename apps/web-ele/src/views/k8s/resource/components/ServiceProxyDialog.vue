@@ -19,8 +19,7 @@ import { computed, ref, watch } from 'vue';
  *   cookie / query 传令牌）⇒ 直接导航必然 401。所以这里统一走 requestClient，
  *   需要「像页面一样看」时再拿 Blob 造一个同源 URL 交给 window.open。
  */
-import { ElMessage } from 'element-plus';
-
+import { ElMessage } from '#/adapter/element-plus';
 import { k8sGetPath } from '#/api/core/k8s';
 import {
   buildProxyPath,

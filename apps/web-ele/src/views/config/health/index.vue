@@ -23,9 +23,12 @@ import type { Diagnostics, DiagnosticsFinding } from '#/api/core/diagnostics';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
-import { ElCollapse, ElCollapseItem } from 'element-plus';
-
-import { ElMessage, ElMessageBox } from '#/adapter/element-plus';
+import {
+  ElCollapse,
+  ElCollapseItem,
+  ElMessage,
+  ElMessageBox,
+} from '#/adapter/element-plus';
 import { getDiagnostics, runDiagnosticsAction } from '#/api/core/diagnostics';
 import { findingActionText } from '#/utils/diagnostics-finding';
 import {

@@ -19,8 +19,7 @@ import { computed, onMounted, ref, watch } from 'vue';
  * 语义：勾选 = 启用，取消勾选 = 禁用；resourceKey 形如 "<apiGroup>/<resource>"
  * （core 组 apiGroup 为空串，所以是 "/pods" 这种）。保存是全量替换。
  */
-import { ElMessage } from 'element-plus';
-
+import { ElMessage } from '#/adapter/element-plus';
 import {
   getDisableableResources,
   getResourceMenuTree,

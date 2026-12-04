@@ -1,3 +1,58 @@
+/*
+ * ── 与原版 Kuboard v4.3.7.1 对齐的全局基线 ────────────────────────────────
+ *
+ * 取数依据（2026-12-04 实测，非推测）：
+ *   ① 原版全局 chunk `assets/css/index-BE1sUuAM.css` 里带着 Kuboard 自己的
+ *      EP 覆盖规则，EP 2.14 的 theme-chalk 里没有对应声明；
+ *   ② 两侧 DOM 的 getComputedStyle 对拍（同一选择器、同一元素）。
+ *
+ *   .el-form-item 行距    原版 default 16 / small 14 / large 18（均 !important）
+ *                         我们的 EP 2.14 默认一律 18px ⇒ 表单区整体偏高
+ *   .el-alert 边框        原版全局 `.el-alert{border:1px solid}`（EP 本体没有）
+ *                         ⇒ 告警高度 42px（我们 40px），并画出 1px 边线
+ *   .el-tab-pane overflow 原版 hidden，EP 2.14 未声明 ⇒ 溢出内容会露出来
+ *   html line-height      原版 normal；我们的 `theme.css` 的 `@layer base`
+ *                         写死 1.15 ⇒ 所有未显式设行高的文本行盒偏矮
+ *                         （如 .el-alert__content 18.4px vs 原版 normal）
+ *
+ * 注：原版还有一整套 `--kb-*` 设计令牌驱动的基线（.el-main 内边距、
+ * small/large 控件高度、small 表头 36px 等），本轮未移植，见
+ * kuboard-go/docs/ISSUES.md「全站基座对齐」小节。
+ */
+html {
+  line-height: normal;
+}
+
+.el-form-item {
+  margin-bottom: 16px !important;
+}
+
+.el-form-item--small {
+  margin-bottom: 14px !important;
+}
+
+.el-form-item--large {
+  margin-bottom: 18px !important;
+}
+
+.el-alert {
+  border: 1px solid;
+}
+
+.el-tab-pane {
+  overflow: hidden;
+}
+
+/*
+ * text 按钮的 1px 边框：EP 2.14 把它改成了 `border:0 solid transparent`，
+ * 而原版所在版本只写 `border-color:transparent`（宽度仍是 1px）
+ * ⇒ 每个 text 按钮比原版窄 2px（实测「开始自检」106 vs 108，其余属性全同）。
+ * 这里只把宽度补回来，颜色保持透明；height 由 .el-button 固定，不受影响。
+ */
+.el-button.is-text {
+  border-width: 1px;
+}
+
 .el-card {
   --el-card-border-radius: var(--radius) !important;
 }

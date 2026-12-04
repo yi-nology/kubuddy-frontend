@@ -16,8 +16,7 @@ import { computed, ref, watch } from 'vue';
  * 上游把「下载」做成浏览器原生下载（进度在浏览器下载面板），「上传」在
  * 面板里显示写入字节数；这里同样只做一件事：把请求发对，把结果如实显示。
  */
-import { ElMessage } from 'element-plus';
-
+import { ElMessage } from '#/adapter/element-plus';
 import {
   downloadPodFile,
   probePodFileDownload,
