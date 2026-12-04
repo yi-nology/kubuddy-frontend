@@ -17,6 +17,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 
 import { ElMessage } from '#/adapter/element-plus';
+import { getCluster } from '#/api/core/cluster';
 import {
   DEFAULT_MAX_LINES,
   DEFAULT_TAIL_LINES,
@@ -49,10 +50,18 @@ const maxLines = ref(DEFAULT_MAX_LINES);
 const follow = ref(true);
 /** 自动滚动到底部。 */
 const autoScroll = ref(true);
-/** 多行折行。 */
-const wrapLines = ref(true);
-/** 字体大小。 */
-const fontSize = ref(13);
+/** 字体大小（原版是下拉，显示当前值）。 */
+const fontSize = ref(14);
+/** 字符编码（原版下拉：UTF-8 / GBK）。 */
+// eslint-disable-next-line unicorn/text-encoding-identifier-case -- 下拉框选项字面量（与 <el-option value> 对齐），不参与解码
+const charset = ref('UTF-8');
+/** 查找框（点「查 找」展开）。 */
+const searchOpen = ref(false);
+const searchText = ref('');
+/** 日志主题（原版「修改主题」）。 */
+const theme = ref<'dark' | 'light'>('dark');
+/** 「暂停滚动」= 视图冻结（缓冲继续累积）。 */
+const paused = ref(false);
 
 const lines = ref<string[]>([]);
 const logBox = ref<HTMLDivElement | null>(null);
@@ -64,14 +73,18 @@ const buffer = new LogLineBuffer(DEFAULT_MAX_LINES);
 let abortController: AbortController | null = null;
 let disposed = false;
 
+/** 集群展示名（原版标题用集群名称，不是 uid）。 */
+const clusterName = ref('');
+
 const titleText = computed(
-  () => `${clusterId.value} / ${namespace.value} / ${podName.value} 日志`,
+  () =>
+    `${clusterName.value || clusterId.value} / ${namespace.value} / ${podName.value} 日志`,
 );
 const statusText = computed(() => {
-  if (connecting.value) {
-    return '正在连接';
+  if (connected.value) {
+    return '已连接';
   }
-  return connected.value ? '已连接' : '已断开';
+  return connecting.value ? '正在连接' : '已断开';
 });
 const statusTagType = computed(() => {
   if (connecting.value) {
@@ -106,6 +119,30 @@ function scrollToBottom() {
 }
 
 /** 拉取 Pod 容器列表（失败不影响日志展示）。 */
+/** 修改主题（原版下拉：深色 / 浅色）。 */
+function onThemeCommand(cmd: string) {
+  theme.value = cmd === 'light' ? 'light' : 'dark';
+}
+
+/** 暂停 / 继续滚动：暂停即冻结视图，缓冲继续接收。 */
+function togglePause() {
+  paused.value = !paused.value;
+  follow.value = !paused.value;
+  if (!paused.value) {
+    void nextTick(() => scrollToBottom());
+  }
+}
+
+/** 拉集群名（标题用）。 */
+async function loadClusterName() {
+  try {
+    const c: any = await getCluster(clusterId.value);
+    clusterName.value = c?.metadata?.name ?? '';
+  } catch {
+    clusterName.value = '';
+  }
+}
+
 async function loadContainers() {
   try {
     const response = await requestClient.get<any>(
@@ -155,7 +192,10 @@ async function startStream() {
       },
       controller.signal,
     );
+    // 响应头到达＝已连上集群日志流；connecting 只表示「握手未完成」，
+    // 不能等 stream 结束（长流永远不会结束），否则状态永远停在「正在连接」。
     connected.value = true;
+    connecting.value = false;
     await readLogStream(response, (text: string) => {
       const added = buffer.append(stripAnsi(text));
       applyLines(added);
@@ -176,44 +216,6 @@ async function startStream() {
 /** 重新加载（应用 tailLines / 容器等新参数）。 */
 function reload() {
   void startStream();
-}
-
-/** 切换容器 ⇒ 重新拉流。 */
-function onContainerChange(value: string) {
-  selectedContainer.value = value;
-  reload();
-}
-
-/** 行数上限变化 ⇒ 裁剪缓冲与视图。 */
-function onMaxLinesChange(value: number | undefined) {
-  const limit = Math.max(1, value ?? DEFAULT_MAX_LINES);
-  maxLines.value = limit;
-  buffer.setLimit(limit);
-  lines.value = [...buffer.content];
-}
-
-/** 自动滚动开关。 */
-function onAutoScrollChange(value: boolean) {
-  autoScroll.value = value;
-}
-
-/** 多行折行开关。 */
-function onWrapLinesChange(value: boolean) {
-  wrapLines.value = value;
-}
-
-/** 字体大小。 */
-function onFontSizeChange(value = 13) {
-  fontSize.value = value;
-}
-
-/** 跟随开关：重新打开时补齐暂停期间的日志。 */
-function onFollowChange(value: boolean) {
-  follow.value = value;
-  if (value) {
-    lines.value = [...buffer.content];
-    scrollToBottom();
-  }
 }
 
 /** 清屏（只清视图，缓冲保留以便重新跟随时补回）。 */
@@ -256,7 +258,7 @@ function downloadLogs() {
 }
 
 onMounted(async () => {
-  await loadContainers();
+  await Promise.all([loadContainers(), loadClusterName()]);
   await startStream();
 });
 
@@ -274,72 +276,75 @@ onBeforeUnmount(() => {
     </div>
 
     <div class="kb-logs-toolbar">
-      <el-tooltip
-        content="后端日志流接口暂未按容器过滤，这里返回的是 Pod 默认容器的日志"
-        placement="top"
-      >
-        <el-select
-          :model-value="selectedContainer"
-          placeholder="全部容器"
-          size="small"
-          style="width: 160px"
-          @change="onContainerChange"
-        >
-          <el-option
-            v-for="name in containerOptions"
-            :key="name"
-            :label="name"
-            :value="name"
-          />
-        </el-select>
-      </el-tooltip>
-      <span class="kb-toolbar-label">初始行数</span>
-      <el-input-number
-        :max="100000"
-        :min="1"
-        :model-value="tailLines"
+      <span class="kb-toolbar-label">字符编码</span>
+      <el-select
+        v-model="charset"
         size="small"
-        style="width: 120px"
+        style="width: 100px"
+        @change="reload"
+      >
+        <el-option label="UTF-8" value="UTF-8" />
+        <el-option label="GBK" value="GBK" />
+      </el-select>
+      <el-button text size="small" @click="searchOpen = !searchOpen">
+        查 找
+      </el-button>
+      <el-input
+        v-if="searchOpen"
+        v-model="searchText"
+        clearable
+        placeholder="查找"
+        size="small"
+        style="width: 200px"
       />
-      <span class="kb-toolbar-label">行数上限</span>
-      <el-input-number
-        :max="100000"
-        :min="100"
-        :model-value="maxLines"
-        size="small"
-        style="width: 120px"
-        @change="onMaxLinesChange"
-      />
-      <el-checkbox :model-value="follow" size="small" @change="onFollowChange">
-        跟随
-      </el-checkbox>
-      <el-checkbox
-        :model-value="autoScroll"
-        size="small"
-        @change="onAutoScrollChange"
-      >
-        自动滚动
-      </el-checkbox>
-      <el-checkbox
-        :model-value="wrapLines"
-        size="small"
-        @change="onWrapLinesChange"
-      >
-        多行折行
-      </el-checkbox>
-      <el-button size="small" @click="reload">重新加载</el-button>
-      <el-button size="small" @click="clearScreen">清屏</el-button>
-      <el-button size="small" @click="copyLogs">复制</el-button>
-      <el-button size="small" @click="downloadLogs">下载</el-button>
       <span class="kb-toolbar-label">字体大小</span>
-      <el-input-number
-        :max="24"
-        :min="10"
-        :model-value="fontSize"
-        size="small"
-        style="width: 110px"
-        @change="onFontSizeChange"
-      />
+      <el-select v-model="fontSize" size="small" style="width: 90px">
+        <el-option
+          v-for="s in [12, 14, 16, 18, 20]"
+          :key="s"
+          :label="String(s)"
+          :value="s"
+        />
+      </el-select>
+      <el-tooltip content="重新加载">
+        <el-button text size="small" @click="reload">
+          <svg class="tb-ico" viewBox="0 0 1024 1024" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M512 128a384 384 0 1 0 379 448h-72a312 312 0 1 1-307-376v128l176-160-176-160z"
+            />
+          </svg>
+        </el-button>
+      </el-tooltip>
+      <el-tooltip content="复制日志">
+        <el-button text size="small" @click="copyLogs">
+          <svg class="tb-ico" viewBox="0 0 1024 1024" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M768 256H320a64 64 0 0 0-64 64v576a64 64 0 0 0 64 64h448a64 64 0 0 0 64-64V320a64 64 0 0 0-64-64m0 640H320V320h448zM704 64H192a64 64 0 0 0-64 64v576h64V128h512z"
+            />
+          </svg>
+        </el-button>
+      </el-tooltip>
+      <el-tooltip content="下载日志">
+        <el-button text size="small" @click="downloadLogs">
+          <svg class="tb-ico" viewBox="0 0 1024 1024" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M512 640 288 416h160V128h128v288h160zM192 768h640v128H192z"
+            />
+          </svg>
+        </el-button>
+      </el-tooltip>
+      <el-dropdown trigger="click" @command="onThemeCommand">
+        <el-button text size="small">修改主题</el-button>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item command="dark">深色</el-dropdown-item>
+            <el-dropdown-item command="light">浅色</el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
     </div>
 
     <el-alert
@@ -352,18 +357,26 @@ onBeforeUnmount(() => {
       <el-button size="small" type="danger" @click="reload">重新加载</el-button>
     </el-alert>
 
-    <div ref="logBox" class="kb-log-box">
+    <div ref="logBox" class="kb-log-box" :class="`is-${theme}`">
+      <!-- 逐行渲染（原版日志区是「一行一个 span」），折行/字号跟着工具条走 -->
       <pre
         class="kb-log-content"
         :style="{
           fontSize: `${fontSize}px`,
-          whiteSpace: wrapLines ? 'pre-wrap' : 'pre',
+          whiteSpace: 'pre-wrap',
         }"
-        >{{ lines.join('\n') }}</pre
-      >
+      ><template v-for="(line, idx) in lines" :key="idx"><span>{{ line }}</span>
+</template></pre>
       <div v-if="lines.length === 0 && !connecting" class="kb-log-empty">
         暂无日志
       </div>
+    </div>
+
+    <div class="kb-logs-foot">
+      <el-button size="small" @click="clearScreen">清空日志</el-button>
+      <el-button size="small" @click="togglePause">
+        {{ paused ? '继续滚动' : '暂停滚动' }}
+      </el-button>
     </div>
   </div>
 </template>
@@ -402,6 +415,11 @@ onBeforeUnmount(() => {
   align-items: center;
 }
 
+.tb-ico {
+  width: 14px;
+  height: 14px;
+}
+
 .kb-toolbar-label {
   font-size: 13px;
   color: var(--el-text-color-secondary);
@@ -409,6 +427,20 @@ onBeforeUnmount(() => {
 
 .kb-logs-alert {
   margin: 0;
+}
+
+.kb-logs-foot {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.kb-log-box.is-light {
+  background: #fafafa;
+}
+
+.kb-log-box.is-light .kb-log-content {
+  color: #303133;
 }
 
 .kb-log-box {

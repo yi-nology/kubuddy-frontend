@@ -202,7 +202,13 @@ const SOURCE_TABLE: Array<{
       ['storageclasses', 'StorageClass', 'storage.k8s.io/v1', false, false],
       ['csidrivers', 'CSIDriver', 'storage.k8s.io/v1', false, false],
       ['csinodes', 'CSINode', 'storage.k8s.io/v1', false, false],
-      ['volumeattachments', 'VolumeAttachment', 'storage.k8s.io/v1', false, false],
+      [
+        'volumeattachments',
+        'VolumeAttachment',
+        'storage.k8s.io/v1',
+        false,
+        false,
+      ],
     ],
   },
   {
@@ -225,9 +231,27 @@ const SOURCE_TABLE: Array<{
     rows: [
       ['serviceaccounts', 'ServiceAccount', 'v1', true, false],
       ['roles', 'Role', 'rbac.authorization.k8s.io/v1', true, false],
-      ['rolebindings', 'RoleBinding', 'rbac.authorization.k8s.io/v1', true, false],
-      ['clusterroles', 'ClusterRole', 'rbac.authorization.k8s.io/v1', false, false],
-      ['clusterrolebindings', 'ClusterRoleBinding', 'rbac.authorization.k8s.io/v1', false, false],
+      [
+        'rolebindings',
+        'RoleBinding',
+        'rbac.authorization.k8s.io/v1',
+        true,
+        false,
+      ],
+      [
+        'clusterroles',
+        'ClusterRole',
+        'rbac.authorization.k8s.io/v1',
+        false,
+        false,
+      ],
+      [
+        'clusterrolebindings',
+        'ClusterRoleBinding',
+        'rbac.authorization.k8s.io/v1',
+        false,
+        false,
+      ],
     ],
   },
   {
@@ -242,7 +266,13 @@ const SOURCE_TABLE: Array<{
       ['poddisruptionbudgets', 'PDB', 'policy/v1', true, false],
       ['resourcequotas', 'ResourceQuota', 'v1', true, false],
       ['limitranges', 'LimitRange', 'v1', true, false],
-      ['priorityclasses', 'PriorityClass', 'scheduling.k8s.io/v1', false, false],
+      [
+        'priorityclasses',
+        'PriorityClass',
+        'scheduling.k8s.io/v1',
+        false,
+        false,
+      ],
       ['runtimeclasses', 'RuntimeClass', 'node.k8s.io/v1', false, false],
       ['leases', 'Lease', 'coordination.k8s.io/v1', false, false],
     ],
@@ -262,16 +292,40 @@ const SOURCE_TABLE: Array<{
     label: 'Gateway (Beta)',
     defaultEnabled: false,
     rows: [
-      ['gatewayclasses', 'GatewayClass', 'gateway.networking.k8s.io/v1', false, false],
+      [
+        'gatewayclasses',
+        'GatewayClass',
+        'gateway.networking.k8s.io/v1',
+        false,
+        false,
+      ],
       ['gateways', 'Gateway', 'gateway.networking.k8s.io/v1', true, false],
       ['httproutes', 'HTTPRoute', 'gateway.networking.k8s.io/v1', true, false],
       ['grpcroutes', 'GRPCRoute', 'gateway.networking.k8s.io/v1', true, false],
       ['tcproutes', 'TCPRoute', 'gateway.networking.k8s.io/v1', true, false],
       ['tlsroutes', 'TLSRoute', 'gateway.networking.k8s.io/v1', true, false],
       ['udproutes', 'UDPRoute', 'gateway.networking.k8s.io/v1', true, false],
-      ['referencegrants', 'ReferenceGrant', 'gateway.networking.k8s.io/v1', true, false],
-      ['backendtlspolicies', 'BackendTLSPolicy', 'gateway.networking.k8s.io/v1alpha3', true, false],
-      ['backendtrafficpolicies', 'BackendTrafficPolicy', 'gateway.networking.k8s.io/v1alpha3', true, false],
+      [
+        'referencegrants',
+        'ReferenceGrant',
+        'gateway.networking.k8s.io/v1',
+        true,
+        false,
+      ],
+      [
+        'backendtlspolicies',
+        'BackendTLSPolicy',
+        'gateway.networking.k8s.io/v1alpha3',
+        true,
+        false,
+      ],
+      [
+        'backendtrafficpolicies',
+        'BackendTrafficPolicy',
+        'gateway.networking.k8s.io/v1alpha3',
+        true,
+        false,
+      ],
     ],
   },
   {
@@ -1225,7 +1279,8 @@ export function expandByContext(
   }
   const queue = [...keep];
   while (queue.length > 0) {
-    const cur = queue.pop()!;
+    const cur = queue.pop();
+    if (cur === undefined) break;
     for (const nb of adj.get(cur) ?? []) {
       if (!keep.has(nb)) {
         keep.add(nb);

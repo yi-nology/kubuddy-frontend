@@ -131,9 +131,9 @@ export function formatTime(value?: string): string {
  * 不拿对象的创建时间冒充「更新」时间。
  */
 export function groupRowsByCluster(params: {
+  clusterNameOf: (cid: string) => string;
   rows: Array<Record<string, any>>;
   statusItems: CacheStatusItem[];
-  clusterNameOf: (cid: string) => string;
 }): ClusterGroupRow[] {
   const { rows, statusItems, clusterNameOf } = params;
   const counts = new Map<string, number>();
@@ -154,11 +154,10 @@ export function groupRowsByCluster(params: {
       cachedCount: count,
       clusterId: cid,
       clusterName: clusterNameOf(cid),
-      latestUpdate:
-        item?.incrementalSyncEndTime || item?.fullSyncEndTime || '',
+      latestUpdate: item?.incrementalSyncEndTime || item?.fullSyncEndTime || '',
       status,
       statusTone,
     });
   }
-  return out.sort((a, b) => a.clusterName.localeCompare(b.clusterName));
+  return out.toSorted((a, b) => a.clusterName.localeCompare(b.clusterName));
 }

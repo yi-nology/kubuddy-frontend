@@ -66,24 +66,22 @@ async function onExpand(node: TreeNode) {
   if (!node?.key || node.key.includes('/') || node.loaded) return;
   const target = nodes.value.find((n) => n.key === node.key);
   if (target?.loaded) return;
-  let namespaces: string[] = [];
+  let namespaces: string[];
   try {
     const res: any = await k8sNamespaces(node.key);
-    namespaces = (res?.items ?? []).map(
-      (it: any) => String(it?.metadata?.name ?? ''),
+    namespaces = (res?.items ?? []).map((it: any) =>
+      String(it?.metadata?.name ?? ''),
     );
   } catch {
     namespaces = [];
   }
   if (target) {
-    target.children = namespaces
-      .filter(Boolean)
-      .map((ns) => ({
-        isLeaf: true,
-        key: node.key + '/' + ns,
-        label: ns,
-        loaded: true,
-      }));
+    target.children = namespaces.filter(Boolean).map((ns) => ({
+      isLeaf: true,
+      key: `${node.key}/${ns}`,
+      label: ns,
+      loaded: true,
+    }));
     target.loaded = true;
   }
   built.add(node.key);
@@ -104,7 +102,7 @@ function onCheck() {
   // 勾了集群但只想选其中几个名称空间：上游 el-tree 父子联动下，父节点会
   // 处于半选 ⇒ getCheckedKeys 不含父节点，这里无需额外处理；真勾满父节点时
   // 视为整集群。
-  const out = [...clusterKeys].map((cid) => cid + '/*');
+  const out = [...clusterKeys].map((cid) => `${cid}/*`);
   for (const key of nsKeys) {
     const cid = key.slice(0, key.indexOf('/'));
     if (clusterKeys.has(cid)) continue;

@@ -17,12 +17,6 @@ import { HOME_TEXT } from '../constants';
 
 defineOptions({ name: 'ResourceCountChart' });
 
-export interface CountItem {
-  apiGroup?: string;
-  count?: number;
-  resource?: string;
-}
-
 const props = withDefaults(
   defineProps<{
     data: CountItem[] | null;
@@ -33,6 +27,12 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{ (e: 'retry'): void }>();
+
+export interface CountItem {
+  apiGroup?: string;
+  count?: number;
+  resource?: string;
+}
 
 const chartRef = ref<EchartsUIType>(undefined);
 const { renderEcharts } = useEcharts(chartRef);
@@ -45,7 +45,9 @@ const hasData = computed(() =>
 function render() {
   if (!hasData.value) return;
   const list = props.data ?? [];
-  const labels = list.map((item) => `${item.apiGroup || 'core'}/${item.resource}`);
+  const labels = list.map(
+    (item) => `${item.apiGroup || 'core'}/${item.resource}`,
+  );
   const values = list.map((item) => item.count ?? 0);
   void renderEcharts({
     grid: { bottom: 8, containLabel: true, left: 8, right: 16, top: 16 },
@@ -94,7 +96,10 @@ watch(
 </script>
 
 <template>
-  <div class="resource-count-chart" data-testid="dashboard-resource-count-chart">
+  <div
+    class="resource-count-chart"
+    data-testid="dashboard-resource-count-chart"
+  >
     <div class="chart-title">{{ HOME_TEXT.resourceCount }}</div>
     <div v-if="loading && !hasData" class="chart-placeholder">
       {{ HOME_TEXT.loading }}

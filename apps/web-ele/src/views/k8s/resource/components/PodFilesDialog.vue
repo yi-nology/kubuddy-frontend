@@ -40,7 +40,7 @@ const emit = defineEmits<{ 'update:modelValue': [boolean] }>();
 
 const visible = computed({
   get: () => props.modelValue,
-  set: (v: boolean) => emit("update:modelValue", v),
+  set: (v: boolean) => emit('update:modelValue', v),
 });
 
 /** 选中的容器（空串 = 不指定）。 */
@@ -84,7 +84,7 @@ async function onProbe(kind: 'download' | 'upload') {
       probeText.value = '上传通道可用（容器内存在 dd）';
     }
   } catch (error: any) {
-    probeText.value = '通道不可用：' + (error?.message ?? '未知错误');
+    probeText.value = `通道不可用：${error?.message ?? '未知错误'}`;
   } finally {
     probing.value = false;
   }
@@ -106,10 +106,10 @@ async function onDownload() {
       ...containerQuery(),
     });
     saveBlobAs(blob, filename);
-    ElMessage.success('已交给浏览器下载：' + filename);
+    ElMessage.success(`已交给浏览器下载：${filename}`);
   } catch (error: any) {
     // 404 = 不存在/不可读；400 = 目标是目录
-    ElMessage.error('下载失败：' + (error?.message ?? '未知错误'));
+    ElMessage.error(`下载失败：${error?.message ?? '未知错误'}`);
   } finally {
     downloading.value = false;
   }
@@ -118,7 +118,7 @@ async function onDownload() {
 function onFileChange(file: UploadFile) {
   picked.value = (file.raw as File) ?? null;
   if (picked.value && !uploadTarget.value.trim()) {
-    uploadTarget.value = '/tmp/' + picked.value.name;
+    uploadTarget.value = `/tmp/${picked.value.name}`;
   }
 }
 
@@ -142,11 +142,9 @@ async function onUpload() {
       pod: props.podName,
       ...containerQuery(),
     });
-    ElMessage.success(
-      '上传完成：写入 ' + String(res?.bytes ?? 0) + ' 字节',
-    );
+    ElMessage.success(`上传完成：写入 ${String(res?.bytes ?? 0)} 字节`);
   } catch (error: any) {
-    ElMessage.error('上传失败：' + (error?.message ?? '未知错误'));
+    ElMessage.error(`上传失败：${error?.message ?? '未知错误'}`);
   } finally {
     uploading.value = false;
   }

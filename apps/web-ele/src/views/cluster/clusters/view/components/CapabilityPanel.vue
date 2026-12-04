@@ -93,18 +93,16 @@ onMounted(load);
       </div>
     </template>
 
-    <el-alert
-      v-if="error"
-      :closable="false"
-      :title="error"
-      type="error"
-    />
+    <el-alert v-if="error" :closable="false" :title="error" type="error" />
 
     <el-table v-loading="loading" :data="rows" border size="small">
       <el-table-column label="能力" min-width="220" prop="name" />
       <el-table-column label="判定值" min-width="200">
         <template #default="{ row }">
-          <el-tag :type="row.value === 'true' ? 'success' : 'info'" size="small">
+          <el-tag
+            :type="row.value === 'true' ? 'success' : 'info'"
+            size="small"
+          >
             {{ row.value }}
           </el-tag>
         </template>

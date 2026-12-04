@@ -46,7 +46,9 @@ interface QuickLinkGroup {
 }
 
 const groups = computed<QuickLinkGroup[]>(() =>
-  Array.isArray(addon.value?.spec?.quickLinks) ? addon.value.spec.quickLinks : [],
+  Array.isArray(addon.value?.spec?.quickLinks)
+    ? addon.value.spec.quickLinks
+    : [],
 );
 
 /** 代理对话框的入参（点链接时填充）。 */
@@ -64,11 +66,9 @@ async function load() {
   loading.value = true;
   error.value = '';
   try {
-    const path =
-      '/apis/kuboard.cn/v1/namespaces/' +
-      encodeURIComponent(info.value.namespace) +
-      '/kuboardaddons/' +
-      encodeURIComponent(info.value.name);
+    const path = `/apis/kuboard.cn/v1/namespaces/${encodeURIComponent(
+      info.value.namespace,
+    )}/kuboardaddons/${encodeURIComponent(info.value.name)}`;
     addon.value = await k8sGetPath(info.value.clusterId, path);
   } catch (error_: any) {
     // CRD 不存在 / addon 不存在 ⇒ 上游同为失败态
@@ -79,7 +79,10 @@ async function load() {
   }
 }
 
-function openLink(group: QuickLinkGroup, link: { text?: string; url?: string }) {
+function openLink(
+  group: QuickLinkGroup,
+  link: { text?: string; url?: string },
+) {
   const proxy = group.kuboardProxy;
   if (!proxy?.service) {
     return;
@@ -139,7 +142,7 @@ void load();
           <el-button
             v-for="(l, j) in g.links ?? []"
             :key="j"
-            :data-testid="`quick-link-${ i }-${ j}`"
+            :data-testid="`quick-link-${i}-${j}`"
             size="small"
             @click="openLink(g, l)"
           >

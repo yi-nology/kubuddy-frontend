@@ -90,7 +90,8 @@ export async function downloadPodFile(params: {
       timeout: 0,
     },
   );
-  const blob: Blob = res?.data instanceof Blob ? res.data : new Blob([res?.data]);
+  const blob: Blob =
+    res?.data instanceof Blob ? res.data : new Blob([res?.data]);
   const fallback = params.path.split('/').findLast(Boolean) ?? 'download';
   return {
     blob,

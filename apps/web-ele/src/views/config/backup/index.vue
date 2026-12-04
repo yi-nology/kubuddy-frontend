@@ -1,96 +1,335 @@
 <script setup lang="ts">
 /**
- * 备份提醒状态。
+ * 配置备份（路由 /config/backup）。
  *
- * 「静音」按钮对应 `POST /api/login.kubuddy.cn/v4/login-backup-reminder/mute`
- * （ISSUE-122 第 ⑨ 组的一条）：后端把 `backup_reminder_muted_until` 设为
- * `now + ConfigBackup.reminderIntervalDays`（默认 7 天）并返回该时间。
- * 上游把这个动作放在铃铛通知里，复刻端挂在**备份配置页**（功能等价、位置不同，
- * 偏差记在台账第二十八轮）。
+ * 上游真相源：
+ *   - cn/kuboard/backup/BackupController.java（GET 导出 / POST 导入）；
+ *   - KubuddyConfigSnapshot：metadata.sections / options / excludedSecrets，
+ *     spec 下按 section 各存一份数据；
+ *   - 导入请求体 {snapshot, mode, dryRun, overwrite}：
+ *     **差异预检 = dryRun:true**，落库 = dryRun:false。
+ *
+ * 原版版式（实测正文 DOM，45 段）：说明块 → 导出配置快照（上次导出 / 包含内容 /
+ *   敏感信息 / 导出格式 / 导出按钮）→ 导入配置快照（选择文件 / 差异预检结果）。
+ *
+ * ⚠️ 原版把「静音备份提醒」放在铃铛通知里，不在本页 —— 本页不再渲染提醒卡片，
+ *    静音入口改挂到顶栏通知（KubuddyNotice）。
  */
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
+
+import dayjs from 'dayjs';
 
 import { ElMessage } from '#/adapter/element-plus';
-import { muteBackupReminderApi } from '#/api/core/account';
 import { requestClient } from '#/api/request';
+import { toYaml } from '#/utils/yaml-lite';
 
 defineOptions({ name: 'ConfigBackup' });
 
-const loading = ref(false);
-const status = ref<any>(null);
+/** 包含内容：（文案, sections 取值）—— 顺序与文案对齐原版。 */
+const SECTION_ITEMS: { label: string; value: string }[] = [
+  { label: '角色与授权规则', value: 'roles' },
+  { label: '用户组', value: 'groups' },
+  { label: '用户组与角色绑定', value: 'groupRoles' },
+  { label: '用户与用户组绑定', value: 'userGroups' },
+  { label: '系统配置', value: 'systemConfigs' },
+  { label: '用户', value: 'users' },
+  { label: '集群', value: 'clusters' },
+  { label: 'Helm 仓库', value: 'helmRepos' },
+  { label: 'License', value: 'licenses' },
+  { label: '用户 AK-SK', value: 'userKeySecrets' },
+];
 
-async function load() {
-  loading.value = true;
+/** 敏感信息：（文案, 导出 query 开关）。 */
+const SENSITIVE_ITEMS: { key: string; label: string }[] = [
+  { key: 'includeMfa', label: 'MFA 绑定信息' },
+  { key: 'includeClusterSecret', label: '集群访问凭据' },
+  { key: 'includeHelmPassword', label: 'Helm 仓库密码' },
+];
+
+const loading = ref(false);
+const exporting = ref(false);
+const importing = ref(false);
+const prechecking = ref(false);
+
+const lastExport = ref('');
+const format = ref<'json' | 'yaml'>('json');
+
+const sections = ref<string[]>(SECTION_ITEMS.map((s) => s.value));
+const sensitive = ref<string[]>([]);
+
+/** 导出的快照（导出后同时用于「上次导出」展示）。 */
+const exportedSnapshot = ref<any>(null);
+
+const fileName = ref('');
+const snapshot = ref<any>(null);
+const precheck = ref<any>(null);
+const imported = ref<any>(null);
+
+async function loadStatus() {
   try {
-    status.value = await requestClient.get<any>(
+    const res: any = await requestClient.get<any>(
       '/api/login.kubuddy.cn/v4/login-backup-reminder/status',
     );
+    const t = res?.lastExportTime;
+    lastExport.value = t
+      ? `${dayjs(t).format('YYYY-MM-DD HH:mm:ssZ')}（${res?.daysSinceLastExport ?? 0} 天前）`
+      : '';
   } catch {
-    status.value = null;
-  } finally {
-    loading.value = false;
+    lastExport.value = '';
   }
 }
 
-const muting = ref(false);
-/** 本次会话静音后的截止时间（后端返回值）。 */
-const mutedUntil = ref('');
-
-async function onMute() {
-  muting.value = true;
+async function onExport() {
+  exporting.value = true;
   try {
-    const until = await muteBackupReminderApi();
-    mutedUntil.value = typeof until === 'string' ? until : '';
-    ElMessage.success(
-      `已静音备份提醒${mutedUntil.value ? `至 ${mutedUntil.value}` : ''}`,
+    const params: Record<string, any> = { sections: sections.value.join(',') };
+    for (const s of SENSITIVE_ITEMS)
+      params[s.key] = sensitive.value.includes(s.key);
+    const res: any = await requestClient.get<any>(
+      '/api/config.kuboard.cn/v4/backup',
+      { params },
     );
-    load();
+    exportedSnapshot.value = res;
+    const text =
+      format.value === 'yaml' ? toYaml(res) : JSON.stringify(res, null, 2);
+    const stamp = dayjs().format('YYYYMMDD-HHmmss');
+    const blob = new Blob([text], {
+      type: format.value === 'yaml' ? 'application/yaml' : 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `kuboard-config-snapshot-${stamp}.${format.value}`;
+    a.click();
+    URL.revokeObjectURL(url);
+    ElMessage.success('配置快照已导出');
+    await loadStatus();
   } catch (error: any) {
-    ElMessage.error(error?.message ?? '静音备份提醒失败');
+    ElMessage.error(error?.message ?? '导出失败');
   } finally {
-    muting.value = false;
+    exporting.value = false;
   }
 }
 
-onMounted(load);
+const fileInput = ref<HTMLInputElement>();
+
+function pickFile() {
+  fileInput.value?.click();
+}
+
+async function onFile(evt: Event) {
+  const file = (evt.target as HTMLInputElement).files?.[0];
+  if (!file) return;
+  try {
+    snapshot.value = JSON.parse(await file.text());
+    fileName.value = file.name;
+    precheck.value = null;
+    imported.value = null;
+  } catch {
+    snapshot.value = null;
+    fileName.value = '';
+    ElMessage.error('快照文件不是合法 JSON');
+  } finally {
+    (evt.target as HTMLInputElement).value = '';
+  }
+}
+
+async function runPrecheck() {
+  if (!snapshot.value) {
+    ElMessage.warning('请先执行差异预检');
+    return;
+  }
+  prechecking.value = true;
+  try {
+    precheck.value = await requestClient.post<any>(
+      '/api/config.kuboard.cn/v4/backup',
+      {
+        snapshot: snapshot.value,
+        mode: 'merge',
+        dryRun: true,
+        overwrite: false,
+      },
+    );
+  } catch (error: any) {
+    ElMessage.error(error?.message ?? '差异预检失败');
+  } finally {
+    prechecking.value = false;
+  }
+}
+
+async function runImport() {
+  if (!precheck.value) {
+    ElMessage.warning('请先执行差异预检');
+    return;
+  }
+  importing.value = true;
+  try {
+    imported.value = await requestClient.post<any>(
+      '/api/config.kuboard.cn/v4/backup',
+      {
+        snapshot: snapshot.value,
+        mode: 'merge',
+        dryRun: false,
+        overwrite: false,
+      },
+    );
+    ElMessage.success('配置快照已导入');
+  } catch (error: any) {
+    ElMessage.error(error?.message ?? '导入失败');
+  } finally {
+    importing.value = false;
+  }
+}
+
+const precheckItems = computed<any[]>(() => precheck.value?.items ?? []);
+const hasPrecheck = computed(() => !!precheck.value);
+
+onMounted(async () => {
+  loading.value = true;
+  await loadStatus();
+  loading.value = false;
+});
 </script>
 
 <template>
   <div v-loading="loading" class="page">
-    <el-card shadow="never">
-      <template #header>
-        <div class="head">
-          <span>备份提醒</span>
-          <span>
-            <el-button :loading="muting" size="small" @click="onMute">
-              静音提醒
-            </el-button>
-            <el-button size="small" @click="load">刷新</el-button>
-          </span>
-        </div>
+    <div class="page-head"><span class="page-title">配置备份</span></div>
+
+    <el-card shadow="never" class="mt">
+      <div class="card-title">配置备份用来做什么</div>
+      <p>
+        Kuboard 的用户、角色、授权规则、系统配置、集群接入信息、Helm 仓库和
+        License 都保存在数据库中。这套配置一旦丢失或误改，重建成本很高 ——
+        权限体系要重新梳理，集群要重新接入，用户要重新分配角色。
+      </p>
+      <p>
+        需要说明的是：这份快照包含的是「Kuboard 如何接入 K8s
+        集群」的信息（集群地址、接入凭据等），并不包含集群内的业务资源（工作负载、Service、Pod
+        等）—— 集群里的资源由集群自身存储与备份，这里备份的是 Kuboard
+        平台配置本身。
+      </p>
+      <p>这里可以把上述配置整体导出成一个快照文件，在需要时原样导入还原：</p>
+      <div class="point">
+        <span class="p-title">换机 / 迁移</span><span class="p-sep">：</span
+        ><span class="p-desc"
+          >在新部署上导入快照，权限体系与系统配置一次性还原</span
+        >
+      </div>
+      <div class="point">
+        <span class="p-title">误操作回滚</span><span class="p-sep">：</span
+        ><span class="p-desc"
+          >改坏权限或系统配置前先导出一份，出问题立刻导回</span
+        >
+      </div>
+      <div class="point">
+        <span class="p-title">定期留档</span><span class="p-sep">：</span
+        ><span class="p-desc"
+          >按周 / 按月导出一份存进内网或 Git，作为最后的保险</span
+        >
+      </div>
+      <span class="advice">
+        建议至少每完成一次较大的权限调整（新增角色、调整授权范围、接入新集群）就导出一次，并保留最近几份快照。
+      </span>
+    </el-card>
+
+    <el-card shadow="never" class="mt">
+      <div class="card-title">导出配置快照</div>
+      <span class="intro">
+        把角色与授权规则、用户组、用户、系统配置、集群、Helm 仓库、License
+        打包成一份可读可 diff 的文件。
+      </span>
+
+      <div class="kv">
+        <span class="k">上次导出</span><span class="v">{{ lastExport }}</span>
+      </div>
+
+      <label class="block-title">包含内容</label>
+      <el-checkbox-group v-model="sections">
+        <el-checkbox v-for="s in SECTION_ITEMS" :key="s.value" :value="s.value">
+          {{ s.label }}
+        </el-checkbox>
+      </el-checkbox-group>
+
+      <div class="block-title">敏感信息</div>
+      <el-checkbox-group v-model="sensitive">
+        <el-checkbox v-for="s in SENSITIVE_ITEMS" :key="s.key" :value="s.key">
+          {{ s.label }}
+        </el-checkbox>
+      </el-checkbox-group>
+
+      <label class="block-title">导出格式</label>
+      <el-radio-group v-model="format">
+        <el-radio value="json">JSON</el-radio>
+        <el-radio value="yaml">YAML</el-radio>
+      </el-radio-group>
+
+      <div class="mt-sm">
+        <el-button type="primary" :loading="exporting" @click="onExport">
+          导出配置快照
+        </el-button>
+      </div>
+    </el-card>
+
+    <el-card shadow="never" class="mt">
+      <div class="card-title">导入配置快照</div>
+      <span class="intro"
+        >选择一份配置快照文件。导入前会先做差异预检，确认无误后再落库。</span
+      >
+
+      <div class="file-row">
+        <div class="file-label">选择文件</div>
+        <el-button size="small" @click="pickFile">选择文件</el-button>
+        <span v-if="fileName" class="file-name">{{ fileName }}</span>
+        <input
+          ref="fileInput"
+          type="file"
+          accept=".json,application/json"
+          hidden
+          @change="onFile"
+        />
+        <el-button
+          v-if="snapshot"
+          size="small"
+          :loading="prechecking"
+          @click="runPrecheck"
+        >
+          差异预检
+        </el-button>
+        <el-button
+          v-if="hasPrecheck"
+          type="primary"
+          size="small"
+          :loading="importing"
+          @click="runImport"
+        >
+          执行导入
+        </el-button>
+      </div>
+
+      <div class="block-title">差异预检结果</div>
+      <template v-if="!hasPrecheck">
+        <p class="muted">尚无预检结果</p>
+        <p class="muted">
+          选择快照文件后点击「差异预检」，这里会列出逐条差异。
+        </p>
       </template>
-      <el-descriptions :column="2" border>
-        <el-descriptions-item label="已启用">
-          {{ status?.enabled ? '是' : '否' }}
-        </el-descriptions-item>
-        <el-descriptions-item label="提醒间隔（天）">
-          {{ status?.reminderIntervalDays ?? '-' }}
-        </el-descriptions-item>
-        <el-descriptions-item label="严重阈值（天）">
-          {{ status?.criticalThresholdDays ?? '-' }}
-        </el-descriptions-item>
-        <el-descriptions-item label="距上次导出（天）">
-          {{ status?.daysSinceLastExport ?? '-' }}
-        </el-descriptions-item>
-        <el-descriptions-item label="上次导出时间">
-          {{ status?.lastExportTime ?? '-' }}
-        </el-descriptions-item>
-        <el-descriptions-item label="静音截止时间">
-          {{
-            mutedUntil || status?.mutedUntil || status?.mutedUntilTime || '-'
-          }}
-        </el-descriptions-item>
-      </el-descriptions>
+      <template v-else>
+        <p class="muted">
+          差异预检完成，共 {{ precheckItems.length }} 条（新增
+          {{ precheck?.summary?.create ?? 0 }} / 覆盖
+          {{ precheck?.summary?.update ?? 0 }} / 跳过
+          {{ precheck?.summary?.skip ?? 0 }}）
+        </p>
+        <el-table :data="precheckItems" size="small" border max-height="420">
+          <el-table-column prop="section" label="分区" width="150" />
+          <el-table-column prop="key" label="对象" min-width="240" />
+          <el-table-column prop="change" label="变更" width="100" />
+          <el-table-column prop="detail" label="说明" min-width="200" />
+        </el-table>
+        <p v-if="imported" class="muted">
+          已导入：新增 {{ imported?.summary?.create ?? 0 }} 条
+        </p>
+      </template>
     </el-card>
   </div>
 </template>
@@ -100,9 +339,81 @@ onMounted(load);
   padding: 12px;
 }
 
-.head {
+.mt {
+  margin-top: 12px;
+}
+
+.mt-sm {
+  margin-top: 10px;
+}
+
+.page-title {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.card-title {
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+p {
+  margin: 6px 0;
+  line-height: 1.8;
+}
+
+.point {
+  line-height: 1.9;
+}
+
+.p-title {
+  font-weight: 600;
+}
+
+.advice {
+  display: inline-block;
+  margin-top: 8px;
+  color: var(--el-text-color-secondary);
+}
+
+.intro {
+  display: inline-block;
+  color: var(--el-text-color-regular);
+}
+
+.kv {
   display: flex;
+  gap: 10px;
+  margin: 10px 0;
+}
+
+.kv .k {
+  color: var(--el-text-color-secondary);
+}
+
+.block-title {
+  display: block;
+  margin: 12px 0 6px;
+  font-weight: 600;
+}
+
+.file-row {
+  display: flex;
+  gap: 10px;
   align-items: center;
-  justify-content: space-between;
+  margin: 10px 0;
+}
+
+.file-label {
+  font-weight: 600;
+}
+
+.file-name {
+  color: var(--el-text-color-secondary);
+}
+
+.muted {
+  color: var(--el-text-color-secondary);
 }
 </style>

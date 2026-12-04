@@ -142,7 +142,7 @@ async function save() {
     originSet.value = new Set(disabledSet.value);
     ElMessage.success('保存成功（重新登录或刷新菜单后生效）');
   } catch (error_: any) {
-    ElMessage.error('保存失败：' + (error_?.message ?? '未知错误'));
+    ElMessage.error(`保存失败：${error_?.message ?? '未知错误'}`);
   } finally {
     saving.value = false;
   }
@@ -208,8 +208,10 @@ onMounted(() => {
       ref="treeRef"
     >
       <template #default="{ data }">
-        <div class="node" :data-testid="`node-${ data.path}`">
-          <span class="title">{{ data.title || data.titleEn || data.path }}</span>
+        <div class="node" :data-testid="`node-${data.path}`">
+          <span class="title">{{
+            data.title || data.titleEn || data.path
+          }}</span>
           <el-tag v-if="data.coreResource" size="small" type="warning">
             核心
           </el-tag>
@@ -222,7 +224,7 @@ onMounted(() => {
           </el-tag>
           <el-checkbox
             v-if="data.disableable && data.resourceKey"
-            :data-testid="`checkbox-${ data.resourceKey}`"
+            :data-testid="`checkbox-${data.resourceKey}`"
             :model-value="!disabledSet.has(data.resourceKey)"
             @change="toggle(data)"
           >

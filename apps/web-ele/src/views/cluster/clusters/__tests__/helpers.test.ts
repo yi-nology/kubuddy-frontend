@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   ageText,
+  healthReasonOf,
   healthStatusOf,
   importStatusOf,
   importTypeText,
@@ -9,6 +10,11 @@ import {
   k8sVersionText,
   toRow,
 } from '../helpers';
+
+function mustFind<T>(value: T | undefined, what: string): T {
+  if (value === undefined) throw new Error(`missing ${what}`);
+  return value;
+}
 
 /**
  * 集群列表页的口径（2026-12-03 对齐原版 v4.3.7.1）。
@@ -157,9 +163,13 @@ describe('toRow', () => {
     ]);
   });
 
-  it('状态是标签项，长字段占两列', () => {
+  it('状态是标签项，通栏字段占 4 列（同原版 4 列栅格）', () => {
     const items = infoItems(toRow(payload));
-    const byLabel = (label: string) => items.find((i) => i.label === label)!;
+    const byLabel = (label: string) =>
+      mustFind(
+        items.find((i) => i.label === label),
+        label,
+      );
     expect(byLabel('集群状态')).toMatchObject({
       kind: 'tag',
       tagType: 'success',
@@ -169,14 +179,40 @@ describe('toRow', () => {
       kind: 'tag',
       text: '导入成功',
     });
-    expect(byLabel('API Server').span).toBe(2);
-    expect(byLabel('检查时间').span).toBe(2);
-    expect(byLabel('描述').span).toBe(2);
+    // 原版 .expand-card-body 是 4 列；API Server / 失联原因 / 描述 按 1/-1 通栏，检查时间只占 1 列。
+    expect(byLabel('API Server').span).toBe(4);
+    expect(byLabel('检查时间').span).toBeUndefined();
+    expect(byLabel('失联原因').span).toBe(4);
+    expect(byLabel('描述').span).toBe(4);
+  });
+
+  it('等宽口径：编号/名称/版本/API Server/时区/检查时间/描述 用等宽字体', () => {
+    const byLabel = (label: string) =>
+      mustFind(
+        infoItems(toRow(payload)).find((i) => i.label === label),
+        label,
+      );
+    for (const label of [
+      '编号',
+      '集群名称',
+      '集群版本',
+      'API Server',
+      '时区',
+      '检查时间',
+      '描述',
+    ]) {
+      expect(byLabel(label).mono).toBe(true);
+    }
+    expect(byLabel('集群状态').mono).toBeUndefined();
   });
 
   it('空值口径：失联原因缺省「正常」，其余按 - 兜底', () => {
     const items = infoItems(toRow(payload));
-    const byLabel = (label: string) => items.find((i) => i.label === label)!;
+    const byLabel = (label: string) =>
+      mustFind(
+        items.find((i) => i.label === label),
+        label,
+      );
     expect(byLabel('失联原因').text).toBe('正常');
     expect(byLabel('描述').text).toBe('-');
     expect(byLabel('导入方式').text).toBe('Secret Token 导入');
@@ -192,5 +228,55 @@ describe('toRow', () => {
       label: '导入状态',
       text: '-',
     });
+  });
+});
+
+/**
+ * 原版 ClusterExpandedRow 的取值分支：
+ *   level === 'error' && reason ? 原文 : t('healthReasonEmpty')  // '正常'
+ */
+describe('healthReasonOf', () => {
+  it('ready 态即便后端给了 ok 也显示「正常」（不吐原始值）', () => {
+    expect(healthReasonOf('ready', 'ok')).toEqual({
+      mono: false,
+      secondary: true,
+      text: '正常',
+    });
+  });
+
+  it('error 态且 reason 非空时显示原文，且用等宽', () => {
+    expect(healthReasonOf('error', 'Unauthorized')).toEqual({
+      mono: true,
+      secondary: false,
+      text: 'Unauthorized',
+    });
+  });
+
+  it('error 态但 reason 为空时回落「正常」', () => {
+    expect(healthReasonOf('error', '')).toMatchObject({ text: '正常' });
+    expect(healthReasonOf('error', undefined)).toMatchObject({ text: '正常' });
+  });
+
+  it('unknown 态显示「正常」', () => {
+    expect(healthReasonOf('unknown', 'ok')).toMatchObject({ text: '正常' });
+  });
+
+  it('infoItems 里失联原因按该口径取值', () => {
+    const base = {
+      metadata: { name: 'home-k8s', uid: 'a1epkbpw0buo' },
+      status: { healthStatusReason: 'ok', status: 'ready' },
+    };
+    const label = (row: any) =>
+      mustFind(
+        infoItems(toRow(row)).find((i) => i.label === '失联原因'),
+        '失联原因',
+      );
+    expect(label(base).text).toBe('正常');
+    expect(
+      label({
+        ...base,
+        status: { healthStatusReason: 'DialFailed', status: 'error' },
+      }).text,
+    ).toBe('DialFailed');
   });
 });

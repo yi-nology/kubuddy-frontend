@@ -16,11 +16,6 @@ import { HOME_TEXT } from '../constants';
 
 defineOptions({ name: 'NodePodChart' });
 
-export interface NodePodItem {
-  count?: number;
-  nodeName?: string;
-}
-
 const props = withDefaults(
   defineProps<{
     data: NodePodItem[] | null;
@@ -31,6 +26,11 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{ (e: 'retry'): void }>();
+
+export interface NodePodItem {
+  count?: number;
+  nodeName?: string;
+}
 
 const chartRef = ref<EchartsUIType>(undefined);
 const { renderEcharts } = useEcharts(chartRef);

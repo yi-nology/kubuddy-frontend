@@ -69,7 +69,7 @@ describe('数据源目录（对齐原版 resourceMapSources）', () => {
   });
 });
 
-describe('CRD 动态数据源', () => {
+describe('cRD 动态数据源', () => {
   it('按 spec 生成源：group / plural / kind / 首个版本 / scope', () => {
     const out = crdSources([
       {

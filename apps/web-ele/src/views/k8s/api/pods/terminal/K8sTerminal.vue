@@ -36,6 +36,7 @@ import {
   parseExecFrame,
   WELCOME_TEXT,
 } from '#/api/core/execstream';
+import { requestClient } from '#/api/request';
 
 import 'xterm/css/xterm.css';
 
@@ -100,8 +101,23 @@ let resizeObserver: null | ResizeObserver = null;
 let lastFitWidth = 0;
 let lastFitHeight = 0;
 
+/** 集群展示名（原版标题用集群名称，不是 uid）。 */
+const clusterName = ref('');
+/** 拉集群名（标题用）。 */
+async function loadClusterName() {
+  try {
+    const c: any = await requestClient.get<any>(
+      `/api/cluster.kubuddy.cn/v4/cluster/${encodeURIComponent(clusterId.value)}`,
+    );
+    clusterName.value = c?.metadata?.name ?? '';
+  } catch {
+    clusterName.value = '';
+  }
+}
+
 const titleText = computed(
-  () => `${clusterId.value} / ${namespace.value} / ${podName.value} : 控制台`,
+  () =>
+    `${clusterName.value || clusterId.value} / ${namespace.value} / ${podName.value} : 控制台`,
 );
 const statusText = computed(() => {
   switch (socketState.value) {
@@ -398,7 +414,7 @@ function closeSocket() {
 
 /** 断线后按退避策略重连。 */
 function scheduleReconnect() {
-  if (disposed) {
+  if (disposed || !autoReconnect.value) {
     return;
   }
   if (reconnectAttempt >= RECONNECT_MAX) {
@@ -471,6 +487,175 @@ function onFontSizeChange(value = 14) {
   fitTerminal();
 }
 
+/* ===== 原版工具条新增能力 ===== */
+/** 查找框。 */
+const searchOpen = ref(false);
+const searchText = ref('');
+/** 终端主题（原版「修改主题」）。 */
+const theme = ref<'dark' | 'light'>('dark');
+/** 是否自动重连（「不再自动重连」会关掉）。 */
+const autoReconnect = ref(true);
+/** 批量执行。 */
+const batchOpen = ref(false);
+const batchPods = ref<string[]>([]);
+const batchSelected = ref<string[]>([]);
+const batchCommand = ref('');
+const batchRunning = ref(false);
+const batchResults = ref<{ output: string; pod: string }[]>([]);
+
+/** 断开浮层：只要不是「连接中」就提示（原版错误详情与重连提示同时出现）。 */
+const showDisconnected = computed(() => socketState.value === 'closed');
+
+/** 查找：在终端缓冲里定位下一条命中并滚过去。 */
+function findNext() {
+  const q = searchText.value.trim();
+  const instance = term.value;
+  if (!q || !instance) {
+    return;
+  }
+  const buffer = instance.buffer.active;
+  const from = buffer.viewportY + 1;
+  const total = buffer.length;
+  for (let i = 0; i < total; i += 1) {
+    const idx = (from + i) % total;
+    const line = buffer.getLine(idx)?.translateToString(true) ?? '';
+    if (line.includes(q)) {
+      instance.scrollToLine(idx);
+      instance.focus();
+      return;
+    }
+  }
+  ElMessage.info('未找到匹配内容');
+}
+
+/** 修改终端主题。 */
+function onThemeCommand(cmd: string) {
+  const next = cmd === 'light' ? 'light' : 'dark';
+  theme.value = next;
+  const instance = term.value;
+  if (instance) {
+    instance.options.theme =
+      next === 'light'
+        ? { background: '#ffffff', foreground: '#303133' }
+        : { background: '#1e1e1e', foreground: '#d4d4d4' };
+  }
+}
+
+/** 「不再自动重连」：关掉自动重试，之后只保留「重新连接」按钮。 */
+function disableAutoReconnect() {
+  autoReconnect.value = false;
+  reconnectMessage.value = '';
+}
+
+/** 打开「批量执行」并拉同命名空间的 Pod 列表。 */
+async function openBatch() {
+  batchOpen.value = true;
+  batchCommand.value = '';
+  batchResults.value = [];
+  if (batchPods.value.length > 0) {
+    return;
+  }
+  try {
+    const res: any = await requestClient.get<any>(
+      `/k8s-api/${encodeURIComponent(clusterId.value)}/api/v1/namespaces/${encodeURIComponent(namespace.value)}/pods`,
+    );
+    const items = res?.items ?? res?.data?.items ?? [];
+    batchPods.value = items
+      .map((item: any) => item?.metadata?.name)
+      .filter(Boolean);
+  } catch {
+    batchPods.value = [];
+  }
+}
+
+/** 在单个 Pod 上跑一条命令：连 WS → 送命令 → 收输出 → 退出。 */
+function runCommandOnPod(pod: string, command: string): Promise<string> {
+  return new Promise((resolve) => {
+    let out = '';
+    let settled = false;
+    let socket: null | WebSocket = null;
+    const finish = (extra = '') => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      resolve(out + extra);
+      try {
+        socket?.close();
+      } catch {
+        /* ignore */
+      }
+    };
+    const timer = setTimeout(() => finish('\n[超时]'), 20_000);
+    const url = buildExecWsUrl({
+      charset: charset.value,
+      clusterId: clusterId.value,
+      container: '',
+      namespace: namespace.value,
+      podName: pod,
+      shell: shell.value,
+    });
+    try {
+      socket = new WebSocket(url);
+    } catch {
+      clearTimeout(timer);
+      resolve('[无法建立 WebSocket 连接]');
+      return;
+    }
+    socket.addEventListener('open', () => {
+      socket?.send(encodeStdinFrame(`${command}\n`));
+      setTimeout(() => {
+        try {
+          socket?.send(encodeStdinFrame('exit\n'));
+        } catch {
+          /* ignore */
+        }
+      }, 1200);
+    });
+    socket.addEventListener('message', (event) => {
+      const frame = parseExecFrame(String(event.data));
+      if (frame.type === 'stdout' || frame.type === 'stderr') {
+        out += frame.payload ?? '';
+      }
+    });
+    socket.addEventListener('error', () => {
+      clearTimeout(timer);
+      finish('\n[连接失败]');
+    });
+    socket.addEventListener('close', () => {
+      clearTimeout(timer);
+      finish();
+    });
+  });
+}
+
+/** 批量执行：逐个 Pod 串行跑同一条命令。 */
+async function runBatch() {
+  if (batchSelected.value.length === 0) {
+    ElMessage.warning('请选择要执行的 Pod');
+    return;
+  }
+  if (!batchCommand.value.trim()) {
+    ElMessage.warning('请填写要执行的命令');
+    return;
+  }
+  batchRunning.value = true;
+  batchResults.value = [];
+  try {
+    for (const pod of batchSelected.value) {
+      const output = await runCommandOnPod(pod, batchCommand.value.trim());
+      batchResults.value.push({ output, pod });
+    }
+    ElMessage.success(`已在 ${batchResults.value.length} 个 Pod 上执行`);
+  } finally {
+    batchRunning.value = false;
+  }
+}
+
+function toggleHistory() {
+  historyOpen.value = !historyOpen.value;
+}
+
 /** 命令历史（sessionStorage 持久）。 */
 function loadHistory() {
   try {
@@ -510,6 +695,7 @@ function pasteHistory(command: string) {
 
 onMounted(async () => {
   loadHistory();
+  void loadClusterName();
   await nextTick();
   connect();
   if (termHost.value && typeof ResizeObserver !== 'undefined') {
@@ -540,67 +726,151 @@ onBeforeUnmount(() => {
   <div class="kb-terminal-page" :class="{ 'kb-full-page': isFullPage }">
     <div class="kb-terminal-head">
       <span class="kb-terminal-title">{{ titleText }}</span>
-      <el-tag :type="statusTagType" size="small">{{ statusText }}</el-tag>
-      <el-tag v-if="container" size="small" type="info">
-        容器 {{ container }}
-      </el-tag>
-      <el-tag v-if="rttMs !== null" size="small" type="info">
-        {{ rttMs }} ms
-      </el-tag>
     </div>
 
     <div class="kb-terminal-toolbar">
-      <el-button size="small" @click="clearScreen">清屏</el-button>
-      <el-select
-        :model-value="shell"
-        size="small"
-        style="width: 110px"
-        @change="onShellChange"
-      >
-        <el-option label="bash" value="bash" />
-        <el-option label="sh" value="sh" />
-      </el-select>
+      <el-button size="small" @click="clearScreen">清空屏幕</el-button>
+      <el-dropdown trigger="click" @command="onShellChange">
+        <el-button size="small">切换到</el-button>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item command="bash">bash</el-dropdown-item>
+            <el-dropdown-item command="sh">sh</el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
       <el-button size="small" @click="copySelection">复制</el-button>
-      <el-button size="small" @click="historyOpen = !historyOpen">
-        命令历史
+      <el-button size="small" @click="toggleHistory">命令历史</el-button>
+      <el-button size="small" @click="openBatch">批量执行</el-button>
+      <el-button text size="small" @click="searchOpen = !searchOpen">
+        查 找
       </el-button>
-      <el-button size="small" @click="clearHistory">清空历史</el-button>
-      <el-button size="small" @click="reconnectNow">重连</el-button>
-      <el-button size="small" @click="sendPing">测速</el-button>
-      <span class="kb-toolbar-label">字体大小</span>
-      <el-input-number
-        :max="24"
-        :min="10"
-        :model-value="fontSize"
+      <el-input
+        v-if="searchOpen"
+        v-model="searchText"
+        clearable
+        placeholder="查找"
         size="small"
-        style="width: 110px"
-        @change="onFontSizeChange"
+        style="width: 180px"
+        @keyup.enter="findNext"
       />
+      <el-button size="small" @click="reconnectNow">立即重连</el-button>
+      <el-tag :type="statusTagType" size="small">{{ statusText }}</el-tag>
+      <span class="kb-rtt">{{
+        rttMs === null ? '测速中…' : `${rttMs} ms`
+      }}</span>
+      <span class="kb-toolbar-label">字符编码</span>
+      <el-select
+        v-model="charset"
+        size="small"
+        style="width: 100px"
+        @change="reconnectNow"
+      >
+        <el-option label="UTF-8" value="UTF-8" />
+        <el-option label="GBK" value="GBK" />
+      </el-select>
+      <span class="kb-toolbar-label">字体大小</span>
+      <el-select
+        v-model="fontSize"
+        size="small"
+        style="width: 90px"
+        @change="onFontSizeChange"
+      >
+        <el-option
+          v-for="s in [12, 14, 16, 18, 20]"
+          :key="s"
+          :label="String(s)"
+          :value="s"
+        />
+      </el-select>
+      <el-dropdown trigger="click" @command="onThemeCommand">
+        <el-button text size="small">修改主题</el-button>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item command="dark">深色</el-dropdown-item>
+            <el-dropdown-item command="light">浅色</el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
     </div>
 
-    <el-alert
-      v-if="errorMessage"
-      class="kb-terminal-alert"
-      :closable="false"
-      :title="errorMessage"
-      type="error"
-    >
-      <el-button size="small" type="danger" @click="reconnectNow">
-        重新连接
-      </el-button>
-    </el-alert>
-    <el-alert
-      v-if="reconnectMessage"
-      class="kb-terminal-alert"
-      :closable="false"
-      :title="reconnectMessage"
-      type="warning"
-    />
+    <!-- 错误详情（原版：错误 + 具体原因） -->
+    <div v-if="errorMessage" class="kb-terminal-error">
+      <span class="kb-error-label">错误</span>
+      <p class="kb-error-text">{{ errorMessage }}</p>
+    </div>
+
+    <!-- 断开浮层（原版：连接已断开 + 询问是否重连） -->
+    <div v-if="showDisconnected" class="kb-terminal-disconnected">
+      <span class="kb-dc-title">连接已断开</span>
+      <p class="kb-dc-text">终端连接已中断，是否重新连接？</p>
+      <div class="kb-dc-actions">
+        <el-button size="small" @click="disableAutoReconnect">
+          不再自动重连
+        </el-button>
+        <el-button size="small" type="primary" @click="reconnectNow">
+          重新连接
+        </el-button>
+      </div>
+    </div>
 
     <div ref="termHost" class="kb-terminal-area"></div>
 
+    <el-dialog v-model="batchOpen" title="批量执行" width="720px">
+      <div class="kb-batch-body">
+        <div class="kb-batch-row">
+          <span class="kb-toolbar-label">命令</span>
+          <el-input
+            v-model="batchCommand"
+            placeholder="例如：uname -a"
+            size="small"
+          />
+        </div>
+        <div class="kb-batch-row">
+          <span class="kb-toolbar-label">目标 Pod</span>
+          <el-select
+            v-model="batchSelected"
+            collapse-tags
+            filterable
+            multiple
+            placeholder="选择要执行的 Pod（可多选）"
+            size="small"
+            style="width: 100%"
+          >
+            <el-option v-for="p in batchPods" :key="p" :label="p" :value="p" />
+          </el-select>
+        </div>
+        <div v-if="batchResults.length > 0" class="kb-batch-results">
+          <div
+            v-for="item in batchResults"
+            :key="item.pod"
+            class="kb-batch-item"
+          >
+            <div class="kb-batch-pod">{{ item.pod }}</div>
+            <pre class="kb-batch-out">{{ item.output }}</pre>
+          </div>
+        </div>
+      </div>
+      <template #footer>
+        <el-button size="small" @click="batchOpen = false">关闭</el-button>
+        <el-button
+          size="small"
+          type="primary"
+          :loading="batchRunning"
+          @click="runBatch"
+        >
+          执行
+        </el-button>
+      </template>
+    </el-dialog>
+
     <aside v-if="historyOpen" class="kb-history-panel">
-      <div class="kb-history-head">命令历史</div>
+      <div class="kb-history-head">
+        <span>命令历史</span>
+        <el-button link size="small" type="primary" @click="clearHistory">
+          清空
+        </el-button>
+      </div>
       <div v-if="historyList.length === 0" class="kb-history-empty">
         暂无历史记录
       </div>
@@ -641,6 +911,94 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
+}
+
+.kb-rtt {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.kb-terminal-error {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 8px 12px;
+  background: var(--el-color-danger-light-9);
+  border-radius: 6px;
+}
+
+.kb-error-label {
+  flex: 0 0 auto;
+  font-size: 13px;
+  color: var(--el-color-danger);
+}
+
+.kb-error-text {
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  color: var(--el-text-color-primary);
+}
+
+.kb-terminal-disconnected {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+  padding: 16px;
+  background: var(--el-fill-color-light);
+  border-radius: 6px;
+}
+
+.kb-dc-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.kb-dc-text {
+  margin: 0;
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+}
+
+.kb-dc-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.kb-batch-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.kb-batch-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.kb-batch-results {
+  max-height: 320px;
+  overflow: auto;
+}
+
+.kb-batch-pod {
+  margin-bottom: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.kb-batch-out {
+  padding: 8px;
+  margin: 0 0 10px;
+  overflow-x: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  background: var(--el-fill-color-light);
+  border-radius: 4px;
 }
 
 .kb-terminal-title {

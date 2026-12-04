@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 编辑集群信息。 */
+/** 编辑 Kubernetes 集群基本信息（结构对齐原版 v4.3.7.1）。 */
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
@@ -7,25 +7,22 @@ import { ElMessage } from '#/adapter/element-plus';
 import { getCluster } from '#/api/core/cluster';
 import { requestClient } from '#/api/request';
 
+import ClusterImportForm from '../components/ClusterImportForm.vue';
+
 defineOptions({ name: 'ClusterEdit' });
 
 const route = useRoute();
 const router = useRouter();
 const loading = ref(false);
 const submitting = ref(false);
+const cluster = ref<any>(null);
 
 const uid = computed(() => String(route.params.uid ?? ''));
-const form = ref({
-  description: '',
-  timeZone: 'Asia/Shanghai',
-});
 
 async function load() {
   loading.value = true;
   try {
-    const c: any = await getCluster(uid.value);
-    form.value.description = c?.spec?.description ?? '';
-    form.value.timeZone = c?.spec?.timeZone ?? 'Asia/Shanghai';
+    cluster.value = await getCluster(uid.value);
   } catch (error: any) {
     ElMessage.error(error?.message ?? '加载失败');
   } finally {
@@ -33,23 +30,17 @@ async function load() {
   }
 }
 
-async function submit() {
+async function onSubmit(payload: any) {
   submitting.value = true;
   try {
     await requestClient.put<any>(
       `/api/cluster.kubuddy.cn/v4/cluster/${encodeURIComponent(uid.value)}`,
-      {
-        metadata: { uid: uid.value },
-        spec: {
-          description: form.value.description,
-          timeZone: form.value.timeZone,
-        },
-      },
+      payload,
     );
-    ElMessage.success('保存成功');
+    ElMessage.success('修改成功');
     router.push(`/cluster/clusters/${uid.value}`);
   } catch (error: any) {
-    ElMessage.error(error?.message ?? '保存失败');
+    ElMessage.error(error?.message ?? '修改失败');
   } finally {
     submitting.value = false;
   }
@@ -60,27 +51,52 @@ onMounted(load);
 
 <template>
   <div v-loading="loading" class="page">
-    <el-card shadow="never">
-      <el-form :model="form" label-width="140px">
-        <el-form-item label="描述">
-          <el-input v-model="form.description" />
-        </el-form-item>
-        <el-form-item label="时区">
-          <el-input v-model="form.timeZone" />
-        </el-form-item>
-        <el-form-item>
-          <el-button :loading="submitting" type="primary" @click="submit">
-            保存
-          </el-button>
-          <el-button @click="router.back()">取消</el-button>
-        </el-form-item>
-      </el-form>
-    </el-card>
+    <div class="page-head">
+      <span class="page-title">编辑 Kubernetes 集群基本信息</span>
+    </div>
+    <div class="header-card">
+      <span class="header-text"
+        >在 kubeconfig 或 secret token 失效后，可以在此处修改集群对应的
+        kubeconfig / secret token 信息，以便正确连接集群。</span
+      >
+    </div>
+    <div class="main-card">
+      <ClusterImportForm
+        v-if="cluster"
+        :initial="cluster"
+        submit-text="修改集群导入信息"
+        :submitting="submitting"
+        @cancel="router.back()"
+        @submit="onSubmit"
+      />
+    </div>
   </div>
 </template>
 
 <style scoped>
 .page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
   padding: 12px;
+}
+
+.page-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.header-card,
+.main-card {
+  padding: 14px 18px;
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+}
+
+.header-text {
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
 }
 </style>

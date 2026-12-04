@@ -107,6 +107,7 @@ catalog:
   dotenv: ^18.0.10
   echarts: ^6.1.0
   element-plus: ^2.14.0
+  elkjs: ^0.12.2
   es-toolkit: ^1.46.1
   eslint: ^10.4.0
   eslint-plugin-better-tailwindcss: ^4.5.0

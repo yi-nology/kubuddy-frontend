@@ -19,16 +19,16 @@ const props = withDefaults(
   defineProps<{
     clusterId?: string;
     clusters?: ClusterOption[];
+    mode?: 'search' | 'tree';
+    namespace?: string;
+    namespaced?: boolean;
+    namespaces?: string[];
     /** 收窄提示的原始范围文案（多范围被点选收窄时用）。 */
     narrowedCount?: number;
     narrowedLabel?: string;
-    namespace?: string;
-    namespaces?: string[];
-    namespaced?: boolean;
     /** 未使用但按上游 props 保留：筛选面板开合态。 */
     panelVisible?: boolean;
     scopeCount?: number;
-    mode?: 'search' | 'tree';
     variant?: 'bar' | 'panel';
   }>(),
   {
@@ -47,9 +47,9 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
-  'back-to-tree': [];
-  'dismiss-narrowed': [];
-  'toggle-panel': [];
+  backToTree: [];
+  dismissNarrowed: [];
+  togglePanel: [];
   'update:clusterId': [string];
   'update:mode': ['search' | 'tree'];
   'update:namespace': [string];
@@ -61,13 +61,12 @@ function onModesKeydown(event: KeyboardEvent) {
   event.preventDefault();
   emit('update:mode', props.mode === 'tree' ? 'search' : 'tree');
 }
-
 </script>
 
 <template>
   <div
     class="kb-scope-bar"
-    :class="'kb-scope-bar--' + variant"
+    :class="`kb-scope-bar--${variant}`"
     data-testid="kb-scope-bar"
   >
     <div class="kb-scope-bar__row">
@@ -172,7 +171,7 @@ function onModesKeydown(event: KeyboardEvent) {
         <button
           class="kb-scope-bar__notice-action"
           type="button"
-          @click="emit('back-to-tree')"
+          @click="emit('backToTree')"
         >
           返回多范围
         </button>
@@ -181,7 +180,7 @@ function onModesKeydown(event: KeyboardEvent) {
           class="kb-scope-bar__notice-close"
           title="关闭提示"
           type="button"
-          @click="emit('dismiss-narrowed')"
+          @click="emit('dismissNarrowed')"
         >
           ✕
         </button>
@@ -201,7 +200,7 @@ function onModesKeydown(event: KeyboardEvent) {
           data-testid="kb-scope-toggle"
           title="筛选"
           type="button"
-          @click="emit('toggle-panel')"
+          @click="emit('togglePanel')"
         >
           ⚙
         </button>

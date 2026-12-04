@@ -100,4 +100,3 @@ function onRowClick(row: CacheItem) {
     </div>
   </div>
 </template>
-

@@ -50,7 +50,9 @@ withDefaults(
           <template v-if="icon === 'cpu'">
             <rect height="16" rx="2" width="16" x="4" y="4" />
             <rect height="6" width="6" x="9" y="9" />
-            <path d="M9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2" />
+            <path
+              d="M9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2"
+            />
           </template>
           <template v-else-if="icon === 'memory'">
             <ellipse cx="12" cy="5" rx="8" ry="3" />

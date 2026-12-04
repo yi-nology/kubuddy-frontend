@@ -99,3 +99,9 @@ export function updateSystemConfig<T = Record<string, any>>(
 
 /** ConfigLogin 的固定 uid（DDL 种子）。 */
 export const CONFIG_LOGIN_UID = '00000000500';
+
+/** ConfigAudit 的固定 uid（DDL 种子，审计策略页读写它）。 */
+export const CONFIG_AUDIT_UID = '00000000600';
+
+/** ConfigAuthToken 的固定 uid（DDL 种子，系统设置页 JWT 分区读写它）。 */
+export const CONFIG_AUTH_TOKEN_UID = '00000000100';

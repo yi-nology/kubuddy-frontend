@@ -472,6 +472,32 @@ export function listChartVersions(repo: string, name: string) {
   );
 }
 
+/** 上传 Chart 包的结果（后端 helmChartUploadResultOut）。 */
+export interface HelmChartUploadResult {
+  appVersion?: string;
+  /** 服务端临时目录里的 Chart 名（从 Chart.yaml 读出来的）。 */
+  chartName: string;
+  /** 后续安装/升级请求里用 chartUploadId 代替 chart。 */
+  chartUploadId: string;
+  chartVersion: string;
+  description?: string;
+  /** 服务端临时文件路径（原版会回显，前端不展示）。 */
+  tempPath?: string;
+}
+
+/**
+ * 上传 .tgz / .tar.gz Chart 包（「上传 .tgz 包」来源用）。
+ *
+ * 后端 POST .../releases/chart-upload：只收 multipart/form-data，part 名必须是
+ * `file`，上限 50MB，非 gzip 或非 .tgz/.tar.gz 直接 400。
+ */
+export function uploadChart(clusterId: string, namespace: string, file: File) {
+  return requestClient.upload<HelmChartUploadResult>(
+    `${HELM_BASE}/${encodeURIComponent(clusterId)}/namespaces/${encodeURIComponent(namespace)}/releases/chart-upload`,
+    { file },
+  );
+}
+
 /**
  * Chart 的 values.schema.json（JSON Schema 文本）。
  *

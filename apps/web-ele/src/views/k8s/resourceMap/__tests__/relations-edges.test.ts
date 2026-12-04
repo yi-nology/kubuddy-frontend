@@ -29,7 +29,7 @@ function node(
 const rules = RELATION_RULES.filter((r) => r.category !== 'webhook');
 
 describe('关系边：rbac / ServiceAccount', () => {
-  it('Job 用 spec.template.spec.serviceAccountName 指向 ServiceAccount', () => {
+  it('job 用 spec.template.spec.serviceAccountName 指向 ServiceAccount', () => {
     const sa = node('serviceaccounts', {
       kind: 'ServiceAccount',
       metadata: { name: 'builder', uid: 'sa-1' },
@@ -48,7 +48,7 @@ describe('关系边：rbac / ServiceAccount', () => {
     expect(hit[0]?.label).toBe('使用 SA');
   });
 
-  it('Job 的 Pod 模板不写在 spec 顶层时不会误连（防止 podSpec 误用回归）', () => {
+  it('job 的 Pod 模板不写在 spec 顶层时不会误连（防止 podSpec 误用回归）', () => {
     const sa = node('serviceaccounts', {
       kind: 'ServiceAccount',
       metadata: { name: 'builder', uid: 'sa-2' },
@@ -65,7 +65,7 @@ describe('关系边：rbac / ServiceAccount', () => {
 });
 
 describe('关系边：selector / 同命名空间约束', () => {
-  it('Service 的选择器匹配同命名空间的 Pod，跨命名空间不建边', () => {
+  it('service 的选择器匹配同命名空间的 Pod，跨命名空间不建边', () => {
     const svc = node('services', {
       kind: 'Service',
       metadata: { name: 'web', uid: 'svc-1' },
@@ -77,7 +77,10 @@ describe('关系边：selector / 同命名空间约束', () => {
     });
     const otherNs = node(
       'pods',
-      { kind: 'Pod', metadata: { labels: { app: 'web' }, name: 'web-2', uid: 'pod-2' } },
+      {
+        kind: 'Pod',
+        metadata: { labels: { app: 'web' }, name: 'web-2', uid: 'pod-2' },
+      },
       'other',
     );
     const edges = buildEdges([svc, sameNs, otherNs], rules);

@@ -41,8 +41,6 @@ import { k8sNodes } from '#/api/core/k8s';
 import { metricsServerNodes } from '#/api/core/metrics';
 import { useMenuStore } from '#/store/menu';
 
-import './styles/home.css';
-
 import AbnormalWorkloadList from './components/AbnormalWorkloadList.vue';
 import ClusterCard from './components/ClusterCard.vue';
 import ClusterProblemPanel from './components/ClusterProblemPanel.vue';
@@ -63,6 +61,8 @@ import {
   toneForPercent,
   warningEventCount,
 } from './helpers';
+
+import './styles/home.css';
 
 defineOptions({ name: 'KubuddyHome' });
 
@@ -174,7 +174,8 @@ const accessibleClusters = computed<ClusterBrief[]>(() => {
   }
   const list = clusters.value.map((c) => ({
     ...c,
-    healthStatus: c.healthStatus || healthStatus.value[c.id] || HEALTH_STATUS.unknown,
+    healthStatus:
+      c.healthStatus || healthStatus.value[c.id] || HEALTH_STATUS.unknown,
   }));
   return list.filter((c) => wildcard || allowed.has(c.id));
 });
@@ -208,7 +209,6 @@ function issueCountOf(clusterId: string): number {
   return healthItemCount.value[clusterId] ?? 0;
 }
 
-
 /**
  * 当前集群的同步异常资源（原版 Re()）：healthStatus=error 或
  * fullSyncStatus / incrementalSyncStatus = failed 的缓存项，按组名+资源名排序。
@@ -228,21 +228,23 @@ const resourceProblems = computed<ResourceProblemRow[]>(() => {
       fullSyncStatus: it.fullSyncStatus,
       incrementalSyncStatus: it.incrementalSyncStatus,
       key: `${it.clusterId || ''}|${it.k8sApiGroup || ''}|${it.k8sResourceName || ''}`,
-      objectCount:
-        typeof it.cachedRows === 'number' && it.cachedRows > 0
-          ? it.cachedRows
-          : typeof it.objectCount === 'number'
-            ? it.objectCount
-            : undefined,
+      objectCount: (() => {
+        if (typeof it.cachedRows === 'number' && it.cachedRows > 0)
+          return it.cachedRows;
+        if (typeof it.objectCount === 'number') return it.objectCount;
+        return undefined;
+      })(),
       reason: it.healthStatusReason,
       resource: it.k8sResourceName || '',
     }))
-    .sort((a, b) =>
+    .toSorted((a, b) =>
       a.apiGroup === b.apiGroup
         ? a.resource.localeCompare(b.resource)
         : a.apiGroup.localeCompare(b.apiGroup),
     )
-    .filter((row, index, arr) => arr.findIndex((r) => r.key === row.key) === index);
+    .filter(
+      (row, index, arr) => arr.findIndex((r) => r.key === row.key) === index,
+    );
 });
 
 const clustersState = computed<LoadState>(() => {
@@ -253,7 +255,9 @@ const clustersState = computed<LoadState>(() => {
 
 /** 节点 KPI：节点数 & 容器组数（原版 Ve / me）。 */
 const nodeCount = computed<null | number>(() => nodePods.value?.length ?? null);
-const podsTotal = computed<null | number>(() => podCountOnNodes(nodePods.value));
+const podsTotal = computed<null | number>(() =>
+  podCountOnNodes(nodePods.value),
+);
 const podsHint = computed(() => {
   if (nodePodsLoading.value || podsTotal.value === null) return '';
   return HOME_TEXT.kpiPodsHint(podsTotal.value);
@@ -300,7 +304,9 @@ const cpuTone = computed<'danger' | 'primary' | 'warning'>(() =>
   usage.value?.available ? toneForPercent(usage.value.cpuPercent) : 'primary',
 );
 const memoryTone = computed<'danger' | 'primary' | 'warning'>(() =>
-  usage.value?.available ? toneForPercent(usage.value.memoryPercent) : 'primary',
+  usage.value?.available
+    ? toneForPercent(usage.value.memoryPercent)
+    : 'primary',
 );
 const usageAvailable = computed(() => usage.value?.available === true);
 
@@ -606,12 +612,12 @@ onMounted(async () => {
   await Promise.allSettled([loadClusters(), loadHealthStatus()]);
   const first = accessibleClusters.value[0];
   if (!selectedId.value && first) selectedId.value = first.id;
-  if (selectedId.value) {
-    // 集群清单晚于 watcher 就绪时补一次（watcher 只认 selectedId 的变更）。
-    if (loadedClusterId.value !== selectedId.value) {
-      loadedClusterId.value = selectedId.value;
-      void loadAll(selectedId.value);
-    }
+  if (
+    selectedId.value && // 集群清单晚于 watcher 就绪时补一次（watcher 只认 selectedId 的变更）。
+    loadedClusterId.value !== selectedId.value
+  ) {
+    loadedClusterId.value = selectedId.value;
+    void loadAll(selectedId.value);
   }
   sampleTimer = setInterval(pushSample, SAMPLE_INTERVAL_MS);
 });
@@ -631,7 +637,7 @@ onBeforeUnmount(() => {
             {{ HOME_TEXT.clusterCards }}
           </span>
           <span
-            v-if="accessibleClusters.length"
+            v-if="accessibleClusters.length > 0"
             class="section-head__meta"
             data-testid="dashboard-cluster-summary"
           >
@@ -671,10 +677,16 @@ onBeforeUnmount(() => {
             <template #default>
               <p class="empty-state__hint">
                 {{
-                  HOME_TEXT.clustersLoadFailedHint(clustersErrorReason || HOME_TEXT.networkError)
+                  HOME_TEXT.clustersLoadFailedHint(
+                    clustersErrorReason || HOME_TEXT.networkError,
+                  )
                 }}
               </p>
-              <el-button :loading="clustersLoading" type="primary" @click="refreshSelected">
+              <el-button
+                :loading="clustersLoading"
+                type="primary"
+                @click="refreshSelected"
+              >
                 {{ HOME_TEXT.retry }}
               </el-button>
             </template>
@@ -699,9 +711,18 @@ onBeforeUnmount(() => {
           role="status"
         >
           <span class="stale-banner__text">
-            {{ HOME_TEXT.dataMayBeStale(clustersErrorReason || HOME_TEXT.networkError) }}
+            {{
+              HOME_TEXT.dataMayBeStale(
+                clustersErrorReason || HOME_TEXT.networkError,
+              )
+            }}
           </span>
-          <el-button :loading="clustersLoading" link type="primary" @click="refreshSelected">
+          <el-button
+            :loading="clustersLoading"
+            link
+            type="primary"
+            @click="refreshSelected"
+          >
             {{ HOME_TEXT.retry }}
           </el-button>
         </div>
@@ -720,7 +741,9 @@ onBeforeUnmount(() => {
           <section class="dashboard-section" data-testid="dashboard-kpi">
             <div class="section-head">
               <span class="section-head__title">{{ HOME_TEXT.kpiTitle }}</span>
-              <span class="section-head__meta">{{ selectedCluster?.name }}</span>
+              <span class="section-head__meta">{{
+                selectedCluster?.name
+              }}</span>
             </div>
             <div class="kpi-grid">
               <KbStatCard
@@ -776,8 +799,12 @@ onBeforeUnmount(() => {
           <!-- 资源用量（双环 + 双趋势线） -->
           <section class="dashboard-section" data-testid="dashboard-usage">
             <div class="section-head">
-              <span class="section-head__title">{{ HOME_TEXT.usageTitle }}</span>
-              <span class="section-head__meta">{{ selectedCluster?.name }}</span>
+              <span class="section-head__title">{{
+                HOME_TEXT.usageTitle
+              }}</span>
+              <span class="section-head__meta">{{
+                selectedCluster?.name
+              }}</span>
             </div>
             <div class="card usage-panel">
               <template v-if="usageAvailable && usage">

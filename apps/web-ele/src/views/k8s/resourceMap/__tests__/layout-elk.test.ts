@@ -144,7 +144,7 @@ function fixture() {
   return { edges, nodes, tree: groupByNamespace(nodes, edges) };
 }
 
-describe('ELK 布局：分组折叠（对齐上游 collapsed）', () => {
+describe('eLK 布局：分组折叠（对齐上游 collapsed）', () => {
   it('折叠组交给 ELK 的是空容器 + 最小尺寸约束，成员不进根图', async () => {
     const { edges, nodes, tree } = fixture();
     passed.length = 0;

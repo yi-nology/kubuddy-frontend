@@ -220,7 +220,8 @@ async function loadClusters() {
     }
     clusters.value = opts;
     // 原版 Toolbar：可访问集群恰好 1 个 ⇒ 自动选中（并全选命名空间）。
-    if (!clusterId.value && opts.length === 1) clusterId.value = opts[0]!.uid;
+    if (!clusterId.value && opts.length === 1 && opts[0])
+      clusterId.value = opts[0].uid;
   } catch {
     clusters.value = [];
   }
@@ -2246,6 +2247,7 @@ onMounted(async () => {
 }
 
 /* --- 分组容器（ELK 复合布局；不参与点击，画在边与节点之下） --- */
+
 /* 注意：不要用 .rm-group —— 工具条的「分组方式」el-select 已占用该 class。 */
 .rm-group-box {
   pointer-events: none;
@@ -2266,9 +2268,9 @@ onMounted(async () => {
 
 /* 标题条热区（父级 pointer-events:none，这里单独放开）。 */
 .group-head {
-  fill: transparent;
-  cursor: pointer;
   pointer-events: all;
+  cursor: pointer;
+  fill: transparent;
   transition: fill 0.12s;
 }
 
@@ -2280,8 +2282,8 @@ onMounted(async () => {
 .group-label {
   font-size: 12px;
   font-weight: 600;
-  fill: var(--el-text-color-secondary);
   pointer-events: none;
+  fill: var(--el-text-color-secondary);
 }
 
 .group-caret {

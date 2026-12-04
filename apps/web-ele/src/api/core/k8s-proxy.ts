@@ -58,12 +58,13 @@ export function proxyDiscover(params: {
   /** 'services' 或 'pods'。 */
   resource: string;
 }) {
-  const url =
-    '/k8s-proxy/' + encodeURIComponent(params.clusterId) +
-    '/api/v1/namespaces/' + encodeURIComponent(params.namespace) +
-    '/' + encodeURIComponent(params.resource) +
-    '/' + encodeURIComponent(params.name) +
-    '/proxy-discover/' + encodeURIComponent(String(params.port));
+  const url = `/k8s-proxy/${encodeURIComponent(
+    params.clusterId,
+  )}/api/v1/namespaces/${encodeURIComponent(
+    params.namespace,
+  )}/${encodeURIComponent(params.resource)}/${encodeURIComponent(
+    params.name,
+  )}/proxy-discover/${encodeURIComponent(String(params.port))}`;
   return requestClient.get<KuboardProxyDiscovery>(url);
 }
 
@@ -85,14 +86,14 @@ export function buildProxyPath(params: {
   const prefix = params.protocol.replace(/:+$/, '');
   const raw = (params.path || '').replace(/^\/+/, '');
   // 转发路由只匹配 `/proxy/…`；省略尾斜杠会被静态兜底当成 404
-  const sub = '/' + raw;
-  return (
-    '/k8s-proxy/' + encodeURIComponent(params.cluster) +
-    '/api/v1/namespaces/' + encodeURIComponent(params.namespace) +
-    '/' + encodeURIComponent(params.resource) +
-    '/' + prefix + ':' + encodeURIComponent(params.name) + ':' + encodeURIComponent(String(params.port)) +
-    '/proxy' + sub
-  );
+  const sub = `/${raw}`;
+  return `/k8s-proxy/${encodeURIComponent(
+    params.cluster,
+  )}/api/v1/namespaces/${encodeURIComponent(
+    params.namespace,
+  )}/${encodeURIComponent(params.resource)}/${prefix}:${encodeURIComponent(
+    params.name,
+  )}:${encodeURIComponent(String(params.port))}/proxy${sub}`;
 }
 
 /** 把 discover 拿到的 sign 写进 cookie（域名/路径按当前站点）。 */
@@ -101,14 +102,13 @@ export function setProxyCookie(sign: string) {
     return;
   }
   // eslint-disable-next-line unicorn/no-document-cookie -- 后端只从 Cookie 里读 KuboardProxy 签名，没有别的写入口
-  document.cookie = PROXY_COOKIE_NAME + '=' + sign + '; path=/';
+  document.cookie = `${PROXY_COOKIE_NAME}=${sign}; path=/`;
 }
 
 /** 清除代理 cookie（关闭对话框时收尾，避免残留签名）。 */
 export function clearProxyCookie() {
   // eslint-disable-next-line unicorn/no-document-cookie -- 同 setProxyCookie：签名只存 Cookie
-  document.cookie =
-    PROXY_COOKIE_NAME + '=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+  document.cookie = `${PROXY_COOKIE_NAME}=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT`;
 }
 
 /** 一次代理调用的结果（requestClient 只回响应体，这里补状态码与内容类型）。 */

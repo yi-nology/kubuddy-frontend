@@ -109,16 +109,9 @@ watch(
     :data-testid="testId"
   >
     <div class="kb-gauge__ring">
-      <EchartsUI
-        v-if="available"
-        ref="chartRef"
-        height="112px"
-        width="112px"
-      />
+      <EchartsUI v-if="available" ref="chartRef" height="112px" width="112px" />
       <div class="kb-gauge__center">
-        <span class="kb-gauge__value">{{
-          available ? percentText : '—'
-        }}</span>
+        <span class="kb-gauge__value">{{ available ? percentText : '—' }}</span>
         <span class="kb-gauge__label">{{ label }}</span>
       </div>
     </div>

@@ -109,9 +109,11 @@ const isPod = computed(() => parsed.value.resource === 'pods');
 const isService = computed(() => parsed.value.resource === 'services');
 
 /** 端口代理支持的对象类型（后端 proxy-discover 只认这两个）。 */
-const proxyResource = computed(() =>
-  isPod.value ? 'pods' : (isService.value ? 'services' : ''),
-);
+const proxyResource = computed(() => {
+  if (isPod.value) return 'pods';
+  if (isService.value) return 'services';
+  return '';
+});
 
 /** Pod 里的容器名（文件上传/下载要能选容器）。 */
 const containers = computed<string[]>(() =>

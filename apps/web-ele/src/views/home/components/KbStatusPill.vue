@@ -8,19 +8,22 @@
 defineOptions({ name: 'KbStatusPill' });
 
 defineProps<{
-  /** 语气（决定底色与文字色）。 */
-  tone?: 'danger' | 'info' | 'neutral' | 'success' | 'warning';
-  /** 尺寸。 */
-  size?: 'md' | 'sm';
   /** 是否展示前置圆点。 */
   dot?: boolean;
+  /** 尺寸。 */
+  size?: 'md' | 'sm';
+  /** 语气（决定底色与文字色）。 */
+  tone?: 'danger' | 'info' | 'neutral' | 'success' | 'warning';
 }>();
 </script>
 
 <template>
   <span
     class="kb-status-pill"
-    :class="[`kb-status-pill--${tone ?? 'neutral'}`, `kb-status-pill--${size ?? 'md'}`]"
+    :class="[
+      `kb-status-pill--${tone ?? 'neutral'}`,
+      `kb-status-pill--${size ?? 'md'}`,
+    ]"
   >
     <span v-if="dot" class="kb-status-pill__dot"></span>
     <slot></slot>

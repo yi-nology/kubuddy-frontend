@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { CacheStatusItem } from './scope';
+
 /**
  * 通用 K8s 资源页（承接菜单里所有 /k8s/** 列表路由）。
  *
@@ -50,8 +52,6 @@ import { restartWorkload } from '#/api/core/k8s-ops';
 import { useClusterStore } from '#/store/cluster';
 import { useMenuStore } from '#/store/menu';
 
-import './styles/list.css';
-
 import {
   apiRefUrl,
   columnsOf,
@@ -61,10 +61,10 @@ import {
 } from './columns';
 import ExportCsvDialog from './components/ExportCsvDialog.vue';
 import KbScopeBar from './components/KbScopeBar.vue';
-import ScopeTree from './components/ScopeTree.vue';
 import LabelKeyFilter from './components/LabelKeyFilter.vue';
 import NodeShellDialog from './components/NodeShellDialog.vue';
 import NodeSummaryBar from './components/NodeSummaryBar.vue';
+import ScopeTree from './components/ScopeTree.vue';
 import { isExportable } from './exportColumns';
 import {
   fullApiVersion,
@@ -81,7 +81,8 @@ import {
   PRINTER_COLUMN_EXTRA,
 } from './printerColumns';
 import { buildScopeQuery, formatTime, groupRowsByCluster } from './scope';
-import type { CacheStatusItem } from './scope';
+
+import './styles/list.css';
 
 defineOptions({ name: 'K8sResourceList' });
 
@@ -830,6 +831,7 @@ function collectionPathOf(row: any): string {
 
 /** 提交给 apiserver 的对象体：剥掉服务端字段（否则 4xx）。 */
 function cleanBody(raw: any): any {
+  // eslint-disable-next-line unicorn/prefer-structured-clone -- raw 可能是 Vue 响应式代理，structuredClone 会抛 DataCloneError
   const body = JSON.parse(JSON.stringify(raw ?? {}));
   const meta = body.metadata ?? (body.metadata = {});
   for (const key of [
@@ -953,7 +955,7 @@ async function batchScale() {
     ElMessage.warning('请先选择要伸缩的对象');
     return;
   }
-  let input = '';
+  let input: string;
   try {
     const res: any = await ElMessageBox.prompt(
       '请输入目标副本数（将应用到所选的全部工作负载）',
@@ -1329,7 +1331,7 @@ onMounted(async () => {
             {{ formatTime(row.latestUpdate) }}
           </template>
           <template #statusTone="{ row }">
-            <span class="kb-status-pill" :class="'is-' + row.statusTone">
+            <span class="kb-status-pill" :class="`is-${row.statusTone}`">
               {{ row.status }}
             </span>
           </template>

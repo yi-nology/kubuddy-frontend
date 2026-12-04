@@ -227,24 +227,50 @@ onMounted(load);
 
       <template #clusterInfo="{ row }">
         <div class="cluster-info">
-          <div class="cluster-info__title">集群信息</div>
-          <div class="cluster-info__grid">
-            <div
-              v-for="item in clusterInfoItems(row)"
-              :key="item.label"
-              class="cluster-info__item"
-              :style="{ gridColumn: `span ${item.span ?? 1}` }"
-            >
-              <div class="cluster-info__label">{{ item.label }}</div>
-              <div class="cluster-info__value">
-                <el-tag
-                  v-if="item.kind === 'tag'"
-                  size="small"
-                  :type="item.tagType"
+          <div class="cluster-info__card">
+            <div class="cluster-info__title">
+              <i class="el-icon cluster-info__icon">
+                <svg
+                  aria-hidden="true"
+                  fill="none"
+                  height="1em"
+                  stroke="currentColor"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  viewBox="0 0 24 24"
+                  width="1em"
                 >
-                  {{ item.text }}
-                </el-tag>
-                <span v-else>{{ item.text }}</span>
+                  <rect height="14" rx="2" width="18" x="3" y="4" />
+                  <path d="M8 21h8M12 17v4" />
+                </svg>
+              </i>
+              <span>集群信息</span>
+            </div>
+            <div class="cluster-info__grid">
+              <div
+                v-for="item in clusterInfoItems(row)"
+                :key="item.label"
+                class="cluster-info__item"
+                :style="{ gridColumn: `span ${item.span ?? 1}` }"
+              >
+                <div class="cluster-info__label">{{ item.label }}</div>
+                <div
+                  class="cluster-info__value"
+                  :class="{
+                    'cluster-info__value--mono': item.mono,
+                    'cluster-info__value--secondary': item.secondary,
+                  }"
+                >
+                  <el-tag
+                    v-if="item.kind === 'tag'"
+                    size="small"
+                    :type="item.tagType"
+                  >
+                    {{ item.text }}
+                  </el-tag>
+                  <span v-else>{{ item.text }}</span>
+                </div>
               </div>
             </div>
           </div>
@@ -281,34 +307,85 @@ onMounted(load);
   cursor: pointer;
 }
 
-/* 「集群信息」展开卡片：4 列栅格，字段名在上、值在下（同原版）。 */
+/* 「集群信息」展开卡片：口径同原版 ClusterExpandedRow 的
+   .cluster-expand-panel / .expand-card / .expand-card-body（4 列栅格 gap 10px 24px）。 */
 .cluster-info {
-  padding: 8px 12px 12px;
+  /* 原版 .cluster-expand-panel / .el-card.expand-card 的实底色都是 #f9fafb，
+     边框 #eef0f3（原版主题取值）。用局部变量承载，暗色下回落到 EP 变量。 */
+  --kb-ci-border: #eef0f3;
+  --kb-ci-card-bg: #f9fafb;
+  --kb-ci-panel-bg: #f9fafb;
+
+  padding: 8px 16px;
+  background: var(--kb-ci-panel-bg);
+}
+
+:global(html.dark) .cluster-info {
+  --kb-ci-border: var(--el-border-color-light);
+  --kb-ci-card-bg: var(--el-fill-color-light);
+  --kb-ci-panel-bg: var(--el-fill-color);
+}
+
+.cluster-info__card {
+  min-width: 300px;
+  background: var(--kb-ci-card-bg);
+  border: 1px solid var(--kb-ci-border);
+  border-radius: 8px;
 }
 
 .cluster-info__title {
-  margin-bottom: 10px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 10px 16px;
+  font-size: 14px;
   font-weight: 600;
+  color: var(--el-text-color-primary);
+  border-bottom: 1px solid var(--kb-ci-border);
+}
+
+.cluster-info__icon {
+  font-size: 20px;
+  color: var(--el-color-primary);
 }
 
 .cluster-info__grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px 16px;
+  gap: 10px 24px;
+  padding: 12px 16px;
 }
 
 .cluster-info__item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-start;
   min-width: 0;
 }
 
 .cluster-info__label {
-  margin-bottom: 2px;
   font-size: 12px;
-  opacity: 0.65;
+  line-height: 1.4;
+  color: var(--el-text-color-secondary);
 }
 
 .cluster-info__value {
   font-size: 13px;
-  word-break: break-all;
+  line-height: 1.5;
+  color: var(--el-text-color-primary);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.cluster-info__value--mono {
+  /* 与原版 .text-mono 的计算栈一致（EP 未定义 --el-font-family-monospace）。 */
+  font-family:
+    ui-monospace, sfmono-regular, 'SF Mono', 'JetBrains Mono', menlo, consolas,
+    'Liberation Mono', monospace;
+}
+
+.cluster-info__value--secondary {
+  color: var(--el-text-color-secondary);
 }
 </style>

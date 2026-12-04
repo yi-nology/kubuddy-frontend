@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { ClusterUsage } from '../helpers';
+
 /**
  * 集群卡片（对齐原版 v4.3.7.1 ClusterCard）。
  *
@@ -9,10 +11,8 @@
  */
 import { computed } from 'vue';
 
-import type { ClusterUsage } from '../helpers';
-
-import { clampPercent, toneForPercent } from '../helpers';
 import { HOME_TEXT } from '../constants';
+import { clampPercent, toneForPercent } from '../helpers';
 import KbStatusPill from './KbStatusPill.vue';
 
 defineOptions({ name: 'ClusterCard' });
@@ -72,11 +72,7 @@ interface UsageBar {
 const usageBars = computed<UsageBar[]>(() => {
   const usage = props.usage;
   if (!props.isSelected || !usage?.available) return [];
-  const build = (
-    key: string,
-    label: string,
-    raw: number,
-  ): UsageBar => {
+  const build = (key: string, label: string, raw: number): UsageBar => {
     const percent = clampPercent(raw) ?? 0;
     return {
       key,
@@ -137,7 +133,11 @@ const issueText = computed(() => HOME_TEXT.clusterIssues(props.issueCount));
     </div>
     <div class="cluster-card__footer">
       <span class="cluster-card__version">{{ clusterVersion }}</span>
-      <span v-if="issueCount > 0" class="cluster-card__issue" :title="issueText">
+      <span
+        v-if="issueCount > 0"
+        class="cluster-card__issue"
+        :title="issueText"
+      >
         <i class="el-icon">
           <svg
             aria-hidden="true"

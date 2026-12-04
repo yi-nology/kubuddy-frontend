@@ -62,9 +62,7 @@ async function finishLogin(token: string) {
   const userInfo = await authStore.fetchUserInfo();
   // 暂存的是**已净化**的站内路径（上游同款：写进去之前就净化过）⇒ 不再解码。
   const target =
-    readSavedRedirect() ||
-    userInfo.homePath ||
-    preferences.app.defaultHomePath;
+    readSavedRedirect() || userInfo.homePath || preferences.app.defaultHomePath;
   try {
     sessionStorage.removeItem(OIDC_REDIRECT_STORAGE_KEY);
   } catch {

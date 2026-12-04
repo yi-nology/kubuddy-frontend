@@ -8,6 +8,8 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
+import dayjs from 'dayjs';
+
 import { ElMessage } from '#/adapter/element-plus';
 import { updateUserPasswordApi } from '#/api/core/account';
 import { getKubuddyProfileApi } from '#/api/core/user';
@@ -23,8 +25,8 @@ const TABS = [
   { key: 'profile', label: '基本信息' },
   { key: 'password', label: '修改密码' },
   { key: 'mfa', label: 'MFA 认证' },
-  { key: 'groups', label: '用户组' },
-  { key: 'authorities', label: '权限' },
+  { key: 'groups', label: '所属分组' },
+  { key: 'authorities', label: '权限信息' },
   { key: 'keySecrets', label: '访问密钥' },
 ];
 
@@ -61,6 +63,34 @@ const passwordForm = ref({
 });
 
 const editForm = ref({ email: '', fullName: '' });
+/** 编辑对话框（原版「编辑」按钮打开的入口）。 */
+const editVisible = ref(false);
+
+/** 来源文案（原版「来源 / 内建用户库」）。 */
+const SOURCE_TEXT: Record<string, string> = {
+  dao: '内建用户库',
+  oidc: 'OIDC',
+  webhook: 'Webhook',
+};
+
+const sourceText = computed(
+  () =>
+    SOURCE_TEXT[String(profile.value?.spec?.source ?? '')] ??
+    (profile.value?.spec?.source || '-'),
+);
+const statusText = computed(() =>
+  profile.value?.status?.status === 'enabled' ? '已启用' : '已停用',
+);
+
+/** 时间：原版格式 `YYYY-MM-DD HH:mm:ss+08:00`。 */
+function fmtTime(value?: string): string {
+  return value ? dayjs(value).format('YYYY-MM-DD HH:mm:ssZ') : '-';
+}
+
+/** 日期：原版只显示到天（失效日期 2099-12-31）。 */
+function fmtDate(value?: string): string {
+  return value ? dayjs(value).format('YYYY-MM-DD') : '-';
+}
 
 /**
  * 「权限」tab 的数据源 = 后端 login-menu 下发的 accessRules
@@ -185,22 +215,67 @@ onMounted(load);
 
 <template>
   <div v-loading="loading" class="page">
+    <div class="page-head"><span class="page-title">个人信息</span></div>
     <el-tabs :model-value="tab" @tab-change="(k: any) => switchTab(k)">
       <el-tab-pane label="基本信息" name="profile">
-        <el-form :model="editForm" label-width="120px" class="form">
-          <el-form-item label="用户名">
-            <el-input :model-value="profile?.metadata?.name" disabled />
-          </el-form-item>
-          <el-form-item label="姓名">
-            <el-input v-model="editForm.fullName" />
-          </el-form-item>
-          <el-form-item label="邮箱">
-            <el-input v-model="editForm.email" />
-          </el-form-item>
-          <el-form-item>
-            <el-button type="primary" @click="saveProfile">保存</el-button>
-          </el-form-item>
-        </el-form>
+        <!-- 原版是「基本信息 / 状态信息」两块只读描述 + 一个「编辑」入口，
+             不是可直接编辑的表单；编辑收进对话框。 -->
+        <div class="sec-title">基本信息</div>
+        <div class="info-row">
+          <div class="info-label">来源</div>
+          <span class="info-value">{{ sourceText }}</span>
+        </div>
+        <div class="info-row">
+          <div class="info-label">编号</div>
+          <span class="info-value">{{ profile?.metadata?.uid ?? '-' }}</span>
+        </div>
+        <div class="info-row">
+          <div class="info-label">用户名</div>
+          <span class="info-value">{{ profile?.metadata?.name ?? '-' }}</span>
+        </div>
+        <div class="info-row">
+          <div class="info-label">姓名</div>
+          <span class="info-value">{{ profile?.spec?.fullName ?? '-' }}</span>
+        </div>
+        <div class="info-row">
+          <div class="info-label">Email</div>
+          <span class="info-value">{{ profile?.spec?.email }}</span>
+        </div>
+        <div class="info-row">
+          <el-button link type="primary" @click="editVisible = true">
+            编辑
+          </el-button>
+        </div>
+
+        <div class="sec-title">状态信息</div>
+        <div class="info-row">
+          <div class="info-label">状态</div>
+          <span class="info-value">{{ statusText }}</span>
+        </div>
+        <div class="info-row">
+          <div class="info-label">失效日期</div>
+          <span class="info-value">{{
+            fmtDate(profile?.spec?.userExpiryDate)
+          }}</span>
+        </div>
+        <div class="info-row">
+          <div class="info-label">最近登录时间</div>
+          <span class="info-value">{{
+            fmtTime(profile?.status?.lastLoginTime)
+          }}</span>
+        </div>
+        <div class="info-row">
+          <div class="info-label">创建时间</div>
+          <span class="info-value">{{
+            fmtTime(profile?.metadata?.createTime)
+          }}</span>
+        </div>
+        <div class="info-row">
+          <div class="info-label">更新时间</div>
+          <span class="info-value">{{
+            fmtTime(profile?.metadata?.updateTime)
+          }}</span>
+        </div>
       </el-tab-pane>
 
       <el-tab-pane label="修改密码" name="password">
@@ -240,7 +315,7 @@ onMounted(load);
         </div>
       </el-tab-pane>
 
-      <el-tab-pane label="用户组" name="groups">
+      <el-tab-pane label="所属分组" name="groups">
         <el-table :data="groups" empty-text="暂无数据" size="small">
           <el-table-column label="用户组 ID" prop="kbGroupId" width="200" />
           <el-table-column label="状态" prop="status" width="120" />
@@ -248,7 +323,7 @@ onMounted(load);
         </el-table>
       </el-tab-pane>
 
-      <el-tab-pane label="权限" name="authorities">
+      <el-tab-pane label="权限信息" name="authorities">
         <el-table
           :data="authorities"
           border
@@ -268,6 +343,34 @@ onMounted(load);
       </el-tab-pane>
     </el-tabs>
 
+    <el-dialog
+      v-model="editVisible"
+      append-to-body
+      title="编辑基本信息"
+      width="480px"
+    >
+      <el-form :model="editForm" label-width="80px">
+        <el-form-item label="姓名">
+          <el-input v-model="editForm.fullName" />
+        </el-form-item>
+        <el-form-item label="Email">
+          <el-input v-model="editForm.email" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="editVisible = false">取消</el-button>
+        <el-button
+          type="primary"
+          @click="
+            editVisible = false;
+            saveProfile();
+          "
+        >
+          保存
+        </el-button>
+      </template>
+    </el-dialog>
+
     <RegenerateRecoveryCodesDialog
       v-model="regenerateVisible"
       @generated="load"
@@ -276,6 +379,36 @@ onMounted(load);
 </template>
 
 <style scoped>
+.page-head {
+  margin-bottom: 8px;
+}
+
+.page-title {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.sec-title {
+  margin: 4px 0 8px;
+  font-weight: 600;
+}
+
+.info-row {
+  display: flex;
+  gap: 12px;
+  padding: 5px 0;
+  line-height: 1.6;
+}
+
+.info-label {
+  flex: 0 0 120px;
+  color: var(--el-text-color-secondary);
+}
+
+.info-value {
+  flex: 1;
+}
+
 .page {
   padding: 12px;
 }

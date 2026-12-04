@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { ResourceProblemRow } from '../helpers';
+
 /**
  * 集群问题面板（对齐原版 v4.3.7.1 ClusterProblemPanel）。
  *
@@ -12,8 +14,6 @@ import { computed, ref } from 'vue';
 
 import { ElMessage } from '#/adapter/element-plus';
 import { restartFullSync } from '#/api/core/cluster';
-
-import type { ResourceProblemRow } from '../helpers';
 
 import { HOME_TEXT } from '../constants';
 import { clusterProblemKind, formatDateTime } from '../helpers';
@@ -176,7 +176,10 @@ async function restart() {
       </div>
     </div>
 
-    <div class="cluster-problem__headline" data-testid="dashboard-cluster-problem-headline">
+    <div
+      class="cluster-problem__headline"
+      data-testid="dashboard-cluster-problem-headline"
+    >
       {{ headline }}
     </div>
 
@@ -186,10 +189,15 @@ async function restart() {
           {{ HOME_TEXT.problemReason }}
         </span>
       </div>
-      <div class="cluster-problem__reason-value" data-testid="dashboard-cluster-problem-reason">
+      <div
+        class="cluster-problem__reason-value"
+        data-testid="dashboard-cluster-problem-reason"
+      >
         {{ reason }}
       </div>
-      <div v-if="rawReason" class="cluster-problem__reason-raw">{{ rawReason }}</div>
+      <div v-if="rawReason" class="cluster-problem__reason-raw">
+        {{ rawReason }}
+      </div>
     </div>
 
     <!-- 同步异常的资源 -->
@@ -218,7 +226,10 @@ async function restart() {
         </el-table-column>
         <el-table-column :label="HOME_TEXT.problemIncrementalSync" width="120">
           <template #default="{ row }">
-            <el-tag :type="syncPill(row.incrementalSyncStatus).type" size="small">
+            <el-tag
+              :type="syncPill(row.incrementalSyncStatus).type"
+              size="small"
+            >
               {{ syncPill(row.incrementalSyncStatus).label }}
             </el-tag>
           </template>
@@ -228,7 +239,10 @@ async function restart() {
         </el-table-column>
         <el-table-column :label="HOME_TEXT.problemReason" min-width="180">
           <template #default="{ row }">
-            <span v-if="rowReason(row)" data-testid="dashboard-cluster-problem-row-reason">
+            <span
+              v-if="rowReason(row)"
+              data-testid="dashboard-cluster-problem-row-reason"
+            >
               {{ rowReason(row) }}
             </span>
             <span v-else>-</span>

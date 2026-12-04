@@ -69,7 +69,7 @@ const result = ref<null | { body: string; status: number; type: string }>(null);
 function extractPorts(obj: any): { label: string; value: number }[] {
   if (props.resource === 'services') {
     return (obj?.spec?.ports ?? []).map((p: any) => ({
-      label: (p.name ? p.name + ' / ' : '') + p.port + '/' + (p.protocol ?? 'TCP'),
+      label: `${(p.name ? p.name + ' / ' : '') + p.port}/${p.protocol ?? 'TCP'}`,
       value: Number(p.port),
     }));
   }
@@ -77,7 +77,9 @@ function extractPorts(obj: any): { label: string; value: number }[] {
   for (const c of obj?.spec?.containers ?? []) {
     for (const p of c?.ports ?? []) {
       out.push({
-        label: (c.name ?? '') + (p.name ? ' / ' + p.name : '') + ' : ' + p.containerPort,
+        label: `${(c.name ?? '') + (p.name ? ' / ' + p.name : '')} : ${
+          p.containerPort
+        }`,
         value: Number(p.containerPort),
       });
     }
@@ -89,13 +91,9 @@ async function loadPorts() {
   loading.value = true;
   error.value = '';
   try {
-    const path =
-      '/api/v1/namespaces/' +
-      encodeURIComponent(props.namespace) +
-      '/' +
-      props.resource +
-      '/' +
-      encodeURIComponent(props.name);
+    const path = `/api/v1/namespaces/${encodeURIComponent(props.namespace)}/${
+      props.resource
+    }/${encodeURIComponent(props.name)}`;
     const obj = await k8sGetPath(props.clusterId, path);
     ports.value = extractPorts(obj);
     port.value = ports.value[0]?.value ?? null;
@@ -179,7 +177,7 @@ async function send() {
     });
     const text = await renderBody(res.body);
     result.value = {
-      body: text.length > 4000 ? text.slice(0, 4000) + '…' : text,
+      body: text.length > 4000 ? `${text.slice(0, 4000)}…` : text,
       status: res.status,
       type: res.contentType,
     };
@@ -205,12 +203,14 @@ async function openInWindow() {
     const blob =
       res.body instanceof Blob
         ? res.body
-        : new Blob([await renderBody(res.body)], { type: res.contentType || 'text/plain' });
+        : new Blob([await renderBody(res.body)], {
+            type: res.contentType || 'text/plain',
+          });
     const url = URL.createObjectURL(blob);
     window.open(url, '_blank');
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   } catch (error_: any) {
-    ElMessage.error('打开失败：' + (error_?.message ?? '未知错误'));
+    ElMessage.error(`打开失败：${error_?.message ?? '未知错误'}`);
   }
 }
 

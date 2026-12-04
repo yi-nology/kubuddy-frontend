@@ -127,7 +127,9 @@ const verdictTagType = computed<string>(
 
 const verdictText = computed(
   () =>
-    VERDICT_TEXT[String(result.value?.verdict ?? '')] ?? VERDICT_TEXT.UNKNOWN!,
+    VERDICT_TEXT[String(result.value?.verdict ?? '')] ??
+    VERDICT_TEXT.UNKNOWN ??
+    '',
 );
 
 const verdictHint = computed(

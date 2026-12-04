@@ -87,4 +87,3 @@ function onRowClick(row: CacheItem) {
     <div v-else class="list-placeholder">{{ HOME_TEXT.noRecentEvents }}</div>
   </div>
 </template>
-

@@ -127,7 +127,7 @@ export const REQUEST_SIZE_DEFAULTS = {
  * 未登记的 severity 按 ok（3）处理 —— 与原版 `i[t] ?? i.ok` 一致。
  */
 export function severityRank(severity?: string): number {
-  return severity ? (SEVERITY_ORDER[severity] ?? SEVERITY_ORDER.ok!) : 3;
+  return severity ? (SEVERITY_ORDER[severity] ?? SEVERITY_ORDER.ok ?? 3) : 3;
 }
 
 /**
