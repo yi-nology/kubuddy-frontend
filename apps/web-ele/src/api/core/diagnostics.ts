@@ -17,6 +17,8 @@ export interface DiagnosticsFinding {
   action?: { kind: string; params?: Record<string, any> };
   evidence?: Record<string, any>;
   id: string;
+  /** 后端补充的一句话说明（原版 KuboardDiagnosticsFinding.message，NON_NULL 时出现）。 */
+  message?: string;
   severity: string;
 }
 
@@ -30,10 +32,15 @@ export function getDiagnostics() {
 /**
  * 诊断动作（POST /api/health.kubuddy.cn/v4/diagnostics/actions）。
  *
- * 后端 `biz/service/diagnostics.go:1434` 认三种 action：
+ * 后端 `biz/service/diagnostics.go` 认四种 action：
  *   - `cache-evict`（可带 target：menu / authority / all）
  *   - `cluster-sync-restart`（必带 clusterId）
  *   - `cluster-ping`（必带 clusterId）
+ *   - `container-transfer-probe`（必带 clusterId / namespace / pod；
+ *     可选 container / dir / sizeBytes）—— 实现在
+ *     `biz/service/container_transfer_probe.go`，与上游 Java
+ *     `ContainerTransferProbeService` 逐行对齐（最多 5 次 exec 续传、
+ *     默认 262144 字节、dd / 目录 / 磁盘三类原因码）。
  * 未知 action 返回 **200 + success:false**（不是 4xx）。
  */
 export interface DiagnosticsActionBody {

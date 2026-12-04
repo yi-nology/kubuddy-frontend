@@ -1,197 +1,158 @@
 <script setup lang="ts">
 /**
- * 「问题检测」列表（逐字移植上游 `FindingList-CalCCvE3.js`）。
+ * 「问题检测」列表（逐字移植原版 v4.3.7.1 `FindingList-BOJui_n3.js`）。
  *
- * 行为：
- *   · 表头区展示「共 {count} 项问题」；空列表展示「未发现已知问题」＋
- *     「所有检测项均正常。若后续出现异常，这里会直接给出成因与修复动作。」；
- *   · 每条 finding 的 `action` 决定按钮文案：`cache-evict` ⇒ 清理缓存、
- *     `cluster-sync-restart` ⇒ 重启全量同步、`cluster-ping` ⇒ 检测连通性、
- *     `navigate` ⇒ 去备份，其余一律「执行修复」（上游通用兜底）；
- *   · 点击后发 `POST /diagnostics/actions`，请求体 = `{action: kind, ...params}`
- *     （上游 API 层再包一层 `requestBody`，本仓直接发对象）；
- *   · 成功 toast 用后端回填的 `message`；`cache-evict` 另按 `scope` 追加提示
- *     （本地缓存只影响本实例 / 共享缓存对所有实例生效）。
+ * 原版形态是**一列 el-alert**，不是表格：
+ *   · 标题行 = 严重程度标签 + `findingTitle[id]`；
+ *   · 正文 = `findingDetail[id]`（evidence 插值）+ 可选的后端 message（等宽字体）；
+ *   · 右侧「执行修复」按钮（文案随 action kind / target 变化）。
+ * 空列表时显示 KbEmptyState（`findingsEmpty` + `findingsEmptyDesc`）。
+ *
+ * 传入的 findings 由页面**先过滤 severity==='ok' 并按严重程度排序**（原版 `v`），
+ * 「共 N 项问题」计的是过滤后的长度。
  */
-import type {
-  DiagnosticsActionBody,
-  DiagnosticsFinding,
-} from '#/api/core/diagnostics';
+import type { DiagnosticsFinding } from '#/api/core/diagnostics';
 
-import { computed, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { computed } from 'vue';
 
-import { ElMessage } from '#/adapter/element-plus';
-import { runDiagnosticsAction } from '#/api/core/diagnostics';
+import {
+  findingActionText,
+  findingDetail,
+  findingKey,
+  findingTitle,
+} from '#/utils/diagnostics-finding';
+import { SEVERITY_ALERT, SEVERITY_TAG } from '#/utils/diagnostics-format';
 
 defineOptions({ name: 'HealthFindingList' });
 
 const props = defineProps<{
   findings: DiagnosticsFinding[];
+  runningId?: string;
 }>();
 
-const emit = defineEmits<{ changed: [] }>();
+const emit = defineEmits<{ fix: [finding: DiagnosticsFinding] }>();
 
-const router = useRouter();
-const running = ref('');
-
-/** 严重程度文案（上游 severityCritical / severityWarning / severityInfo）。 */
-const SEVERITY_TEXT: Record<string, string> = {
-  critical: '严重',
-  info: '提示',
-  warning: '警告',
-};
-
-const SEVERITY_TAG: Record<string, 'danger' | 'info' | 'warning'> = {
-  critical: 'danger',
-  info: 'info',
-  warning: 'warning',
-};
-
-/** 动作按钮文案（上游 S(e) 映射 + 通用兜底）。 */
-const ACTION_TEXT: Record<string, string> = {
-  'cache-evict': '清理缓存',
-  'cluster-ping': '检测连通性',
-  'cluster-sync-restart': '重启全量同步',
-  navigate: '去备份',
-};
-
-/** 只读副本（避免直接改动父组件传入的数组）。 */
 const rows = computed(() => props.findings ?? []);
 
-function actionText(finding: DiagnosticsFinding): string {
-  const kind = String(finding.action?.kind ?? '');
-  return ACTION_TEXT[kind] ?? '执行修复';
+function alertType(finding: DiagnosticsFinding): string {
+  return SEVERITY_ALERT[finding.severity] ?? 'info';
 }
 
-function evidenceText(finding: DiagnosticsFinding): string {
-  const evidence = finding.evidence ?? {};
-  const entries = Object.entries(evidence);
-  if (entries.length === 0) {
-    return '';
-  }
-  return entries
-    .map(([key, value]) => `${key}=${formatValue(value)}`)
-    .join(' · ');
+function tagType(finding: DiagnosticsFinding): string {
+  return SEVERITY_TAG[finding.severity] ?? 'info';
 }
 
-function formatValue(value: unknown): string {
-  if (value === null || value === undefined) {
-    return '';
+function severityText(finding: DiagnosticsFinding): string {
+  if (finding.severity === 'critical') {
+    return '严重';
   }
-  if (typeof value === 'object') {
-    return JSON.stringify(value);
+  if (finding.severity === 'warning') {
+    return '警告';
   }
-  return String(value);
+  return finding.severity === 'info' ? '提示' : (finding.severity ?? '');
 }
 
-async function onAction(finding: DiagnosticsFinding) {
-  const kind = String(finding.action?.kind ?? '');
-  if (!kind) {
-    return;
-  }
-  if (kind === 'navigate') {
-    await router.push('/config/backup');
-    return;
-  }
-  const params = finding.action?.params ?? {};
-  const body: DiagnosticsActionBody = { action: kind, ...params };
-  running.value = finding.id;
-  try {
-    const result = await runDiagnosticsAction(body);
-    ElMessage.success(result?.message || '已生效');
-    if (kind === 'cache-evict') {
-      ElMessage.info(
-        result?.scope === 'shared'
-          ? '本次清理已对所有实例生效（共享缓存）。'
-          : '本次清理只影响当前实例（本地缓存）。多副本部署请设置 KUBOARD_CACHE_PROVIDER=redis 以全实例生效。',
-      );
-    }
-    emit('changed');
-  } catch (error: any) {
-    ElMessage.error(error?.message ?? '执行失败');
-  } finally {
-    running.value = '';
-  }
+function hasAction(finding: DiagnosticsFinding): boolean {
+  return Boolean(finding.action?.kind);
+}
+
+function isRunning(finding: DiagnosticsFinding): boolean {
+  return props.runningId === findingKey(finding);
 }
 </script>
 
 <template>
-  <el-card shadow="never">
-    <template #header>
-      <div class="card-header">
-        <span>问题检测</span>
-        <span class="count">共 {{ rows.length }} 项问题</span>
-      </div>
-    </template>
-
-    <el-empty v-if="rows.length === 0" description="未发现已知问题">
-      <div class="empty-desc">
+  <div class="health-findings">
+    <div v-if="rows.length === 0" class="health-findings__empty">
+      <p class="health-findings__empty-title">未发现已知问题</p>
+      <p class="health-findings__empty-desc">
         所有检测项均正常。若后续出现异常，这里会直接给出成因与修复动作。
-      </div>
-    </el-empty>
+      </p>
+    </div>
 
-    <el-table v-else :data="rows" size="small" row-key="id">
-      <el-table-column label="严重程度" width="110">
-        <template #default="{ row }">
-          <el-tag :type="SEVERITY_TAG[row.severity] ?? 'info'">
-            {{ SEVERITY_TEXT[row.severity] ?? row.severity }}
+    <el-alert
+      v-for="finding in rows"
+      :key="findingKey(finding)"
+      :closable="false"
+      :type="alertType(finding) as any"
+      class="health-findings__item"
+      show-icon
+    >
+      <template #title>
+        <div class="health-findings__title">
+          <el-tag :type="tagType(finding) as any">
+            {{ severityText(finding) }}
           </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column label="问题" min-width="260">
-        <template #default="{ row }">
-          <div class="mono">{{ row.message || row.id }}</div>
-        </template>
-      </el-table-column>
-      <el-table-column label="证据" min-width="320">
-        <template #default="{ row }">
-          <div class="evidence">{{ evidenceText(row) }}</div>
-        </template>
-      </el-table-column>
-      <el-table-column label="操作" width="150">
-        <template #default="{ row }">
-          <el-button
-            v-if="row.action?.kind"
-            :loading="running === row.id"
-            size="small"
-            type="primary"
-            @click="onAction(row)"
-          >
-            {{ actionText(row) }}
-          </el-button>
-        </template>
-      </el-table-column>
-    </el-table>
-  </el-card>
+          <span class="health-findings__title-text">{{
+            findingTitle(finding.id)
+          }}</span>
+        </div>
+      </template>
+      <div class="health-findings__detail">{{ findingDetail(finding) }}</div>
+      <div v-if="finding.message" class="health-findings__message">
+        {{ finding.message }}
+      </div>
+      <div v-if="hasAction(finding)" class="health-findings__actions">
+        <el-button
+          :loading="isRunning(finding)"
+          size="small"
+          text
+          @click="emit('fix', finding)"
+        >
+          {{ findingActionText(finding) }}
+        </el-button>
+      </div>
+    </el-alert>
+  </div>
 </template>
 
 <style scoped>
-.card-header {
+.health-findings {
   display: flex;
-  gap: 12px;
-  align-items: baseline;
+  flex-direction: column;
+  gap: 10px;
 }
 
-.count {
+.health-findings__empty {
+  padding: 8px 0;
+}
+
+.health-findings__empty-title {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--el-text-color-primary);
+}
+
+.health-findings__empty-desc {
+  margin: 0;
   font-size: 12px;
   color: var(--el-text-color-secondary);
 }
 
-.empty-desc {
+.health-findings__title {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.health-findings__title-text {
+  font-weight: 500;
+}
+
+.health-findings__detail {
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.health-findings__message {
+  margin-top: 4px;
+  font-family: var(--el-font-family-mono, monospace);
   font-size: 12px;
   color: var(--el-text-color-secondary);
 }
 
-.mono {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12px;
-  word-break: break-all;
-}
-
-.evidence {
-  font-size: 12px;
-  color: var(--el-text-color-regular);
-  word-break: break-all;
+.health-findings__actions {
+  margin-top: 6px;
 }
 </style>

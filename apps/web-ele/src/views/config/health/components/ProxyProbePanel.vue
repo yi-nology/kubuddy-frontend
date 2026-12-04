@@ -25,6 +25,12 @@ import { ElMessage } from '#/adapter/element-plus';
 import { reportProxyProbe } from '#/api/core/diagnostics';
 import { streamWsBaseUrl } from '#/api/core/execstream';
 import { requestClient } from '#/api/request';
+import {
+  browserScheme,
+  formatDateTime,
+  forwardedHeaders,
+  PROXY_STATUS_TAG,
+} from '#/utils/diagnostics-format';
 
 defineOptions({ name: 'HealthProxyProbePanel' });
 
@@ -49,6 +55,41 @@ const proxy = computed<any>(() => props.diagnostics?.proxy ?? null);
 const webSocket = computed<any>(() => props.diagnostics?.webSocket ?? null);
 
 const status = computed(() => String(probe.value?.status ?? 'unknown'));
+
+/** 未探测时的说明（原版 proxyNotProbed）。 */
+const NOT_PROBED =
+  '尚未探测，点击「开始探测」用当前浏览器链路检测反向代理配置。';
+
+/** 探测结论 → el-tag type（原版 `G`）。 */
+const tagType = computed<string>(
+  () => PROXY_STATUS_TAG[status.value] ?? 'info',
+);
+
+/** 最近探测时间（原版 proxyProbedAt + timestamp；无效时间不显示）。 */
+const probedAt = computed(() => {
+  const value = probe.value?.timestamp;
+  if (!value) {
+    return '';
+  }
+  const text = formatDateTime(value);
+  return text === '' || text === '--' ? '' : text;
+});
+
+/** X-Forwarded-* 合并取值（原版 `p`）。 */
+const forwarded = computed(() => forwardedHeaders(proxy.value));
+
+/** 浏览器侧协议（原版 `k`：取 window.location.protocol，不是探测帧里的值）。 */
+const browserProtocol = computed(() => browserScheme(window.location.protocol));
+
+/** 升级头丢失的最近发生时间（原版 `N`：只看 upgradeLostLastTime）。 */
+const lastLostTime = computed(() => {
+  const value = webSocket.value?.upgradeLostLastTime;
+  if (!value) {
+    return '-';
+  }
+  const text = formatDateTime(value);
+  return text === '' || text === '--' ? '-' : text;
+});
 
 /** 状态文案（上游 proxyStatus）。 */
 const STATUS_TEXT: Record<string, string> = {
@@ -87,7 +128,7 @@ function fallbackMessage(): string {
       return '请求到达了后端，但 WebSocket 握手失败：反向代理没有转发 Upgrade / Connection 头（或使用了 HTTP/1.0）。';
     }
     default: {
-      return '探测未能得到结论。';
+      return '请对照官方文档检查反向代理配置。';
     }
   }
 }
@@ -245,59 +286,45 @@ async function runProbe() {
 </script>
 
 <template>
-  <el-card shadow="never">
-    <template #header>
-      <div class="card-header">
-        <span>反向代理</span>
-        <el-button
-          :loading="probing"
-          size="small"
-          type="primary"
-          @click="runProbe"
-        >
-          开始探测
-        </el-button>
-      </div>
-    </template>
-
-    <div class="section-desc">
-      终端与日志依赖 WebSocket，反向代理配置错误是最常见的故障源
+  <div class="health-proxy">
+    <div class="status-line">
+      <el-tag :type="tagType as any">
+        {{ STATUS_TEXT[status] ?? status }}
+      </el-tag>
+      <span class="status-desc">
+        {{ probe ? (STATUS_DESC[status] ?? '') : NOT_PROBED }}
+      </span>
+      <span v-if="probedAt" class="status-meta"
+        >最近探测时间 {{ probedAt }}</span
+      >
+      <el-button
+        :loading="probing"
+        size="small"
+        type="primary"
+        @click="runProbe"
+      >
+        开始探测
+      </el-button>
     </div>
 
     <el-alert
-      v-if="status === 'unknown'"
+      v-if="probe && status !== 'ok'"
       :closable="false"
       class="mt-2"
       show-icon
-      title="尚未探测，点击「开始探测」用当前浏览器链路检测反向代理配置。"
-      type="info"
-    />
-    <template v-else>
-      <div class="status-line">
-        <el-tag :type="status === 'ok' ? 'success' : 'danger'">
-          {{ STATUS_TEXT[status] ?? status }}
-        </el-tag>
-        <span class="status-desc">{{ STATUS_DESC[status] ?? '' }}</span>
+      type="warning"
+    >
+      <template #title>
+        <span>如何修复</span>
+      </template>
+      <div class="fix-body">
+        <p class="fix-line">{{ fixMessage }}</p>
+        <p class="fix-line">
+          官方配置样例（Nginx / Ingress）：
+          <a :href="DOC_URL" rel="noreferrer" target="_blank">{{ DOC_URL }}</a>
+        </p>
       </div>
-      <el-alert
-        v-if="status !== 'ok'"
-        :closable="false"
-        class="mt-2"
-        show-icon
-        :title="fixMessage"
-        type="warning"
-      >
-        <div class="fix-body">
-          <div>请对照官方文档检查反向代理配置。</div>
-          <div>
-            官方配置样例（Nginx / Ingress）：
-            <a :href="DOC_URL" rel="noreferrer" target="_blank">{{
-              DOC_URL
-            }}</a>
-          </div>
-        </div>
-      </el-alert>
-    </template>
+    </el-alert>
 
     <el-descriptions :column="2" border class="mt-3" size="small">
       <el-descriptions-item label="Host（后端所见）">
@@ -307,23 +334,26 @@ async function runProbe() {
         {{ proxy?.clientIp ?? '-' }}
       </el-descriptions-item>
       <el-descriptions-item label="X-Forwarded-Proto">
-        {{ proxy?.xForwardedProt || '-' }}
+        {{ forwarded.proto || '-' }}
       </el-descriptions-item>
       <el-descriptions-item label="X-Forwarded-Host">
-        {{ proxy?.xForwardedHost || '-' }}
+        {{ forwarded.host || '-' }}
       </el-descriptions-item>
       <el-descriptions-item label="X-Forwarded-For">
-        {{ proxy?.xForwardedFor || '-' }}
+        {{ forwarded.forwardedFor || '-' }}
       </el-descriptions-item>
       <el-descriptions-item label="后端所见协议">
         {{ proxy?.scheme || '-' }}
       </el-descriptions-item>
       <el-descriptions-item label="浏览器协议">
-        {{ probe?.browserScheme || '-' }}
+        {{ browserProtocol || '-' }}
       </el-descriptions-item>
       <el-descriptions-item label="处于反向代理之后">
         {{ proxy?.behindProxy ? '是' : '否' }}
       </el-descriptions-item>
+    </el-descriptions>
+
+    <el-descriptions :column="2" border class="mt-3" size="small">
       <el-descriptions-item label="升级头丢失（观测次数）">
         {{ webSocket?.upgradeLostCount ?? 0 }}
       </el-descriptions-item>
@@ -331,23 +361,19 @@ async function runProbe() {
         {{ webSocket?.handshakeRejectedCount ?? 0 }}
       </el-descriptions-item>
       <el-descriptions-item label="最近发生时间">
-        {{
-          webSocket?.upgradeLostLastTime ||
-          webSocket?.handshakeRejectedLastTime ||
-          '-'
-        }}
+        {{ lastLostTime }}
       </el-descriptions-item>
       <el-descriptions-item label="样本请求路径">
         {{ webSocket?.upgradeLostSamplePath || '-' }}
       </el-descriptions-item>
     </el-descriptions>
 
-    <div class="note">
+    <p class="note">
       说明：探测反映的是「当前浏览器 → 当前反向代理 →
       KuBuddy」这一条链路；多入口 /
       多代理部署时需分别验证。观测次数为后端本实例的计数，多副本部署下每个实例各算各的。
-    </div>
-  </el-card>
+    </p>
+  </div>
 </template>
 
 <style scoped>
@@ -379,6 +405,16 @@ async function runProbe() {
   flex-direction: column;
   gap: 4px;
   font-size: 12px;
+}
+
+.fix-line {
+  margin: 0;
+}
+
+.status-meta {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 
 .note {
