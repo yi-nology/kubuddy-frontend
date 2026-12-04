@@ -74,17 +74,14 @@ import {
   routePatternOf,
   versionOnly,
 } from './helpers';
+import { createInflightGate } from './inflight';
 import {
   buildPrinterColumns,
   fillPrinterCells,
   PRINTER_COLUMN_EXTRA,
 } from './printerColumns';
-import {
-  buildScopeQuery,
-  type CacheStatusItem,
-  formatTime,
-  groupRowsByCluster,
-} from './scope';
+import { buildScopeQuery, formatTime, groupRowsByCluster } from './scope';
+import type { CacheStatusItem } from './scope';
 
 defineOptions({ name: 'K8sResourceList' });
 
@@ -98,6 +95,34 @@ const keyword = ref('');
 const namespace = ref('*');
 const allRows = ref<Record<string, any>[]>([]);
 const loading = ref(false);
+
+/**
+ * 服务端分页状态（每页条数对齐原版 pageSize=20）。
+ *
+ * 此前一次拉 1000 条：密文这类「单对象很大」的资源单次载荷 8.78 MB
+ * （69 个 Secret 全量 data），请求在慢链路上被丢弃 ⇒ 页面落到「已加载 0 条」
+ * 且等 120 秒仍是空。改服务端分页后同样一页降到 1.7 MB 以内（2026-12-04 实测）。
+ */
+const PAGE_SIZE = 20;
+const pageNum = ref(1);
+const pageSize = ref(PAGE_SIZE);
+/** 服务端返回的总条数（分页器据此渲染页数）。 */
+const totalRows = ref(0);
+/** 直连 apiserver 兜底得到的整份列表（缓存里没有该资源时用，翻页复用不重复拉）。 */
+const directRows = ref<Record<string, any>[]>([]);
+/** 在飞去重闸门（同 key 重复触发不再并发，避免一次拉 2–3 份大包）。 */
+const inflight = createInflightGate();
+/** 取数序号：晚到的旧页响应据此丢弃，避免把上一页内容盖到当前页上。 */
+let loadSeq = 0;
+/** 本次取数的状态签名（key = 签名 [+ force 后缀]）。 */
+const requestKey = computed(() =>
+  JSON.stringify([
+    queryKey.value,
+    pageNum.value,
+    pageSize.value,
+    namespaced.value,
+  ]),
+);
 
 /** 范围模式：多范围（多选集群/名称空间树）/ 单范围（集群 + 名称空间）。 */
 const scopeMode = ref<'search' | 'tree'>('tree');
@@ -192,6 +217,20 @@ const namespaced = computed(() => {
   if (scopeType === 'cluster') return false;
   if (resolvedKind.value) return resolvedKind.value.namespaced;
   return ctx.value.namespace !== '';
+});
+
+/**
+ * 直连 apiserver 时的名称空间段。
+ *
+ * 集群级资源（persistentvolumes / storageclasses 等）**不能**带 /namespaces/；
+ * 命名空间级资源选「全部」时同样不带（apiserver 支持跨名称空间列出）。
+ * 此前直接把 namespace.value（默认 '*'）拼进路径 ⇒ 名称空间段成了 "*" 恒定 404，
+ * 于是缓存里没有的资源（持久卷/存储类/限制范围/资源配额）永远空表。
+ */
+const directNamespace = computed(() => {
+  if (!namespaced.value) return undefined;
+  const ns = namespace.value === '*' ? '' : namespace.value.trim();
+  return ns || undefined;
 });
 
 /** 该资源是否未在描述表登记（未登记 ⇒ 视为 CRD 实例，走后端打印列）。 */
@@ -322,6 +361,12 @@ const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
   gridEvents: {
     checkboxAll: () => syncSelection(),
     checkboxChange: () => syncSelection(),
+    // 页面接管 pageChange ⇒ 适配层按「服务端分页」处理（数据就是当前页，total 由页面给）。
+    pageChange: (params: any) => {
+      pageNum.value = Number(params?.currentPage) || 1;
+      pageSize.value = Number(params?.pageSize) || PAGE_SIZE;
+      void loadItems();
+    },
   },
   gridOptions: {
     checkboxConfig: { reserve: true },
@@ -330,8 +375,10 @@ const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
     height: 'auto',
     keepSource: true,
     pagerConfig: {
-      pageSize: 20,
-      pageSizes: [10, 20, 50, 100],
+      pageSize: PAGE_SIZE,
+      // 不再提供 100 条/页：密文这类「单对象很大」的资源 100 条一页约 12 MB，
+      // 正是本次要修掉的「一次拉太多」形态（原版服务端分页每页 20 条）。
+      pageSizes: [10, 20, 50],
     },
   },
 });
@@ -358,6 +405,22 @@ const activeScopeQuery = computed(() => {
   const fallback = ctx.value.clusterId || clusterStore.currentId;
   return fallback ? { clusterId: fallback } : {};
 });
+
+/**
+ * 取数上下文（集群 / 资源 / 关键字 / 范围 / 存活态）。
+ * 任何一项变了就回到第 1 页 —— 各处的 loadItems 调用点不必自己重置页码。
+ */
+const queryKey = computed(() =>
+  JSON.stringify([
+    ctx.value.clusterId || clusterStore.currentId,
+    ctx.value.apiGroup,
+    ctx.value.resource,
+    keyword.value.trim(),
+    aliveType.value,
+    activeScopeQuery.value,
+  ]),
+);
+let lastQueryKey = '';
 
 function clusterNameOf(cid: string): string {
   return (
@@ -400,13 +463,20 @@ function applyFilter() {
   if (grouped.value) {
     // 分组视图（原版「展开」列的折叠态）：按集群聚合，列也换成
     // 集群 / 已缓存对象数 / 最近更新 / 状态。
+    const groupedRows = groupRowsByCluster({
+      clusterNameOf,
+      rows,
+      statusItems: cacheStatusItems.value,
+    });
     gridApi.setGridOptions({
       columns: buildColumns(),
-      data: groupRowsByCluster({
-        clusterNameOf,
-        rows,
-        statusItems: cacheStatusItems.value,
-      }),
+      data: groupedRows,
+      // 分组视图是「每集群一行」的聚合结果 ⇒ 页码回到 1，总数按聚合行数
+      pagerConfig: {
+        currentPage: 1,
+        pageSize: pageSize.value,
+        total: groupedRows.length,
+      },
     });
     return;
   }
@@ -419,6 +489,12 @@ function applyFilter() {
       defs.length > 0
         ? rows.map((r) => fillPrinterCells({ ...r }, defs))
         : rows,
+    // 服务端分页：数据就是当前页，总条数由服务端给（分页器据此渲染页数）
+    pagerConfig: {
+      currentPage: pageNum.value,
+      pageSize: pageSize.value,
+      total: totalRows.value,
+    },
   });
 }
 
@@ -428,12 +504,35 @@ function onLabelChange(selector: string) {
   applyFilter();
 }
 
-/** 拉取资源列表：先走集群缓存，缓存没有再直连 apiserver。 */
-async function loadItems() {
+/**
+ * 拉取资源列表：先走集群缓存，缓存没有再直连 apiserver。
+ *
+ * @param force 增删改之后的强制重取（跳过在飞去重）。
+ */
+async function loadItems(force = false) {
   const id =
     ctx.value.clusterId ||
     clusterStore.currentId ||
     (await clusterStore.ensureClusterId());
+  // 取数上下文变了 ⇒ 回第 1 页，避免「第 3 页 + 新筛选」这种页码与请求不一致
+  if (queryKey.value !== lastQueryKey) {
+    lastQueryKey = queryKey.value;
+    pageNum.value = 1;
+  }
+  // 同一次取数会被 watch(immediate) / onMounted / clusterId 变化连触发 2–3 次，
+  // 密文这类大资源等于把同一个大包并发拉 2–3 份（实测 3 次 ⇒ 首屏被拖死）。
+  // key = 完整取数状态：状态变了 key 就变 ⇒ 天然不会被拦；key 没变即为重复触发。
+  const inflightKey = force ? `${requestKey.value}|force` : requestKey.value;
+  if (inflight.tryEnter(inflightKey) === 'pending') return;
+  try {
+    await fetchList(id, ++loadSeq);
+  } finally {
+    inflight.exit(inflightKey);
+  }
+}
+
+/** 单次取数：列表 + 缓存空时的直连兜底（由 loadItems 在飞去重后调用）。 */
+async function fetchList(id: string, seq: number) {
   if (!id || !ctx.value.resource) {
     allRows.value = [];
     applyFilter();
@@ -453,16 +552,22 @@ async function loadItems() {
   const statusTask = loadCacheStatus(ctx.value.apiGroup, ctx.value.resource);
   try {
     let rows: Record<string, any>[] = [];
+    let total = 0;
     try {
       const res: any = await listClusterCache({
         aliveType: aliveType.value,
         apiGroup: ctx.value.apiGroup,
         namespaced: namespaced.value ? 'true' : 'false',
-        pageNum: 1,
-        pageSize: 1000,
+        pageNum: pageNum.value,
+        pageSize: pageSize.value,
+        // 名称关键字交给服务端（LIKE 匹配），否则只会过滤当前这一页
+        name: keyword.value.trim() || undefined,
         resource: ctx.value.resource,
         ...activeScopeQuery.value,
       });
+      total = Number(res?.total ?? res?.data?.total ?? 0);
+      // 缓存里有数据 ⇒ 兜底列表作废（否则翻页还会串用上一份直连结果）
+      directRows.value = [];
       rows = unwrapList(res).map((it: any) => {
         const row = toRow(it?.data ?? it, it?.clusterName || clusterNameOf(id));
         // 缓存项的 id / deleteTime 不在 K8s 对象里，单独挂到行上：
@@ -475,23 +580,34 @@ async function loadItems() {
       });
     } catch {
       rows = [];
+      // 请求失败时不要留着上一次的总数（否则分页器显示旧页数、且兜底被跳过）
+      total = 0;
     }
-    // 已删除态只在缓存里存在，直连 apiserver 兜底无意义
-    if (rows.length === 0 && aliveType.value === 'alive') {
+    // 已删除态只在缓存里存在，直连 apiserver 兜底无意义。
+    // 缓存空 ⇒ 直连 apiserver 取整份列表，再按当前页切片（翻页复用同一份）。
+    if (rows.length === 0 && total === 0 && aliveType.value === 'alive') {
       try {
         const res: any = await k8sList(
           id,
           ctx.value.apiGroup,
           ctx.value.resource,
-          namespace.value || undefined,
+          directNamespace.value,
         );
-        rows = (res?.items ?? []).map((it: any) =>
+        directRows.value = (res?.items ?? []).map((it: any) =>
           toRow(it, clusterNameOf(id)),
         );
       } catch {
-        rows = [];
+        directRows.value = [];
       }
     }
+    if (directRows.value.length > 0) {
+      total = directRows.value.length;
+      const from = (pageNum.value - 1) * pageSize.value;
+      rows = directRows.value.slice(from, from + pageSize.value);
+    }
+    // 慢链路上翻页时，上一页的响应可能后到 ⇒ 丢弃，别盖掉当前页
+    if (seq !== loadSeq) return;
+    totalRows.value = total;
     allRows.value = rows;
   } finally {
     loading.value = false;
@@ -593,7 +709,7 @@ async function removeRow(row: any) {
       await k8sDeletePath(clusterId, path);
       ElMessage.success('已提交删除');
     }
-    await loadItems();
+    await loadItems(true);
   } catch (error: any) {
     ElMessage.error(error?.message ?? '删除失败');
   } finally {
@@ -671,7 +787,7 @@ function isReady(row: any): boolean {
 
 /** 「查询」：按当前筛选与范围重新取数。 */
 function reload() {
-  loadItems();
+  loadItems(true);
 }
 
 /** 「展开」：在「按集群分组」与「对象明细」两种视图间切换。 */
@@ -692,7 +808,11 @@ function syncSelection() {
 }
 
 /** 工作负载类资源才支持批量重启 / 伸缩 / 创建副本（对齐原版行级能力）。 */
-const WORKLOAD_RESOURCES = new Set(['daemonsets', 'deployments', 'statefulsets']);
+const WORKLOAD_RESOURCES = new Set([
+  'daemonsets',
+  'deployments',
+  'statefulsets',
+]);
 
 /** 批量按钮可用性。 */
 const batchable = computed(
@@ -783,7 +903,7 @@ async function batchDelete() {
   }
   batchRunning.value = false;
   reportBatch(ok, failed, '删除');
-  await loadItems();
+  await loadItems(true);
 }
 
 /** 批量重启（对齐原版 DeploymentExpandedRow 的批量重启）。 */
@@ -823,7 +943,7 @@ async function batchRestart() {
   }
   batchRunning.value = false;
   reportBatch(ok, failed, '重启');
-  await loadItems();
+  await loadItems(true);
 }
 
 /** 批量伸缩：给每个勾选的工作负载写入同一个副本数。 */
@@ -861,7 +981,7 @@ async function batchScale() {
     }
     try {
       const body = cleanBody(raw);
-      body.spec = { ...(body.spec ?? {}), replicas };
+      body.spec = { ...body.spec, replicas };
       await k8sPutPath(
         String(row?.__clusterId ?? '') ||
           ctx.value.clusterId ||
@@ -876,7 +996,7 @@ async function batchScale() {
   }
   batchRunning.value = false;
   reportBatch(ok, failed, '伸缩');
-  await loadItems();
+  await loadItems(true);
 }
 
 /** 批量创建副本：原名 + `-copy`（保留原 selector / 模板）。 */
@@ -921,7 +1041,7 @@ async function batchCopy() {
   }
   batchRunning.value = false;
   reportBatch(ok, failed, '创建副本');
-  await loadItems();
+  await loadItems(true);
 }
 
 /** 行级「YAML」：直接展示缓存里的完整对象（不额外打 apiserver）。 */
@@ -1008,7 +1128,7 @@ async function copyOne(row: any) {
       body,
     );
     ElMessage.success('已提交创建副本');
-    await loadItems();
+    await loadItems(true);
   } catch (error: any) {
     ElMessage.error(error?.message ?? '创建副本失败');
   }
@@ -1085,164 +1205,168 @@ onMounted(async () => {
         />
       </div>
       <section class="resource-pane table-box">
-      <div class="card table-search kb-list__search">
-        <span class="name-label">名称:</span>
-        <el-input
-          v-model="keyword"
-          class="name-input"
-          clearable
-          placeholder="请输入名称"
-          @keyup.enter="applyFilter"
-        />
-        <el-select
-          v-model="aliveType"
-          class="alive-select"
-          @change="onAliveChange"
-        >
-          <el-option label="存活对象" value="alive" />
-          <el-option label="已删除对象" value="dead" />
-        </el-select>
-        <el-button size="small" type="primary" @click="reload">
-          查询
-        </el-button>
-        <el-button size="small" @click="onReset">重置</el-button>
-        <el-button size="small" @click="toggleGrouped">
-          {{ grouped ? '收起' : '展开' }}
-        </el-button>
-      </div>
-      <div class="card table-main kb-list__toolbar">
-        <button
-          class="kb-cache-pill"
-          title="本列表的数据来自 Kuboard 本地缓存"
-          type="button"
-        >
-          缓存生效
-        </button>
-        <el-button size="small" type="success" @click="goCreate">
-          新增
-        </el-button>
-        <el-button
-          size="small"
-          :disabled="selectedCount === 0"
-          :loading="batchRunning"
-          @click="batchDelete"
-        >
-          删除
-        </el-button>
-        <el-button
-          size="small"
-          :disabled="!batchable"
-          :loading="batchRunning"
-          @click="batchCopy"
-        >
-          批量创建副本
-        </el-button>
-        <el-button v-if="exportable" size="small" @click="exportVisible = true">
-          导出 CSV
-        </el-button>
-        <el-button
-          size="small"
-          :disabled="!batchable"
-          :loading="batchRunning"
-          @click="batchRestart"
-        >
-          批量重启
-        </el-button>
-        <el-button
-          size="small"
-          :disabled="!batchable"
-          :loading="batchRunning"
-          @click="batchScale"
-        >
-          批量伸缩
-        </el-button>
-        <el-switch
-          v-if="showWideToggle"
-          v-model="wideColumns"
-          active-text="完整列"
-          inactive-text="精简列"
-        />
-        <LabelKeyFilter
-          v-if="isNodeResource"
-          api-group=""
-          :cluster-id="ctx.clusterId || clusterStore.currentId"
-          :namespaced="false"
-          resource="nodes"
-          @change="onLabelChange"
-        />
-        <span class="doc-links">
-          <a
-            class="doc-link"
-            :href="apiRefLink"
-            target="_blank"
-            rel="noreferrer"
-            >API 参考</a
+        <div class="card table-search kb-list__search">
+          <span class="name-label">名称:</span>
+          <el-input
+            v-model="keyword"
+            class="name-input"
+            clearable
+            placeholder="请输入名称"
+            @keyup.enter="reload"
+          />
+          <el-select
+            v-model="aliveType"
+            class="alive-select"
+            @change="onAliveChange"
           >
-          <a
-            class="doc-link"
-            :href="officialDocUrl(ctx.resource, ctx.version)"
-            target="_blank"
-            rel="noreferrer"
-            >官方文档</a
+            <el-option label="存活对象" value="alive" />
+            <el-option label="已删除对象" value="dead" />
+          </el-select>
+          <el-button size="small" type="primary" @click="reload">
+            查询
+          </el-button>
+          <el-button size="small" @click="onReset">重置</el-button>
+          <el-button size="small" @click="toggleGrouped">
+            {{ grouped ? '收起' : '展开' }}
+          </el-button>
+        </div>
+        <div class="card table-main kb-list__toolbar">
+          <button
+            class="kb-cache-pill"
+            title="本列表的数据来自 Kuboard 本地缓存"
+            type="button"
           >
-        </span>
-        <span class="loaded">已加载 {{ allRows.length }} 条</span>
-      </div>
-      <NodeSummaryBar
-        v-if="isNodeResource"
-        :cluster-id="ctx.clusterId || clusterStore.currentId"
-      />
-      <Grid v-loading="loading">
-        <template #ready="{ row }">
-          <span class="ready-cell" :class="{ 'is-bad': !isReady(row) }">
-            {{ readyText(row) }}
-          </span>
-        </template>
-        <template #cluster="{ row }">
-          {{ row.clusterName }}
-        </template>
-        <template #latestUpdate="{ row }">
-          {{ formatTime(row.latestUpdate) }}
-        </template>
-        <template #statusTone="{ row }">
-          <span class="kb-status-pill" :class="'is-' + row.statusTone">
-            {{ row.status }}
-          </span>
-        </template>
-        <template #action="{ row }">
-          <a
-            v-if="WORKLOAD_RESOURCES.has(ctx.resource)"
-            class="row-action"
-            @click.stop="copyOne(row)"
-            >创建副本</a
+            缓存生效
+          </button>
+          <el-button size="small" type="success" @click="goCreate">
+            新增
+          </el-button>
+          <el-button
+            size="small"
+            :disabled="selectedCount === 0"
+            :loading="batchRunning"
+            @click="batchDelete"
           >
-          <a class="row-action" @click.stop="goEdit(row)">编辑</a>
-          <a
-            v-if="batchable || WORKLOAD_RESOURCES.has(ctx.resource)"
-            class="row-action"
-            @click.stop="openYaml(row)"
-            >YAML</a
+            删除
+          </el-button>
+          <el-button
+            size="small"
+            :disabled="!batchable"
+            :loading="batchRunning"
+            @click="batchCopy"
           >
-          <a
-            class="row-action"
-            :class="{ disabled: deleting === String(row?.name ?? '') }"
-            @click.stop="removeRow(row)"
-            >删除</a
+            批量创建副本
+          </el-button>
+          <el-button
+            v-if="exportable"
+            size="small"
+            @click="exportVisible = true"
           >
-          <a
-            v-if="hasDetailsPage"
-            class="row-action"
-            @click.stop="goDetail(row)"
-            >查看</a
+            导出 CSV
+          </el-button>
+          <el-button
+            size="small"
+            :disabled="!batchable"
+            :loading="batchRunning"
+            @click="batchRestart"
           >
-          <a
+            批量重启
+          </el-button>
+          <el-button
+            size="small"
+            :disabled="!batchable"
+            :loading="batchRunning"
+            @click="batchScale"
+          >
+            批量伸缩
+          </el-button>
+          <el-switch
+            v-if="showWideToggle"
+            v-model="wideColumns"
+            active-text="完整列"
+            inactive-text="精简列"
+          />
+          <LabelKeyFilter
             v-if="isNodeResource"
-            class="row-action"
-            @click.stop="openNodeShell(row)"
-            >Shell</a
-          >
-        </template>
-      </Grid>
+            api-group=""
+            :cluster-id="ctx.clusterId || clusterStore.currentId"
+            :namespaced="false"
+            resource="nodes"
+            @change="onLabelChange"
+          />
+          <span class="doc-links">
+            <a
+              class="doc-link"
+              :href="apiRefLink"
+              target="_blank"
+              rel="noreferrer"
+              >API 参考</a
+            >
+            <a
+              class="doc-link"
+              :href="officialDocUrl(ctx.resource, ctx.version)"
+              target="_blank"
+              rel="noreferrer"
+              >官方文档</a
+            >
+          </span>
+          <span class="loaded">已加载 {{ totalRows }} 条</span>
+        </div>
+        <NodeSummaryBar
+          v-if="isNodeResource"
+          :cluster-id="ctx.clusterId || clusterStore.currentId"
+        />
+        <Grid v-loading="loading">
+          <template #ready="{ row }">
+            <span class="ready-cell" :class="{ 'is-bad': !isReady(row) }">
+              {{ readyText(row) }}
+            </span>
+          </template>
+          <template #cluster="{ row }">
+            {{ row.clusterName }}
+          </template>
+          <template #latestUpdate="{ row }">
+            {{ formatTime(row.latestUpdate) }}
+          </template>
+          <template #statusTone="{ row }">
+            <span class="kb-status-pill" :class="'is-' + row.statusTone">
+              {{ row.status }}
+            </span>
+          </template>
+          <template #action="{ row }">
+            <a
+              v-if="WORKLOAD_RESOURCES.has(ctx.resource)"
+              class="row-action"
+              @click.stop="copyOne(row)"
+              >创建副本</a
+            >
+            <a class="row-action" @click.stop="goEdit(row)">编辑</a>
+            <a
+              v-if="batchable || WORKLOAD_RESOURCES.has(ctx.resource)"
+              class="row-action"
+              @click.stop="openYaml(row)"
+              >YAML</a
+            >
+            <a
+              class="row-action"
+              :class="{ disabled: deleting === String(row?.name ?? '') }"
+              @click.stop="removeRow(row)"
+              >删除</a
+            >
+            <a
+              v-if="hasDetailsPage"
+              class="row-action"
+              @click.stop="goDetail(row)"
+              >查看</a
+            >
+            <a
+              v-if="isNodeResource"
+              class="row-action"
+              @click.stop="openNodeShell(row)"
+              >Shell</a
+            >
+          </template>
+        </Grid>
       </section>
     </div>
 
