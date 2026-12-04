@@ -85,14 +85,18 @@ for (const f of walk(SRC)) {
   if (f === REGISTRY) continue;
   const text = stripComments(readFileSync(f, 'utf8'));
   const rel = f.slice(SRC.length + 1);
-  // kebab-case 标签
-  for (const m of text.matchAll(/<el-([a-z][a-z0-9-]*)/g)) {
-    const name = tagToComponent(m[1]);
-    if (!used.has(name)) used.set(name, rel);
-  }
-  // PascalCase 标签（<ElCollapse> 这种：早先只扫 kebab，整类漏检）
-  for (const m of text.matchAll(/<(El[A-Z][A-Za-z0-9]*)/g)) {
-    if (!used.has(m[1])) used.set(m[1], rel);
+  // 标签只扫 .vue 的模板：.ts 里出现 "<ElTimePicker>" 的只可能是字符串/类型注释，
+  // 一并当标签算会误报（变异测试 M5 覆盖这一点）。
+  if (f.endsWith('.vue')) {
+    // kebab-case 标签
+    for (const m of text.matchAll(/<el-([a-z][a-z0-9-]*)/g)) {
+      const name = tagToComponent(m[1]);
+      if (!used.has(name)) used.set(name, rel);
+    }
+    // PascalCase 标签（<ElCollapse> 这种：早先只扫 kebab，整类漏检）
+    for (const m of text.matchAll(/<(El[A-Z][A-Za-z0-9]*)/g)) {
+      if (!used.has(m[1])) used.set(m[1], rel);
+    }
   }
   // 根入口 import：先摘掉副作用 import，再允许跨行匹配（早先单行正则漏掉多行写法）
   const noSideEffect = text.replace(/^import\s+['"][^'"]+['"];?$/gm, '');
