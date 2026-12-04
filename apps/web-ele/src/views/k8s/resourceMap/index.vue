@@ -453,11 +453,86 @@ const groups = computed(() =>
   groupByMode(visibleNodes.value, visibleEdges.value, groupMode.value),
 );
 
-/** 参与渲染的节点子集（大图保护）。 */
+/**
+ * 画布上被折叠的分组 id（对齐上游 collapsed 语义）。
+ *
+ * 上游 GraphCanvas-*.js 的 group 节点带 `collapsed` 标记，可见性遍历遇到折叠组
+ * 不再下钻子节点：组框（标题 + 成员数）留着，成员既不画也不参与布局。复刻按同一
+ * 语义做 —— 折叠只影响可见性，不改分组口径。
+ */
+const collapsedGroups = ref<string[]>([]);
+
+/** 折叠集合（判存在用）。 */
+const collapsedGroupSet = computed(() => new Set(collapsedGroups.value));
+
+/** 是否有要出框的折叠组（决定「成员全不可见」时画布是否还有东西）。 */
+const hasCollapsedBox = computed(() => {
+  const set = collapsedGroupSet.value;
+  return set.size > 0 && groups.value.some((g) => set.has(g.id));
+});
+
+/** 折叠组内的对象 id（不参与渲染，也不喂给布局）。 */
+const collapsedLeafIds = computed(() => {
+  const ids = new Set<string>();
+  const set = collapsedGroupSet.value;
+  if (set.size === 0) return ids;
+  const visit = (n: GraphNode) => {
+    if (n.nodes?.length) {
+      for (const child of n.nodes) visit(child);
+      return;
+    }
+    ids.add(n.id);
+  };
+  for (const g of groups.value) {
+    if (set.has(g.id)) visit(g);
+  }
+  return ids;
+});
+
+/** 折叠后仍要画的对象。 */
+const renderNodes = computed(() => {
+  const hidden = collapsedLeafIds.value;
+  if (hidden.size === 0) return visibleNodes.value;
+  return visibleNodes.value.filter((n) => !hidden.has(n.id));
+});
+
+/** 折叠后仍要画的边（两端都还在视图内）。 */
+const renderEdges = computed(() => {
+  const ids = new Set(renderNodes.value.map((n) => n.id));
+  return visibleEdges.value.filter(
+    (e) => ids.has(e.source) && ids.has(e.target),
+  );
+});
+
+/**
+ * 折叠 / 展开一个分组容器（点组框标题条触发）。
+ *
+ * 只动 collapsedGroups，分组树不重建 —— 与上游一致：折叠是视图态，不是筛选。
+ */
+function toggleGroupCollapse(groupId: string) {
+  const set = new Set(collapsedGroups.value);
+  if (set.has(groupId)) set.delete(groupId);
+  else set.add(groupId);
+  collapsedGroups.value = [...set];
+}
+
+// 换分组方式后旧组 id 不再存在 ⇒ 折叠态整体作废（否则切回来会莫名折叠）。
+watch(groupMode, () => {
+  collapsedGroups.value = [];
+});
+
+// 折叠掉的组里若有当前选中对象，画布上已经没有它 ⇒ 清掉选中，
+// 避免抽屉指向看不见的对象（URL 里的 selectedNodeId 随之清空）。
+watch(collapsedLeafIds, (ids) => {
+  const id = selectedId.value;
+  if (id && ids.has(id)) selectedId.value = '';
+});
+
+/** 参与渲染的节点子集（大图保护；折叠掉的成员先剔除，不占渲染预算）。 */
 const renderSet = computed(() =>
   selectRenderSubset(
-    visibleNodes.value,
-    visibleEdges.value,
+    renderNodes.value,
+    renderEdges.value,
     MAX_RENDER_NODES,
     selectedId.value,
   ),
@@ -506,14 +581,17 @@ async function runLayout() {
   const seq = ++layoutSeq;
   const nodeList = renderSet.value.nodes;
   const edgeList = renderSet.value.edges;
-  if (nodeList.length === 0) {
+  // 全都折叠掉时节点为空，但折叠组仍要出框 —— 否则用户点不到任何东西展开回来。
+  if (nodeList.length === 0 && !hasCollapsedBox.value) {
     layout.value = { edges: [], groups: [], height: 0, nodes: [], width: 0 };
     layoutPending.value = false;
     return;
   }
   layoutPending.value = true;
   try {
-    const next = await layoutWithElk(nodeList, edgeList, groups.value);
+    const next = await layoutWithElk(nodeList, edgeList, groups.value, {
+      collapsedGroups: collapsedGroups.value,
+    });
     if (seq !== layoutSeq) return;
     layout.value = next;
     applyPendingSelection();
@@ -549,7 +627,9 @@ const layoutSignature = computed(() => {
   const groupIds = groups.value
     .map((g) => `${g.id}/${g.nodes?.length ?? 0}`)
     .join(',');
-  return `${renderSet.value.nodes.length}:${renderSet.value.edges.length}:${hash >>> 0}:${groupIds}`;
+  // 折叠态也进签名：折叠组的容器尺寸与成员集合都变了，必须重排。
+  const collapsed = collapsedGroups.value.toSorted().join('|');
+  return `${renderSet.value.nodes.length}:${renderSet.value.edges.length}:${hash >>> 0}:${groupIds}:${collapsed}`;
 });
 
 /**
@@ -935,7 +1015,9 @@ const canvasTransform = computed(
 function fitToScreen() {
   const nodes = layout.value.nodes;
   const el = svgRef.value;
-  if (nodes.length === 0 || !el) return;
+  if (!el) return;
+  // 只剩折叠组框时也要能适应屏幕（否则框会留在视野外）。
+  if (nodes.length === 0 && layout.value.groups.length === 0) return;
   const rect = el.getBoundingClientRect();
   const w = rect.width || 800;
   const h = rect.height || 600;
@@ -971,7 +1053,9 @@ function onFitToScreenClick() {
  */
 function autoFitIfNeeded() {
   if (autoFitDone || viewTouched.value) return;
-  if (layout.value.nodes.length === 0) return;
+  if (layout.value.nodes.length === 0 && layout.value.groups.length === 0) {
+    return;
+  }
   autoFitDone = true;
   void nextTick(() => fitToScreen());
 }
@@ -1579,7 +1663,12 @@ onMounted(async () => {
         >
           <g :transform="canvasTransform">
             <!-- 分组容器（ELK 复合布局；在边与节点之下，不参与选中） -->
-            <g v-for="g in layout.groups" :key="g.id" class="rm-group-box">
+            <g
+              v-for="g in layout.groups"
+              :key="g.id"
+              class="rm-group-box"
+              :class="{ 'is-collapsed': g.collapsed }"
+            >
               <rect
                 class="group-box"
                 :height="g.h"
@@ -1588,7 +1677,26 @@ onMounted(async () => {
                 :x="g.x"
                 :y="g.y"
               />
-              <text class="group-label" :x="g.x + 14" :y="g.y + 20">
+              <!-- 标题条是唯一的点击热区：整框可点会在拖拽画布时误折叠 -->
+              <rect
+                class="group-head"
+                height="24"
+                rx="10"
+                :width="g.w"
+                :x="g.x"
+                :y="g.y"
+                @click.stop="toggleGroupCollapse(g.id)"
+              >
+                <title>
+                  {{ g.label }} · {{ g.count }} 个对象（点击{{
+                    g.collapsed ? '展开' : '折叠'
+                  }}）
+                </title>
+              </rect>
+              <text class="group-caret" :x="g.x + 12" :y="g.y + 17">
+                {{ g.collapsed ? '▸' : '▾' }}
+              </text>
+              <text class="group-label" :x="g.x + 26" :y="g.y + 17">
                 {{ g.label }} · {{ g.count }}
               </text>
             </g>
@@ -1701,7 +1809,9 @@ onMounted(async () => {
         </div>
 
         <div
-          v-if="!loading && layout.nodes.length === 0"
+          v-if="
+            !loading && layout.nodes.length === 0 && layout.groups.length === 0
+          "
           class="rm-empty rm-empty-canvas"
         >
           {{
@@ -2148,10 +2258,34 @@ onMounted(async () => {
   stroke-dasharray: 4 3;
 }
 
+/* 折叠态：边框更淡，视觉上退成一张标题卡。 */
+.rm-group-box.is-collapsed .group-box {
+  fill: var(--el-fill-color-blank);
+  stroke-dasharray: 2 2;
+}
+
+/* 标题条热区（父级 pointer-events:none，这里单独放开）。 */
+.group-head {
+  fill: transparent;
+  cursor: pointer;
+  pointer-events: all;
+  transition: fill 0.12s;
+}
+
+.group-head:hover {
+  fill: var(--el-fill-color);
+}
+
+.group-caret,
 .group-label {
   font-size: 12px;
   font-weight: 600;
   fill: var(--el-text-color-secondary);
+  pointer-events: none;
+}
+
+.group-caret {
+  font-size: 10px;
 }
 
 .rm-layouting {

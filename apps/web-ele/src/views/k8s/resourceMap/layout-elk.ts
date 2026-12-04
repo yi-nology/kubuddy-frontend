@@ -33,6 +33,8 @@ export interface PositionedGroup {
   subtitle: string;
   /** 组内对象数。 */
   count: number;
+  /** 是否折叠态（成员已隐藏，只剩标题框）。 */
+  collapsed: boolean;
   /** 左上角 x。 */
   x: number;
   /** 左上角 y。 */
@@ -55,6 +57,12 @@ export interface ElkLayoutOptions {
   nodeWidth?: number;
   /** 节点高（默认 46）。 */
   nodeHeight?: number;
+  /**
+   * 折叠的分组 id。
+   *
+   * 折叠组不喂成员（ELK 空容器默认 0×0），改用最小尺寸约束撑成标题框。
+   */
+  collapsedGroups?: string[];
 }
 
 interface ElkPoint {
@@ -154,7 +162,10 @@ function buildElkGraph(
   options: ElkLayoutOptions,
 ): {
   graph: ElkGraphNode;
-  groupMeta: Map<string, { count: number; label: string; subtitle: string }>;
+  groupMeta: Map<
+    string,
+    { collapsed: boolean; count: number; label: string; subtitle: string }
+  >;
 } {
   const nodeW = options.nodeWidth ?? NODE_W;
   const nodeH = options.nodeHeight ?? NODE_H;
@@ -162,19 +173,45 @@ function buildElkGraph(
 
   const groupMeta = new Map<
     string,
-    { count: number; label: string; subtitle: string }
+    { collapsed: boolean; count: number; label: string; subtitle: string }
   >();
+  const collapsedIds = new Set(options.collapsedGroups);
   const parentOf = new Map<string, string>();
   const containers: ElkGraphNode[] = [];
+  // 折叠组的全部叶子：既不参与布局，也不能落成顶层散节点或悬空边（上游的可见性
+  // 遍历遇到 collapsed 组就不下钻，这里自洽地守住同一条边界）。
+  const hiddenLeaves = new Set<string>();
 
   for (const group of groupsTree) {
     if (!group.nodes?.length) continue;
     const leafIds: string[] = [];
     collectLeafIds(group, leafIds);
     const members = leafIds.filter((id) => alive.has(id));
+    const elkId = `group:${group.id}`;
+
+    // 折叠组：成员不参与布局，用最小尺寸把空容器撑成标题框（否则 ELK 给 0×0）。
+    if (collapsedIds.has(group.id)) {
+      for (const id of leafIds) hiddenLeaves.add(id);
+      containers.push({
+        children: [],
+        id: elkId,
+        layoutOptions: {
+          'elk.nodeSize.constraints': 'MINIMUM_SIZE',
+          'elk.nodeSize.minimum': '(240, 70)',
+          'elk.padding': GROUP_PADDING,
+        },
+      });
+      groupMeta.set(elkId, {
+        collapsed: true,
+        count: leafIds.length,
+        label: group.label,
+        subtitle: group.subtitle,
+      });
+      continue;
+    }
+
     if (members.length === 0) continue;
 
-    const elkId = `group:${group.id}`;
     for (const id of members) parentOf.set(id, elkId);
     containers.push({
       children: members.map((id) => ({ height: nodeH, id, width: nodeW })),
@@ -182,6 +219,7 @@ function buildElkGraph(
       layoutOptions: { 'elk.padding': GROUP_PADDING },
     });
     groupMeta.set(elkId, {
+      collapsed: false,
       count: members.length,
       label: group.label,
       subtitle: group.subtitle,
@@ -189,12 +227,14 @@ function buildElkGraph(
   }
 
   const loose: ElkGraphNode[] = nodes
-    .filter((n) => !parentOf.has(n.id))
+    .filter((n) => !parentOf.has(n.id) && !hiddenLeaves.has(n.id))
     .map((n) => ({ height: nodeH, id: n.id, width: nodeW }));
 
   const rootEdges: ElkGraphEdge[] = [];
   const edgesByGroup = new Map<string, ElkGraphEdge[]>();
   for (const edge of edges) {
+    if (hiddenLeaves.has(edge.source) || hiddenLeaves.has(edge.target))
+      continue;
     const from = parentOf.get(edge.source);
     const to = parentOf.get(edge.target);
     const item: ElkGraphEdge = {
@@ -231,7 +271,10 @@ function flatten(
   graph: ElkGraphNode,
   meta: {
     edgeById: Map<string, GraphEdge>;
-    groupMeta: Map<string, { count: number; label: string; subtitle: string }>;
+    groupMeta: Map<
+      string,
+      { collapsed: boolean; count: number; label: string; subtitle: string }
+    >;
     nodeById: Map<string, GraphNode>;
   },
 ): ElkLayoutResult {
@@ -270,6 +313,7 @@ function flatten(
     const info = meta.groupMeta.get(child.id);
     if (info) {
       groups.push({
+        collapsed: info.collapsed,
         count: info.count,
         h: child.height ?? 0,
         id: child.id.replace(/^group:/, ''),
@@ -323,7 +367,11 @@ export async function layoutWithElk(
   groupsTree: GraphNode[],
   options: ElkLayoutOptions = {},
 ): Promise<ElkLayoutResult> {
-  if (nodes.length === 0) {
+  // 折叠组即使成员全不可见也要出框：否则「把所有组都折叠」时画布被清空，
+  // 连点回展开的组框都没有了（自锁）。
+  const collapsedRefs = new Set(options.collapsedGroups);
+  const hasCollapsedBox = groupsTree.some((g) => collapsedRefs.has(g.id));
+  if (nodes.length === 0 && !hasCollapsedBox) {
     return { edges: [], groups: [], height: 0, nodes: [], width: 0 };
   }
   const { graph, groupMeta } = buildElkGraph(nodes, edges, groupsTree, options);
