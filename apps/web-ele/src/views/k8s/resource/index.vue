@@ -563,6 +563,12 @@ async function fetchList(id: string, seq: number) {
         pageSize: pageSize.value,
         // 名称关键字交给服务端（LIKE 匹配），否则只会过滤当前这一页
         name: keyword.value.trim() || undefined,
+        // 排序口径对齐原版：ClusterCacheController 的 orderBy 默认值是 "name"、
+        // 原版列表页 prop 也是 orderBy:{default:"name"}。按创建时间倒序时，
+        // 体积巨大的 helm release Secret 全挤在第 1–2 页（实测 1.69 MB / 5.98 MB，
+        // 第 2 页在这条链路上直接被中断）；按 name 则是 244 KB / 781 KB（原版 236 KB）。
+        // ⚠️ 只能是 "name"：后端把 "name,asc" 当「非 name」落到 creation DESC。
+        orderBy: 'name',
         resource: ctx.value.resource,
         ...activeScopeQuery.value,
       });
