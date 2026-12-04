@@ -97,3 +97,59 @@ html {
 html .el-loading-mask {
   z-index: 1000;
 }
+
+/*
+ * ── --kb-* 基线：只移植「度量」部分 ──
+ * 原版有 48 条直接以 .el- 开头、引用 --kb-* 的规则，绝大多数是配色/主题
+ * （--kb-color-* 与 dark 调色板、表头底色、tag 前景色）；复刻已有自己的调色板并经
+ * useElementPlusDesignTokens 映射进 EP 变量，移植那部分会打架 ⇒ 不移植。
+ * 这里只移植两侧实测有差的度量规则（合成结构同法对量，见 kuboard-web/tools/_kb_geom.mjs）：
+ *   small 表头 25→36 / small 行 26→36 / small 行字号 12→13 / large 表头 44→48
+ *   small 控件最小高 24→28 / large 控件最小高 40→36 / .el-empty 内边距 40→32
+ * 数值与原版逐字一致。明确不移植 .el-main{height:100%;overflow:hidden;padding:16px 20px}
+ * —— 复刻的滚动容器是 vben 布局自己的 main，不是 .el-main。
+ */
+.el-table--small .el-table__header th {
+  height: 36px !important;
+  font-size: 12px !important;
+}
+
+.el-table--small .el-table__row {
+  height: 36px !important;
+  font-size: 13px !important;
+}
+
+.el-table--large .el-table__header th {
+  height: 48px !important;
+  font-size: 14px !important;
+}
+
+.el-table--large .el-table__row {
+  height: 48px !important;
+  font-size: 15px !important;
+}
+
+.el-table--dense .el-table__header th {
+  height: 32px !important;
+  padding: 2px 0;
+  font-size: 12px !important;
+}
+
+.el-table--dense .el-table__row {
+  height: 32px !important;
+  font-size: 12px !important;
+}
+
+.el-input--small .el-input__wrapper,
+.el-select--small .el-select__wrapper {
+  min-height: 28px;
+}
+
+.el-input--large .el-input__wrapper,
+.el-select--large .el-select__wrapper {
+  min-height: 36px;
+}
+
+.el-empty {
+  padding: 32px 0;
+}
