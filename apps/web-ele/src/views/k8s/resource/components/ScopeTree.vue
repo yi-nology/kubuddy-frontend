@@ -1,15 +1,20 @@
 <script setup lang="ts">
 /**
- * 集群 / 名称空间多选树 —— 对齐上游 `kbCachedList` 里的 `Ve`（Tree 组件）用法：
- * `multiple` + `label="name"` + `default-value={clusterIdNamespaces}`，标题随
- * `namespaced` 取「集群/名称空间」或「集群」。
+ * 集群 / 名称空间多选树 —— 对齐上游 `TreeFilter`（useInflight-CHkosOoA.js 里的 `I` 组件）
+ * 在 `kbCachedList` 里的用法：`multiple` + `label="name"` + `default-checked-keys`
+ * + 标题行（`filter__title-row`）+ 关键字过滤输入框（`输入关键字进行过滤`）。
  *
  * 勾选语义（与上游一致）：
  *   - 勾整个集群 ⇒ 产出 `{cid}/*`（整集群）；
  *   - 勾具体名称空间 ⇒ 产出 `{cid}/{ns}`；
- *   - 同一集群同时存在 `{cid}/*` 与 `{cid}/{ns}` 时，丢弃后者（`*` 已覆盖）。
+ *   - `{cid}/*` 已覆盖的名称空间不再重复产出（见 scope.ts 的 normalizeScopes）。
  *
- * 名称空间按需加载：展开集群节点时才取一次 `k8sNamespaces(cid)`（不预拉全量）。
+ * 与上游的两点差别（都在 DOM 内部、不影响对外行为）：
+ *   1. 上游 tree 的节点 id 是「集群 id / 裸名称空间名」混用，勾选结果直接当范围用；
+ *      这里统一成规范键（`cid` / `cid/ns`），出树时再由父组件归一。
+ *   2. 上游把所有集群的全部名称空间一次性铺好（`default-expand-all`）；
+ *      这里同样预载（否则「输入关键字过滤」搜不到未展开的名称空间），
+ *      但保留了展开时懒加载的兜底路径。
  */
 import { ref, watch } from 'vue';
 
@@ -22,11 +27,9 @@ interface ClusterOption {
 
 interface TreeNode {
   children?: TreeNode[];
-  disabled?: boolean;
   isLeaf?: boolean;
   key: string;
   label: string;
-  loaded?: boolean;
 }
 
 const props = withDefaults(
@@ -34,98 +37,196 @@ const props = withDefaults(
     clusters?: ClusterOption[];
     modelValue?: string[];
     namespaced?: boolean;
+    /** 「范围 · N」的数字（上游 titleExtra 里的 scopeCount）。 */
+    scopeCount?: number;
+    title?: string;
   }>(),
-  { clusters: () => [], modelValue: () => [], namespaced: true },
+  {
+    clusters: () => [],
+    modelValue: () => [],
+    namespaced: true,
+    scopeCount: 0,
+    title: '集群/名称空间',
+  },
 );
 
-const emit = defineEmits<{ 'update:modelValue': [string[]] }>();
+const emit = defineEmits<{
+  namespacesLoaded: [Record<string, string[]>];
+  'update:modelValue': [string[]];
+}>();
 
 const treeRef = ref<any>(null);
+const filterRef = ref<any>(null);
 const nodes = ref<TreeNode[]>([]);
-const built = new Set<string>();
+/**
+ * 正在程序化回填勾选。
+ *
+ * ⚠️ el-tree 的 `setCheckedKeys` 会**触发 check 事件**，而 check 又会 emit 给父组件、
+ * 父组件写回 modelValue、再触发这里的回填 —— 实测自激 3 轮，等于每次选范围多打 3 份列表请求。
+ * 回填期间必须吞掉 check。
+ */
+let applying = false;
+const filterText = ref('');
+/** 每个集群的名称空间（预载后常驻，供过滤与「新增」落点复用）。 */
+const nsByCluster = ref<Record<string, string[]>>({});
+/** 已发起过名称空间请求的集群（避免重复打）。 */
+const requested = new Set<string>();
 
-/** 重建集群层（名称空间层保留已加载的）。 */
+/** 集群键 ⇒ 树里要回显的勾选键（`cid/*` ⇒ `cid`）。 */
+function toCheckedKeys(scopes: string[]): string[] {
+  return scopes.map((key) => (key.endsWith('/*') ? key.slice(0, -2) : key));
+}
+
+/** 树里的勾选键 ⇒ 范围键（`cid` ⇒ `cid/*`）。 */
+function toScopeKeys(keys: string[]): string[] {
+  return keys.map((key) => (key.includes('/') ? key : `${key}/*`));
+}
+
+/** 重建树：集群层按 props 顺序，名称空间层用已预载的缓存。 */
 function rebuild() {
-  const previous = new Map(nodes.value.map((n) => [n.key, n.children ?? []]));
-  nodes.value = props.clusters.map((c) => ({
-    children: previous.get(c.id) ?? undefined,
-    key: c.id,
-    label: c.name,
-    loaded: previous.has(c.id),
-  }));
-  // 回填已选（default-value 语义）
-  const checked = props.modelValue;
-  if (checked.length > 0 && treeRef.value) {
-    const keys = checked.filter((k) => !k.endsWith('/*'));
-    treeRef.value.setCheckedKeys(keys);
-  }
+  nodes.value = props.clusters.map((cluster) => {
+    const namespaces = nsByCluster.value[cluster.id];
+    return {
+      children: namespaces?.length
+        ? namespaces.map((ns) => ({
+            isLeaf: true,
+            key: `${cluster.id}/${ns}`,
+            label: ns,
+          }))
+        : undefined,
+      key: cluster.id,
+      label: cluster.name,
+    };
+  });
+  applyChecked();
 }
 
-/** 展开集群 ⇒ 懒加载名称空间。 */
-async function onExpand(node: TreeNode) {
-  if (!node?.key || node.key.includes('/') || node.loaded) return;
-  const target = nodes.value.find((n) => n.key === node.key);
-  if (target?.loaded) return;
-  let namespaces: string[];
-  try {
-    const res: any = await k8sNamespaces(node.key);
-    namespaces = (res?.items ?? []).map((it: any) =>
-      String(it?.metadata?.name ?? ''),
-    );
-  } catch {
-    namespaces = [];
-  }
-  if (target) {
-    target.children = namespaces.filter(Boolean).map((ns) => ({
-      isLeaf: true,
-      key: `${node.key}/${ns}`,
-      label: ns,
-      loaded: true,
-    }));
-    target.loaded = true;
-  }
-  built.add(node.key);
-}
-
-/** 勾选变化 ⇒ 上抛 clusterIdNamespaces。 */
-function onCheck() {
-  const checkedKeys: string[] = treeRef.value?.getCheckedKeys?.() ?? [];
-  const clusterKeys = new Set<string>();
-  const nsKeys: string[] = [];
-  for (const key of checkedKeys) {
-    if (key.includes('/')) {
-      nsKeys.push(key);
-    } else {
-      clusterKeys.add(key);
+/** 回填勾选（`default-checked-keys` 语义）。 */
+function applyChecked() {
+  const keys = toCheckedKeys(props.modelValue);
+  // el-tree 在数据重建后需要等一帧才能 setCheckedKeys
+  requestAnimationFrame(() => {
+    applying = true;
+    try {
+      treeRef.value?.setCheckedKeys?.(keys);
+    } finally {
+      // 事件派发是同步的，setCheckedKeys 返回后即可解除
+      applying = false;
     }
-  }
-  // 勾了集群但只想选其中几个名称空间：上游 el-tree 父子联动下，父节点会
-  // 处于半选 ⇒ getCheckedKeys 不含父节点，这里无需额外处理；真勾满父节点时
-  // 视为整集群。
-  const out = [...clusterKeys].map((cid) => `${cid}/*`);
-  for (const key of nsKeys) {
-    const cid = key.slice(0, key.indexOf('/'));
-    if (clusterKeys.has(cid)) continue;
-    out.push(key);
-  }
-  emit('update:modelValue', out);
+  });
 }
 
-/** 集群列表是异步加载的 ⇒ 变化就重建树（保持已加载的名称空间）。 */
-watch(() => props.clusters, rebuild, { deep: true, immediate: true });
+/** 打一个集群的名称空间（结果进缓存，并回抛给父组件）。 */
+async function loadNamespaces(clusterId: string) {
+  if (!clusterId || requested.has(clusterId)) return;
+  requested.add(clusterId);
+  try {
+    const res: any = await k8sNamespaces(clusterId);
+    const list = (res?.items ?? [])
+      .map((it: any) => String(it?.metadata?.name ?? ''))
+      .filter(Boolean);
+    nsByCluster.value = { ...nsByCluster.value, [clusterId]: list };
+    emit('namespacesLoaded', { ...nsByCluster.value });
+    rebuild();
+  } catch {
+    requested.delete(clusterId);
+    nsByCluster.value = { ...nsByCluster.value, [clusterId]: [] };
+    emit('namespacesLoaded', { ...nsByCluster.value });
+    rebuild();
+  }
+}
 
-/** 手动触发重建（父组件在集群列表变化后调用）。 */
-defineExpose({ rebuild, treeRef });
+/** 展开集群（预载成功时子节点已在，这里只兜底）。 */
+function onExpand(node: TreeNode) {
+  if (!node?.key || node.key.includes('/')) return;
+  if (nsByCluster.value[node.key]) return;
+  void loadNamespaces(node.key);
+}
+
+/** 勾选变化 ⇒ 上抛范围键。 */
+function onCheck() {
+  if (applying) return;
+  const checked: string[] = treeRef.value?.getCheckedKeys?.() ?? [];
+  const next = toScopeKeys(checked);
+  // 结果与当前值相同 ⇒ 不往上抛。
+  // 这是**结构性**防自激：即使 el-tree 的回填事件异步迟到（applying 已复位），
+  // 值没变就不会再触发父组件 → 不会再多打一份列表请求。
+  const before = new Set(props.modelValue);
+  if (next.length === before.size && next.every((key) => before.has(key)))
+    return;
+  emit('update:modelValue', next);
+}
+
+/** 上游 filter-node-method：命中自身或任一子节点即保留。 */
+function filterNode(value: string, data: TreeNode): boolean {
+  if (!value) return true;
+  if (String(data.label).includes(value)) return true;
+  return (data.children ?? []).some((child) =>
+    String(child.label).includes(value),
+  );
+}
+
+watch(filterText, (value) => {
+  treeRef.value?.filter?.(value);
+});
+
+watch(
+  () => props.clusters,
+  (list) => {
+    rebuild();
+    for (const cluster of list ?? []) void loadNamespaces(cluster.id);
+  },
+  { deep: true, immediate: true },
+);
+
+watch(
+  () => props.modelValue,
+  () => applyChecked(),
+  { deep: true },
+);
+
+/**
+ * 把焦点送到树的过滤框。
+ *
+ * 用途：空态里的「选择范围 / 切换范围」必须**产生可感知的效果** —— 左侧树是常驻的，
+ * 光切模式用户看不出任何变化（等于摆了控件不生效）。聚焦过滤框既给了落点，
+ * 也把键盘焦点放进范围控件，用户可以直接打字过滤或按方向键选集群。
+ */
+function focusFilter() {
+  filterRef.value?.focus?.();
+}
+
+defineExpose({ focusFilter });
 </script>
 
 <template>
   <div class="kb-scope-tree">
-    <div class="kb-scope-tree__title">
-      {{ namespaced ? '集群/名称空间' : '集群' }}
+    <div class="filter__title-row mb10 text-color-secondary">
+      <span class="filter__title" :title="title">{{ title }}</span>
+      <!-- 上游把「范围 · N」放在树的 titleExtra 里（kbCachedList 的 titleExtra 插槽） -->
+      <span
+        v-if="scopeCount > 0"
+        class="kb-scope-chip"
+        data-testid="kb-scope-summary"
+        >范围 · {{ scopeCount }}</span
+      >
     </div>
+    <!-- 上游 TreeFilter 的关键字过滤框：不填就是全部 -->
+    <el-input
+      ref="filterRef"
+      v-model="filterText"
+      class="kb-scope-tree__filter"
+      clearable
+      placeholder="输入关键字进行过滤"
+    />
     <el-tree
       ref="treeRef"
+      :check-on-click-node="true"
       :data="nodes"
+      default-expand-all
+      :expand-on-click-node="false"
+      :filter-node-method="filterNode"
+      :indent="12"
       label="label"
       node-key="key"
       show-checkbox
@@ -138,3 +239,17 @@ defineExpose({ rebuild, treeRef });
     </div>
   </div>
 </template>
+
+<style scoped>
+.kb-scope-tree__filter {
+  margin-bottom: 6px;
+  padding: 0 8px;
+}
+
+/* 标题行：标题在左、「范围 · N」在右（上游 filter__title-row + titleExtra） */
+.kb-scope-tree .filter__title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+</style>

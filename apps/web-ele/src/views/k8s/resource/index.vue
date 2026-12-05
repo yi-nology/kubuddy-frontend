@@ -27,7 +27,14 @@ import type {
   CrdPrinterColumn,
 } from '#/api/core/cluster-cache-ext';
 
-import { computed, onMounted, ref, watch } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { ElMessage, ElMessageBox } from '#/adapter/element-plus';
@@ -43,6 +50,7 @@ import {
 } from '#/api/core/cluster-cache-ext';
 import {
   k8sDeletePath,
+  k8sGetPath,
   k8sList,
   k8sNamespaces,
   k8sPostPath,
@@ -51,21 +59,24 @@ import {
 import { restartWorkload } from '#/api/core/k8s-ops';
 import { useClusterStore } from '#/store/cluster';
 import { useMenuStore } from '#/store/menu';
+import { useScopeStore } from '#/store/scope';
 
 import {
   apiRefUrl,
   columnsOf,
+  DEFAULT_COLUMNS,
   officialDocUrl,
   RESOURCE_COLUMNS,
   toRow,
 } from './columns';
+import CreateResourceDialog from './components/CreateResourceDialog.vue';
 import ExportCsvDialog from './components/ExportCsvDialog.vue';
+import KbEmptyState from './components/KbEmptyState.vue';
 import KbScopeBar from './components/KbScopeBar.vue';
 import LabelKeyFilter from './components/LabelKeyFilter.vue';
-import NodeShellDialog from './components/NodeShellDialog.vue';
 import NodeSummaryBar from './components/NodeSummaryBar.vue';
 import ScopeTree from './components/ScopeTree.vue';
-import { isExportable } from './exportColumns';
+import ServiceProxyDialog from './components/ServiceProxyDialog.vue';
 import {
   fullApiVersion,
   objectDetailPath,
@@ -80,7 +91,20 @@ import {
   fillPrinterCells,
   PRINTER_COLUMN_EXTRA,
 } from './printerColumns';
-import { buildScopeQuery, formatTime, groupRowsByCluster } from './scope';
+import {
+  buildScopeQuery,
+  countScopes,
+  createScopeOf,
+  firstScopeOf,
+  formatTime,
+  groupRowsByCluster,
+  hasScope,
+  normalizeScopes,
+  parseScopeQuery,
+  scopeKeyOf,
+  scopeLabelOf,
+  type ScopeMode,
+} from './scope';
 
 import './styles/list.css';
 
@@ -92,8 +116,6 @@ const clusterStore = useClusterStore();
 const menuStore = useMenuStore();
 
 const keyword = ref('');
-/** 单范围名称空间（'*' = 全部）。多范围模式下不参与查询。 */
-const namespace = ref('*');
 const allRows = ref<Record<string, any>[]>([]);
 const loading = ref(false);
 
@@ -104,7 +126,7 @@ const loading = ref(false);
  * （69 个 Secret 全量 data），请求在慢链路上被丢弃 ⇒ 页面落到「已加载 0 条」
  * 且等 120 秒仍是空。改服务端分页后同样一页降到 1.7 MB 以内（2026-12-04 实测）。
  */
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 10;
 const pageNum = ref(1);
 const pageSize = ref(PAGE_SIZE);
 /** 服务端返回的总条数（分页器据此渲染页数）。 */
@@ -125,14 +147,51 @@ const requestKey = computed(() =>
   ]),
 );
 
-/** 范围模式：多范围（多选集群/名称空间树）/ 单范围（集群 + 名称空间）。 */
-const scopeMode = ref<'search' | 'tree'>('tree');
+/**
+ * 范围状态（对齐上游 treeActiveNodes + listPageMode，见 store/scope.ts）。
+ *
+ * 为什么不放组件本地 ref：上游是**全局**状态 —— 切到别的列表页范围还在，
+ * 且多选按「名称空间级 / 集群级」分桶。放本地每次进页面都会丢，等于换了行为。
+ */
+const scopeStore = useScopeStore();
+/** 范围模式：多范围（勾选集群/名称空间树）/ 单范围（集群 + 名称空间）。 */
+const scopeMode = computed<ScopeMode>({
+  get: () => scopeStore.listPageMode,
+  set: (mode) => scopeStore.setMode(mode),
+});
 /** 多范围选中的范围（`cid/*` 整集群 / `cid/ns` 具体名称空间）。 */
-const scopes = ref<string[]>([]);
+const scopes = computed<string[]>({
+  get: () => scopeStore.treeScopesOf(namespaced.value),
+  set: (next) => scopeStore.setTreeScopes(namespaced.value, next),
+});
 /** 单范围的集群。 */
-const singleCluster = ref('');
+const singleCluster = computed<string>({
+  get: () => scopeStore.singleNodeClusterLevel,
+  set: (clusterId) => {
+    scopeStore.singleNodeClusterLevel = clusterId;
+  },
+});
+/** 单范围名称空间（'*' = 全部）。多范围模式下不参与查询。 */
+const namespace = computed<string>({
+  get: () => scopeStore.singleNodeNamespaceLevel || '*',
+  set: (ns) => {
+    scopeStore.singleNodeNamespaceLevel = ns || '*';
+  },
+});
 /** 名称空间下拉候选（随单范围集群变化）。 */
 const namespaceOptions = ref<string[]>([]);
+/** 每个集群的名称空间（范围树预载后回填，「新增」落点与收窄文案都用它）。 */
+const nsByCluster = ref<Record<string, string[]>>({});
+/**
+ * 收窄提示（上游 narrowed）：多范围切单范围且原范围 > 1 项时出现，
+ * 用户手动改下拉后自动消失（上游同款 watch）。
+ */
+const narrowed = ref<null | {
+  clusterId: string;
+  count: number;
+  label: string;
+  namespace: string;
+}>(null);
 /** 展开 = 按集群分组视图（原版工具条的「展开」）。 */
 const grouped = ref(false);
 /** 分组视图的每集群同步状态（cache-status）。 */
@@ -166,18 +225,10 @@ const deleting = ref('');
 const exportVisible = ref(false);
 /** 标签筛选（kubectl -l 语法），由 LabelKeyFilter 上抛。 */
 const labelSelector = ref('');
-/** 节点 Shell 对话框（仅节点资源可用）。 */
-const nodeShellVisible = ref(false);
-const nodeShellNodeName = ref('');
-
-/** 打开节点 Shell。 */
-function openNodeShell(row: any) {
-  // 表格行是 toRow() 的扁平行，原始 K8s 对象在 __raw 里
-  // （metadata.name 不在扁平行上 ⇒ 直接读 metadata.name 会拿到空串）。
-  const raw = row?.__raw ?? row;
-  nodeShellNodeName.value = String(raw?.metadata?.name ?? row?.name ?? '');
-  nodeShellVisible.value = true;
-}
+/** Service 行「访问」代理对话框（原版行级 el-popover 选端口后打开）。 */
+const proxyVisible = ref(false);
+const proxyPort = ref(0);
+const proxyRow = ref<any>(null);
 
 /** 路由 ⇒ 资源定位（族 A / 族 B 通用）。 */
 const ctx = computed(() => resolveResourceContext(route));
@@ -185,22 +236,35 @@ const ctx = computed(() => resolveResourceContext(route));
 /** 路由 pattern（族 B 的路径参数在 pattern 里是占位符）。 */
 const routePattern = computed(() => routePatternOf(route));
 
-/** 当前路径对应的菜单节点（取标题与 auth.scopeType）。 */
+/**
+ * 当前路径对应的菜单节点（取标题、auth.scopeType、创建开关）。
+ *
+ * ⚠️ 后端菜单里同一 path 可能同时是「分组」与「页面」（例：/k8s/api/nodes 既是
+ *    「节点与运行时」分组的键，又是节点资源页本身；menu-adapter 在**路由**层已做
+ *    同路径归并，但这里是查原始菜单树 ⇒ 会先撞上分组节点）。
+ *    分组节点的 meta 没有 canCreateFromForm / canCreateFromYaml / auth.scopeType
+ *    ⇒ 早前 nodes 页因此多出一个「新增」按钮（实测原版没有）。
+ * ⇒ 取「带 component 的页面节点」优先，找不到才退回分组节点。
+ */
 const currentMenuNode = computed(() => {
   const pattern = routePattern.value;
-  let hit: any = null;
+  let page: any = null;
+  let group: any = null;
   const walk = (nodes: any[]) => {
     for (const n of nodes ?? []) {
-      if (hit) return;
+      if (page) return;
       if (n.path === pattern) {
-        hit = n;
-        return;
+        if (n.component) {
+          page = n;
+          return;
+        }
+        if (!group) group = n;
       }
       walk(n.children ?? []);
     }
   };
   walk(menuStore.menus ?? []);
-  return hit;
+  return page ?? group;
 });
 
 /**
@@ -213,6 +277,8 @@ const currentMenuNode = computed(() => {
  *   ④ 都没有 ⇒ 集群级。
  */
 const namespaced = computed(() => {
+  // 定制资源路由：作用域以 CRD 的 spec.scope 为准（菜单口径对这些资源不可靠）
+  if (isCrRoute.value && crScope.value) return crScope.value === 'Namespaced';
   const scopeType = currentMenuNode.value?.auth?.scopeType;
   if (scopeType === 'namespace') return true;
   if (scopeType === 'cluster') return false;
@@ -234,10 +300,23 @@ const directNamespace = computed(() => {
   return ns || undefined;
 });
 
-/** 该资源是否未在描述表登记（未登记 ⇒ 视为 CRD 实例，走后端打印列）。 */
-const isCustomResource = computed(
-  () => !Object.hasOwn(RESOURCE_COLUMNS, ctx.value.resource),
+/** 是否走 /k8s/cr/<group>/<plural> 这条「定制资源」路由。 */
+const isCrRoute = computed(() =>
+  String(route.path ?? '').startsWith('/k8s/cr/'),
 );
+
+/**
+ * 该资源是否按 CRD 实例渲染（⇒ 用后端打印列、默认列集）。
+ *
+ * ⚠️ 判据是**路由族**优先：同一资源在 /k8s/<group>/<plural> 与 /k8s/cr/<group>/<plural>
+ *    两处列集不同（原版实测 httproutes：前者 主机名/父引用/规则数，后者 Hostnames）。
+ */
+const isCustomResource = computed(
+  () => isCrRoute.value || !Object.hasOwn(RESOURCE_COLUMNS, ctx.value.resource),
+);
+
+/** CRD 的 spec.scope（CR 路由下用于决定「名称空间」列与请求口径）。 */
+const crScope = ref<'' | 'Cluster' | 'Namespaced'>('');
 
 /** 「完整列 / 精简列」开关是否可用（有打印列才显示）。 */
 const showWideToggle = computed(() => crdColumns.value.length > 0);
@@ -255,15 +334,27 @@ const effectiveApiVersion = computed(() =>
 /** 仅版本号（拼 apiserver 路径用）。 */
 const effectiveVersion = computed(() => versionOnly(effectiveApiVersion.value));
 
-/** 没有详情页的资源不摆「查看」列。 */
-const hasDetailsPage = computed(
-  () => currentMenuNode.value?.meta?.hasDetailsPage !== false,
-);
+/**
+ * 工具条「新增」是否显示 —— 数据驱动，不再写死黑名单。
+ *
+ * 上游判据（objectList 主包）：meta.canCreateFromYaml || meta.canCreateFromForm
+ * 才给「新增」（再叠加创建权限）。两个开关都 false 的资源（节点、事件）没有「新增」。
+ * 后端菜单 meta 已下发这两项（hasCreatePage ⇒ canCreateFromForm；canCreateFromYaml 默认 true）。
+ */
+const canCreate = computed(() => {
+  const meta: any = currentMenuNode.value?.meta;
+  if (!meta) return false;
+  if (meta.canCreateFromForm === true) return true;
+  return meta.canCreateFromYaml !== false;
+});
 
-/** 当前资源是否支持 CSV 导出（首版仅 nodes / pods / deployments）。 */
-const exportable = computed(() =>
-  isExportable(ctx.value.apiGroup, ctx.value.resource),
-);
+/** 「新增」弹窗（原版 create 弹窗）。 */
+const createDialogRef = ref<any>(null);
+/** 左侧范围树（用于把焦点送到过滤框，见 openScopePanel）。 */
+const scopeTreeRef = ref<any>(null);
+
+/** 高级筛选表单默认收起（原版 .table-search display:none，由圆角图标按钮展开）。 */
+const filterOpen = ref(false);
 
 /** 是否节点资源（节点汇总条 + 标签键补全只对 nodes 生效）。 */
 const isNodeResource = computed(
@@ -276,13 +367,18 @@ const exportFilters = computed(() => ({
   name: keyword.value.trim() || undefined,
 }));
 
-/** 导出范围（当前集群；命名空间级资源带上命名空间）。 */
+/**
+ * 导出范围 —— 与列表同口径（上游 be() / getExportRequest）：
+ * 单范围给 `cid/ns`，整集群给 `cid/*`；多范围给勾选列表；空范围给空数组。
+ */
 const exportScopes = computed(() => {
-  const id = ctx.value.clusterId || clusterStore.currentId;
-  if (!id) return [];
-  return namespaced.value && namespace.value
-    ? [`¤{id}/¤{namespace.value}`]
-    : [id];
+  if (scopeMode.value === 'search') {
+    const cid = singleCluster.value.trim();
+    if (!cid) return [];
+    const ns = namespace.value.trim();
+    return !ns || ns === '*' ? [`${cid}/*`] : [`${cid}/${ns}`];
+  }
+  return normalizeScopes(scopes.value);
 });
 
 /** 资源中文名（菜单节点标题，如「配置字典」）⇒ 「新增配置字典」。 */
@@ -325,11 +421,18 @@ function buildColumns() {
   const cols: Record<string, any>[] = [
     { field: '__check', title: '', type: 'checkbox', width: 44 },
   ];
-  const base: Record<string, any>[] = columnsOf(ctx.value.resource).map(
-    (c) => ({
+  // CR 路由：列集用默认（名称/名称空间/创建时间），其余列来自 CRD 打印列
+  const sourceColumns = isCrRoute.value
+    ? DEFAULT_COLUMNS
+    : columnsOf(ctx.value.resource);
+  const base: Record<string, any>[] = sourceColumns
+    // 集群级资源原版不摆「名称空间」列
+    .filter((c) => namespaced.value || c.field !== 'namespace')
+    .map((c) => ({
       ...c,
-    }),
-  );
+      // 名称可点：原版没有「查看」列，详情靠点名称进入。
+      ...(c.field === 'name' ? { slots: { default: 'nameLink' } } : {}),
+    }));
   // 原版列表的「集群」列排在名称之后（缓存可能来自多个集群）
   base.splice(Math.min(1, base.length), 0, {
     field: 'clusterName',
@@ -340,13 +443,17 @@ function buildColumns() {
   if (aliveType.value === 'dead') {
     cols.push({ field: 'deleteTime', title: '删除时间', width: 180 });
   }
-  for (const def of printerColumnDefs.value) {
-    cols.push({
-      field: def.field,
-      title: def.title,
-      ...PRINTER_COLUMN_EXTRA,
-      ...(def.titleHelp ? { titleHelp: def.titleHelp } : {}),
-    });
+  // CRD 打印列在原版里排在「创建时间」之前（2026-12-05 逐页对拍实测）。
+  const printerCols = printerColumnDefs.value.map((def) => ({
+    field: def.field,
+    title: def.title,
+    ...PRINTER_COLUMN_EXTRA,
+    ...(def.titleHelp ? { titleHelp: def.titleHelp } : {}),
+  }));
+  if (printerCols.length > 0) {
+    const at = cols.findIndex((c) => c.field === 'createdAt');
+    if (at === -1) cols.push(...printerCols);
+    else cols.splice(at, 0, ...printerCols);
   }
   cols.push({
     field: 'action',
@@ -364,8 +471,14 @@ const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
     checkboxChange: () => syncSelection(),
     // 页面接管 pageChange ⇒ 适配层按「服务端分页」处理（数据就是当前页，total 由页面给）。
     pageChange: (params: any) => {
-      pageNum.value = Number(params?.currentPage) || 1;
-      pageSize.value = Number(params?.pageSize) || PAGE_SIZE;
+      const nextPage = Number(params?.currentPage) || 1;
+      const nextSize = Number(params?.pageSize) || PAGE_SIZE;
+      // ⚠️ 页面每次 applyFilter 都会回写 pagerConfig，vxe 会据此再发一次 pageChange。
+      //    页码/页大小**真的变了**才重新取数，否则「选一个范围」会连打 3 份列表请求
+      //    （2026-12-05 实测：10 行数据、3 个 /cluster-cache 请求）。
+      if (nextPage === pageNum.value && nextSize === pageSize.value) return;
+      pageNum.value = nextPage;
+      pageSize.value = nextSize;
       void loadItems();
     },
   },
@@ -373,9 +486,15 @@ const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
     checkboxConfig: { reserve: true },
     columns: buildColumns(),
     data: [],
+    // 原版实测密度（prod-home 探针）：表头 36px / 数据行 32px / 12px
+    // （表头高度没有类型化选项，交给 list.css 的 .vxe-header--column 规则）
     height: 'auto',
     keepSource: true,
+    rowConfig: { height: 32 },
     pagerConfig: {
+      // 分页器换成 el-pagination（原版是 el-pagination：共 N 条 / N条/页 / 前往页），
+      // vxe 自带分页的 DOM 与文案都对不上 ⇒ 关掉，模板里自渲染。
+      enabled: false,
       pageSize: PAGE_SIZE,
       // 不再提供 100 条/页：密文这类「单对象很大」的资源 100 条一页约 12 MB，
       // 正是本次要修掉的「一次拉太多」形态（原版服务端分页每页 20 条）。
@@ -394,18 +513,49 @@ const clusterOptions = computed(() =>
   })),
 );
 
-/** 当前生效的范围参数（多范围没选任何项时回落到路由/当前集群）。 */
-const activeScopeQuery = computed(() => {
-  const query = buildScopeQuery({
-    clusterId: singleCluster.value || ctx.value.clusterId,
+/**
+ * 当前生效的范围参数。
+ *
+ * ⚠️ 这里**不做**「回落到当前集群」的兜底：上游范围为空时根本不发明细请求
+ * （k8sList 的 request-api 第一句就是 `if (!singleNodeClusterLevel) return {list:[],total:0}`），
+ * 兜底会让首屏凭空出现行数 —— 这正是此前「原版 0 行 / 复刻 10 行」的根因。
+ */
+const activeScopeQuery = computed(() =>
+  buildScopeQuery({
+    clusterId: singleCluster.value,
     mode: scopeMode.value,
     namespace: namespace.value,
     scopes: scopes.value,
-  });
-  if (query.clusterId || query.clusterIdNamespaces) return query;
-  const fallback = ctx.value.clusterId || clusterStore.currentId;
-  return fallback ? { clusterId: fallback } : {};
-});
+  }),
+);
+
+/** 是否已选范围：没选 ⇒ 不发列表请求（原版口径，见 scope.ts 抬头）。 */
+const scopeReady = computed(() =>
+  hasScope({
+    clusterId: singleCluster.value,
+    mode: scopeMode.value,
+    scopes: scopes.value,
+  }),
+);
+
+/** 范围计数（范围栏的「范围 · N」胶囊）。 */
+const scopeCount = computed(() => countScopes(scopes.value));
+
+/** 单范围且没选集群 ⇒ 整块换成「请先选择一个集群」（上游 k8sList 的 Re 分支）。 */
+const pickCluster = computed(
+  () => scopeMode.value === 'search' && !scopeReady.value,
+);
+
+/** 表格空态（上游 #empty 插槽的两行文案，逐字）。 */
+const tableEmptyTitle = computed(() => `当前范围内没有 ${ctx.value.resource}`);
+const TABLE_EMPTY_DESC =
+  '当前集群 / 名称空间筛选条件下没有资源。可以切换范围，或先创建对象。';
+
+/** 当前集群显示名（空范围的「使用当前集群」按钮上要写给用户看）。 */
+const currentClusterName = computed(
+  () =>
+    clusterNameOf(ctx.value.clusterId || clusterStore.currentId) || '当前集群',
+);
 
 /**
  * 取数上下文（集群 / 资源 / 关键字 / 范围 / 存活态）。
@@ -418,6 +568,7 @@ const queryKey = computed(() =>
     ctx.value.resource,
     keyword.value.trim(),
     aliveType.value,
+    scopeReady.value,
     activeScopeQuery.value,
   ]),
 );
@@ -539,6 +690,19 @@ async function fetchList(id: string, seq: number) {
     applyFilter();
     return;
   }
+  // 范围为空 ⇒ 与原版一致：明细请求**根本不发**（不是「发了得到 0 行」）。
+  // 上游 k8sList 的 request-api 首句就是空范围直接 return {list: [], total: 0}；
+  // 这里连直连 apiserver 的兜底也一并跳过（否则「空态」会被兜底填满行）。
+  if (!scopeReady.value) {
+    if (seq === loadSeq) {
+      directRows.value = [];
+      allRows.value = [];
+      totalRows.value = 0;
+      loading.value = false;
+      applyFilter();
+    }
+    return;
+  }
   // 权威 kind 信息（命名空间级兜底 / API 参考版本 / 删除路径）
   resolvedKind.value = await resolveKindInfo(
     id,
@@ -632,6 +796,7 @@ async function fetchList(id: string, seq: number) {
  */
 async function loadPrinterColumns(clusterId: string) {
   crdColumns.value = [];
+  crScope.value = '';
   if (!isCustomResource.value) return;
   try {
     const list = await crdPrinterColumns({
@@ -642,6 +807,20 @@ async function loadPrinterColumns(clusterId: string) {
     crdColumns.value = Array.isArray(list) ? list : [];
   } catch {
     crdColumns.value = [];
+  }
+  // CR 路由：顺带用 CRD 自身判定作用域（菜单口径对定制资源不可靠）
+  if (isCrRoute.value && ctx.value.apiGroup) {
+    try {
+      const crd = await k8sGetPath(
+        clusterId,
+        `/apis/apiextensions.k8s.io/v1/customresourcedefinitions/${ctx.value.resource}.${ctx.value.apiGroup}`,
+      );
+      const scope = String(crd?.spec?.scope ?? '');
+      crScope.value =
+        scope === 'Cluster' || scope === 'Namespaced' ? scope : '';
+    } catch {
+      crScope.value = '';
+    }
   }
 }
 
@@ -745,6 +924,30 @@ function goDetail(row: any) {
   }
 }
 
+/** 「日志/终端」：容器组直接进日志页；工作负载先进详情页（由详情页列 Pod）。 */
+function openLogs(row: any) {
+  const name = row?.name;
+  if (!name) return;
+  const cid = ctx.value.clusterId || clusterStore.currentId;
+  const res = ctx.value.resource;
+  if (res === 'pods') {
+    const ns = String(row?.namespace ?? ctx.value.namespace ?? '');
+    router
+      .push(
+        '/k8s/' +
+          encodeURIComponent(String(cid)) +
+          '/api/v1/namespaces/' +
+          encodeURIComponent(ns) +
+          '/pods/' +
+          encodeURIComponent(String(name)) +
+          '/log',
+      )
+      .catch(() => undefined);
+    return;
+  }
+  goDetail(row);
+}
+
 /** 「编辑」⇒ 资源编辑页。 */
 function goEdit(row: any) {
   const name = row?.name;
@@ -760,10 +963,45 @@ function goEdit(row: any) {
   router.push(`${path}/edit`).catch(() => undefined);
 }
 
-/** 「新增XXX」⇒ 通用新建页（按资源类型拼出 create 路由）。 */
+/**
+ * 「新增XXX」⇒ 打开原版同款创建弹窗（500px→800px el-dialog）。
+ *
+ * 上游：列表页工具条的「新增」打开 create 弹窗并把当前「集群/名称空间」作为默认值，
+ * 弹窗里再选 表单/YAML/从已有对象复制。此前本仓是跳一条注入的 `{path}/create` 独立路由
+ * （86 条），已停掉（见 router/menu-adapter.ts）。
+ */
 function goCreate() {
-  const base = routePattern.value.replace(/\/$/, '');
-  router.push(`${base}/create`).catch(() => undefined);
+  const meta: any = currentMenuNode.value?.meta;
+  // 「新增」的目标范围按当前**范围**走（上游 ge() / createInScope）：
+  // 单范围用两个下拉；多范围取勾选首项；一项都没勾则取树里第一个集群，
+  // 名称空间级资源再退到该集群的第一个名称空间 —— 不是「当前集群」。
+  const target = createScopeOf({
+    clusterId: singleCluster.value,
+    firstNamespaceOf: (clusterId) => nsByCluster.value[clusterId]?.[0] ?? '',
+    mode: scopeMode.value,
+    namespaced: namespaced.value,
+    namespace: namespace.value,
+    scopes: scopes.value,
+    treeClusters: clusterOptions.value.map((item) => item.id),
+  });
+  const clusterId =
+    target.clusterId || ctx.value.clusterId || clusterStore.currentId;
+  const rawNamespace = String(target.namespace ?? '').trim();
+  const ns =
+    namespaced.value && rawNamespace && rawNamespace !== '*'
+      ? rawNamespace
+      : '';
+  createDialogRef.value?.show(
+    {
+      apiGroup: ctx.value.apiGroup,
+      canCreateFromForm: meta?.canCreateFromForm === true,
+      canCreateFromYaml: meta?.canCreateFromYaml !== false,
+      namespaced: namespaced.value,
+      resource: ctx.value.resource,
+    },
+    clusterId,
+    ns,
+  );
 }
 
 /** 取当前资源在各集群的缓存同步状态（分组视图的「最近更新 / 状态」）。 */
@@ -797,6 +1035,73 @@ function reload() {
   loadItems(true);
 }
 
+/**
+ * 自动刷新（原版 refresh_repeat 组件，index-BKoGh5c-.js）。
+ * 选项 value = "秒数,次数"：每 N 秒刷新一次，共 M 次，跑完自动回到「自动刷新」档。
+ */
+const REFRESH_OPTIONS = [
+  { label: '自动刷新', value: '-1,0' },
+  { label: '1 分钟内，每 2 秒刷新', value: '2,30' },
+  { label: '3 分钟内，每 2 秒刷新', value: '2,90' },
+  { label: '5 分钟内，每 3 秒刷新', value: '3,100' },
+  { label: '10 分钟内，每 5 秒刷新', value: '5,120' },
+  { label: '10 分钟内，每 10 秒刷新', value: '10,60' },
+];
+const refreshOption = ref('-1,0');
+/** 剩余刷新次数（0 = 未在自动刷新）。 */
+const refreshRemaining = ref(0);
+let refreshTimer: null | ReturnType<typeof setTimeout> = null;
+
+function stopRefresh() {
+  if (refreshTimer) {
+    clearTimeout(refreshTimer);
+    refreshTimer = null;
+  }
+  refreshRemaining.value = 0;
+  refreshOption.value = '-1,0';
+}
+
+function tickRefresh(seconds: number, remaining: number) {
+  refreshTimer = setTimeout(async () => {
+    // 一轮刷新结束后再排下一轮（与原版一致：取数期间不并发）
+    await loadItems();
+    const left = remaining - 1;
+    refreshRemaining.value = left;
+    if (left > 0) tickRefresh(seconds, left);
+    else stopRefresh();
+  }, seconds * 1000);
+}
+
+watch(refreshOption, (raw) => {
+  if (refreshTimer) {
+    clearTimeout(refreshTimer);
+    refreshTimer = null;
+  }
+  if (raw === '-1,0') {
+    refreshRemaining.value = 0;
+    return;
+  }
+  const [seconds, count] = String(raw).split(',').map(Number);
+  if (!seconds || !count) return;
+  refreshRemaining.value = count;
+  tickRefresh(seconds, count);
+});
+
+onBeforeUnmount(stopRefresh);
+
+/** 分页器翻页（原版 el-pagination 的 current-change）。 */
+function onPageChange(next: number) {
+  pageNum.value = Number(next) || 1;
+  loadItems();
+}
+
+/** 分页器换每页条数（原版 el-pagination 的 size-change，回到第 1 页）。 */
+function onPageSizeChange(size: number) {
+  pageSize.value = Number(size) || PAGE_SIZE;
+  pageNum.value = 1;
+  loadItems();
+}
+
 /** 「展开」：在「按集群分组」与「对象明细」两种视图间切换。 */
 function toggleGrouped() {
   grouped.value = !grouped.value;
@@ -820,6 +1125,110 @@ const WORKLOAD_RESOURCES = new Set([
   'deployments',
   'statefulsets',
 ]);
+
+/** 行级「日志/终端」入口（对齐原版：容器组与工作负载行都有）。 */
+const LOGGABLE_RESOURCES = new Set([
+  'daemonsets',
+  'deployments',
+  'jobs',
+  'pods',
+  'statefulsets',
+]);
+/** 原版这些资源的行级操作只有 YAML / 删除。 */
+const NO_COPY = new Set(['endpointslices', 'events', 'nodes', 'pods']);
+/**
+ * 工具栏「批量创建副本」额外隐藏的资源（原版实测无此按钮）。
+ *
+ * 取证（原版 / 复刻同页对拍 header 按钮）：
+ *   /k8s/api/namespaces         原版 新增/删除/导出 CSV          （无「批量创建副本」）
+ *   /k8s/coordination.k8s.io/leases  原版 新增/删除/导出 CSV      （无「批量创建副本」）
+ *   endpoints / bindings / componentstatuses / replicasets /
+ *   controllerrevisions 两侧都无工具栏按钮（[]），无可比项。
+ * 行级「创建副本」的判据仍走 NO_COPY（原版这些页 0 行，行操作无法取证）。
+ */
+const NO_BATCH_COPY = new Set([...NO_COPY, 'leases', 'namespaces']);
+const NO_EDIT = new Set([
+  'customresourcedefinitions',
+  'endpointslices',
+  'events',
+  'nodes',
+  'pods',
+]);
+
+/**
+ * Service 行「访问」：原版是 el-popover 列出 **TCP 且有 targetPort** 的端口，
+ * 点某个端口即对它发起代理（原版 index-82IdvAw6.js 的 A()/O()）。
+ */
+function servicePorts(
+  row: any,
+): { name: string; port: number; text: string }[] {
+  const spec = (row?.__raw ?? row)?.spec ?? {};
+  const list = Array.isArray(spec?.ports) ? spec.ports : [];
+  const out: { name: string; port: number; text: string }[] = [];
+  for (const p of list) {
+    const protocol = p?.protocol ?? 'TCP';
+    if (protocol !== 'TCP') continue;
+    if (
+      p?.targetPort === null ||
+      p?.targetPort === undefined ||
+      p?.targetPort === ''
+    )
+      continue;
+    const name = String(p?.name ?? '');
+    // 原版文案：8080→http/TCP（无端口名时只留 8080/TCP）
+    out.push({
+      name,
+      port: Number(p?.port),
+      text: name ? `${p.port}→${name}/${protocol}` : `${p.port}/${protocol}`,
+    });
+  }
+  return out;
+}
+
+/** 行的集群 uid（行上只有集群名字，代理接口按 uid 取数）。 */
+function clusterIdOf(row: any): string {
+  const name = String(row?.clusterName ?? '');
+  const hit = (clusters.value ?? []).find(
+    (c: any) => clusterStore.nameOf(c) === name,
+  );
+  return String(
+    clusterStore.uidOf(hit) ||
+      ctx.value.clusterId ||
+      clusterStore.currentId ||
+      '',
+  );
+}
+
+/**
+ * CRD 行「定制资源列表」：原版 index-D2fqRGxU.js 的 ot()/K()。
+ * 目标路径 /k8s/cr/<group>/<plural>（CRD 名 = <plural>.<group>，取 . 前那截）；
+ * 路由未加载时原版只提示、不跳转。
+ */
+function crListPathOf(row: any): string {
+  const raw = row?.__raw ?? row;
+  const group = String(raw?.spec?.group ?? '');
+  const name = String(raw?.metadata?.name ?? '');
+  if (!group || !name) return '';
+  return `/k8s/cr/${group}/${name.split('.')[0]}`;
+}
+
+function goCrList(row: any) {
+  const path = crListPathOf(row);
+  if (!path) return;
+  const exists = router.getRoutes().some((r: any) => String(r.path) === path);
+  if (!exists) {
+    ElMessage.warning('该定制资源的菜单尚未加载，请刷新页面后重试');
+    return;
+  }
+  router.push({ path, query: { clusterId: clusterIdOf(row) } });
+}
+
+/** 行级「访问」打开代理对话框（复用详情页同一个组件）。 */
+function openServiceProxy(row: any, port: number) {
+  proxyRow.value = row;
+  proxyPort.value = port;
+  proxyVisible.value = true;
+}
 
 /** 批量按钮可用性。 */
 const batchable = computed(
@@ -1069,44 +1478,160 @@ async function openYaml(row: any) {
   }
 }
 
-/** 切换范围模式：多范围 ⇄ 单范围（切换后按新范围重新取数）。 */
-function onScopeModeChange(mode: 'search' | 'tree') {
+/** 取某集群的名称空间（结果进缓存，供下拉 / 收窄文案 / 「新增」落点复用）。 */
+async function loadNamespacesFor(clusterId: string): Promise<string[]> {
+  try {
+    const res: any = await k8sNamespaces(clusterId);
+    const list = (res?.items ?? [])
+      .map((it: any) => String(it?.metadata?.name ?? ''))
+      .filter(Boolean);
+    nsByCluster.value = { ...nsByCluster.value, [clusterId]: list };
+    return list;
+  } catch {
+    nsByCluster.value = { ...nsByCluster.value, [clusterId]: [] };
+    return [];
+  }
+}
+
+/** 范围树预载完名称空间后回填（树是懒加载兜底，这里同步一份给父组件）。 */
+function onNamespacesLoaded(map: Record<string, string[]>) {
+  nsByCluster.value = { ...nsByCluster.value, ...map };
+}
+
+/**
+ * 范围落盘（上游是 `router.replace({mode:'tree', scopes})` 写进 URL query）。
+ *
+ * ⚠️ 这里**不写 URL**：本仓实测 `router.replace` 改 query 会把列表页组件整体重挂
+ * （onMounted 再跑一次 + immediate watch 再跑一次 ⇒ 一次选范围打 3 份列表请求、
+ * 整棵范围树再预载一遍）。改成会话级持久化（sessionStorage），用户可见效果一致：
+ * 刷新页面回到同一范围，同标签页内跨页保持。URL 里的 `?scopes=` 仍**读**（分享链接可用），
+ * 只是不再回写 —— 与原版的两点差异已记入对比报告。
+ */
+function persistScope() {
+  scopeStore.persist();
+}
+
+/**
+ * 切换范围模式（上游 `f()`，逐条对齐）。
+ *
+ * 上游的关键行为有三条，缺一条用户就会觉得「切了模式什么都没了」：
+ *  1. 多范围 → 单范围：把**多选首项**搬到单范围的两个下拉上（状态共用）；
+ *  2. 原范围 > 1 项时给「已收窄为 X（原 N 项）」提示，并可「返回多范围」回去；
+ *  3. 回来时多选桶原样保留 ⇒ 返多范围能恢复原勾选。
+ */
+function onScopeModeChange(mode: ScopeMode) {
+  if (scopeMode.value === mode) return;
+  if (mode === 'search') {
+    const list = normalizeScopes(scopes.value);
+    const first = firstScopeOf(list, namespaced.value);
+    const count = countScopes(list);
+    narrowed.value =
+      count > 1
+        ? {
+            clusterId: first.clusterId,
+            count,
+            label: scopeLabelOf(first, clusterNameOf, namespaced.value),
+            namespace: first.namespace,
+          }
+        : null;
+    if (first.clusterId) {
+      scopeStore.setSingleNode(first.clusterId, first.namespace || '*');
+      void loadNamespacesFor(first.clusterId).then((list2) => {
+        namespaceOptions.value = list2;
+      });
+    }
+  } else {
+    narrowed.value = null;
+  }
   scopeMode.value = mode;
+  pageNum.value = 1;
   selectedCount.value = 0;
   loadItems();
 }
 
-/** 多范围勾选变化（范围栏/树的 update:modelValue）。 */
+/** 多范围勾选变化（上游 `Ne()`：回第 1 页 + 落桶 + 写 URL）。 */
 function onScopesChange(next: string[]) {
-  scopes.value = next;
+  scopes.value = normalizeScopes(next);
+  narrowed.value = null;
+  pageNum.value = 1;
   selectedCount.value = 0;
+  persistScope();
   loadItems();
 }
 
 /** 单范围集群变化 ⇒ 名称空间下拉重取，并回到「全部」。 */
-async function onScopeCluster(cid: string) {
-  singleCluster.value = cid;
-  namespace.value = '*';
+async function onScopeCluster(clusterId: string) {
+  scopeStore.setSingleNode(clusterId, '*');
+  narrowed.value = null;
   namespaceOptions.value = [];
+  pageNum.value = 1;
   selectedCount.value = 0;
-  if (cid) {
-    try {
-      const res: any = await k8sNamespaces(cid);
-      namespaceOptions.value = (res?.items ?? [])
-        .map((it: any) => String(it?.metadata?.name ?? ''))
-        .filter(Boolean);
-    } catch {
-      namespaceOptions.value = [];
-    }
-  }
+  if (clusterId) namespaceOptions.value = await loadNamespacesFor(clusterId);
   loadItems();
 }
 
 /** 单范围名称空间变化。 */
 function onScopeNamespace(ns: string) {
-  namespace.value = ns;
+  scopeStore.setSingleNode(singleCluster.value, ns);
+  narrowed.value = null;
+  pageNum.value = 1;
   selectedCount.value = 0;
   loadItems();
+}
+
+/** 收窄提示点「返回多范围」（上游 backToTree）。 */
+function backToTree() {
+  onScopeModeChange('tree');
+}
+
+/** 收窄提示关掉（上游 dismissNarrowed：只关提示，不动范围）。 */
+function dismissNarrowed() {
+  narrowed.value = null;
+}
+
+/**
+ * 空态里的「使用当前集群」。
+ *
+ * 这是相对原版的**易用增强**：原版范围为空时只有一句文案，用户得自己去左边树里找；
+ * 这里一键把当前集群作为范围（多范围 = `cid/*`，单范围 = 选上该集群）。
+ */
+function useCurrentCluster() {
+  const clusterId = ctx.value.clusterId || clusterStore.currentId;
+  if (!clusterId) {
+    ElMessage.warning('还没有可用的集群');
+    return;
+  }
+  if (scopeMode.value === 'search') {
+    void onScopeCluster(clusterId);
+    return;
+  }
+  onScopesChange([scopeKeyOf({ clusterId, namespace: '' })]);
+}
+
+/**
+ * 空态里的「选择范围 / 切换范围」。
+ *
+ * 单范围 ⇒ 切回多范围树（树在左侧，落点明确）。
+ * 多范围 ⇒ 树本来就常驻，光切模式等于什么都没发生，所以要把焦点送到树的过滤框
+ * 并滚到可见位置：用户点完按钮，光标就在范围控件里，可以直接过滤/勾选。
+ */
+function openScopePanel() {
+  if (scopeMode.value === 'search') {
+    onScopeModeChange('tree');
+    void nextTick(() => scopeTreeRef.value?.focusFilter?.());
+    return;
+  }
+  filterOpen.value = false;
+  document
+    .querySelector('.kb-scope-tree')
+    ?.scrollIntoView({ block: 'nearest' });
+  scopeTreeRef.value?.focusFilter?.();
+}
+
+/** 单范围空态里的「选择集群」：跳到多范围树（比在下拉里翻列表快）。 */
+function pickClusterFirst() {
+  onScopeModeChange('tree');
+  void nextTick(() => scopeTreeRef.value?.focusFilter?.());
 }
 
 /** 行级「创建副本」：原名 + `-copy`（与批量创建副本同语义）。 */
@@ -1144,7 +1669,9 @@ async function copyOne(row: any) {
 
 function onReset() {
   keyword.value = '';
-  namespace.value = '*';
+  // 重置只清关键字与名称空间限定，**不清范围**：范围是用户在左边树上选的，
+  // 被「重置」一起清掉会让人以为选好的范围丢了（上游同样只重置筛选表单）。
+  scopeStore.setSingleNode(singleCluster.value, '*');
   loadItems();
 }
 
@@ -1162,83 +1689,79 @@ watch(wideColumns, () => {
   applyFilter();
 });
 
+/** 打印列 / CRD 作用域晚到（异步）⇒ 列集要跟着重建，否则首屏少列。 */
+watch([crdColumns, crScope], () => {
+  gridApi.setGridOptions({ columns: buildColumns() });
+});
+
 onMounted(async () => {
   await clusterStore.load();
   if (!clusterStore.currentId) {
     await clusterStore.ensureClusterId();
   }
-  singleCluster.value = ctx.value.clusterId || clusterStore.currentId;
+  // 范围恢复次序对齐上游 setup：URL `?scopes=` 优先，其次 `?clusterId=`；
+  // 都没有就沿用全局 store 里的记忆（上游 treeActiveNodes 本来就是跨页的）。
+  const fromQuery = parseScopeQuery(route.query.scopes, namespaced.value);
+  if (fromQuery.length > 0) {
+    scopes.value = fromQuery;
+    const first = firstScopeOf(fromQuery, namespaced.value);
+    scopeStore.setSingleNode(first.clusterId, first.namespace || '*');
+  } else if (
+    typeof route.query.clusterId === 'string' &&
+    route.query.clusterId
+  ) {
+    scopes.value = normalizeScopes([
+      scopeKeyOf({
+        clusterId: route.query.clusterId,
+        namespace: namespaced.value ? String(directNamespace.value ?? '') : '',
+      }),
+    ]);
+  } else if (!scopeReady.value && ctx.value.clusterId) {
+    // 族 B（路径里带集群）⇒ 用路由参数派生初始范围。
+    // ⚠️ 上游这个分支在页面包装层完成、产物里只看到 `?scopes=`/`?clusterId=` 两种恢复，
+    //    路径派生属**推断**（不派生的话族 B 页面会因为「空范围不发请求」而永远空）。
+    const routeNs = namespaced.value ? String(directNamespace.value ?? '') : '';
+    if (scopeMode.value === 'search') {
+      scopeStore.setSingleNode(ctx.value.clusterId, routeNs || '*');
+    } else {
+      scopes.value = normalizeScopes([
+        scopeKeyOf({ clusterId: ctx.value.clusterId, namespace: routeNs }),
+      ]);
+    }
+  }
+  // 单范围要先把集群的名称空间下拉填上（否则下拉是空的）
+  if (singleCluster.value && namespaceOptions.value.length === 0) {
+    namespaceOptions.value = await loadNamespacesFor(singleCluster.value);
+  }
   loadItems();
 });
 </script>
 
 <template>
   <div class="k8s-resource kb-list main-box">
-    <KbScopeBar
-      v-if="scopeMode === 'search'"
-      :cluster-id="singleCluster || ctx.clusterId"
-      :clusters="clusterOptions"
-      :mode="scopeMode"
-      :namespace="namespace"
-      :namespaces="namespaceOptions"
-      :namespaced="namespaced"
-      :scope-count="scopes.length"
-      @update:cluster-id="onScopeCluster"
-      @update:mode="onScopeModeChange"
-      @update:namespace="onScopeNamespace"
-    />
-    <div class="main-box__panes">
-      <div v-if="scopeMode === 'tree'" class="card filter kb-list-filter">
-        <KbScopeBar
-          :cluster-id="singleCluster || ctx.clusterId"
-          :clusters="clusterOptions"
-          :mode="scopeMode"
-          :namespace="namespace"
-          :namespaces="namespaceOptions"
-          :namespaced="namespaced"
-          :scope-count="scopes.length"
-          variant="panel"
-          @update:cluster-id="onScopeCluster"
-          @update:mode="onScopeModeChange"
-          @update:namespace="onScopeNamespace"
-        />
-        <div class="filter__title-row mb10 text-color-secondary">
-          {{ namespaced ? '集群/名称空间' : '集群' }}
-        </div>
-        <ScopeTree
-          :clusters="clusterOptions"
-          :model-value="scopes"
-          :namespaced="namespaced"
-          @update:model-value="onScopesChange"
-        />
-      </div>
-      <section class="resource-pane table-box">
-        <div class="card table-search kb-list__search">
-          <span class="name-label">名称:</span>
-          <el-input
-            v-model="keyword"
-            class="name-input"
-            clearable
-            placeholder="请输入名称"
-            @keyup.enter="reload"
-          />
-          <el-select
-            v-model="aliveType"
-            class="alive-select"
-            @change="onAliveChange"
+    <!-- 原版页头：.kb-page__title-row（标题在左，官方文档 / API 参考在右） -->
+    <div class="kb-page">
+      <div class="kb-page__title-row">
+        <span class="kb-page__title">{{ resourceTitle }}</span>
+        <span class="kb-page__buttons">
+          <el-link
+            class="k8s-doc-link"
+            :href="officialDocUrl(ctx.resource, ctx.version)"
+            rel="noreferrer"
+            target="_blank"
+            type="info"
           >
-            <el-option label="存活对象" value="alive" />
-            <el-option label="已删除对象" value="dead" />
-          </el-select>
-          <el-button size="small" type="primary" @click="reload">
-            查询
-          </el-button>
-          <el-button size="small" @click="onReset">重置</el-button>
-          <el-button size="small" @click="toggleGrouped">
-            {{ grouped ? '收起' : '展开' }}
-          </el-button>
-        </div>
-        <div class="card table-main kb-list__toolbar">
+            官方文档
+          </el-link>
+          <el-link
+            class="k8s-doc-link"
+            :href="apiRefLink"
+            rel="noreferrer"
+            target="_blank"
+            type="info"
+          >
+            API 参考
+          </el-link>
           <button
             class="kb-cache-pill"
             title="本列表的数据来自 Kuboard 本地缓存"
@@ -1246,135 +1769,361 @@ onMounted(async () => {
           >
             缓存生效
           </button>
-          <el-button size="small" type="success" @click="goCreate">
-            新增
-          </el-button>
-          <el-button
-            size="small"
-            :disabled="selectedCount === 0"
-            :loading="batchRunning"
-            @click="batchDelete"
-          >
-            删除
-          </el-button>
-          <el-button
-            size="small"
-            :disabled="!batchable"
-            :loading="batchRunning"
-            @click="batchCopy"
-          >
-            批量创建副本
-          </el-button>
-          <el-button
-            v-if="exportable"
-            size="small"
-            @click="exportVisible = true"
-          >
-            导出 CSV
-          </el-button>
-          <el-button
-            size="small"
-            :disabled="!batchable"
-            :loading="batchRunning"
-            @click="batchRestart"
-          >
-            批量重启
-          </el-button>
-          <el-button
-            size="small"
-            :disabled="!batchable"
-            :loading="batchRunning"
-            @click="batchScale"
-          >
-            批量伸缩
-          </el-button>
-          <el-switch
-            v-if="showWideToggle"
-            v-model="wideColumns"
-            active-text="完整列"
-            inactive-text="精简列"
-          />
-          <LabelKeyFilter
-            v-if="isNodeResource"
-            api-group=""
-            :cluster-id="ctx.clusterId || clusterStore.currentId"
-            :namespaced="false"
-            resource="nodes"
-            @change="onLabelChange"
-          />
-          <span class="doc-links">
-            <a
-              class="doc-link"
-              :href="apiRefLink"
-              target="_blank"
-              rel="noreferrer"
-              >API 参考</a
-            >
-            <a
-              class="doc-link"
-              :href="officialDocUrl(ctx.resource, ctx.version)"
-              target="_blank"
-              rel="noreferrer"
-              >官方文档</a
-            >
-          </span>
-          <span class="loaded">已加载 {{ totalRows }} 条</span>
-        </div>
-        <NodeSummaryBar
-          v-if="isNodeResource"
-          :cluster-id="ctx.clusterId || clusterStore.currentId"
+        </span>
+      </div>
+    </div>
+    <KbScopeBar
+      v-if="scopeMode === 'search'"
+      :cluster-id="singleCluster"
+      :clusters="clusterOptions"
+      :mode="scopeMode"
+      :namespace="namespace"
+      :namespaces="namespaceOptions"
+      :namespaced="namespaced"
+      :narrowed-count="narrowed?.count ?? 0"
+      :narrowed-label="narrowed?.label ?? ''"
+      :scope-count="scopeCount"
+      @back-to-tree="backToTree"
+      @dismiss-narrowed="dismissNarrowed"
+      @update:cluster-id="onScopeCluster"
+      @update:mode="onScopeModeChange"
+      @update:namespace="onScopeNamespace"
+    />
+    <div class="main-box__panes">
+      <div v-if="scopeMode === 'tree'" class="card filter kb-list-filter">
+        <KbScopeBar
+          :cluster-id="singleCluster"
+          :clusters="clusterOptions"
+          :mode="scopeMode"
+          :namespace="namespace"
+          :namespaces="namespaceOptions"
+          :namespaced="namespaced"
+          :narrowed-count="narrowed?.count ?? 0"
+          :narrowed-label="narrowed?.label ?? ''"
+          :scope-count="scopeCount"
+          variant="panel"
+          @back-to-tree="backToTree"
+          @dismiss-narrowed="dismissNarrowed"
+          @update:cluster-id="onScopeCluster"
+          @update:mode="onScopeModeChange"
+          @update:namespace="onScopeNamespace"
         />
-        <Grid v-loading="loading">
-          <template #ready="{ row }">
-            <span class="ready-cell" :class="{ 'is-bad': !isReady(row) }">
-              {{ readyText(row) }}
-            </span>
-          </template>
-          <template #cluster="{ row }">
-            {{ row.clusterName }}
-          </template>
-          <template #latestUpdate="{ row }">
-            {{ formatTime(row.latestUpdate) }}
-          </template>
-          <template #statusTone="{ row }">
-            <span class="kb-status-pill" :class="`is-${row.statusTone}`">
-              {{ row.status }}
-            </span>
-          </template>
-          <template #action="{ row }">
-            <a
-              v-if="WORKLOAD_RESOURCES.has(ctx.resource)"
-              class="row-action"
-              @click.stop="copyOne(row)"
-              >创建副本</a
+        <ScopeTree
+          ref="scopeTreeRef"
+          :clusters="clusterOptions"
+          :model-value="scopes"
+          :namespaced="namespaced"
+          :scope-count="scopeCount"
+          :title="namespaced ? '集群/名称空间' : '集群'"
+          @namespaces-loaded="onNamespacesLoaded"
+          @update:model-value="onScopesChange"
+        />
+      </div>
+      <section class="resource-pane table-box">
+        <!-- 原版 .table-search 默认 display:none，由工具条圆角图标按钮展开 -->
+        <div v-show="filterOpen" class="card table-search kb-list__search">
+          <el-form label-width="80px" @submit.prevent>
+            <el-form-item label="名称">
+              <el-input
+                v-model="keyword"
+                clearable
+                placeholder="名称（模糊匹配）"
+                @keyup.enter="reload"
+              />
+            </el-form-item>
+            <el-form-item label="存活对象">
+              <el-select v-model="aliveType" @change="onAliveChange">
+                <el-option label="存活对象" value="alive" />
+                <el-option label="已删除对象" value="dead" />
+              </el-select>
+            </el-form-item>
+            <div class="operation">
+              <el-button type="primary" @click="reload">查询</el-button>
+              <el-button @click="onReset">重置</el-button>
+            </div>
+          </el-form>
+        </div>
+        <div class="card table-main">
+          <div class="table-header">
+            <div class="header-button-lf">
+              <el-button v-if="canCreate" type="primary" @click="goCreate">
+                新增
+              </el-button>
+              <el-button
+                type="danger"
+                :disabled="selectedCount === 0"
+                :loading="batchRunning"
+                @click="batchDelete"
+              >
+                删除
+              </el-button>
+              <el-button
+                v-if="!NO_BATCH_COPY.has(ctx.resource)"
+                type="primary"
+                :disabled="selectedCount === 0"
+                :loading="batchRunning"
+                @click="batchCopy"
+              >
+                批量创建副本
+              </el-button>
+              <el-button @click="exportVisible = true">导出 CSV</el-button>
+              <el-button
+                v-if="WORKLOAD_RESOURCES.has(ctx.resource)"
+                type="warning"
+                :disabled="!batchable"
+                :loading="batchRunning"
+                @click="batchRestart"
+              >
+                批量重启
+              </el-button>
+              <el-button
+                v-if="WORKLOAD_RESOURCES.has(ctx.resource)"
+                type="warning"
+                :disabled="!batchable"
+                :loading="batchRunning"
+                @click="batchScale"
+              >
+                批量伸缩
+              </el-button>
+              <el-switch
+                v-if="showWideToggle"
+                v-model="wideColumns"
+                active-text="完整列"
+                inactive-text="精简列"
+              />
+              <LabelKeyFilter
+                v-if="isNodeResource"
+                api-group=""
+                :cluster-id="ctx.clusterId || clusterStore.currentId"
+                :namespaced="false"
+                resource="nodes"
+                @change="onLabelChange"
+              />
+            </div>
+            <div class="header-button-ri">
+              <span v-if="refreshRemaining > 0" class="refresh-repeat__count">
+                <span class="text-mono">{{ refreshRemaining }}</span>
+                <el-button circle plain type="warning" @click="stopRefresh">
+                  <svg
+                    viewBox="0 0 16 16"
+                    width="12"
+                    height="12"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M4 4l8 8M12 4l-8 8"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.5"
+                    />
+                  </svg>
+                </el-button>
+              </span>
+              <el-select
+                v-model="refreshOption"
+                class="refresh-repeat__select"
+                placeholder="自动刷新"
+                style="width: 108px"
+              >
+                <el-option
+                  v-for="o in REFRESH_OPTIONS"
+                  :key="o.value"
+                  :label="o.label"
+                  :value="o.value"
+                />
+              </el-select>
+              <el-button
+                circle
+                :title="filterOpen ? '收起筛选' : '展开筛选'"
+                @click="filterOpen = !filterOpen"
+              >
+                <svg
+                  viewBox="0 0 16 16"
+                  width="14"
+                  height="14"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M2 3h12l-4.6 5.4V13L6.6 11.6V8.4z"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.3"
+                  />
+                </svg>
+              </el-button>
+              <el-button
+                circle
+                :title="grouped ? '收起分组' : '展开分组'"
+                @click="toggleGrouped"
+              >
+                <svg
+                  viewBox="0 0 16 16"
+                  width="14"
+                  height="14"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M2 4h5v4H2zM9 4h5v4H9zM2 10h5v4H2zM9 10h5v4H9z"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.1"
+                  />
+                </svg>
+              </el-button>
+              <el-button circle title="刷新" @click="reload">
+                <svg
+                  viewBox="0 0 16 16"
+                  width="14"
+                  height="14"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M13 8a5 5 0 1 1-1.6-3.7M13 2.5V5h-2.5"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.3"
+                  />
+                </svg>
+              </el-button>
+            </div>
+          </div>
+          <NodeSummaryBar
+            v-if="isNodeResource"
+            :cluster-id="ctx.clusterId || clusterStore.currentId"
+          />
+          <!-- 单范围没选集群 ⇒ 整块换成空态（上游把整张表换掉，连表头都不渲染） -->
+          <div v-if="pickCluster" class="table-box__blank">
+            <KbEmptyState
+              compact
+              description="单范围一次只查一个集群，选定后即可查看该范围内的对象。"
+              title="请先选择一个集群"
             >
-            <a class="row-action" @click.stop="goEdit(row)">编辑</a>
-            <a
-              v-if="batchable || WORKLOAD_RESOURCES.has(ctx.resource)"
-              class="row-action"
-              @click.stop="openYaml(row)"
-              >YAML</a
-            >
-            <a
-              class="row-action"
-              :class="{ disabled: deleting === String(row?.name ?? '') }"
-              @click.stop="removeRow(row)"
-              >删除</a
-            >
-            <a
-              v-if="hasDetailsPage"
-              class="row-action"
-              @click.stop="goDetail(row)"
-              >查看</a
-            >
-            <a
-              v-if="isNodeResource"
-              class="row-action"
-              @click.stop="openNodeShell(row)"
-              >Shell</a
-            >
-          </template>
-        </Grid>
+              <el-button type="primary" @click="pickClusterFirst">
+                选择集群
+              </el-button>
+            </KbEmptyState>
+          </div>
+          <Grid v-else v-loading="loading">
+            <!--
+            表格空态 —— 两行文案逐字取自上游 #empty 插槽：
+            「当前范围内没有 {resource}」/「当前集群 / 名称空间筛选条件下没有资源。可以切换范围，或先创建对象。」
+            范围为空时同样走这里（原版空范围不发明细请求，表体就是空的），
+            只是额外给一个一键入口 —— 原版这里只有文案，用户会卡在空屏上。
+          -->
+            <template #empty>
+              <KbEmptyState
+                :description="TABLE_EMPTY_DESC"
+                :title="tableEmptyTitle"
+              >
+                <el-button v-if="scopeReady" @click="openScopePanel">
+                  切换范围
+                </el-button>
+                <template v-else>
+                  <el-button type="primary" @click="useCurrentCluster">
+                    使用当前集群（{{ currentClusterName }}）
+                  </el-button>
+                  <el-button v-if="namespaced" @click="openScopePanel">
+                    选择范围
+                  </el-button>
+                </template>
+              </KbEmptyState>
+            </template>
+            <template #ready="{ row }">
+              <span class="ready-cell" :class="{ 'is-bad': !isReady(row) }">
+                {{ readyText(row) }}
+              </span>
+            </template>
+            <template #nameLink="{ row }">
+              <a class="row-name-link" @click.stop="goDetail(row)">{{
+                row.name
+              }}</a>
+            </template>
+            <template #cluster="{ row }">
+              {{ row.clusterName }}
+            </template>
+            <template #latestUpdate="{ row }">
+              {{ formatTime(row.latestUpdate) }}
+            </template>
+            <template #statusTone="{ row }">
+              <span class="kb-status-pill" :class="`is-${row.statusTone}`">
+                {{ row.status }}
+              </span>
+            </template>
+            <template #action="{ row }">
+              <a
+                v-if="ctx.resource === 'customresourcedefinitions'"
+                class="row-action"
+                @click.stop="goCrList(row)"
+                >定制资源列表</a
+              >
+              <el-popover
+                v-if="
+                  ctx.resource === 'services' && servicePorts(row).length > 0
+                "
+                placement="bottom"
+                trigger="click"
+                :width="260"
+              >
+                <template #reference>
+                  <a class="row-action" @click.stop>访问</a>
+                </template>
+                <div class="svc-proxy-port-list">
+                  <div
+                    v-for="p in servicePorts(row)"
+                    :key="p.port"
+                    class="svc-proxy-port-item"
+                  >
+                    <el-button
+                      class="text-mono"
+                      link
+                      type="primary"
+                      @click="openServiceProxy(row, p.port)"
+                    >
+                      {{ p.text }}
+                    </el-button>
+                  </div>
+                </div>
+              </el-popover>
+              <a
+                v-if="LOGGABLE_RESOURCES.has(ctx.resource)"
+                class="row-action"
+                @click.stop="openLogs(row)"
+                >日志/终端</a
+              >
+              <a
+                v-if="!NO_COPY.has(ctx.resource)"
+                class="row-action"
+                @click.stop="copyOne(row)"
+                >创建副本</a
+              >
+              <a
+                v-if="!NO_EDIT.has(ctx.resource)"
+                class="row-action"
+                @click.stop="goEdit(row)"
+                >编辑</a
+              >
+              <a class="row-action" @click.stop="openYaml(row)">YAML</a>
+              <a
+                class="row-action"
+                :class="{ disabled: deleting === String(row?.name ?? '') }"
+                @click.stop="removeRow(row)"
+                >删除</a
+              >
+            </template>
+          </Grid>
+          <div v-if="totalRows > 0" class="table-pager">
+            <el-pagination
+              :current-page="pageNum"
+              :page-size="pageSize"
+              :page-sizes="[10, 20, 50]"
+              :total="totalRows"
+              background
+              layout="total, sizes, prev, pager, next, jumper"
+              @current-change="onPageChange"
+              @size-change="onPageSizeChange"
+            />
+          </div>
+        </div>
       </section>
     </div>
 
@@ -1391,10 +2140,14 @@ onMounted(async () => {
     <el-dialog v-model="yamlVisible" title="YAML" width="720px">
       <pre class="yaml-body">{{ yamlText }}</pre>
     </el-dialog>
-    <NodeShellDialog
-      v-model="nodeShellVisible"
-      :cluster-id="ctx.clusterId || clusterStore.currentId"
-      :node-name="nodeShellNodeName"
+    <CreateResourceDialog ref="createDialogRef" @refresh="loadItems(true)" />
+    <ServiceProxyDialog
+      v-model="proxyVisible"
+      :cluster-id="clusterIdOf(proxyRow)"
+      :initial-port="proxyPort"
+      :name="String(proxyRow?.name ?? '')"
+      :namespace="String(proxyRow?.namespace ?? '')"
+      resource="services"
     />
   </div>
 </template>
@@ -1500,5 +2253,14 @@ onMounted(async () => {
   padding: 24px 0;
   color: var(--el-text-color-secondary);
   text-align: center;
+}
+
+/* 单范围「请先选择一个集群」：替掉整张表，垂直居中在表格区域里 */
+.table-box__blank {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 260px;
 }
 </style>

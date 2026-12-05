@@ -1,20 +1,21 @@
 /**
- * 范围（scope）模型 —— 对齐上游 `kbCachedList-D2Uy69XJ.js` + `ScopeBar-D57nVFxt.js`。
+ * 范围（scope）模型 —— 逐条对齐上游 `useInflight-CHkosOoA.js`（useScopeBar + D()/ne()/se()）
+ * 与 `kbCachedList-D2Uy69XJ.js`（多选树）/ `k8sList-BDZsbdvn.js`（单节点树）的取数口径。
  *
- * 上游把「查哪些对象」收敛成一个字符串列表 `clusterIdNamespaces`：
- *   - `{clusterId}/*`  ⇒ 整个集群（后端 CutSuffix 后按 cluster_id IN 过滤，
- *     biz/service/cluster_cache_list.go:102-118）；
- *   - `{clusterId}/{namespace}` ⇒ 具体名称空间（按 cluster_id_and_k8s_namespace IN）。
- * 不传该参数 = 跨全部授权集群（多范围的默认态）。
+ * 上游把「查哪些对象」收敛成一个范围列表，元素两种形态：
+ *   - `{clusterId}/*`  ⇒ 整个集群；
+ *   - `{clusterId}/{namespace}` ⇒ 具体名称空间。
  *
- * ⚠️ 43 实测（2026-12-03）：参数既可重复键，也可逗号串——后端
- *    `decodeClusterIDNamespaces` 逐项再按 ',' 切分；实测
- *    `clusterIdNamespaces=cid/default,cid/kube-system` 与重复键返回同一 total（2），
- *    单名称空间返回 0 ⇒ 逗号串确实被切分。这里统一用逗号串，避免 axios 数组
- *    序列化成 `k[]=` 形态（hertz 不认）。
+ * 两条**必须保持**的上游语义（2026-12-05 实测取证）：
+ *  1. **没选范围 ⇒ 不发明细请求**。上游 k8sList 的 request-api 第一句就是
+ *     `if (!singleNodeClusterLevel) return { list: [], total: 0 }`；
+ *     实测原版 /k8s/api/namespaces 首屏 performance 里只有集群树请求，没有 list 请求，
+ *     页面上是「当前范围内没有 namespaces」的空态 —— 不是「发了请求返回 0 行」。
+ *  2. **没选集群就等于没选范围**，绝不用「当前集群」兜底：
+ *     兜底会让首屏出现行数而原版是 0 行，这正是此前 21 个页面「一侧 0 行」的根因。
  */
 
-/** 范围模式：tree = 多范围（多选集群/名称空间），search = 单范围。 */
+/** 范围模式：tree = 多范围（勾选集群/名称空间树），search = 单范围。 */
 export type ScopeMode = 'search' | 'tree';
 
 /** 一个查询范围。 */
@@ -37,21 +38,112 @@ export function parseScopeKey(key: string): ScopeItem {
   return { clusterId: key.slice(0, idx), namespace: ns === '*' ? '' : ns };
 }
 
-/** 范围的人类可读文案（树节点 / 提示用）。 */
+/**
+ * 归一（去重 + `cid/*` 覆盖同集群的 `cid/ns`）。
+ *
+ * 上游 el-tree 勾满父节点时 check-strictly=false 会把子节点也算作已选，
+ * 但 `*` 已覆盖 ⇒ 上游 D() 计数时同样把被覆盖的名称空间剔掉（这里提前做掉，
+ * 顺便让请求参数与 URL 都稳定）。
+ */
+export function normalizeScopes(scopes: string[]): string[] {
+  const set = new Set((scopes ?? []).filter(Boolean));
+  const clusterKeys = new Set<string>();
+  const nsKeys: string[] = [];
+  for (const key of set) {
+    if (key.endsWith('/*')) clusterKeys.add(key);
+    else nsKeys.push(key);
+  }
+  const out = [...clusterKeys];
+  for (const key of nsKeys) {
+    const idx = key.indexOf('/');
+    if (idx > 0 && clusterKeys.has(`${key.slice(0, idx)}/*`)) continue;
+    out.push(key);
+  }
+  return out;
+}
+
+/** 上游 D()：范围计数（`cid/*` 覆盖同集群的 `cid/ns` 后只算一项）。 */
+export function countScopes(scopes: string[]): number {
+  // normalizeScopes 已把「被 cid/* 覆盖的 cid/ns」剔掉 ⇒ 长度就是上游 D() 的计数。
+  return normalizeScopes(scopes).length;
+}
+
+/** 上游 ne()：范围列表首项 ⇒ 单范围两级（集群级给 namespace='*'）。 */
+export function firstScopeOf(
+  scopes: string[],
+  namespaced: boolean,
+): {
+  clusterId: string;
+  namespace: string;
+} {
+  const first = (normalizeScopes(scopes).find(Boolean) ?? '').trim();
+  const idx = first.indexOf('/');
+  if (idx > 0) {
+    return {
+      clusterId: first.slice(0, idx),
+      namespace: namespaced ? first.slice(idx + 1) || '*' : '*',
+    };
+  }
+  return { clusterId: first.replace(/\/\*$/, ''), namespace: '*' };
+}
+
+/** 上游 se()：范围 ⇒ 人类可读文案（`集群 / 名称空间`，未限定名称空间给 `*`）。 */
 export function scopeLabelOf(
-  key: string,
+  item: { clusterId: string; namespace: string },
   clusterNameOf: (cid: string) => string,
+  namespaced: boolean,
 ): string {
-  const item = parseScopeKey(key);
-  const cluster = clusterNameOf(item.clusterId);
-  return item.namespace ? `${cluster}/${item.namespace}` : cluster;
+  const cluster = clusterNameOf(item.clusterId) || item.clusterId || '-';
+  if (!namespaced) return cluster;
+  const ns = !item.namespace || item.namespace === '*' ? '*' : item.namespace;
+  return `${cluster} / ${ns}`;
 }
 
 /**
- * 构造缓存列表请求的范围参数（对齐上游 `We()` + `W()`）。
+ * URL `?scopes=`（逗号串或数组）⇒ 范围列表。
  *
- * 单范围：选了名称空间 ⇒ `clusterIdNamespaces=cid/ns`；选「全部」⇒ `clusterId=cid`。
- * 多范围：`clusterIdNamespaces=cid/*,cid/ns`；一项都没选 ⇒ 不带范围（全部集群）。
+ * 上游 parseScopes 会按 namespaced 过滤：集群级资源上就算传了 `cid/ns`
+ * 也退化成 `cid/*`（否则后端按 cluster_id_and_k8s_namespace 过滤匹配不到集群级对象）。
+ */
+export function parseScopeQuery(raw: unknown, namespaced: boolean): string[] {
+  const parts: string[] = [];
+  const push = (value: unknown) => {
+    if (typeof value !== 'string') return;
+    for (const one of value.split(',')) {
+      const text = one.trim();
+      if (text) parts.push(text);
+    }
+  };
+  if (Array.isArray(raw)) raw.forEach((one) => push(one));
+  else push(raw);
+  return parts
+    .map((key) => {
+      const item = parseScopeKey(key);
+      if (!item.clusterId) return '';
+      return scopeKeyOf({
+        clusterId: item.clusterId,
+        namespace: namespaced ? item.namespace : '',
+      });
+    })
+    .filter(Boolean);
+}
+
+/** 当前是否真的选了范围（空 = 原版口径下**不发明细请求**）。 */
+export function hasScope(params: {
+  clusterId: string;
+  mode: ScopeMode;
+  scopes: string[];
+}): boolean {
+  if (params.mode === 'search')
+    return Boolean(String(params.clusterId ?? '').trim());
+  return normalizeScopes(params.scopes).length > 0;
+}
+
+/**
+ * 范围 ⇒ 列表请求参数（对齐上游 W() + gt()）。
+ *
+ * 没选范围时返回 `{}` —— 调用方必须**据此不发请求**（见 hasScope），
+ * 而不是拿 `{}` 去查全量：上游空范围不会调 listK8sObjectDirectly。
  */
 export function buildScopeQuery(params: {
   clusterId: string;
@@ -61,12 +153,49 @@ export function buildScopeQuery(params: {
 }): Record<string, string> {
   const { clusterId, mode, namespace, scopes } = params;
   if (mode === 'search') {
-    if (!clusterId) return {};
-    if (!namespace || namespace === '*') return { clusterId };
-    return { clusterIdNamespaces: `${clusterId}/${namespace}` };
+    const cid = String(clusterId ?? '').trim();
+    if (!cid) return {};
+    const ns = String(namespace ?? '').trim();
+    if (!ns || ns === '*') return { clusterId: cid };
+    return { clusterIdNamespaces: `${cid}/${ns}` };
   }
-  if (scopes.length === 0) return {};
-  return { clusterIdNamespaces: scopes.join(',') };
+  const list = normalizeScopes(scopes);
+  if (list.length === 0) return {};
+  return { clusterIdNamespaces: list.join(',') };
+}
+
+/**
+ * 「新增」时落到的目标范围（上游 ge() 的 createInScope）。
+ *
+ * - 单范围：直接用两个下拉；
+ * - 多范围：取勾选首项；了一项都没勾 ⇒ 取树里第一个集群；
+ *   名称空间级资源且落在「整个集群」上 ⇒ 退到该集群的第一个名称空间
+ *   （上游同款：`if (namespace === '*' && namespaced) namespace = treeData[cid].children[0].name`）。
+ */
+export function createScopeOf(params: {
+  clusterId: string;
+  firstNamespaceOf: (cid: string) => string;
+  mode: ScopeMode;
+  namespace: string;
+  namespaced: boolean;
+  scopes: string[];
+  treeClusters: string[];
+}): { clusterId: string; namespace: string } {
+  const { mode, namespaced } = params;
+  if (mode === 'search') {
+    return { clusterId: params.clusterId, namespace: params.namespace || '*' };
+  }
+  let item =
+    normalizeScopes(params.scopes).length > 0
+      ? firstScopeOf(params.scopes, namespaced)
+      : { clusterId: params.treeClusters[0] ?? '', namespace: '*' };
+  if (namespaced && (!item.namespace || item.namespace === '*')) {
+    item = {
+      ...item,
+      namespace: params.firstNamespaceOf(item.clusterId) || '',
+    };
+  }
+  return item;
 }
 
 /** 分组视图的一行（集群维度）。 */
