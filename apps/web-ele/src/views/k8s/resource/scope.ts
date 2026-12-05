@@ -217,6 +217,10 @@ export interface CacheStatusItem {
   fullSyncStatus?: string;
   healthStatus?: string;
   incrementalSyncEndTime?: string;
+  /** 资源 Kind（如 `Pod`，面板标题用）。 */
+  k8sKind?: string;
+  /** 资源名（复数，面板标题用）。 */
+  k8sResourceName?: string;
   incrementalSyncStatus?: string;
   objectCount?: number;
 }

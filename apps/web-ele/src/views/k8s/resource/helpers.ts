@@ -244,6 +244,59 @@ export function clearKindInfoCache(): void {
   KIND_INFO_CACHE.clear();
 }
 
+/**
+ * 判定「该资源是否命名空间级」（决定 cluster-cache 的 `namespaced` 参数）。
+ *
+ * 优先级是**用原版逐页实测校正**出来的（2026-12-05，差异 E）：
+ *
+ *   ① CR 路由且拿到 CRD 的 spec.scope ⇒ 以 CRD 为准；
+ *   ② `resource-name-to-kind`（集群 discovery 得来的 kind 真相）⇒ 直接采信；
+ *   ③ 问过、集群里没有这个资源 ⇒ 按**路由形态**兜底（路径里带 namespace 段就是
+ *      命名空间级，否则集群级）；
+ *   ④ 还没问过 ⇒ 菜单 `auth.scopeType` 当乐观初值（首屏列集不闪）；
+ *   ⑤ 都没有 ⇒ 看路由里有没有 namespace。
+ *
+ * ⚠️ 菜单 `scopeType` **不是**原版的真相源：原版 login-menu 里
+ *    `/k8s/resource.k8s.io/podschedulingreadiness` 的 auth 也是
+ *    `scopeType: namespace`，但列表请求发 `namespaced=false`（该资源在
+ *    集群里不存在）。实测四例：pods→true、resourceclaims→true、
+ *    resourceslices→false、podschedulingreadiness→false，只有「按集群真相 +
+ *    缺失落 false」能同时解释。
+ */
+export function resolveNamespaced(params: {
+  /** CRD 的 spec.scope（仅 CR 路由有值）。 */
+  crScope: '' | 'Cluster' | 'Namespaced';
+  /** 是否 `/k8s/cr/...` 路由。 */
+  isCrRoute: boolean;
+  /** 集群 kind 真相里的 namespaced（未知 ⇒ null）。 */
+  kindNamespaced: boolean | null;
+  /** kind 是否已问过（区分「未知」与「集群里没有」）。 */
+  kindSettled: boolean;
+  /** 菜单节点的 auth.scopeType（可能没有）。 */
+  menuScopeType?: string;
+  /** 路由里显式带的名称空间。 */
+  routeNamespace: string;
+}): boolean {
+  const {
+    crScope,
+    isCrRoute,
+    kindNamespaced,
+    kindSettled,
+    menuScopeType,
+    routeNamespace,
+  } = params;
+  if (isCrRoute && crScope) return crScope === 'Namespaced';
+  if (kindNamespaced === true) return true;
+  if (kindNamespaced === false) return false;
+  // 问过但没有结果 = 集群里没有这个资源（或这次询问失败）。
+  // 此时只剩路由形态可依：族 B 的路径自带 namespace 段 ⇒ 仍是命名空间级；
+  // 族 A 的 `/k8s/<group>/<resource>` 没有 ⇒ 集群级（原版 podschedulingreadiness 同）。
+  if (kindSettled) return routeNamespace !== '';
+  if (menuScopeType === 'namespace') return true;
+  if (menuScopeType === 'cluster') return false;
+  return routeNamespace !== '';
+}
+
 /** 资源对象详情页路径。 */
 export function objectDetailPath(params: {
   apiGroup?: string;

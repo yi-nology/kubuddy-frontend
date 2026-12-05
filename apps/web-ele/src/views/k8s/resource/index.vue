@@ -67,6 +67,7 @@ import {
   columnsOf,
   DEFAULT_COLUMNS,
   officialDocUrl,
+  relativeTime,
   RESOURCE_COLUMNS,
   toRow,
 } from './columns';
@@ -82,6 +83,7 @@ import {
   fullApiVersion,
   objectDetailPath,
   resolveKindInfo,
+  resolveNamespaced,
   resolveResourceContext,
   routePatternOf,
   versionOnly,
@@ -95,6 +97,7 @@ import {
 } from './printerColumns';
 import {
   buildScopeQuery,
+  cacheStatusOf,
   countScopes,
   createScopeOf,
   firstScopeOf,
@@ -201,6 +204,10 @@ const narrowed = ref<null | {
 const grouped = ref(false);
 /** 分组视图的每集群同步状态（cache-status）。 */
 const cacheStatusItems = ref<CacheStatusItem[]>([]);
+/** cache-status 顶层的同步方式（watch / polling / none）。 */
+const cacheSyncType = ref('');
+/** 轮询间隔（分钟，type=polling 时用）。 */
+const cachePollingMinutes = ref(0);
 /** 表格勾选数（批量按钮可用性）。 */
 const selectedCount = ref(0);
 /** YAML 查看弹窗。 */
@@ -223,6 +230,14 @@ const crdColumns = ref<CrdPrinterColumn[]>([]);
 const wideColumns = ref(false);
 /** 后端权威的 kind 信息（命名空间级兜底 / API 参考版本 / 删除路径）。 */
 const resolvedKind = ref<ClusterKindInfo | null>(null);
+/**
+ * kind 询问是否**已落定**。
+ *
+ * 区分「还没问过」（resolvedKind 为空 = 未知，可以用菜单口径当乐观初值）与
+ * 「问过、集群里没有这个资源」（resolvedKind 为空 = 确定不存在，按原版落到
+ * 集群级）—— 差异 E 的判据，见 namespaced 的注释。
+ */
+const kindSettled = ref(false);
 /** 正在删除的行（防重复点击）。 */
 const deleting = ref('');
 
@@ -275,21 +290,30 @@ const currentMenuNode = computed(() => {
 /**
  * 该资源是否命名空间级（决定 cluster-cache 的 namespaced 参数）。
  *
- * 取值优先级（逐级兜底，都是真相源）：
- *   ① 菜单节点的 auth.scopeType（后端菜单生成时按资源类型判定，最权威）；
- *   ② resource-name-to-kind 的 namespaced（上游 k8sList-BThXqX87.js 同口径）；
- *   ③ 路由里带了 namespace ⇒ 命名空间级；
- *   ④ 都没有 ⇒ 集群级。
+ * 取值优先级（2026-12-05 用原版逐页实测校正，差异 E）：
+ *   ① 定制资源路由：以 CRD 的 spec.scope 为准；
+ *   ② `resource-name-to-kind` 的 namespaced —— **集群里的真相**（后端 discovery
+ *      得来，命名空间级与否本来就由集群说话）；
+ *   ③ 问过且集群里没有这个资源 ⇒ **集群级**（原版实测口径：podschedulingreadiness
+ *      在 prod-home 不存在，原版发 `namespaced=false`）；
+ *   ④ 还没问过 ⇒ 菜单 `auth.scopeType` 当乐观初值，避免首屏列集闪一下；
+ *   ⑤ 都没有 ⇒ 看路由里有没有 namespace。
+ *
+ * ⚠️ 菜单 `auth.scopeType` **不是**原版的真相源：原版 login-menu 里
+ *    `/k8s/resource.k8s.io/podschedulingreadiness` 的 auth 同样是
+ *    `scopeType: namespace`（与本仓后端一致），但原版列表请求发
+ *    `namespaced=false`。此前把它排在第一位，才让这一个页面与上游分叉。
  */
-const namespaced = computed(() => {
-  // 定制资源路由：作用域以 CRD 的 spec.scope 为准（菜单口径对这些资源不可靠）
-  if (isCrRoute.value && crScope.value) return crScope.value === 'Namespaced';
-  const scopeType = currentMenuNode.value?.auth?.scopeType;
-  if (scopeType === 'namespace') return true;
-  if (scopeType === 'cluster') return false;
-  if (resolvedKind.value) return resolvedKind.value.namespaced;
-  return ctx.value.namespace !== '';
-});
+const namespaced = computed(() =>
+  resolveNamespaced({
+    crScope: crScope.value,
+    isCrRoute: isCrRoute.value,
+    kindNamespaced: resolvedKind.value?.namespaced ?? null,
+    kindSettled: kindSettled.value,
+    menuScopeType: currentMenuNode.value?.auth?.scopeType,
+    routeNamespace: ctx.value.namespace,
+  }),
+);
 
 /**
  * 直连 apiserver 时的名称空间段。
@@ -725,11 +749,17 @@ async function fetchList(id: string, seq: number) {
     return;
   }
   // 权威 kind 信息（命名空间级兜底 / API 参考版本 / 删除路径）
+  // 每次取数先回到「未落定」：换资源 / 换集群后不能拿上一次的 kind 当真相
+  // （差异 E —— resolvedKind 现在排在菜单 scopeType 之前，残留会传染下一屏）。
+  resolvedKind.value = null;
+  kindSettled.value = false;
   resolvedKind.value = await resolveKindInfo(
     id,
     ctx.value.apiGroup,
     ctx.value.resource,
   );
+  // 问过了：为空即「集群里没有这个资源」，namespaced 据此落到集群级
+  kindSettled.value = true;
   // CRD 打印列只在未登记资源上取
   await loadPrinterColumns(id);
 
@@ -1119,14 +1149,122 @@ function goCreate() {
 async function loadCacheStatus(apiGroup: string, resource: string) {
   if (!resource) {
     cacheStatusItems.value = [];
+    cacheSyncType.value = '';
     return;
   }
   try {
     const res: any = await getCacheStatus({ apiGroup, resource });
     cacheStatusItems.value = (res?.items ?? []) as CacheStatusItem[];
+    // 面板「更新方式」取响应**顶层** type（watch / polling / none），不是条目字段
+    cacheSyncType.value = String(res?.type ?? '');
+    cachePollingMinutes.value = Number(res?.pollingIntervalInMinutes ?? 0) || 0;
   } catch {
     cacheStatusItems.value = [];
+    cacheSyncType.value = '';
   }
+}
+
+/**
+ * 页头「缓存生效」popover 的行（每集群一行）。
+ *
+ * 对齐原版 `.kb-cache` 面板：列依次是 集群 / 已缓存对象 / 最近同步 / 状态。
+ * 计数取 `cache-status` 的 objectCount（缓存里真实有多少条），不拿当前页行数充数
+ * —— 原版实测 pods 面板显示 177，与分页器 Total 同源。
+ */
+const cacheStatusRows = computed(() =>
+  (cacheStatusItems.value ?? [])
+    .map((it) => {
+      const { status, statusTone } = cacheStatusOf(it);
+      const clusterId = String(it?.clusterId ?? '');
+      return {
+        cachedCount: Number(it?.objectCount ?? 0),
+        clusterId,
+        clusterName: it?.clusterName || clusterNameOf(clusterId),
+        // 最近同步「有增量就用增量」，与原版口径一致（不回落到创建时间）
+        lastUpdated: it?.incrementalSyncEndTime || it?.fullSyncEndTime || '',
+        status,
+        statusTone,
+      };
+    })
+    .toSorted((a, b) => a.clusterName.localeCompare(b.clusterName)),
+);
+
+/** 面板标题：`<Kind> <group>/<resource>`（原版实测 `Pod core / pods`）。 */
+const cachePanelHead = computed(() => {
+  const kind = String(
+    cacheStatusItems.value[0]?.k8sKind || resourceTitle.value || '',
+  );
+  const group = ctx.value.apiGroup || 'core';
+  return `${kind} ${group} / ${ctx.value.resource}`.trim();
+});
+
+/**
+ * 面板「更新方式」+ 引导句。
+ *
+ * 文案取自原版语言包 `cacheStatus.*`（modeWatch/modePolling/modeNoCache +
+ * leadWatch/leadPolling/noCacheExplain）。
+ */
+const cachePanelMode = computed(() => {
+  const minutes = cachePollingMinutes.value;
+  if (cacheSyncType.value === 'watch') {
+    return {
+      label: '实时',
+      lead: '列表数据来自 Kuboard 本地缓存，无需每次打开都直连集群',
+    };
+  }
+  if (cacheSyncType.value === 'polling') {
+    return {
+      label: '轮询',
+      lead: `列表数据来自 Kuboard 本地缓存，每 ${minutes} 分钟刷新一次`,
+    };
+  }
+  if (cacheSyncType.value === 'none') {
+    return {
+      label: '无缓存',
+      lead: '该资源类型未启用缓存，列表数据直接来自 kubernetes apiServer（数据最新，但集群较多时较慢）',
+    };
+  }
+  return null;
+});
+
+/** 面板汇总：集群数 / 健康度 / 已缓存对象 / 最近全量同步（原版 summary 段同源）。 */
+const cachePanelSummary = computed(() => {
+  const items = cacheStatusItems.value ?? [];
+  const objects = items.reduce((n, it) => n + Number(it?.objectCount ?? 0), 0);
+  const abnormal = items.filter(
+    (it) => cacheStatusOf(it).statusTone !== 'ok',
+  ).length;
+  // 「最近」= 各集群全量同步结束时间里的最大值（原版显示 6 hours ago 同源）
+  const lastFullSync = items
+    .map((it) => String(it?.fullSyncEndTime ?? ''))
+    .filter(Boolean)
+    .toSorted()
+    .pop();
+  return {
+    clusters: `${items.length} 个集群`,
+    health: abnormal > 0 ? `${abnormal} 个异常` : '全部正常',
+    lastFullSync: lastFullSync ? relativeTime(lastFullSync) : '',
+    objects: `已缓存 ${objects} 个对象`,
+  };
+});
+
+/** 状态语气 ⇒ el-tag 类型（原版面板里状态是 el-tag）。 */
+function statusTagType(
+  tone: 'error' | 'ok' | 'unknown' | 'warn',
+): 'danger' | 'info' | 'success' | 'warning' {
+  if (tone === 'ok') return 'success';
+  if (tone === 'warn') return 'warning';
+  if (tone === 'error') return 'danger';
+  return 'info';
+}
+
+/** 点集群名 ⇒ 集群详情的同步状态页（原版实测跳 `/cluster/clusters/<uid>?tab=sync`）。 */
+function openClusterSync(clusterId: string) {
+  if (!clusterId) return;
+  void router.push({
+    path: `/cluster/clusters/${clusterId}`,
+    query: { tab: 'sync' },
+  });
 }
 
 /** 就绪文案（原版「就绪」列：ready/replicas）。 */
@@ -1873,13 +2011,88 @@ onMounted(async () => {
           >
             API 参考
           </el-link>
-          <button
-            class="kb-cache-pill"
-            title="本列表的数据来自 Kuboard 本地缓存"
-            type="button"
+          <!-- 缓存状态（差异 D，原版实测指纹）：
+               缓存族 = el-button--success + el-popover 缓存状态小表；
+               直连族 = el-button--primary + tooltip「直接查询」，没有面板。 -->
+          <el-popover
+            v-if="!directList"
+            placement="bottom-end"
+            trigger="click"
+            :width="760"
           >
-            缓存生效
-          </button>
+            <template #reference>
+              <el-button
+                class="kb-cache-trigger"
+                plain
+                title="本列表的数据来自 Kuboard 本地缓存"
+                type="success"
+              >
+                缓存生效
+              </el-button>
+            </template>
+            <div class="kb-cache">
+              <div class="kb-cache__head">{{ cachePanelHead }}</div>
+              <div v-if="cachePanelMode" class="kb-cache__meta">
+                <span class="kb-cache__mode-label">更新方式</span>
+                <span class="kb-cache__mode-value">{{
+                  cachePanelMode.label
+                }}</span>
+                <span class="kb-cache__lead">{{ cachePanelMode.lead }}</span>
+              </div>
+              <div v-if="cacheStatusRows.length > 0" class="kb-cache__summary">
+                <span>{{ cachePanelSummary.clusters }}</span>
+                <span>{{ cachePanelSummary.health }}</span>
+                <span>{{ cachePanelSummary.objects }}</span>
+                <span v-if="cachePanelSummary.lastFullSync">
+                  最近首次全量同步 {{ cachePanelSummary.lastFullSync }}
+                </span>
+              </div>
+              <el-table :data="cacheStatusRows" size="small">
+                <el-table-column label="集群" min-width="294">
+                  <template #default="{ row }">
+                    <el-link
+                      type="primary"
+                      @click="openClusterSync(row.clusterId)"
+                    >
+                      {{ row.clusterName }}
+                    </el-link>
+                  </template>
+                </el-table-column>
+                <el-table-column align="right" label="已缓存对象" width="190">
+                  <template #default="{ row }">
+                    <span class="text-mono">{{ row.cachedCount }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="最近同步" width="130">
+                  <template #default="{ row }">
+                    <span>{{
+                      row.lastUpdated ? relativeTime(row.lastUpdated) : ''
+                    }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column align="center" label="状态" width="120">
+                  <template #default="{ row }">
+                    <el-tag :type="statusTagType(row.statusTone)">
+                      {{ row.status }}
+                    </el-tag>
+                  </template>
+                </el-table-column>
+              </el-table>
+              <div v-if="cacheStatusRows.length === 0" class="kb-cache__empty">
+                暂无集群缓存该资源类型
+              </div>
+              <div v-if="cacheStatusRows.length > 0" class="kb-cache__footer">
+                点击集群名称可查看该集群的完整同步状态
+              </div>
+            </div>
+          </el-popover>
+          <el-tooltip
+            v-else
+            content="该资源类型未启用缓存，列表数据直接来自 kubernetes apiServer（数据最新，但集群较多时较慢）"
+            placement="bottom"
+          >
+            <el-button plain type="primary">直接查询</el-button>
+          </el-tooltip>
         </span>
       </div>
     </div>

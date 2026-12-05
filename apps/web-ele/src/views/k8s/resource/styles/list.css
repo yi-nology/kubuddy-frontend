@@ -670,17 +670,77 @@
   border-bottom: 1px solid var(--kb-color-border-light);
 }
 
-.kb-list .kb-cache-pill {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  padding: 1px var(--kb-space-2);
-  font-size: var(--kb-font-size-xs);
-  line-height: 18px;
-  color: var(--kb-color-primary-text);
-  cursor: help;
-  background-color: var(--kb-color-primary-soft);
-  border-radius: var(--kb-radius-full);
+/* 页头「缓存生效」popover 的内容（差异 D）。
+   ⚠️ el-popover 默认 teleport 到 body ⇒ 这里不能加 .kb-list 前缀，否则不生效。 */
+/* 各段高度按原版实测校准（head 22 / meta 24 / summary 34 / 表头 40 / 行 63 / footer 17） */
+.kb-cache .el-table__header th.el-table__cell {
+  height: 40px;
+  font-weight: 600;
+  background-color: var(--kb-color-bg-inset, #f9fafb);
+}
+
+.kb-cache .el-table th.el-table__cell > .cell {
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.kb-cache .el-table td.el-table__cell {
+  height: 63px;
+}
+
+.kb-cache .el-table td.el-table__cell > .cell {
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.kb-cache__head {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--kb-color-text-primary, #303133);
+}
+
+.kb-cache__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: baseline;
+  padding: 2px 0;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--kb-color-text-secondary, #909399);
+}
+
+.kb-cache__mode-label {
+  color: var(--kb-color-text-regular, #606266);
+}
+
+.kb-cache__mode-value {
+  font-weight: 600;
+  color: var(--kb-color-text-primary, #303133);
+}
+
+.kb-cache__summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 7px 0;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--kb-color-text-regular, #606266);
+}
+
+.kb-cache__footer {
+  margin-top: 4px;
+  font-size: var(--kb-font-size-xs, 12px);
+  color: var(--kb-color-text-secondary, #909399);
+}
+
+.kb-cache__empty {
+  padding: 20px 0;
+  font-size: var(--kb-font-size-sm, 13px);
+  color: var(--kb-color-text-secondary, #909399);
+  text-align: center;
 }
 
 .kb-list .kb-scope-chip {
