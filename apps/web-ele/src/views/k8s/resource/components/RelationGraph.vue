@@ -9,7 +9,9 @@
  *   1. 按命名空间直连 apiserver 取一组关系规则会用到的对象（16 类，见 KINDS）；
  *   2. 复用资源全景图已有的 `toNode` / `buildEdges`（relations.ts 的 8 类规则）；
  *   3. `subgraphAround` 以本对象为圆心取 depth 跳子图；
- *   4. `layoutWithElk` 分层布局（ELK 不可用时退回 `layoutGraph` 手写分层）。
+ *   4. `layoutRelation` 排节点——**对齐原版**：原版节点不用 ELK，而是「按跳数分列 +
+ *      固定尺寸网格」（220×76、列距 300、行距 104、各列垂直居中、单列超 12 个转网格）；
+ *      elkjs 在原版只参与画边（后端 relations 返回 edge.data.sections）。
  *
  * 明确的口径：这是**命名空间内**的关系，跨命名空间只保留 ownerReferences 链
  * （规则里 owner 类本就跨命名空间索引）。
@@ -24,10 +26,9 @@ import { listK8sObjectDirectly } from '#/api/core/cluster';
 import {
   buildEdges,
   dedupeNodes,
-  layoutGraph,
+  kindTone,
   toNode,
 } from '../../resourceMap/graph';
-import { layoutWithElk } from '../../resourceMap/layout-elk';
 import {
   DEFAULT_RELATION_CATEGORIES,
   RELATION_CATEGORIES,
@@ -38,6 +39,7 @@ import {
   RELATION_DEPTHS,
   subgraphAround,
 } from '../relationGraph';
+import { layoutRelation } from '../relationLayout';
 
 defineOptions({ name: 'RelationGraph' });
 
@@ -95,7 +97,7 @@ const failedKinds = ref<string[]>([]);
 const allNodes = ref<GraphNode[]>([]);
 const allEdges = ref<GraphEdge[]>([]);
 
-/** 布局结果（ELK 或手写分层）。 */
+/** 布局结果（跳数分列 + 固定网格，对齐原版 RelationGraphCanvas）。 */
 const layout = ref<null | {
   edges: {
     category: string;
@@ -131,9 +133,6 @@ const focusId = computed(() => {
 
 /** 当前子图规模（用于提示）。 */
 const subsetSize = computed(() => layout.value?.nodes.length ?? 0);
-
-/** 实际用的布局算法（elk / fallback），用于如实回报。 */
-const layoutMode = ref<'' | 'elk' | 'fallback'>('');
 
 /** 取到的各类对象数量（诊断用：哪一类没取到一眼可见）。 */
 const kindCounts = computed(() => {
@@ -201,7 +200,7 @@ async function load() {
     });
     allNodes.value = dedupeNodes(nodes);
     allEdges.value = buildEdges(allNodes.value);
-    await relayout();
+    relayout();
   } catch (error_: any) {
     error.value = error_?.message ?? '关系图加载失败';
   } finally {
@@ -209,8 +208,8 @@ async function load() {
   }
 }
 
-/** 按深度 / 类别裁剪并重新布局。 */
-async function relayout() {
+/** 按深度 / 类别裁剪并按原版口径布局（跳数分列 + 固定网格）。 */
+function relayout() {
   const subset = subgraphAround(
     allNodes.value,
     filterByCategories(allEdges.value, enabledCategories.value),
@@ -221,68 +220,53 @@ async function relayout() {
     layout.value = null;
     return;
   }
-  try {
-    const elk = await layoutWithElk(subset.nodes, subset.edges, []);
-    // 不变量：交给 ELK 的每个节点都必须带着坐标回来。少一个就说明摊平层漏了
-    // 节点（曾经就是「顶层散节点被静默丢弃」导致整图为空），此时宁可退回手写
-    // 分层并如实标注，也不能把一张有节点却画不出来的空画布交给用户。
-    if (elk.nodes.length !== subset.nodes.length) {
-      throw new Error(
-        `elk 只回了 ${elk.nodes.length}/${subset.nodes.length} 个节点`,
-      );
-    }
-    layoutMode.value = 'elk';
-    layout.value = {
-      edges: elk.edges.map((e) => ({
-        category: e.category,
-        d: e.d,
-        id: e.id,
-        label: e.label,
-        labelX: e.labelX,
-        labelY: e.labelY,
-      })),
-      height: elk.height,
-      nodes: elk.nodes.map((n) => ({
-        h: n.h,
-        id: n.id,
-        kind: n.node.kind,
-        label: n.node.label,
-        namespace: n.node.namespace,
-        tone: n.tone,
-        w: n.w,
-        x: n.x,
-        y: n.y,
-      })),
-      width: elk.width,
-    };
-  } catch {
-    // ELK 不可用或产出不完整 ⇒ 退回手写分层，画布不能空着。
-    layoutMode.value = 'fallback';
-    const fallback = layoutGraph(subset.nodes, subset.edges);
-    layout.value = {
-      edges: fallback.edges.map((e) => ({
-        category: e.category,
-        d: e.d,
-        id: e.id,
-        label: e.label,
-        labelX: e.labelX,
-        labelY: e.labelY,
-      })),
-      height: fallback.height,
-      nodes: fallback.nodes.map((n) => ({
-        h: n.h,
-        id: n.id,
-        kind: n.node.kind,
-        label: n.node.label,
-        namespace: n.node.namespace,
-        tone: n.tone,
-        w: n.w,
-        x: n.x,
-        y: n.y,
-      })),
-      width: fallback.width,
-    };
-  }
+  const placed = layoutRelation(subset.nodes, subset.edges, focusId.value);
+  const nodeById = new Map(subset.nodes.map((node) => [node.id, node]));
+  const cellById = new Map(placed.cells.map((cell) => [cell.id, cell]));
+  const nodes = placed.cells.flatMap((cell) => {
+    const node = nodeById.get(cell.id);
+    if (!node) return [];
+    return [
+      {
+        h: cell.h,
+        id: cell.id,
+        kind: node.kind,
+        label: node.label,
+        namespace: node.namespace,
+        tone: kindTone(node.kind),
+        w: cell.w,
+        x: cell.x,
+        y: cell.y,
+      },
+    ];
+  });
+  // 原版的边由后端 relations 接口给出 `data.sections`（那就是它叫 ElkEdge 的原因），
+  // 本仓没有该接口 ⇒ 退成两节点边缘之间的三次贝塞尔；反向边直接走直线。
+  const edges = subset.edges.flatMap((edge) => {
+    const from = cellById.get(edge.source);
+    const to = cellById.get(edge.target);
+    if (!from || !to) return [];
+    const x1 = from.x + from.w;
+    const y1 = from.y + from.h / 2;
+    const x2 = to.x;
+    const y2 = to.y + to.h / 2;
+    const midX = (x1 + x2) / 2;
+    const d =
+      x1 <= x2
+        ? `M ${x1},${y1} C ${midX},${y1} ${midX},${y2} ${x2},${y2}`
+        : `M ${x1},${y1} L ${x2},${y2}`;
+    return [
+      {
+        category: edge.category,
+        d,
+        id: edge.id,
+        label: edge.label,
+        labelX: midX,
+        labelY: (y1 + y2) / 2,
+      },
+    ];
+  });
+  layout.value = { edges, height: placed.height, nodes, width: placed.width };
 }
 
 /** 节点点击 ⇒ 跳到该对象的详情页。 */
@@ -332,9 +316,7 @@ watch([depth, enabledCategories], relayout, { deep: true });
       <span class="relation__hint">
         取到 {{ allNodes.length }} 个对象 · {{ allEdges.length }} 条关系 ·
         圆心{{ focusFound ? '已命中' : '未命中' }} · 当前显示
-        {{ subsetSize }} 个<span v-if="layoutMode"
-          >（布局：{{ layoutMode }}）</span
-        >
+        {{ subsetSize }} 个（布局：跳数网格）
       </span>
     </div>
     <div v-if="allNodes.length > 0" class="relation__kinds">
@@ -406,10 +388,10 @@ watch([depth, enabledCategories], relayout, { deep: true });
               :y="node.y"
               rx="6"
             />
-            <text :x="node.x + 10" :y="node.y + 19" class="node__kind">
+            <text :x="node.x + 12" :y="node.y + 26" class="node__kind">
               {{ node.kind }}
             </text>
-            <text :x="node.x + 10" :y="node.y + 35" class="node__label">
+            <text :x="node.x + 12" :y="node.y + 52" class="node__label">
               {{ node.label }}
             </text>
           </g>
