@@ -747,7 +747,12 @@ async function fetchList(id: string, seq: number) {
     } else {
       try {
         const res: any = await listClusterCache({
-          aliveType: aliveType.value,
+          // 参数口径对齐原版（§5.14 差异 A）：默认态原版**不传** aliveType，
+          // 改传 abnormalWorkloadFirst=true（异常工作负载优先）；只有切到
+          // 「已删除」筛选时才传 aliveType=dead（原版同）。
+          ...(aliveType.value === 'dead'
+            ? { aliveType: 'dead' as const }
+            : { abnormalWorkloadFirst: 'true' }),
           apiGroup: ctx.value.apiGroup,
           namespaced: namespaced.value ? 'true' : 'false',
           pageNum: pageNum.value,
@@ -2232,7 +2237,8 @@ onMounted(async () => {
               加载更多
             </el-button>
           </div>
-          <div v-else-if="totalRows > 0" class="table-pager">
+          <!-- 缓存族对齐原版：总数 0 时也渲染分页器（原版显示 Total 0，§5.14 差异 C） -->
+          <div v-else class="table-pager">
             <el-pagination
               :current-page="pageNum"
               :page-size="pageSize"
