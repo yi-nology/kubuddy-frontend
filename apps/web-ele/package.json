@@ -27,6 +27,9 @@
     "#/*": "./src/*"
   },
   "dependencies": {
+    "@codemirror/lang-yaml": "^6.1.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.2",
     "@kubuddy/access": "workspace:*",
     "@kubuddy/common-ui": "workspace:*",
     "@kubuddy/constants": "workspace:*",
@@ -42,6 +45,7 @@
     "@kubuddy/types": "workspace:*",
     "@kubuddy/utils": "workspace:*",
     "@vueuse/core": "catalog:",
+    "codemirror": "^6.0.2",
     "dayjs": "catalog:",
     "element-plus": "catalog:",
     "elkjs": "catalog:",

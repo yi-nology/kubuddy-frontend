@@ -17,6 +17,8 @@ import { getCluster } from '#/api/core/cluster';
 import { k8sGetPath } from '#/api/core/k8s';
 
 import DebugContainerDialog from './components/DebugContainerDialog.vue';
+import RelationGraph from './components/RelationGraph.vue';
+import YamlViewer from './components/YamlViewer.vue';
 import DeleteK8sObjectDialog from './components/DeleteK8sObjectDialog.vue';
 import MetricsPanel from './components/MetricsPanel.vue';
 import PodFilesDialog from './components/PodFilesDialog.vue';
@@ -646,12 +648,22 @@ watch(
         />
       </template>
 
-      <!-- YAML（只读） -->
-      <pre v-else-if="tab === 'yaml'" class="yaml">{{ yamlText }}</pre>
+      <!-- YAML（只读编辑器，原版 CodeEditor language=yaml readonly） -->
+      <YamlViewer v-else-if="tab === 'yaml'" :value="yamlText" />
 
       <!-- 关联资源 -->
       <section v-else class="block relation">
-        <h3 class="block__title">归属链（由近及远）</h3>
+        <!-- 关系图：前端按关系规则自算（原版是后端 relations 接口） -->
+        <RelationGraph
+          :api-version="detail.apiVersion"
+          :cluster-id="target.clusterId"
+          :focus-name="target.name"
+          :focus-uid="detail.metadata?.uid ?? ''"
+          :kind="detail.kind ?? ''"
+          :namespace="target.namespace"
+        />
+
+        <h3 class="block__title mt-4">归属链（由近及远）</h3>
         <el-empty
           v-if="ownerChainRoutes.length === 0"
           description="该对象没有归属对象"
@@ -861,15 +873,7 @@ watch(
   white-space: pre-wrap;
 }
 
-.yaml {
-  max-height: calc(100vh - 360px);
-  padding: 12px;
-  margin: 0;
-  overflow: auto;
-  font-family: monospace;
-  font-size: 12px;
-  line-height: 1.6;
-  background: var(--el-fill-color-lighter);
-  border-radius: 4px;
+.mt-4 {
+  margin-top: 16px;
 }
 </style>
