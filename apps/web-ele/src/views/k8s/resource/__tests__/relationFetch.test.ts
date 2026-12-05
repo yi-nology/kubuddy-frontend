@@ -51,6 +51,8 @@ function obj(
 function makeCluster() {
   const pod = obj('Pod', 'p', 'pod', {
     metadata: {
+      // labels 与 Service 的 selector 对上，Service 锚点才能按 selector 取到它。
+      labels: { app: 'x' },
       ownerReferences: [
         { apiVersion: 'apps/v1', kind: 'ReplicaSet', name: 'rs-1', uid: 'rs' },
       ],
@@ -77,6 +79,19 @@ function makeCluster() {
     },
   });
   const deployment = obj('Deployment', 'dep-1', 'dep');
+  // 历史 ReplicaSet：Service 锚点会整列列举，Deployment 锚点不会（原版实测如此）。
+  const staleReplicaSet = obj('ReplicaSet', 'rs-stale', 'rs-stale', {
+    metadata: {
+      ownerReferences: [
+        {
+          apiVersion: 'apps/v1',
+          kind: 'Deployment',
+          name: 'dep-1',
+          uid: 'dep',
+        },
+      ],
+    },
+  });
   const serviceAccount = obj('ServiceAccount', 'default', 'sa');
   const pvc = obj('PersistentVolumeClaim', 'pvc-1', 'pvc');
   const configMap = obj('ConfigMap', 'cm-1', 'cm');
@@ -102,9 +117,11 @@ function makeCluster() {
     ['serviceaccounts/default', wrapper(serviceAccount)],
     ['persistentvolumeclaims/pvc-1', wrapper(pvc)],
     ['configmaps/cm-1', wrapper(configMap)],
+    ['services/svc', wrapper(service)],
     ['pods/other-pod', wrapper(unrelatedPod)],
   ]);
   const lists = new Map<string, any[]>([
+    ['replicasets', [wrapper(replicaSet), wrapper(staleReplicaSet)]],
     ['services', [wrapper(service), wrapper(unrelatedService)]],
     ['endpointslices', [wrapper(endpointSlice)]],
     ['endpoints', []],
@@ -227,43 +244,36 @@ describe('关系图取数：按锚点引用窄化（对齐原版 gt/xe/narrow）
     expect(calls.filter((call) => call.ownerUid)).toEqual([]);
   });
 
-  it('source 白名单：Service 锚点下 Pod 引用的 PVC / SA 也不进池', async () => {
-    const svc = wrapper(
-      obj('Service', 'svc', 'svc', { spec: { selector: { app: 'x' } } }),
-    );
-    const pod = wrapper(
-      obj('Pod', 'p', 'pod', {
-        metadata: { labels: { app: 'x' } },
-        spec: {
-          serviceAccountName: 'default',
-          volumes: [{ persistentVolumeClaim: { claimName: 'pvc-1' } }],
-        },
-      }),
-    );
-    const sa = wrapper(obj('ServiceAccount', 'default', 'sa'));
-    const pvc = wrapper(obj('PersistentVolumeClaim', 'pvc-1', 'pvc'));
-    const byName: Record<string, any> = {
-      'persistentvolumeclaims/pvc-1': pvc,
-      'pods/p': pod,
-      'serviceaccounts/default': sa,
-      'services/svc': svc,
-    };
-    const lists: Record<string, any[]> = {
-      endpointslices: [],
-      pods: [pod],
-      services: [svc],
-    };
-    const fetchDirect: DirectFetch = async (args) =>
-      args.name
-        ? [byName[`${args.resource}/${args.name}`]].filter(Boolean)
-        : (lists[args.resource] ?? []);
+  it('任何锚点都不取 endpoints（原版实测只出现 EndpointSlice）', async () => {
+    for (const anchor of [
+      ANCHOR,
+      {
+        ...ANCHOR,
+        kind: 'Deployment',
+        name: 'dep-1',
+        resource: 'deployments',
+      } as any,
+      { ...ANCHOR, kind: 'Service', name: 'svc', resource: 'services' } as any,
+    ]) {
+      const run = makeCluster();
+      await collectRelationPool(anchor, 4, run.fetchDirect);
+      expect(run.calls.some((call) => call.resource === 'endpoints')).toBe(
+        false,
+      );
+    }
+  });
+
+  it('Service 锚点整列列举 ReplicaSet（原版把历史 RS 也画出来）', async () => {
     const { objects } = await collectRelationPool(
       { ...ANCHOR, kind: 'Service', name: 'svc', resource: 'services' },
       4,
-      fetchDirect,
+      makeCluster().fetchDirect,
     );
-    // gt('Service') 不含 serviceaccounts / persistentvolumeclaims ⇒ 即便 Pod 引用了也不进池
-    expect(objects.map((item) => item.data.kind)).toEqual(['Service', 'Pod']);
+    const names = objects
+      .filter((item) => item.data.kind === 'ReplicaSet')
+      .map((item) => item.data.metadata.name)
+      .toSorted();
+    expect(names).toEqual(['rs-1', 'rs-stale']);
   });
 
   it('取数失败的资源名如实回报，不静默', async () => {

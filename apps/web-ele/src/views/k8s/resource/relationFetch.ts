@@ -64,11 +64,24 @@ export const CLUSTER_SCOPED = new Set([
  *
  * 与身份类资源相反，这里列举不会制造多余边 —— 列举结果只是候补，
  * 没有一条边连到已取到的对象就不会进图（BFS 过滤）。
- * 原版对 Pod 锚点实测只出现 Service / EndpointSlice，**没有 Endpoints / RoleBinding**，
- * 因此这里不含 `endpoints` 与 rbac 类，保持与原版实测一致（Endpoints 是 Service 同名的
- * 旧对象，原版用的是 EndpointSlice）。
+ *
+ * **不含 `endpoints`**：原版 Pod 锚点三次实测都没有 Endpoints；Deployment 锚点两次实测
+ * 都没有（有一次出现过，再测即消失，判为瞬态）；只有 Service 锚点有一次出现过。
+ * 面板的 `gt()` 里任何分支也没有 endpoints。所以按「不取」处理。
  */
 export const REVERSE_RESOURCES = ['services', 'endpointslices'];
+
+/**
+ * 原版某些锚点 kind 会「整列列举」某个 source —— 这些对象不在引用链上，是命名空间里的
+ * 全部对象（含历史版本）。
+ *
+ * 实测：Service 锚点（默认深度 4）把命名空间全部 12 个 ReplicaSet 都画了出来（含 10 个
+ * 历史版本），其中一个的位置在第 4 跳（Deployment 的下一层）；同一命名空间的 Deployment
+ * 锚点却只画 1 个。原版自身不自洽，这里按实测逐 kind 记账，不追求形式统一。
+ */
+export const WHOLESALE_BY_KIND: Record<string, string[]> = {
+  Service: ['replicasets'],
+};
 
 /**
  * 某对象「向下」选 Pod 用的 selector（原版向下只走 selector，**不按 ownerUid 枚举子对象**）。
@@ -210,23 +223,12 @@ export async function collectRelationPool(
   const pool = new Map<string, any>();
   const fetched = new Set<string>();
   const failed: string[] = [];
-  /**
-   * 锚点 kind 允许出现的资源（原版 `gt(kind)` 的第一个作用：**过滤展示面**）。
-   *
-   * 证据：原版 Service 锚点（默认深度 4）的 15 个节点里没有 ServiceAccount / PVC，
-   * 因为 `gt('Service')` 就不含这两类；而 Pod 锚点有它们。所以 source 表既是取数表，
-   * 也是「哪些 kind 允许进图」的白名单。
-   */
-  const allowed = new Set(sourceOrderFor(anchor.kind, anchor.resource));
-
   const keyOf = (resource: string, namespace: string, name: string) =>
     `${resource}/${namespace}/${name}`;
 
-  const remember = (wrapper: any, resource: string, force = false) => {
+  const remember = (wrapper: any) => {
     const uid = wrapper?.data?.metadata?.uid ?? wrapper?.id;
     if (!uid || pool.has(uid)) return false;
-    // 白名单外的资源不进池（锚点自己强制保留）。
-    if (!allowed.has(resource) && !force) return false;
     pool.set(uid, wrapper);
     return true;
   };
@@ -283,7 +285,7 @@ export async function collectRelationPool(
     anchor.name,
     anchor.namespace,
   );
-  for (const seed of seeds) remember(seed, anchor.resource, true);
+  for (const seed of seeds) remember(seed);
 
   // ② 逐跳按引用展开：ownerReferences + 配置/存储/SA 的名字引用
   let frontier = seeds;
@@ -309,7 +311,6 @@ export async function collectRelationPool(
         })),
       ];
       // Service 的 EndpointSlice 与其同名（规则里就是这么比的）。
-      // ⚠️ 不取 Endpoints：原版 gt(Service) 没有 endpoints，实测图上也只有 EndpointSlice。
       if (object?.kind === 'Service') {
         wanted.push({
           name: object.metadata?.name ?? '',
@@ -317,24 +318,22 @@ export async function collectRelationPool(
         });
       }
       for (const item of wanted) {
-        if (!item.name || !allowed.has(item.resource)) continue;
+        if (!item.name) continue;
         for (const hit of await fetchByName(
           item.resource,
           item.name,
           anchor.namespace,
         )) {
-          if (remember(hit, item.resource)) next.push(hit);
+          if (remember(hit)) next.push(hit);
         }
       }
 
       // 子对象：只按 selector 列举 Pod（Service / NetworkPolicy / 工作负载各自的选择器）。
-      // 不按 ownerUid 向下枚举 —— 原版不做，那会把历史 ReplicaSet 全拉进图。
-      const podSelector = allowed.has('pods')
-        ? podSelectorOf(object)
-        : undefined;
+      // 不按 ownerUid 向下枚举 —— 原版不做，那会把 anchor 下所有子对象都拉进图。
+      const podSelector = podSelectorOf(object);
       if (podSelector && Object.keys(podSelector).length > 0) {
         for (const hit of await fetchPodsBySelector(podSelector)) {
-          if (remember(hit, 'pods')) next.push(hit);
+          if (remember(hit)) next.push(hit);
         }
       }
     }
@@ -345,7 +344,7 @@ export async function collectRelationPool(
   // ③ 反向候补：列举一次，是否进图交给 BFS（没有边的候补不会出现）
   for (const resource of REVERSE_RESOURCES) {
     const apiVersion = RESOURCE_API_VERSION[resource];
-    if (!apiVersion || !allowed.has(resource)) continue;
+    if (!apiVersion) continue;
     try {
       const list = await fetchDirect({
         apiVersion,
@@ -353,7 +352,41 @@ export async function collectRelationPool(
         namespace: anchor.namespace || undefined,
         resource,
       });
-      for (const wrapper of list) remember(wrapper, resource);
+      for (const wrapper of list) remember(wrapper);
+    } catch {
+      if (!failed.includes(resource)) failed.push(resource);
+    }
+  }
+
+  // ④ 整列补齐：某些锚点 kind 原版会把「池内已有对象的全部子对象」整列补进来 ——
+  //    Service 锚点因此会画出同一 Deployment 的历史 ReplicaSet（实测 11 个）。
+  //    ★ 必须按 ownerReference 归属过滤：不加过滤会把命名空间里**别的** Deployment 的
+  //      历史 RS 也拉进来，图从 18 个节点涨到 25 个（实测踩过）。
+  for (const resource of WHOLESALE_BY_KIND[anchor.kind] ?? []) {
+    const apiVersion = RESOURCE_API_VERSION[resource];
+    if (!apiVersion) continue;
+    const ownerUids = new Set<string>();
+    for (const wrapper of pool.values()) {
+      const uid = (wrapper?.data ?? wrapper)?.metadata?.uid;
+      if (uid) ownerUids.add(uid);
+    }
+    if (ownerUids.size === 0) continue;
+    try {
+      const list = await fetchDirect({
+        apiVersion,
+        clusterId: anchor.clusterId,
+        namespace: anchor.namespace || undefined,
+        resource,
+      });
+      for (const wrapper of list) {
+        const refs =
+          (wrapper?.data ?? wrapper)?.metadata?.ownerReferences ?? [];
+        if (
+          refs.some((ref: { uid?: string }) => ownerUids.has(ref.uid ?? ''))
+        ) {
+          remember(wrapper);
+        }
+      }
     } catch {
       if (!failed.includes(resource)) failed.push(resource);
     }
