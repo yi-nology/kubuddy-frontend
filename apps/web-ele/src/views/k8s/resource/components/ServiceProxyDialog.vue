@@ -38,6 +38,8 @@ const props = defineProps<{
    * 例：'/grafana/login'。
    */
   initialPath?: string;
+  /** 打开时预选的端口（行级「访问」按所选端口直达）。 */
+  initialPort?: number;
   modelValue: boolean;
   name: string;
   namespace: string;
@@ -96,7 +98,7 @@ async function loadPorts() {
     }/${encodeURIComponent(props.name)}`;
     const obj = await k8sGetPath(props.clusterId, path);
     ports.value = extractPorts(obj);
-    port.value = ports.value[0]?.value ?? null;
+    port.value = props.initialPort ?? ports.value[0]?.value ?? null;
   } catch (error_: any) {
     error.value = error_?.message ?? '读取端口失败';
   } finally {

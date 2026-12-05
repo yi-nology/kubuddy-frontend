@@ -64,6 +64,8 @@ const verbText: Record<string, string> = {
 };
 const scopeText: Record<string, string> = {
   cluster: '集群',
+  // 后端 scopeType 仍是上游口径 `kuboard`（品牌差异，展示处归一为 KuBuddy）
+  kuboard: 'KuBuddy',
   kubuddy: 'KuBuddy',
   namespace: '名称空间',
 };
@@ -71,8 +73,9 @@ const scopeText: Record<string, string> = {
 const dash = (v: any) =>
   v === undefined || v === null || v === '' ? '--' : String(v);
 
+/** 原版「发起时间」带时区偏移（实测 `2026-12-04 20:16:58+00:00`）⇒ 用 Z 输出 +00:00。 */
 const dateTime = (v?: string) =>
-  v ? dayjs(v).format('YYYY-MM-DD HH:mm:ss') : '--';
+  v ? dayjs(v).format('YYYY-MM-DD HH:mm:ssZ') : '--';
 
 /** 状态码色阶（上游：<200 primary、200–299 success、300–399 warning、其余 danger）。 */
 function statusType(
@@ -102,9 +105,17 @@ function toRow(e: AuditEvent) {
         : `${spec.duration}ms`,
     instance: dash(spec.instance),
     namespace: dash(spec.namespace),
+    // ⚠️ 「操作人」「操作对象」在原版里**不是数据列，而是分组表头**（实测原版 thead：
+    //    操作人 colspan=3 → 用户 ID/用户名/客户端 IP；
+    //    操作对象 colspan=6 → 作用域/集群/名称空间/资源分组/资源类型/ID/名称；
+    //    操作 colspan=3 → 操作/状态码/耗时）。所以这里不再有 operator/target 两个字段。
+    clientKind: spec.clientKind ?? '',
+    clientName: dash(spec.clientName),
+    clientVersion: spec.clientVersion ?? '',
     remoteIp: dash(spec.remoteIp),
     reqTime: dateTime(spec.reqTime),
-    requestId: dash(spec.requestId),
+    // 原版「请求编号」列虽然 prop 是 spec.requestId，但 render 用的是 metadata.uid
+    requestId: dash(e?.metadata?.uid),
     resourceGroup: spec.apiGroup === '' ? 'api' : dash(spec.apiGroup),
     resourceType: dash(spec.resource),
     scope: scopeText[spec.scopeType ?? ''] ?? dash(spec.scopeType),
@@ -315,35 +326,64 @@ onMounted(load);
       empty-text="暂无审计事件"
       @row-click="onEventRowClick"
     >
-      <el-table-column label="发起时间" prop="reqTime" width="180" />
-      <el-table-column label="用户名" prop="userName" width="120" />
-      <el-table-column label="用户 ID" prop="userId" width="140" />
-      <el-table-column label="客户端 IP" prop="remoteIp" width="130" />
-      <el-table-column label="作用域" prop="scope" width="100" />
-      <el-table-column label="集群" prop="cluster" width="140" />
-      <el-table-column label="名称空间" prop="namespace" width="130" />
-      <el-table-column label="资源分组" prop="resourceGroup" width="130" />
-      <el-table-column label="资源类型" prop="resourceType" width="130" />
-      <el-table-column label="ID/名称" prop="instance" width="150" />
-      <el-table-column label="操作" prop="verb" width="80" />
-      <el-table-column label="状态码" width="90">
+      <!--
+        表头结构逐字对齐原版（实测原版 /audit/event 的 thead 两行）：
+          第一行：客户端(1,rowspan2) 请求编号(1,rowspan2) 操作人(colspan3)
+                  操作对象(colspan6) 操作(colspan3) 发起时间(1,rowspan2)
+          第二行：用户 ID 用户名 客户端 IP | 作用域 集群 名称空间 资源分组 资源类型 ID/名称 |
+                  操作 状态码 耗时
+        ⚠️ 必须用 el-table-column 嵌套表达分组，否则表头少两行合并、列名对不上。
+      -->
+      <el-table-column label="客户端" prop="client" width="120">
         <template #default="{ row }">
           <el-tag
-            v-if="row.status !== undefined && row.status !== null"
-            :type="statusType(row.status)"
-            effect="dark"
+            v-if="row.clientKind === 'mcp'"
+            effect="light"
             round
-            size="small"
+            type="success"
           >
-            {{ row.status }}
+            {{ row.clientName || '?' }}/{{ row.clientVersion || '?' }}
           </el-tag>
-          <span v-else>--</span>
+          <span v-else>{{ row.clientName || '--' }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="耗时" prop="duration" width="90" />
-      <el-table-column label="请求编号" prop="requestId" width="140" />
-      <el-table-column label="事件 ID" prop="uid" width="140" />
-      <el-table-column label="客户端" prop="client" width="110" />
+      <el-table-column label="请求编号" width="120">
+        <template #default="{ row }">
+          <el-tag effect="light" type="primary">{{ row.requestId }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="操作人">
+        <el-table-column label="用户 ID" prop="userId" width="100" />
+        <el-table-column label="用户名" prop="userName" min-width="110" />
+        <el-table-column label="客户端 IP" prop="remoteIp" width="120" />
+      </el-table-column>
+      <el-table-column label="操作对象">
+        <el-table-column label="作用域" prop="scope" width="90" />
+        <el-table-column label="集群" prop="cluster" min-width="140" />
+        <el-table-column label="名称空间" prop="namespace" width="130" />
+        <el-table-column label="资源分组" prop="resourceGroup" min-width="140" />
+        <el-table-column label="资源类型" prop="resourceType" min-width="130" />
+        <el-table-column label="ID/名称" prop="instance" min-width="150" />
+      </el-table-column>
+      <el-table-column label="操作">
+        <el-table-column label="操作" prop="verb" width="90" />
+        <el-table-column label="状态码" width="90">
+          <template #default="{ row }">
+            <el-tag
+              v-if="row.status !== undefined && row.status !== null"
+              :type="statusType(row.status)"
+              effect="dark"
+              round
+              size="small"
+            >
+              {{ row.status }}
+            </el-tag>
+            <span v-else>--</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="耗时" prop="duration" width="90" />
+      </el-table-column>
+      <el-table-column label="发起时间" prop="reqTime" width="200" />
     </el-table>
 
     <!-- 按会话 -->

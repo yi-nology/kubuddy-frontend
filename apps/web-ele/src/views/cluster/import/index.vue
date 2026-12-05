@@ -29,7 +29,6 @@ import {
   k8sPostPath,
   k8sPutPath,
 } from '#/api/core/k8s';
-import { useClusterStore } from '#/store/cluster';
 import {
   collectionPath,
   isWorkload,
@@ -56,7 +55,6 @@ interface ApplyResult {
 /** 导入操作类型（原版每个对象一列 apply / create / delete）。 */
 type ImportOp = 'apply' | 'create' | 'delete';
 
-const clusterStore = useClusterStore();
 
 /** 原始 YAML 对象（非响应式，避免 structuredClone 拿到 Proxy）。 */
 const rawStore = new Map<string, any>();
@@ -64,10 +62,19 @@ const rawStore = new Map<string, any>();
 const step = ref(1);
 const clusters = ref<any[]>([]);
 const clusterId = ref('');
-const namespace = ref('default');
+// 原版初始为未选中（下拉文案「请选择」）
+const namespace = ref('');
 const namespaces = ref<string[]>([]);
 
 const importDocs = ref<K8sDoc[]>([]);
+/** 按 kind 汇总已解析对象（原版步骤 1 用 el-badge + el-tag 展示，不是表格）。 */
+const docsByKind = computed(() => {
+  const acc: Record<string, K8sDoc[]> = {};
+  for (const doc of importDocs.value) {
+    (acc[doc.kind] ??= []).push(doc);
+  }
+  return acc;
+});
 const deleteDocs = ref<K8sDoc[]>([]);
 const importKeys = ref<string[]>([]);
 const deleteKeys = ref<string[]>([]);
@@ -510,48 +517,83 @@ function prev() {
 }
 
 onMounted(async () => {
+  // ⚠️ 原版**不预选**集群/名称空间（实测下拉框文案是「请选择」）⇒ 这里只把集群列表拉好，
+  //    选中交给用户。
   try {
     const res: any = await listClusters({ pageNum: 1, pageSize: 100 });
     clusters.value = unwrapList(res);
-    if (clusters.value.length > 0) {
-      clusterId.value = clusters.value[0]?.metadata?.uid ?? '';
-      await loadNamespaces();
-    }
   } catch {
     clusters.value = [];
   }
-  const current = await clusterStore.ensureClusterId();
-  if (current) clusterId.value = current;
 });
 </script>
 
 <template>
-  <div v-loading="applying" class="page">
-    <div class="actions">
-      <el-button :disabled="step <= 1" @click="prev">上一步</el-button>
-      <el-button v-if="step < STEP_TITLES.length" type="primary" @click="next">
-        下一步
-      </el-button>
-      <el-button
-        v-if="step === STEP_TITLES.length"
-        type="primary"
-        :loading="applying"
-        @click="applyAll"
-      >
-        确 定
-      </el-button>
+  <!--
+    页头与页内容按原版运行时 DOM 还原（实测原版 /cluster/import）：
+      .width-full.kb-page
+      ├─ .kb-page__title-row.width-full.flx-justify-between
+      │   ├─ div[flex] > i.el-icon.kb-page-title-icon（下载图标） + span.kb-page__title「导入 K8S 对象」
+      │   ├─ .kb-page__pre-buttons > span.el-tag--primary.is-round（当前全局操作 apply/create/delete）
+      │   └─ .kb-page__buttons > .el-button-group.kb-page__buttons（上一步 / 下一步｜确 定）
+      └─ .kb-page__content[gap 12px]
+          ├─ div.card（步骤条；原版 .el-step 同时渲染 __title 与 __description，文案相同）
+          └─ .kb-page-main.card.height-full（步骤主体）
+  -->
+  <div v-loading="applying" class="width-full kb-page">
+    <div class="kb-page__title-row width-full flx-justify-between">
+      <div class="kb-page__title-left">
+        <i class="el-icon kb-page-title-icon">
+          <svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+            <path
+              d="M160 832h704a32 32 0 1 1 0 64H160a32 32 0 1 1 0-64m384-253.696 236.288-236.352 45.248 45.248L508.8 704 192 387.2l45.248-45.248L480 584.704V128h64z"
+              fill="currentColor"
+            ></path>
+          </svg>
+        </i>
+        <span class="kb-page__title">导入 K8S 对象</span>
+      </div>
+      <div class="kb-page__pre-buttons">
+        <span class="el-tag el-tag--primary is-round">
+          <span class="el-tag__content">{{ globalOp }}</span>
+        </span>
+      </div>
+      <div class="kb-page__buttons">
+        <div class="el-button-group kb-page__buttons">
+          <el-button :disabled="step <= 1" @click="prev">上一步</el-button>
+          <el-button
+            v-if="step < STEP_TITLES.length"
+            type="primary"
+            @click="next"
+          >
+            下一步
+          </el-button>
+          <el-button v-else :loading="applying" type="primary" @click="applyAll">
+            确 定
+          </el-button>
+        </div>
+      </div>
     </div>
 
-    <el-steps :active="step" align-center class="mb-4" finish-status="success">
-      <el-step v-for="t in STEP_TITLES" :key="t" :title="t" />
-    </el-steps>
+    <div class="kb-page__content">
+      <div class="card kb-steps-card">
+        <!-- ⚠️ 本仓库 EP 的 el-steps：active 是**0 基**（实现里比较 active > index），
+             原版传 0 时首步 is-process ⇒ 这里传 step - 1（step 本身是 1 基） -->
+        <el-steps :active="step - 1" align-center finish-status="success">
+          <el-step
+            v-for="(t, i) in STEP_TITLES"
+            :key="t"
+            :description="i === STEP_TITLES.length - 1 ? '' : t"
+            :title="t"
+          />
+        </el-steps>
+      </div>
 
-    <!-- 步骤 1：选择导入文件 -->
-    <el-card v-if="step === 1" shadow="never">
-      <template #header>选择导入文件</template>
-
-      <div class="section-title">确定目标名称空间</div>
-      <el-form inline>
+      <div class="kb-page-main card height-full">
+        <!-- 步骤 1：选择导入文件 -->
+        <div v-if="step === 1" class="kb-step-body">
+          <div class="kb-title">确定目标名称空间</div>
+      <el-form label-width="120px">
         <el-form-item label="集群">
           <el-select
             v-model="clusterId"
@@ -568,111 +610,122 @@ onMounted(async () => {
           </el-select>
         </el-form-item>
         <el-form-item label="名称空间">
-          <el-select v-model="namespace" class="w-64" placeholder="请选择">
-            <el-option
-              v-for="ns in namespaces"
-              :key="ns"
-              :label="ns"
-              :value="ns"
-            />
-          </el-select>
+          <div class="ns-row">
+            <el-select
+              v-model="namespace"
+              class="full-width"
+              placeholder="请选择"
+            >
+              <el-option
+                v-for="ns in namespaces"
+                :key="ns"
+                :label="ns"
+                :value="ns"
+              />
+            </el-select>
+          </div>
         </el-form-item>
       </el-form>
 
-      <el-form inline>
+      <!-- 操作：原版是 .kb-title + el-form-item(label=操作) 双层文案 + el-radio-button 组 -->
+      <div class="kb-title">操作</div>
+      <el-form label-width="120px">
         <el-form-item label="操作">
           <el-radio-group
             :model-value="globalOp"
-            size="small"
             @update:model-value="(v: ImportOp) => applyOpToAll(v)"
           >
-            <el-radio value="apply">apply</el-radio>
-            <el-radio value="create">create</el-radio>
-            <el-radio value="delete">delete</el-radio>
+            <el-radio-button value="apply">apply</el-radio-button>
+            <el-radio-button value="create">create</el-radio-button>
+            <el-radio-button value="delete">delete</el-radio-button>
           </el-radio-group>
         </el-form-item>
       </el-form>
 
-      <el-table :data="importDocs" size="small">
-        <el-table-column label="类型" prop="kind" width="160" />
-        <el-table-column label="名称" prop="name" />
-        <el-table-column label="名称空间" prop="namespace" width="140" />
-        <el-table-column label="操作" width="260">
-          <template #default="{ row }">
-            <el-radio-group
-              :model-value="opOf(row)"
-              size="small"
-              @update:model-value="(v: ImportOp) => setOp(row, v)"
-            >
-              <el-radio value="apply">apply</el-radio>
-              <el-radio value="create">create</el-radio>
-              <el-radio value="delete">delete</el-radio>
-            </el-radio-group>
-          </template>
-        </el-table-column>
-      </el-table>
-
-      <el-empty
-        v-if="!hasIngressDoc"
-        class="mt-4"
-        description="没有应用路由需要导入"
-      />
-
+      <div class="kb-title">上传文件</div>
       <el-upload
-        class="mt-4"
         drag
         accept=".yaml,.yml"
         :auto-upload="false"
         :show-file-list="false"
         :on-change="onImportFile"
       >
-        <el-button type="primary">上传文件</el-button>
-        <div class="el-upload__text">将文件拖到此处，或点击上传</div>
+        <i class="el-icon-upload"></i>
+        <div class="el-upload__text">将文件拖到此处，或<em>点击上传</em></div>
       </el-upload>
 
-      <div class="mt-4">准备导入：</div>
-      <div>依赖镜像：</div>
-      <el-checkbox v-model="replaceTag">替换镜像标签</el-checkbox>
-      <el-input
-        v-model="privateRegistry"
-        class="mt-2 w-64"
-        placeholder="私有镜像仓库"
-      />
-      <div class="hint">如果您正在导入自己导出的 YAML 文件，请忽略此参数</div>
-      <div class="hint">
-        如果您正在内网环境安装 KuBuddy 套件，您极有可能需要替换镜像标签
+      <!-- 原版：选完文件后按 kind 汇总成 el-badge + el-tag（不是表格） -->
+      <div style="margin-top: 10px">
+        <div v-if="globalOp === 'delete'" class="kb-title">准备删除：</div>
+        <div v-else class="kb-title">准备导入：</div>
+        <span
+          v-for="(list, kind) in docsByKind"
+          :key="kind"
+          class="kind-badge"
+        >
+          <el-badge :value="list.length">
+            <el-tag effect="light" size="large" type="primary">
+              {{ kind }}
+            </el-tag>
+          </el-badge>
+        </span>
+        <div
+          v-if="importDocs.length > 0 && !hasIngressDoc"
+          class="hint"
+        >
+          没有应用路由需要导入
+        </div>
       </div>
 
-      <el-divider>删除对象</el-divider>
-      <el-upload
-        accept=".yaml,.yml"
-        :auto-upload="false"
-        :show-file-list="false"
-        :on-change="onDeleteFile"
-      >
-        <el-button type="danger">选择删除文件</el-button>
-      </el-upload>
-      <el-table
-        v-if="deleteDocs.length > 0"
-        class="mt-4"
-        :data="deleteDocs"
-        size="small"
-      >
-        <el-table-column label="类型" prop="kind" width="160" />
-        <el-table-column label="名称" prop="name" />
-        <el-table-column label="名称空间" prop="namespace" width="140" />
-        <el-table-column label="操作" width="140">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="toggleDelete(row)">
-              选择删除对象
-            </el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-    </el-card>
+      <template v-if="globalOp !== 'delete'">
+        <el-divider />
+        <div class="kb-title mb10">依赖镜像：</div>
+        <div class="mb10">
+          替换镜像标签
+          <el-switch v-model="replaceTag" style="margin-left: 10px" />
+        </div>
+        <el-alert v-if="!replaceTag" :closable="false" title="私有镜像仓库">
+          <el-input v-model="privateRegistry" class="mb10" />
+          <li>如果您正在导入自己导出的 YAML 文件，请忽略此参数</li>
+          <li>
+            如果您正在内网环境安装 KuBuddy 套件，您极有可能需要 替换镜像标签
+          </li>
+        </el-alert>
+      </template>
 
-    <!-- 步骤 2：选择导入对象 -->
-    <el-card v-else-if="step === 2" shadow="never">
+      <!-- 删除对象：原版走 method=delete 分支（整套步骤标题都不同），这里按其语义只在操作=delete 时出现 -->
+      <template v-if="globalOp === 'delete'">
+        <el-divider>删除对象</el-divider>
+        <el-upload
+          accept=".yaml,.yml"
+          :auto-upload="false"
+          :show-file-list="false"
+          :on-change="onDeleteFile"
+        >
+          <el-button type="danger">选择删除文件</el-button>
+        </el-upload>
+        <el-table
+          v-if="deleteDocs.length > 0"
+          class="mt-4"
+          :data="deleteDocs"
+          size="small"
+        >
+          <el-table-column label="类型" prop="kind" width="160" />
+          <el-table-column label="名称" prop="name" />
+          <el-table-column label="名称空间" prop="namespace" width="140" />
+          <el-table-column label="操作" width="140">
+            <template #default="{ row }">
+              <el-button link type="primary" @click="toggleDelete(row)">
+                选择删除对象
+              </el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </template>
+        </div>
+
+        <!-- 步骤 2：选择导入对象 -->
+        <el-card v-else-if="step === 2" shadow="never">
       <template #header>选择导入对象</template>
       <el-table
         :data="importDocs"
@@ -915,19 +968,107 @@ onMounted(async () => {
       >
         已成功导入了应用程序，请检查其运行情况
       </el-alert>
-    </el-card>
+        </el-card>
+      </div>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.page {
-  padding: 12px;
+/* 页头/页内容（原版 .kb-page 结构，度量取自原版运行时实测） */
+.kb-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 0 12px;
 }
 
-.actions {
+.kb-page__title-row {
   display: flex;
+  align-items: center;
+  padding: 12px 0;
+}
+
+.flx-justify-between {
+  justify-content: space-between;
+}
+
+.kb-page__title-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.kb-page-title-icon {
+  font-size: 16px;
+  color: var(--el-text-color-regular);
+}
+
+.kb-page__title {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--el-color-primary);
+}
+
+.kb-page__pre-buttons {
+  display: flex;
+  align-items: center;
   gap: 8px;
-  margin-bottom: 12px;
+  margin-left: auto;
+  margin-right: 12px;
+}
+
+.kb-page__buttons {
+  display: flex;
+  align-items: center;
+}
+
+.kb-page__content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+
+.kb-steps-card {
+  padding: 16px 12px;
+}
+
+.kb-page-main {
+  padding: 12px;
+  overflow: auto;
+}
+
+.kb-step-body {
+  min-height: 200px;
+}
+
+.kb-title {
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.ns-row {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+}
+
+.full-width {
+  width: 100%;
+}
+
+.mb10 {
+  margin-bottom: 10px;
+}
+
+.kind-badge {
+  display: inline-block;
+  margin-right: 20px;
+  margin-bottom: 20px;
 }
 
 .hint {

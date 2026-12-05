@@ -54,6 +54,7 @@ import { useClusterStore } from '#/store/cluster';
 import IngressClassForm from './components/IngressClassForm.vue';
 import MatchLabelsDialog from './components/MatchLabelsDialog.vue';
 import NodeSelectionDialog from './components/NodeSelectionDialog.vue';
+import WorkloadCreateForm from './components/WorkloadCreateForm.vue';
 import {
   fullApiVersion,
   resolveKindInfo,
@@ -109,6 +110,26 @@ const podNodeSelector = ref<Record<string, string>>({});
  * 族 A（/k8s/api/{resource}/create）没有 clusterId ⇒ 取集群选择器当前值。
  */
 const info = computed(() => {
+  const query = route.query;
+  const qResource = typeof query.resource === 'string' ? query.resource : '';
+  const qCluster = typeof query.clusterId === 'string' ? query.clusterId : '';
+  const qNamespace = typeof query.namespace === 'string' ? query.namespace : '';
+  const qGroup = typeof query.apiGroup === 'string' ? query.apiGroup : '';
+  const qApiVersion =
+    typeof query.apiVersion === 'string' ? query.apiVersion : '';
+
+  // 唯一入口：/k8s/resource/create?apiGroup=&apiVersion=&clusterId=&namespace=&resource=
+  // （「新增」弹窗选「从表单创建」时跳这里；上下文全在 query 上）
+  if (qResource) {
+    return {
+      apiGroup: qGroup,
+      clusterId: qCluster || clusterStore.currentId,
+      namespace: qNamespace,
+      resource: qResource,
+      version: versionOnly(qApiVersion) || 'v1',
+    };
+  }
+
   const ctx = resolveResourceContext(route);
   return {
     apiGroup: ctx.apiGroup,
@@ -121,6 +142,15 @@ const info = computed(() => {
 
 /** 是否 IngressClass（唯一有专用表单的资源）。 */
 const isIngressClass = computed(() => info.value.resource === 'ingressclasses');
+
+/**
+ * 是否工作负载「从表单创建」向导。
+ *
+ * 原版的「从表单创建」对每个资源都有专用表单页；本仓先落地 deployments
+ * （唯一逐项取证过的 kind，见 components/WorkloadCreateForm.vue 头注释），
+ * 其余 kind 仍走通用 YAML 创建页（差额登记在报告 §5.1）。
+ */
+const workloadFormEnabled = computed(() => info.value.resource === 'deployments');
 
 /** 有效 apiVersion 全形态（'apps/v1' / 'v1'）：优先后端 preferredVersion。 */
 const effectiveApiVersion = computed(() =>
@@ -368,7 +398,8 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="resource-create">
+  <WorkloadCreateForm v-if="workloadFormEnabled" :info="info" />
+  <div v-else class="resource-create">
     <el-alert
       v-if="unavailable"
       :closable="false"

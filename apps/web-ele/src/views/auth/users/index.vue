@@ -63,11 +63,7 @@ const columns: AuthColumn[] = [
   { field: 'email', title: '邮箱', width: 200 },
   { field: 'status', title: '用户状态', width: 120 },
   { field: 'mfa', title: 'MFA', width: 100 },
-  { field: 'expiryDate', title: '失效日期', width: 180 },
-  { field: 'lastLoginTime', title: '最近登录时间', width: 180 },
-  { field: 'passwordTryTime', title: '密码尝试时间', width: 180 },
-  { field: 'passwordTryCount', title: '尝试次数', width: 110 },
-  { field: 'passwordExpiryDate', title: '密码失效日期', width: 180 },
+  // 原版列表到 MFA 就结束（失效日期 / 最近登录 / 密码尝试等只在编辑抽屉里）
   { field: 'createdAt', title: '创建时间', width: 180 },
 ];
 

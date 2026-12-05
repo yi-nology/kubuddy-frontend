@@ -28,166 +28,161 @@ export const DEFAULT_COLUMNS: ResourceColumn[] = [
 export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
   clusterrolebindings: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'roleRef', title: '角色引用', width: 220 },
-    { field: 'subjects', title: '主体', width: 240 },
+    { field: 'roleRef', title: '绑定角色', width: 220 },
+    { field: 'subjectCount', title: '主体数', width: 100 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   clusterroles: [
     { field: 'name', title: '名称', width: 240 },
     { field: 'ruleCount', title: '规则数', width: 110 },
-    { field: 'labels', title: '标签', width: 200 },
-    { field: 'annotations', title: '注解', width: 200 },
+    { field: 'roleScope', title: '权限范围', width: 120 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   configmaps: [
     { field: 'name', title: '名称', width: 240 },
+    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'immutable', title: '不可修改', width: 100 },
     { field: 'dataCount', title: '数据条目', width: 120 },
+    { field: 'binaryCount', title: '二进制', width: 100 },
+    { field: 'sizeText', title: '大小', width: 120 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   cronjobs: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'schedule', title: '调度', width: 180 },
-    { field: 'suspend', title: '挂起', width: 100 },
-    { field: 'active', title: '活动', width: 100 },
+    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'phase', title: '状态', width: 120 },
+    { field: 'schedule', title: '调度计划', width: 180 },
+    { field: 'active', title: '活跃任务', width: 100 },
     { field: 'lastScheduleTime', title: '上次调度', width: 180 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   csidrivers: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'attachRequired', title: '需要挂载', width: 120 },
-    { field: 'podInfoOnMount', title: '挂载 Pod 信息', width: 140 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   csinodes: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'driver', title: '驱动', width: 200 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   csistoragecapacities: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'storageCapacity', title: '容量', width: 140 },
+    { field: 'namespace', title: '名称空间', width: 160 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   customresourcedefinitions: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'group', title: '组', width: 240 },
-    { field: 'versions', title: '版本', width: 200 },
-    { field: 'scope', title: '范围', width: 120 },
+    { field: 'statusText', title: '状态', width: 120 },
+    { field: 'group', title: 'API 组', width: 220 },
+    { field: 'kind', title: 'Kind', width: 200 },
+    { field: 'scope', title: '作用范围', width: 120 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   daemonsets: [
     { field: 'name', title: '名称', width: 240 },
     { field: 'namespace', title: '名称空间', width: 160 },
-    { field: 'desiredNumberScheduled', title: '计划调度数', width: 120 },
-    { field: 'numberReady', title: '就绪数', width: 100 },
-    { field: 'createdAt', title: '创建时间', width: 200 },
+    { field: 'ready', slots: { default: 'ready' }, title: '就绪', width: 100 },
+    { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   deployments: [
     { field: 'name', title: '名称', width: 240 },
     { field: 'namespace', title: '名称空间', width: 160 },
-    {
-      field: 'ready',
-      slots: { default: 'ready' },
-      title: '就绪',
-      width: 100,
-    },
-    { field: 'createdAt', title: '创建时间', width: 200 },
+    { field: 'ready', slots: { default: 'ready' }, title: '就绪', width: 100 },
+    { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   endpointslices: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'addressType', title: '地址类型', width: 140 },
-    { field: 'endpointCount', title: '端点数', width: 120 },
+    { field: 'namespace', title: '名称空间', width: 160 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   events: [
     { field: 'name', title: '名称', width: 220 },
     { field: 'namespace', title: '名称空间', width: 160 },
     { field: 'type', title: '类型', width: 110 },
+    { field: 'involvedObject', title: '关联对象', width: 200 },
     { field: 'reason', title: '原因', width: 160 },
     { field: 'count', title: '次数', width: 90 },
     { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'aliveText', title: '存活状态', width: 120 },
+    { field: 'expireTime', title: '失效时间', width: 180 },
   ],
   flowschemas: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'matchingPrecedence', title: '匹配优先级', width: 140 },
-    {
-      field: 'priorityLevelConfiguration',
-      title: '优先级级别配置',
-      width: 200,
-    },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   gatewayclasses: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'controllerName', title: '控制器名称', width: 220 },
+    { field: 'controllerName', title: '控制器', width: 220 },
     { field: 'description', title: '描述', width: 240 },
-    { field: 'parametersRef', title: '参数引用', width: 200 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   gateways: [
     { field: 'name', title: '名称', width: 240 },
+    { field: 'namespace', title: '名称空间', width: 160 },
     { field: 'gatewayClassName', title: '网关类', width: 200 },
+    { field: 'listenerCount', title: '监听器', width: 120 },
     { field: 'addresses', title: '地址', width: 220 },
-    { field: 'listeners', title: '监听器', width: 140 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   grpcroutes: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'parentRefs', title: '父级', width: 220 },
-    { field: 'rules', title: '规则数', width: 110 },
+    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'hostnames', title: '主机名', width: 200 },
+    { field: 'parentRefs', title: '父引用', width: 200 },
+    { field: 'rules', title: '规则数', width: 100 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   horizontalpodautoscalers: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'targetRef', title: '目标', width: 220 },
-    { field: 'minReplicas', title: '最小副本', width: 120 },
-    { field: 'maxReplicas', title: '最大副本', width: 120 },
-    { field: 'currentReplicas', title: '当前副本', width: 120 },
+    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'statusText', title: '状态', width: 120 },
+    { field: 'reference', title: 'Reference', width: 200 },
+    { field: 'replicasText', title: '副本', width: 110 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   httproutes: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'hostnames', title: '主机名', width: 240 },
-    { field: 'parentRefs', title: '父级', width: 220 },
-    { field: 'rules', title: '规则数', width: 110 },
+    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'hostnames', title: '主机名', width: 200 },
+    { field: 'parentRefs', title: '父引用', width: 200 },
+    { field: 'rules', title: '规则数', width: 100 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   ingressclasses: [
     { field: 'name', title: '名称', width: 240 },
+    { field: 'isDefault', title: '默认类', width: 120 },
     { field: 'controller', title: '控制器', width: 220 },
-    { field: 'isDefault', title: '默认 IngressClass', width: 170 },
-    { field: 'parameters', title: '参数', width: 200 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   ingresses: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'className', title: '类', width: 160 },
-    { field: 'hosts', title: '主机', width: 240 },
-    { field: 'rules', title: '规则数', width: 110 },
+    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'addresses', title: '入口地址', width: 200 },
+    { field: 'pathsText', title: '路径 → 后端', width: 260 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   jobs: [
     { field: 'name', title: '名称', width: 240 },
+    { field: 'namespace', title: '名称空间', width: 160 },
     { field: 'phase', title: '状态', width: 120 },
-    { field: 'succeeded', title: '已完成', width: 110 },
-    { field: 'active', title: '运行中', width: 110 },
-    { field: 'duration', title: '持续时间', width: 130 },
+    { field: 'succeeded', title: '完成', width: 100 },
+    { field: 'duration', title: '时长', width: 120 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   leases: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'holderIdentity', title: '持有者', width: 220 },
-    { field: 'leaseDuration', title: '租期', width: 120 },
+    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'holderIdentity', title: 'HolderIdentity', width: 220 },
+    { field: 'leaseDuration', title: 'LeaseDuration(s)', width: 150 },
+    { field: 'renewTime', title: 'RenewTime', width: 200 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   limitranges: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'limitCount', title: '限制项', width: 120 },
+    { field: 'namespace', title: '名称空间', width: 160 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   mutatingwebhookconfigurations: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'webhookCount', title: 'Webhook 数', width: 140 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   namespaces: [
@@ -198,53 +193,49 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
   ],
   networkpolicies: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'podSelector', title: 'Pod 选择器', width: 220 },
-    { field: 'policyTypes', title: '策略类型', width: 180 },
+    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'policyTypes', title: '策略类型', width: 160 },
+    { field: 'podSelector', title: '容器组选择器', width: 200 },
+    { field: 'ingressRules', title: '入站规则', width: 110 },
+    { field: 'egressRules', title: '出站规则', width: 110 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   nodes: [
     { field: 'name', title: '名称', width: 200 },
+    { field: 'rolesText', title: '角色', width: 160 },
     { field: 'phase', title: '状态', width: 120 },
     { field: 'unschedulable', title: '调度', width: 100 },
-    { field: 'kubeletVersion', title: '版本', width: 120 },
+    { field: 'kubeletVersion', title: '版本', width: 140 },
     { field: 'internalIP', title: '内部 IP', width: 150 },
-    { field: 'cpu', title: 'CPU 容量', width: 110 },
-    { field: 'memory', title: '内存容量', width: 110 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   persistentvolumeclaims: [
     { field: 'name', title: '名称', width: 240 },
+    { field: 'namespace', title: '名称空间', width: 160 },
     { field: 'phase', title: '状态', width: 120 },
-    { field: 'volumeName', title: '存储卷', width: 200 },
-    { field: 'storageClass', title: '存储类', width: 180 },
-    { field: 'capacity', title: '需求容量', width: 120 },
-    { field: 'accessModes', title: '读写模式', width: 160 },
+    { field: 'storageClass', title: '存储类', width: 160 },
+    { field: 'capacity', title: '容量', width: 120 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   persistentvolumes: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'capacity', title: '容量', width: 120 },
-    { field: 'accessModes', title: '访问模式', width: 160 },
-    { field: 'reclaimPolicy', title: '回收策略', width: 140 },
-    { field: 'storageClass', title: '存储类', width: 180 },
-    { field: 'volumeType', title: '卷类型', width: 160 },
     { field: 'phase', title: '状态', width: 120 },
+    { field: 'capacity', title: '容量', width: 120 },
+    { field: 'storageClass', title: '存储类', width: 160 },
+    { field: 'claimRef', title: '绑定到 PVC', width: 200 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   poddisruptionbudgets: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'minAvailable', title: '最小可用', width: 120 },
-    { field: 'maxUnavailable', title: '允许中断', width: 120 },
-    { field: 'currentHealthy', title: '健康', width: 100 },
-    { field: 'desiredHealthy', title: '期望', width: 100 },
+    { field: 'namespace', title: '名称空间', width: 160 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   pods: [
     { field: 'name', title: '名称', width: 240 },
     { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'ready', slots: { default: 'ready' }, title: '就绪', width: 100 },
     { field: 'phase', title: '状态', width: 120 },
-    { field: 'podIP', title: 'Pod IP', width: 150 },
-    { field: 'nodeName', title: '节点', width: 190 },
+    { field: 'restarts', title: '重启', width: 100 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   podschedulingreadiness: [
@@ -253,155 +244,144 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
   ],
   priorityclasses: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'value', title: '优先级值', width: 120 },
-    { field: 'globalDefault', title: '全局默认', width: 130 },
-    { field: 'preemptionPolicy', title: '抢占策略', width: 140 },
-    { field: 'description', title: '描述', width: 240 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   prioritylevelconfigurations: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'type', title: '类型', width: 140 },
-    { field: 'value', title: '数值', width: 120 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   referencegrants: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'from', title: 'From', width: 200 },
-    { field: 'to', title: 'To', width: 200 },
+    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'from', title: '来源', width: 200 },
+    { field: 'to', title: '目标', width: 200 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   replicasets: [
     { field: 'name', title: '名称', width: 240 },
     { field: 'namespace', title: '名称空间', width: 160 },
-    { field: 'replicas', title: '副本数', width: 100 },
-    { field: 'readyReplicas', title: '就绪副本数', width: 120 },
-    { field: 'createdAt', title: '创建时间', width: 200 },
+    { field: 'ready', slots: { default: 'ready' }, title: '就绪', width: 100 },
+    { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   resourceclaims: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'phase', title: '状态', width: 120 },
+    { field: 'namespace', title: '名称空间', width: 160 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   resourceclaimtemplates: [
     { field: 'name', title: '名称', width: 240 },
+    { field: 'namespace', title: '名称空间', width: 160 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   resourcequotas: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'hardCPU', title: 'CPU 硬限制', width: 140 },
-    { field: 'hardMemory', title: '内存硬限制', width: 140 },
-    { field: 'hardStorage', title: '存储请求', width: 140 },
-    { field: 'hardObjects', title: '对象计数', width: 120 },
+    { field: 'namespace', title: '名称空间', width: 160 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   resourceslices: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'driver', title: '驱动', width: 200 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   rolebindings: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'roleRef', title: '角色引用', width: 220 },
-    { field: 'subjects', title: '主体', width: 240 },
+    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'roleRef', title: '绑定角色', width: 220 },
+    { field: 'subjectCount', title: '主体数', width: 100 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   roles: [
     { field: 'name', title: '名称', width: 240 },
+    { field: 'namespace', title: '名称空间', width: 160 },
     { field: 'ruleCount', title: '规则数', width: 110 },
+    { field: 'roleScope', title: '权限范围', width: 120 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   runtimeclasses: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'handler', title: '处理器', width: 200 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   secrets: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'type', title: '类型', width: 180 },
+    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'type', title: '类型', width: 160 },
+    { field: 'immutable', title: '不可修改', width: 100 },
     { field: 'dataCount', title: '数据条目', width: 120 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   serviceaccounts: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'autoMountToken', title: '自动挂载 SA Token', width: 180 },
-    { field: 'secretCount', title: '引用 Secret', width: 140 },
+    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'secretRefs', title: '引用的 Secret', width: 200 },
+    { field: 'imagePullSecrets', title: '镜像拉取 Secret', width: 180 },
+    { field: 'autoMountToken', title: '自动挂载 Token', width: 160 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   services: [
     { field: 'name', title: '名称', width: 240 },
     { field: 'namespace', title: '名称空间', width: 160 },
     { field: 'serviceType', title: '类型', width: 110 },
-    { field: 'clusterIP', title: 'Cluster IP', width: 150 },
-    { field: 'createdAt', title: '创建时间', width: 200 },
+    { field: 'clusterIP', title: '集群IP', width: 160 },
+    { field: 'portsText', title: '端口', width: 180 },
+    { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   statefulsets: [
     { field: 'name', title: '名称', width: 240 },
     { field: 'namespace', title: '名称空间', width: 160 },
-    { field: 'replicas', title: '副本数', width: 100 },
-    { field: 'readyReplicas', title: '就绪副本数', width: 120 },
-    { field: 'createdAt', title: '创建时间', width: 200 },
+    { field: 'ready', slots: { default: 'ready' }, title: '就绪', width: 100 },
+    { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   storageclasses: [
     { field: 'name', title: '名称', width: 240 },
+    { field: 'defaultClass', title: '默认存储类', width: 120 },
     { field: 'provisioner', title: '制备器', width: 200 },
     { field: 'reclaimPolicy', title: '回收策略', width: 140 },
-    { field: 'bindingMode', title: '绑定模式', width: 140 },
-    { field: 'labels', title: '标签', width: 200 },
-    { field: 'annotations', title: '注解', width: 200 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   tcproutes: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'parentRefs', title: '父级', width: 220 },
-    { field: 'rules', title: '规则数', width: 110 },
+    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'parentRefs', title: '父引用', width: 200 },
+    { field: 'rules', title: '规则数', width: 100 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   tlsroutes: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'parentRefs', title: '父级', width: 220 },
-    { field: 'rules', title: '规则数', width: 110 },
+    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'hostnames', title: '主机名', width: 200 },
+    { field: 'parentRefs', title: '父引用', width: 200 },
+    { field: 'rules', title: '规则数', width: 100 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   udproutes: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'parentRefs', title: '父级', width: 220 },
-    { field: 'rules', title: '规则数', width: 110 },
+    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'parentRefs', title: '父引用', width: 200 },
+    { field: 'rules', title: '规则数', width: 100 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   validatingadmissionpolicies: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'validationActions', title: '校验动作', width: 200 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   validatingadmissionpolicybindings: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'policyName', title: '策略名称', width: 220 },
-    { field: 'validationActions', title: '校验动作', width: 200 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   validatingwebhookconfigurations: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'webhookCount', title: 'Webhook 数', width: 140 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   volumeattachments: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'attacher', title: '挂载者', width: 200 },
-    { field: 'nodeName', title: '节点', width: 200 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   volumesnapshotclasses: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'driver', title: '驱动', width: 200 },
-    { field: 'deletionPolicy', title: '删除策略', width: 140 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   volumesnapshots: [
     { field: 'name', title: '名称', width: 240 },
-    { field: 'phase', title: '状态', width: 120 },
-    { field: 'volumeSnapshotClassName', title: '快照类', width: 180 },
-    { field: 'sourceVolumeName', title: '源存储卷', width: 200 },
+    { field: 'namespace', title: '名称空间', width: 160 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
 };
@@ -523,6 +503,90 @@ function hardValue(
  *
  * 每种资源的列都从这张表取；新增列 ⇒ 在这里补一个派生字段。
  */
+/** 时间差 ⇒ 原版同款相对文案（20 天前 / 3 小时前 / 刚刚）。 */
+/** Pod / Job 的状态文案（原版：Running / 已完成 / 失败 / 运行中）。 */
+function jobOrPodPhase(obj: any, status: any): string {
+  const kind = obj?.kind ?? '';
+  if (kind === 'Job') {
+    const conds = status.conditions ?? [];
+    if (conds.some((c: any) => c?.type === 'Complete')) return '已完成';
+    if (conds.some((c: any) => c?.type === 'Failed')) return '失败';
+    return '运行中';
+  }
+  if (kind === 'CronJob') return obj?.spec?.suspend ? '已暂停' : '运行中';
+  if (kind === 'Node') {
+    const ready = (status.conditions ?? []).find(
+      (c: any) => c?.type === 'Ready',
+    );
+    return ready?.status === 'True' ? '就绪' : '未就绪';
+  }
+  return status.phase ?? '';
+}
+
+/** HPA / CRD 等状态列（原版文案）。 */
+function statusTextOf(obj: any, status: any, spec: any): string {
+  const kind = obj?.kind ?? '';
+  if (kind === 'HorizontalPodAutoscaler') {
+    const cur = Number(status.currentReplicas ?? 0);
+    const min = Number(spec.minReplicas ?? 1);
+    const max = Number(spec.maxReplicas ?? 0);
+    if (max && cur >= max) return '已到上限';
+    if (cur <= min) return '已缩到下限';
+    return '正常';
+  }
+  if (kind === 'Node') {
+    const ready = (status.conditions ?? []).find(
+      (c: any) => c?.type === 'Ready',
+    );
+    return ready?.status === 'True' ? '就绪' : '未就绪';
+  }
+  const cond = (status.conditions ?? []).find((c: any) => c?.type === 'Ready');
+  if (cond) return cond.status === 'True' ? '就绪' : '未就绪';
+  return status.phase ?? '';
+}
+
+/** Job 时长（startTime → completionTime）。 */
+function jobDuration(status: any): string {
+  const s = Date.parse(status.startTime ?? '');
+  const e = Date.parse(status.completionTime ?? '');
+  if (!Number.isFinite(s)) return '';
+  const end = Number.isFinite(e) ? e : Date.now();
+  const sec = Math.max(0, Math.round((end - s) / 1000));
+  if (sec < 60) return sec + 's';
+  const m = Math.floor(sec / 60);
+  return m + 'm' + (sec % 60) + 's';
+}
+
+export function relativeTime(ts: string): string {
+  if (!ts) return '';
+  const t = Date.parse(ts);
+  if (!Number.isFinite(t)) return ts;
+  const diff = Math.max(0, Date.now() - t);
+  const minute = 60_000,
+    hour = 60 * minute,
+    day = 24 * hour;
+  if (diff < minute) return '刚刚';
+  if (diff < hour) return Math.floor(diff / minute) + ' 分钟前';
+  if (diff < day) return Math.floor(diff / hour) + ' 小时前';
+  if (diff < 30 * day) return Math.floor(diff / day) + ' 天前';
+  if (diff < 365 * day) return Math.floor(diff / (30 * day)) + ' 个月前';
+  return Math.floor(diff / (365 * day)) + ' 年前';
+}
+
+/** base64 数据长度（解码后字节数）。 */
+function b64Bytes(v: unknown): number {
+  if (typeof v !== 'string') return 0;
+  const pad = v.endsWith('==') ? 2 : v.endsWith('=') ? 1 : 0;
+  return Math.max(0, Math.floor((v.length * 3) / 4) - pad);
+}
+
+function humanSize(bytes: number): string {
+  if (!bytes) return '';
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KiB';
+  return (bytes / (1024 * 1024)).toFixed(1) + ' MiB';
+}
+
 export function toRow(obj: any, clusterName: string): Record<string, any> {
   const meta = obj?.metadata ?? {};
   const status = obj?.status ?? {};
@@ -548,15 +612,19 @@ export function toRow(obj: any, clusterName: string): Record<string, any> {
     apiRefUrl: apiRef,
     attachRequired: yesNo(spec.attachRequired),
     attacher: spec.attacher ?? '',
-    autoMountToken: yesNo(spec.automountServiceAccountToken),
+    autoMountToken:
+      spec.automountServiceAccountToken === false ? '' : '自动挂载',
     bindingMode: spec.volumeBindingMode ?? '',
     capacity: spec.capacity?.storage ?? status.capacity?.storage ?? '',
     cluster: obj?.cluster || clusterName,
+    clusterName: obj?.cluster || clusterName,
     clusterIP: spec.clusterIP ?? '',
     controller: spec.controller ?? '',
     controllerName: spec.controllerName ?? '',
+    aliveText: obj?.aliveType === 'dead' ? '已删除' : '存活',
     count: obj?.count ?? '',
-    createdAt: meta.creationTimestamp ?? '',
+    createdAt: relativeTime(meta.creationTimestamp ?? ''),
+    createdAtRaw: meta.creationTimestamp ?? '',
     currentHealthy: status.currentHealthy ?? '',
     currentReplicas: status.currentReplicas ?? '',
     dataCount: Object.keys(obj?.data ?? {}).length,
@@ -564,8 +632,9 @@ export function toRow(obj: any, clusterName: string): Record<string, any> {
     description: spec.description ?? '',
     desiredHealthy: status.desiredHealthy ?? '',
     driver: spec.driver ?? '',
-    duration: status.duration ?? '',
+    duration: jobDuration(status),
     endpointCount: arrLen(obj?.endpoints),
+    expireTime: obj?.deleteTime ? relativeTime(obj.deleteTime) : '--',
     from: (obj?.from ?? [])
       .map((f: any) => `${f?.namespace ?? ''}/${f?.name ?? ''}`)
       .join(', '),
@@ -583,8 +652,11 @@ export function toRow(obj: any, clusterName: string): Record<string, any> {
     ]),
     hardStorage: hardValue(hard, ['requests.storage', 'storage']),
     holderIdentity: spec.holderIdentity ?? '',
+    leaseDuration: spec.leaseDurationSeconds ?? '',
     hostnames: (obj?.hostnames ?? []).join(', '),
-    internalIP,
+    internalIP: arrLen(status.addresses)
+      ? (status.addresses ?? []).map((a: any) => a?.address ?? '').join('')
+      : internalIP,
     involvedObject: [involved.kind, involved.name].filter(Boolean).join(' / '),
     isDefault:
       meta.annotations?.['ingressclass.kubernetes.io/is-default-class'] ===
@@ -593,7 +665,7 @@ export function toRow(obj: any, clusterName: string): Record<string, any> {
         : '',
     kubeletVersion: status.nodeInfo?.kubeletVersion ?? '',
     labels: kvText(labels),
-    lastScheduleTime: status.lastScheduleTime ?? '',
+    lastScheduleTime: relativeTime(status.lastScheduleTime ?? ''),
     limitCount: arrLen(spec.limits),
     listeners: arrLen(spec.listeners),
     matchingPrecedence: spec.priority ?? '',
@@ -609,7 +681,7 @@ export function toRow(obj: any, clusterName: string): Record<string, any> {
     parentRefs: (spec.parentRefs ?? [])
       .map((p: any) => p?.name ?? '')
       .join(', '),
-    phase: status.phase ?? '',
+    phase: jobOrPodPhase(obj, status),
     podInfoOnMount: yesNo(spec.podInfoOnMount),
     podIP: status.podIP ?? '',
     podSelector: kvText(spec.podSelector?.matchLabels),
@@ -623,29 +695,111 @@ export function toRow(obj: any, clusterName: string): Record<string, any> {
     reclaimPolicy: spec.reclaimPolicy ?? '',
     replicas: spec.replicas ?? '',
     roleRef: spec.roleRef?.name ?? '',
-    ruleCount: arrLen(spec.rules),
+    ruleCount: arrLen(obj?.rules ?? spec.rules),
     schedule: spec.schedule ?? '',
     scope: spec.scope ?? '',
+    renewTime: status.renewTime ? relativeTime(status.renewTime) : '',
     secretCount: arrLen(obj?.secrets),
+    serviceType: spec.type ?? '',
     sourceVolumeName: spec.source?.persistentVolumeClaimName ?? '',
     storageCapacity: spec.capacity?.storage ?? '',
     storageClass: spec.storageClassName ?? '',
     subjects: (spec.subjects ?? [])
       .map((s: any) => `${s?.kind ?? ''}/${s?.name ?? ''}`)
       .join(', '),
-    succeeded: status.succeeded ?? '',
+    succeeded:
+      status.succeeded !== undefined
+        ? String(status.succeeded) + '/' + String(spec.completions ?? 1)
+        : '',
     suspend: yesNo(spec.suspend),
     targetRef: spec.scaleTargetRef
       ? `${spec.scaleTargetRef.kind}/${spec.scaleTargetRef.name}`
       : '',
     type: obj?.type ?? spec.type ?? '',
-    unschedulable: spec.unschedulable ? '否' : '是',
+    unschedulable: spec.unschedulable ? '不可调度' : '可调度',
     validationActions: (spec.validationActions ?? []).join(', '),
     value: spec.value ?? '',
     volumeName: spec.volumeName ?? '',
     volumeSnapshotClassName: spec.volumeSnapshotClassName ?? '',
     volumeType,
     webhookCount: arrLen(obj?.webhooks),
+    // ── 原版表头所需的派生字段（2026-12-05 逐页对拍补齐） ──
+    immutable: spec.immutable === true ? '是' : '否',
+    binaryCount: Object.keys(obj?.binaryData ?? {}).length,
+    sizeText: humanSize(
+      Object.values(obj?.data ?? {}).reduce(
+        (n: number, v) => n + b64Bytes(v),
+        0,
+      ) +
+        Object.values(obj?.binaryData ?? {}).reduce(
+          (n: number, v) => n + b64Bytes(v),
+          0,
+        ),
+    ),
+    subjectCount: arrLen(spec.subjects),
+    roleScope: meta.namespace ? '命名空间' : '集群',
+    kind: obj?.kind ?? '',
+    statusText: statusTextOf(obj, status, spec),
+    reference: spec.scaleTargetRef
+      ? String(spec.scaleTargetRef.kind ?? '') +
+        ' / ' +
+        String(spec.scaleTargetRef.name ?? '')
+      : '',
+    replicasText:
+      String(status.currentReplicas ?? status.replicas ?? 0) +
+      ' / ' +
+      String(
+        spec.replicas ??
+          (status.desiredReplicas !== undefined ? status.desiredReplicas : ''),
+      ),
+    portsText: (spec.ports ?? [])
+      .map(
+        (p: any) => String(p?.port ?? '') + '/' + String(p?.protocol ?? 'TCP'),
+      )
+      .join(', '),
+    addresses: [
+      ...(status.addresses ?? []).map((a: any) => a?.value ?? a?.address ?? ''),
+      ...(spec.addresses ?? []).map((a: any) => a?.value ?? ''),
+      ...((status.loadBalancer?.ingress ?? []).map(
+        (a: any) => a?.ip ?? a?.hostname ?? '',
+      ) as string[]),
+    ]
+      .filter(Boolean)
+      .join(', '),
+    pathsText: arrLen(spec.rules)
+      ? (spec.rules ?? [])
+          .flatMap((r: any) => r?.http?.paths ?? [])
+          .map((p: any) => {
+            const svc = p?.backend?.service;
+            return String(p?.path ?? '/') + ' → ' + String(svc?.name ?? '');
+          })
+          .join(', ')
+      : '',
+    ingressRules: arrLen(spec.ingress),
+    egressRules: arrLen(spec.egress),
+    rolesText: Object.keys(labels)
+      .filter((k) => k.startsWith('node-role.kubernetes.io/'))
+      .map((k) => k.replace('node-role.kubernetes.io/', ''))
+      .join(', '),
+    restarts: (status.containerStatuses ?? []).reduce(
+      (n: number, c: any) => n + Number(c?.restartCount ?? 0),
+      0,
+    ),
+    readyText:
+      arrLen(status.containerStatuses) +
+      '/' +
+      arrLen((spec.containers ?? []).concat(spec.initContainers ?? [])),
+    secretRefs: (obj?.secrets ?? []).map((s: any) => s?.name ?? '').join(', '),
+    imagePullSecrets: (spec.imagePullSecrets ?? [])
+      .map((s: any) => s?.name ?? '')
+      .join(', '),
+    listenerCount: arrLen(spec.listeners),
+    claimRef: spec.claimRef?.name ?? '',
+    defaultClass:
+      meta.annotations?.['storageclass.kubernetes.io/is-default-class'] ===
+      'true'
+        ? '是'
+        : '',
     versions: (spec.versions ?? []).map((v: any) => v?.name ?? '').join(', '),
   };
 }

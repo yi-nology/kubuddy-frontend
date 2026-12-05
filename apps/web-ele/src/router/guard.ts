@@ -112,8 +112,22 @@ function setupAccessGuard(router: Router) {
         ? userInfo.homePath || preferences.app.defaultHomePath
         : to.fullPath)) as string;
 
+    const resolved = router.resolve(decodeURIComponent(redirectPath));
+    /**
+     * 首页分支用的是「配置里的 homePath」而不是 to.fullPath ⇒ query/hash 会被丢掉。
+     * 原版会保留（实测 /home/index?x=1 → /home/index?x=1，/layout?x=1 → /home/index?x=1）
+     * ⇒ 仅在这一支（且不是登录回跳）里把原 query/hash 补回来。
+     */
+    if (
+      !from.query.redirect &&
+      to.path === preferences.app.defaultHomePath
+    ) {
+      resolved.query = to.query;
+      resolved.hash = to.hash;
+    }
+
     return {
-      ...router.resolve(decodeURIComponent(redirectPath)),
+      ...resolved,
       replace: true,
     };
   });

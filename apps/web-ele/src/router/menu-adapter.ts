@@ -171,17 +171,6 @@ export function resolveComponentPath(component: string, path: string): string {
   return '/k8s/resource/index';
 }
 
-/**
- * 族 A 资源页判定：/k8s/{api 组}/{资源}（两段、无路径参数）。
- *
- * 族 B（/k8s/:clusterId/...）自带 create 路由吗？—— 没有：
- * 后端菜单里与 create 相关的只有 /cluster/clusters/create
- * ⇒ 资源页上的「新增XXX」按钮无处可去 ⇒ 前端按「资源页路径 + /create」补一条。
- */
-function isFamilyAResourcePage(path: string): boolean {
-  return /^\/k8s\/[^/:]+\/[^/:]+$/.test(path);
-}
-
 /** 收集整棵树里「带 component 的节点」的 path 集合。 */
 function collectPagePaths(nodes: MenuNode[], acc = new Set<string>()) {
   for (const node of nodes ?? []) {
@@ -265,21 +254,6 @@ export function convertKubuddyMenu(
 
       if (node.component) {
         route.component = resolveComponentPath(node.component, node.path);
-
-        // ③ 族 A 资源页补「新增」路由（后端菜单里没有 k8s 新建页）
-        if (isFamilyAResourcePage(node.path)) {
-          out.push({
-            meta: {
-              hideInBreadcrumb: true,
-              hideInMenu: true,
-              hideInTab: true,
-              title: `新增${(route.meta as any)?.title ?? ''}`,
-            },
-            component: '/k8s/resource/create',
-            name: `${routeName}-create`,
-            path: `${node.path}/create`,
-          } as RouteRecordStringComponent);
-        }
 
         // ② 页面节点的 children 拍平成同级
         if (node.children?.length) {

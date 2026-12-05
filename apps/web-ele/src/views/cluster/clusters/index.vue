@@ -10,7 +10,8 @@ import type { ClusterRow } from './helpers';
  *     （见 ./helpers.ts 顶部的取证说明）
  *   - 创建时间显示相对时间，排序仍按真实时间戳
  *   - 行可展开出「集群信息」卡片（4 列栅格，字段与顺序同原版）
- *   - 操作列保留复刻既有的「证书」入口（原版 v4.3.7.1 的 Certificates 能力也挂在操作列）
+ *   - 操作列只有「编辑」「查看」（实测原版 /cluster/clusters 首行操作单元格 = `编辑|查看`；
+ *     复刻曾多一个「证书」入口，已删除 —— 上游该版本的集群列表行没有该动作）
  */
 import { onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
@@ -18,7 +19,6 @@ import { useRouter } from 'vue-router';
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { listClusters } from '#/api/core/cluster';
 
-import CertificatesDrawer from './components/CertificatesDrawer.vue';
 import {
   ageText,
   healthStatusOf,
@@ -35,10 +35,6 @@ const uidKeyword = ref('');
 const keyword = ref('');
 const loading = ref(false);
 const expandAll = ref(false);
-
-/** 证书抽屉（对齐上游 v4.3.7.1 新增的 Certificates 入口）。 */
-const certVisible = ref(false);
-const certRow = ref<null | Record<string, any>>(null);
 
 const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
   gridOptions: {
@@ -132,12 +128,6 @@ function goEdit(row: any) {
   router.push(`/cluster/clusters/${row.uid}/edit`);
 }
 
-/** 打开证书抽屉（快照由后端异步采集，抽屉内轮询读取）。 */
-function openCertificates(row: any) {
-  certRow.value = row;
-  certVisible.value = true;
-}
-
 /** 模板插槽里的 row 是 any，这里收口一次类型。 */
 function clusterInfoItems(row: Record<string, any>) {
   return infoItems(row as ClusterRow);
@@ -222,7 +212,6 @@ onMounted(load);
       <template #action="{ row }">
         <a class="row-action" @click.stop="goEdit(row)">编辑</a>
         <a class="row-action" @click.stop="goDetail(row)">查看</a>
-        <a class="row-action" @click.stop="openCertificates(row)">证书</a>
       </template>
 
       <template #clusterInfo="{ row }">
@@ -278,11 +267,6 @@ onMounted(load);
       </template>
     </Grid>
 
-    <CertificatesDrawer
-      v-model="certVisible"
-      :cluster-id="certRow?.uid ?? ''"
-      :cluster-name="certRow?.name ?? ''"
-    />
   </div>
 </template>
 

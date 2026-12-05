@@ -239,13 +239,10 @@ function prev() {
 }
 
 onMounted(async () => {
+  // ⚠️ 原版**不预选**集群/名称空间（实测两处下拉文案都是「请选择」）⇒ 只加载列表
   try {
     const res: any = await listClusters({ pageNum: 1, pageSize: 100 });
     clusters.value = unwrapList(res);
-    if (clusters.value.length > 0) {
-      clusterId.value = clusters.value[0]?.metadata?.uid ?? '';
-      await loadNamespaces();
-    }
   } catch {
     clusters.value = [];
   }
@@ -253,19 +250,60 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div v-loading="exporting" class="page">
-    <el-steps :active="step" align-center class="mb-4" finish-status="success">
-      <el-step title="请选择集群和名称空间" />
-      <el-step title="选择要导出的对象" />
-    </el-steps>
+  <!--
+    页头与页内容按原版运行时 DOM 还原（实测原版 /cluster/export）：
+      .width-full.kb-page
+      ├─ .kb-page__title-row（i.kb-page-title-icon 上传图标 + span.kb-page__title「导出 K8S 对象」
+      │    + 空 .kb-page__pre-buttons + .el-button-group.kb-page__buttons）
+      └─ .kb-page__content[gap 12px] > el-card.is-never-shadow > .el-card__body
+           ├─ .mb20.kb-title「请选择集群和名称空间」
+           └─ form.el-form--label-right（label 宽 180px，select 占满 full-width text-mono）
+    ⚠️ 原版这一页**没有步骤条**（实测 .el-step 数量 = 0），步骤感由 .kb-title 文案表达。
+  -->
+  <div v-loading="exporting" class="width-full kb-page">
+    <div class="kb-page__title-row width-full flx-justify-between">
+      <div class="kb-page__title-left">
+        <i class="el-icon kb-page-title-icon">
+          <svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+            <path
+              d="M160 832h704a32 32 0 1 1 0 64H160a32 32 0 1 1 0-64m384-578.304V704h-64V247.296L237.248 490.048 192 444.8 508.8 128l316.8 316.8-45.312 45.248z"
+              fill="currentColor"
+            ></path>
+          </svg>
+        </i>
+        <span class="kb-page__title">导出 K8S 对象</span>
+      </div>
+      <div class="kb-page__pre-buttons"></div>
+      <div class="kb-page__buttons">
+        <div class="el-button-group kb-page__buttons">
+          <el-button v-if="step > 1" @click="prev">上一步</el-button>
+          <el-button v-if="step === 1 && canNext" type="primary" @click="next">
+            下一步
+          </el-button>
+          <el-button
+            v-if="step === 2"
+            :loading="exporting"
+            type="primary"
+            @click="doExport"
+          >
+            导出
+          </el-button>
+        </div>
+      </div>
+    </div>
 
-    <el-card v-if="step === 1" shadow="never">
-      <template #header>请选择集群和名称空间</template>
-      <el-form inline>
+    <div class="kb-page__content">
+      <el-card
+        v-if="step === 1"
+        class="kb-page-main"
+        shadow="never"
+      >
+        <div class="mb20 kb-title">请选择集群和名称空间</div>
+        <el-form label-position="right" label-width="180px">
         <el-form-item label="集群：">
           <el-select
             v-model="clusterId"
-            class="w-64"
+            class="full-width text-mono"
             placeholder="请选择"
             @change="loadNamespaces"
           >
@@ -276,9 +314,14 @@ onMounted(async () => {
               :value="c?.metadata?.uid"
             />
           </el-select>
+          <span class="sep">，</span>
         </el-form-item>
         <el-form-item label="名称空间：">
-          <el-select v-model="namespace" class="w-64" placeholder="请选择">
+          <el-select
+            v-model="namespace"
+            class="full-width text-mono"
+            placeholder="请选择"
+          >
             <el-option
               v-for="ns in namespaces"
               :key="ns"
@@ -288,11 +331,11 @@ onMounted(async () => {
           </el-select>
         </el-form-item>
       </el-form>
-    </el-card>
+      </el-card>
 
-    <el-card v-else shadow="never">
-      <template #header>选择要导出的对象</template>
-      <el-checkbox-group v-model="activeCategories" class="mb-4">
+      <el-card v-else class="kb-page-main" shadow="never">
+        <div class="mb20 kb-title">选择要导出的对象</div>
+        <el-checkbox-group v-model="activeCategories" class="mb-4">
         <el-checkbox v-for="cat in CATEGORIES" :key="cat.key" :label="cat.key">
           {{ cat.label }}
         </el-checkbox>
@@ -315,33 +358,95 @@ onMounted(async () => {
       <el-checkbox v-model="slim" class="mt-2">
         导出精简的 YAML（不包含 metadata 等字段）
       </el-checkbox>
-    </el-card>
-
-    <div class="actions">
-      <el-button v-if="step > 1" @click="prev">上一步</el-button>
-      <el-button
-        v-if="step === 1"
-        :disabled="!canNext"
-        type="primary"
-        @click="next"
-      >
-        下一步
-      </el-button>
-      <el-button
-        v-if="step === 2"
-        :loading="exporting"
-        type="primary"
-        @click="doExport"
-      >
-        导出
-      </el-button>
+      </el-card>
     </div>
   </div>
 </template>
 
 <style scoped>
-.page {
+/* 页头/页内容（原版 .kb-page 结构，度量取自原版运行时实测） */
+.kb-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 0 12px;
+}
+
+.kb-page__title-row {
+  display: flex;
+  align-items: center;
+  padding: 12px 0;
+}
+
+.flx-justify-between {
+  justify-content: space-between;
+}
+
+.kb-page__title-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.kb-page-title-icon {
+  font-size: 16px;
+  color: var(--el-text-color-regular);
+}
+
+.kb-page__title {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--el-color-primary);
+}
+
+.kb-page__pre-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  margin-right: 12px;
+}
+
+.kb-page__buttons {
+  display: flex;
+  align-items: center;
+}
+
+.kb-page__content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+
+.kb-page-main {
   padding: 12px;
+  overflow: auto;
+}
+
+.kb-title {
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.mb20 {
+  margin-bottom: 20px;
+}
+
+.sep {
+  margin-left: 4px;
+  color: var(--el-text-color-secondary);
+}
+
+.full-width {
+  width: 100%;
+}
+
+.text-mono {
+  font-family: 'JetBrains Mono', Menlo, Consolas, monospace;
 }
 
 .mb-4 {

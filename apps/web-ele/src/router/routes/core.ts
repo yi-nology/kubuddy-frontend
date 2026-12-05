@@ -90,6 +90,61 @@ const coreRoutes: RouteRecordRaw[] = [
       },
     ],
   },
+  /**
+   * 原版 dist 里的**纯重定向路由**：
+   *   `{path:"/kuboard/settings/support", redirect:"/config/license"}`（无 name / meta）。
+   *
+   * 后端菜单树里没有它（原版也不是菜单项），但运行态路由表里存在 ⇒ 直接访问要落到
+   * 授权文件页。原版全量路由里这类 redirect-only 路由只有这一条。
+   *
+   * ⚠ 不能放进 accessRoutes（`staticRoutes`）：vben 的 generateAccessible 要求
+   *   权限路由**带 component**，纯 redirect 记录会被丢弃 ⇒ 实测落到 404 页。
+   */
+  {
+    meta: {
+      hideInBreadcrumb: true,
+      hideInMenu: true,
+      hideInTab: true,
+      title: '支持',
+    },
+    name: 'KuboardSettingsSupport',
+    path: '/kuboard/settings/support',
+    redirect: '/config/license',
+  },
+  /**
+   * 通用「新增 K8s 对象」表单页 —— 全仓**唯一**一条隐藏的创建路由。
+   *
+   * 原版每种资源各有独立表单页，路径是
+   *   /k8s/{clusterId}/{apiGroup==''?'api/v1':apiVersion}[/namespaces/{ns}]/{resource}
+   * 本仓只有一套通用创建页 ⇒「新增」弹窗选「从表单创建」时跳到这里，上下文走 query。
+   *
+   * ⚠ 此前是 menu-adapter 给 86 个资源页各注入一条 `{资源页路径}/create`，
+   *    那与原件不符（原件根本没有这些路由，新增是 el-dialog）⇒ 已改成这一条。
+   */
+  {
+    component: BasicLayout,
+    meta: {
+      hideInBreadcrumb: true,
+      hideInMenu: true,
+      hideInTab: true,
+      title: '新增对象',
+    },
+    name: 'KubuddyResourceCreate',
+    path: '/k8s/resource/create',
+    children: [
+      {
+        component: () => import('#/views/k8s/resource/create.vue'),
+        meta: {
+          hideInBreadcrumb: true,
+          hideInMenu: true,
+          hideInTab: true,
+          title: '新增对象',
+        },
+        name: 'KubuddyResourceCreatePage',
+        path: '',
+      },
+    ],
+  },
   {
     component: () => import('#/views/_core/fallback/forbidden.vue'),
     meta: {
@@ -99,6 +154,22 @@ const coreRoutes: RouteRecordRaw[] = [
     },
     name: 'Forbidden',
     path: '/403',
+  },
+  {
+    /**
+     * 原版存在 `/layout` 路由并重定向到首页（实测 /layout → /home/index，且
+     * `/layout?x=1` → `/home/index?x=1`，query 保留）。复刻端此前无此路由 ⇒
+     * 落到 404 页，v12 全量对拍里表现为 `/layout` 表头不一致。
+     */
+    meta: {
+      hideInMenu: true,
+      hideInTab: true,
+      title: 'layout',
+    },
+    name: 'KubuddyLayoutRedirect',
+    path: '/layout',
+    // 原版保留 query（实测 /layout?x=1 → /home/index?x=1）；字符串 redirect 会丢 query ⇒ 用函数形式
+    redirect: (to) => ({ path: '/home/index', query: to.query }),
   },
   {
     component: () => import('#/views/_core/fallback/internal-error.vue'),

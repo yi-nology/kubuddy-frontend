@@ -60,8 +60,10 @@ import { ElIcon } from 'element-plus/es/components/icon/index';
 import { ElImage } from 'element-plus/es/components/image/index';
 import { ElInputNumber } from 'element-plus/es/components/input-number/index';
 import { ElInput } from 'element-plus/es/components/input/index';
+import { ElLink } from 'element-plus/es/components/link/index';
 import { vLoading as ElLoadingDirective } from 'element-plus/es/components/loading/index';
 import { ElPagination } from 'element-plus/es/components/pagination/index';
+import { ElPopconfirm } from 'element-plus/es/components/popconfirm/index';
 import { ElPopover } from 'element-plus/es/components/popover/index';
 import {
   ElRadio,
@@ -111,6 +113,7 @@ import 'element-plus/es/components/image/style/css';
 import 'element-plus/es/components/input/style/css';
 import 'element-plus/es/components/input-number/style/css';
 import 'element-plus/es/components/pagination/style/css';
+import 'element-plus/es/components/popconfirm/style/css';
 import 'element-plus/es/components/popover/style/css';
 import 'element-plus/es/components/option/style/css';
 import 'element-plus/es/components/radio/style/css';
@@ -130,6 +133,7 @@ import 'element-plus/es/components/tag/style/css';
 import 'element-plus/es/components/tooltip/style/css';
 import 'element-plus/es/components/tree/style/css';
 import 'element-plus/es/components/upload/style/css';
+import 'element-plus/es/components/link/style/css';
 import 'element-plus/es/components/loading/style/css';
 
 export { ElMessageBox } from 'element-plus/es/components/message-box/index';
@@ -165,8 +169,10 @@ export {
   ElImage,
   ElInput,
   ElInputNumber,
+  ElLink,
   ElOption,
   ElPagination,
+  ElPopconfirm,
   ElPopover,
   ElRadio,
   ElRadioButton,
@@ -216,8 +222,10 @@ export const EP_COMPONENTS = {
   ElImage,
   ElInput,
   ElInputNumber,
+  ElLink,
   ElOption,
   ElPagination,
+  ElPopconfirm,
   ElPopover,
   ElRadio,
   ElRadioButton,

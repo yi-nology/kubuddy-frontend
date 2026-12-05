@@ -29,14 +29,15 @@ const loading = ref(false);
 
 const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
   gridOptions: {
+    // 列与顺序对齐原版 /helm/releases/list（没有「集群」列，有「应用版本」）
     columns: [
       { field: 'name', title: '名称', width: 200 },
       { field: 'namespace', title: '命名空间', width: 150 },
-      { field: 'clusterName', title: '集群', width: 150 },
-      { field: 'chart', title: 'Chart', width: 200 },
-      { field: 'chartVersion', title: 'Chart 版本', width: 130 },
       { field: 'revision', title: '修订号', width: 90 },
       { field: 'status', title: '状态', width: 110 },
+      { field: 'chart', title: 'Chart', width: 200 },
+      { field: 'chartVersion', title: 'Chart 版本', width: 130 },
+      { field: 'appVersion', title: '应用版本', width: 130 },
       { field: 'updated', title: '更新时间', width: 220 },
       {
         field: 'action',

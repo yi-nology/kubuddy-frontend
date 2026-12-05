@@ -309,7 +309,7 @@ watch(
             </span>
           </template>
         </el-table-column>
-        <el-table-column label="镜像 tag" min-width="320">
+        <el-table-column label="镜像版本" min-width="320">
           <template #default="{ row }">
             <div
               v-for="c in containersOf(row)"
