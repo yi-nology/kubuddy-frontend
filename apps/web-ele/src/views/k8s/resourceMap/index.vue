@@ -160,6 +160,8 @@ const keyword = ref('');
 const keywordDebounced = refDebounced(keyword, 250);
 const namespaceFilter = ref<string[]>([]);
 const statusFilter = ref<ObjStatus[]>([]);
+/** 状态筛选的合法取值（URL `status` 参数只认这三个）。 */
+const OBJ_STATUSES = new Set<ObjStatus>(['error', 'success', 'warning']);
 const groupMode = ref<GroupMode>('namespace');
 /** 数据源弹层里的搜索词。 */
 const sourceKeyword = ref('');
@@ -1284,8 +1286,10 @@ interface DeepLink {
   relCats?: string[];
   /** 数据源 resource id（须是 DATA_SOURCE_GROUPS 里的）。 */
   sources?: string[];
-  /** 选中的对象 id（原版 selectedNodeId）；布局就位后若节点存在才应用。 */
+  /** 选中的对象 id（原版 URL 键名 `node`）；布局就位后若节点存在才应用。 */
   selectedNodeId?: string;
+  /** 状态筛选（原版 URL 键名 `status`，逗号分隔 error/warning/success）。 */
+  status?: ObjStatus[];
 }
 
 /** query 值 → 去空、去重的字符串数组（兼容 ?a=1,2 与 ?a=1&a=2）。 */
@@ -1315,9 +1319,15 @@ function parseDeepLink(): DeepLink {
   if (sources.length > 0) link.sources = sources;
   const relCats = queryList(q.relCats);
   if (relCats.length > 0) link.relCats = relCats;
+  const status = queryList(q.status).filter((s): s is ObjStatus =>
+    OBJ_STATUSES.has(s as ObjStatus),
+  );
+  if (status.length > 0) link.status = status;
   // 分组方式是枚举，非法值直接忽略（保持默认「按命名空间」）。
-  // 原版参数名是 groupBy，本端早期链接写的是 group，两者都认。
-  const groupRaw = q.groupBy ?? q.group;
+  // ⚠️ 原版参数名是 **group**（index-BaWU9BgG.js：`r.group = s.value.group`，
+  // 且仅当 `group !== 'namespace'` 才写）；本端早期链接误写过 groupBy，读侧
+  // 仍兼容，写侧只写 group。
+  const groupRaw = q.group ?? q.groupBy;
   if (
     groupRaw === 'namespace' ||
     groupRaw === 'instance' ||
@@ -1325,8 +1335,9 @@ function parseDeepLink(): DeepLink {
   ) {
     link.group = groupRaw;
   }
-  // 选中对象：原版 selectedNodeId，本端早期链接写的是 node。
-  const selectedRaw = q.selectedNodeId ?? q.node;
+  // 选中对象：原版键名是 node（`r.node = s.value.selectedNodeId`）；
+  // 本端早期链接误写过 selectedNodeId，读侧兼容。
+  const selectedRaw = q.node ?? q.selectedNodeId;
   if (typeof selectedRaw === 'string' && selectedRaw) {
     link.selectedNodeId = selectedRaw;
   }
@@ -1349,6 +1360,7 @@ function applyDeepLink() {
   const link = pendingDeepLink.value ?? {};
   pendingDeepLink.value = null;
   if (link.group) groupMode.value = link.group;
+  if (link.status) statusFilter.value = link.status;
   if (link.namespaces) {
     const visible = new Set(namespaces.value);
     const hit = link.namespaces.filter((ns) => visible.has(ns));
@@ -1372,8 +1384,9 @@ function applyDeepLink() {
 /**
  * 当前筛选条件对应的 query。
  *
- * 名字与原版对齐（clusterId / namespaces / sources / groupBy / selectedNodeId），
- * `relCats` 是本复刻端扩展（原版该筛选不进 URL）。
+ * 键名与「何时写」都照原版（index-BaWU9BgG.js 的 `l()`）：
+ *   clusterId / namespaces / sources / group（非默认分组才写）/ node（选中对象）/
+ *   status（状态筛选）/ relCats —— 空值一律不写。
  */
 const linkQuery = computed<Record<string, string>>(() => {
   const query: Record<string, string> = {};
@@ -1386,8 +1399,11 @@ const linkQuery = computed<Record<string, string>>(() => {
   // 默认分组（按命名空间）**不写进 URL**：原版实测默认态 URL 只有
   // clusterId / namespaces / sources / relCats 四个键（差异 F 的实测口径）。
   // 非默认分组才写，否则深链还原不出用户选过的分组。
-  if (groupMode.value !== 'namespace') query.groupBy = groupMode.value;
-  if (selectedId.value) query.selectedNodeId = selectedId.value;
+  if (groupMode.value !== 'namespace') query.group = groupMode.value;
+  if (selectedId.value) query.node = selectedId.value;
+  if (statusFilter.value.length > 0) {
+    query.status = statusFilter.value.join(',');
+  }
   return query;
 });
 

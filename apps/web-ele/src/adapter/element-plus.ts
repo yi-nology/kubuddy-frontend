@@ -27,6 +27,10 @@ import type { App } from 'vue';
 import { ElAlert } from 'element-plus/es/components/alert/index';
 import { ElBadge } from 'element-plus/es/components/badge/index';
 import {
+  ElBreadcrumb,
+  ElBreadcrumbItem,
+} from 'element-plus/es/components/breadcrumb/index';
+import {
   ElButton,
   ElButtonGroup,
 } from 'element-plus/es/components/button/index';
@@ -94,6 +98,8 @@ import 'element-plus/es/components/checkbox/style/css';
 import 'element-plus/es/components/checkbox-group/style/css';
 import 'element-plus/es/components/collapse/style/css';
 import 'element-plus/es/components/collapse-item/style/css';
+import 'element-plus/es/components/breadcrumb/style/css';
+import 'element-plus/es/components/breadcrumb-item/style/css';
 import 'element-plus/es/components/col/style/css';
 import 'element-plus/es/components/config-provider/style/css';
 import 'element-plus/es/components/date-picker/style/css';
@@ -144,6 +150,8 @@ export { ElNotification } from 'element-plus/es/components/notification/index';
 export {
   ElAlert,
   ElBadge,
+  ElBreadcrumb,
+  ElBreadcrumbItem,
   ElButton,
   ElButtonGroup,
   ElCard,
@@ -197,6 +205,8 @@ export {
 export const EP_COMPONENTS = {
   ElAlert,
   ElBadge,
+  ElBreadcrumb,
+  ElBreadcrumbItem,
   ElButton,
   ElButtonGroup,
   ElCard,

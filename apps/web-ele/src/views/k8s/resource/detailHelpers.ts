@@ -1,0 +1,370 @@
+/**
+ * 资源详情页的纯函数层：路由解析 / 页签 / YAML / 结构化区块 / 删除参数。
+ *
+ * 原版口径（kuboard v4.3.7.1 前端 bundle 实证，非推测）：
+ *  · 页签集合 = ['detail','yaml','relation']，网络类资源另有 'network'
+ *    （K8sPageFormView-CPmXjxrf.js：
+ *     `const o = ["detail","yaml","relation"]; ea(apiGroup,resource) && o.push("network")`）；
+ *  · 页签落在 URL 参数 **kb-tab-name** 上，切换走 router.replace
+ *    （同文件 `watch(() => route.query['kb-tab-name'], …)`）；
+ *  · 文案布局 = layout.objectViewTabs = {detail:'详情', network:'网络', yaml:'YAML', relation:'关联资源'}
+ *    （index-BKoGh5c-.js 语言包；en 侧 = {detail:'Detail', yaml:'YAML', relation:'Related'}）；
+ *  · YAML 视图 = `js-yaml.dump(object,{indent:2})` 的**只读**编辑器
+ *    （CodeEditor modelValue language="yaml" readonly height="calc(100vh - 360px)"）；
+ *  · 删除弹窗把 GracePeriod / 波及策略放在 **query 参数**上：
+ *    `{...params, propagationPolicy, gracePeriodSeconds}`（HandleDeleteDialog 的 ok()）。
+ */
+import { stringify } from 'yaml';
+
+/** 详情页三态页签（原版同序）。 */
+export const DETAIL_TABS = ['detail', 'yaml', 'relation'] as const;
+
+export type DetailTab = (typeof DETAIL_TABS)[number];
+
+/** 页签文案（原版 layout.objectViewTabs 的 zh 值）。 */
+export const DETAIL_TAB_LABELS: Record<DetailTab, string> = {
+  detail: '详情',
+  relation: '关联资源',
+  yaml: 'YAML',
+};
+
+/** 删除时可选的波及策略（原版 PropagationPolicyEnumWrapper 的三个值）。 */
+export const PROPAGATION_POLICIES = [
+  'Background',
+  'Foreground',
+  'Orphan',
+] as const;
+
+export type PropagationPolicy = (typeof PROPAGATION_POLICIES)[number];
+
+/** 路由解析结果。 */
+export interface DetailTarget {
+  /** 空串 = core 组（/api/v1）。 */
+  apiGroup: string;
+  clusterId: string;
+  /** 对象名（/edit 结尾的路由已剥掉）。 */
+  name: string;
+  /** 集群级资源为空串。 */
+  namespace: string;
+  resource: string;
+  version: string;
+}
+
+/**
+ * 把 URL 里的页签值收敛成三态之一。
+ *
+ * 原版只认 ['detail','yaml','relation']（+ network），其余一律回落到 detail；
+ * 同样忽略未知值，避免 `?kb-tab-name=xxx` 把页面渲染成空白。
+ */
+export function resolveDetailTab(raw: unknown): DetailTab {
+  const text = Array.isArray(raw) ? String(raw[0] ?? '') : String(raw ?? '');
+  return (DETAIL_TABS as readonly string[]).includes(text)
+    ? (text as DetailTab)
+    : 'detail';
+}
+
+/**
+ * 从路由反解对象定位信息。
+ *
+ * 路径形态（后端菜单动态生成，biz/service/menu.go）：
+ *   /k8s/:clusterId/{api|apiGroup}/:version[/namespaces/:namespace]/:resource/:name[/edit]
+ *
+ * `params` 优先（vue-router 已解析的不再重复拆字符串），缺失时按路径段兜底。
+ */
+export function parseDetailTarget(
+  path: string,
+  params: Record<string, string> = {},
+): DetailTarget {
+  const segs = path.split('/').filter(Boolean);
+  const rest = segs[0] === 'k8s' ? segs.slice(1) : segs;
+  const clusterId = params.clusterId || rest[0] || '';
+  const groupSeg = params.group || rest[1] || 'api';
+  const apiGroup = groupSeg === 'api' ? '' : groupSeg;
+  const version = params.version || rest[2] || 'v1';
+  let tail = rest.slice(3);
+  let namespace = params.namespace || '';
+  if (tail[0] === 'namespaces') {
+    if (!namespace) namespace = tail[1] ?? '';
+    tail = tail.slice(2);
+  }
+  // /edit 后缀不是对象名的一部分。
+  if (tail.at(-1) === 'edit') tail = tail.slice(0, -1);
+  const resource = params.resource || tail[0] || '';
+  const name = params.name || tail[1] || '';
+  return { apiGroup, clusterId, name, namespace, resource, version };
+}
+
+/** 对象在 apiserver 里的路径（不含 /k8s-api 前缀），GET / DELETE 共用。 */
+export function objectApiPath(target: DetailTarget): string {
+  const { apiGroup, name, namespace, resource, version } = target;
+  if (!resource || !name) return '';
+  const base = apiGroup
+    ? `/apis/${apiGroup}/${version || 'v1'}`
+    : `/api/${version || 'v1'}`;
+  const ns = namespace ? `/namespaces/${namespace}` : '';
+  return `${base}${ns}/${resource}/${encodeURIComponent(name)}`;
+}
+
+/** 对象的 apiVersion（core 组是纯版本号）。 */
+export function apiVersionOf(target: DetailTarget): string {
+  return target.apiGroup
+    ? `${target.apiGroup}/${target.version}`
+    : target.version;
+}
+
+/** 对象 ⇒ YAML 文本（原版 js-yaml dump，缩进 2）。 */
+export function objectYaml(obj: unknown): string {
+  if (!obj) return '';
+  try {
+    return stringify(obj, { indent: 2, lineWidth: 0 });
+  } catch {
+    try {
+      return JSON.stringify(obj, null, 2);
+    } catch {
+      return '';
+    }
+  }
+}
+
+/** 容器行（spec.containers + initContainers + ephemeralContainers）。 */
+export interface ContainerRow {
+  /** 名称。 */
+  name: string;
+  /** 镜像。 */
+  image: string;
+  /** 类别：主容器 / 初始化容器 / 临时容器。 */
+  category: string;
+  /** 端口（已格式化成 80/TCP,443/TCP）。 */
+  ports: string;
+  /** 就绪：主容器取 status.containerStatuses，其余取 *Statuses 同理，未知给 -。 */
+  ready: string;
+  /** 重启次数。 */
+  restartCount: number;
+}
+
+/** 从状态列表里按容器名取就绪与重启次数。 */
+function statusOf(
+  statuses: any[] | undefined,
+  name: string,
+): { ready: string; restartCount: number } {
+  const hit = (statuses ?? []).find((s) => s?.name === name);
+  if (!hit) return { ready: '-', restartCount: 0 };
+  return {
+    ready: hit.ready === undefined ? '-' : hit.ready ? '是' : '否',
+    restartCount: Number(hit.restartCount ?? 0),
+  };
+}
+
+/** 结构化区块：容器表。 */
+export function containerRows(obj: any): ContainerRow[] {
+  const spec = obj?.spec ?? {};
+  const status = obj?.status ?? {};
+  const groups: [string, any[] | undefined, any[] | undefined][] = [
+    ['主容器', spec.containers, status.containerStatuses],
+    ['初始化容器', spec.initContainers, status.initContainerStatuses],
+    ['临时容器', spec.ephemeralContainers, status.ephemeralContainerStatuses],
+  ];
+  const out: ContainerRow[] = [];
+  for (const [category, list, statuses] of groups) {
+    for (const c of list ?? []) {
+      const ports = (c?.ports ?? [])
+        .map((p: any) =>
+          p?.containerPort === undefined
+            ? ''
+            : `${p.containerPort}${p.protocol ? `/${p.protocol}` : ''}`,
+        )
+        .filter(Boolean)
+        .join(',');
+      const st = statusOf(statuses, String(c?.name ?? ''));
+      out.push({
+        category,
+        image: String(c?.image ?? ''),
+        name: String(c?.name ?? ''),
+        ports,
+        ready: st.ready,
+        restartCount: st.restartCount,
+      });
+    }
+  }
+  return out;
+}
+
+/** 状态条件行。 */
+export interface ConditionRow {
+  lastTransitionTime: string;
+  message: string;
+  reason: string;
+  status: string;
+  type: string;
+}
+
+/** 结构化区块：状态条件表（status.conditions）。 */
+export function conditionRows(obj: any): ConditionRow[] {
+  return (obj?.status?.conditions ?? []).map((c: any) => ({
+    lastTransitionTime: String(c?.lastTransitionTime ?? ''),
+    message: String(c?.message ?? ''),
+    reason: String(c?.reason ?? ''),
+    status: String(c?.status ?? ''),
+    type: String(c?.type ?? ''),
+  }));
+}
+
+/** 卷行（spec.volumes：名称 + 类型）。 */
+export function volumeRows(obj: any): { name: string; type: string }[] {
+  return (obj?.spec?.volumes ?? []).map((v: any) => {
+    const keys = Object.keys(v ?? {}).filter((k) => k !== 'name');
+    return { name: String(v?.name ?? ''), type: keys[0] ?? '' };
+  });
+}
+
+/** 归属引用（metadata.ownerReferences，原版只展示首个 controller）。 */
+export interface OwnerRef {
+  apiVersion: string;
+  controller?: boolean;
+  kind: string;
+  name: string;
+  uid: string;
+}
+
+/** 取 ownerReferences；controller=true 的排在最前（原版「查看归属的」取它）。 */
+export function ownerRefs(obj: any): OwnerRef[] {
+  const list: OwnerRef[] = (obj?.metadata?.ownerReferences ?? []).map(
+    (o: any) => ({
+      apiVersion: String(o?.apiVersion ?? ''),
+      controller: o?.controller === true,
+      kind: String(o?.kind ?? ''),
+      name: String(o?.name ?? ''),
+      uid: String(o?.uid ?? ''),
+    }),
+  );
+  return [...list].sort(
+    (a, b) => Number(b.controller === true) - Number(a.controller === true),
+  );
+}
+
+/**
+ * kind ⇒ 复数 resource 名（apiserver 路由用）。
+ *
+ * 只做两条规则，覆盖 K8s 内置 kind 的绝大多数：
+ *  · 以 s/x/ch/sh 结尾 ⇒ +es（Ingress→ingresses、Class→classes 不涉及）；
+ *  · 其余 ⇒ +s（ReplicaSet→replicasets、Job→jobs）。
+ * Endpoints 本身已是复数，原样返回。
+ */
+export function kindToResource(kind: string): string {
+  const k = String(kind ?? '');
+  if (!k) return '';
+  if (k === 'Endpoints') return 'endpoints';
+  if (/(ch|sh|ss|x|s)$/i.test(k)) return `${k.toLowerCase()}es`;
+  return `${k.toLowerCase()}s`;
+}
+
+/**
+ * 归属对象的 apiserver 路径（不含 /k8s-api 前缀）。
+ *
+ * namespace 由调用方给：归属链只在同命名空间内常见（Pod → ReplicaSet → Deployment），
+ * 集群级归属（如被 Node 引用）拿不到命名空间时传空串。
+ */
+export function ownerApiPath(owner: OwnerRef, namespace: string): string {
+  const [group = '', version = 'v1'] = owner.apiVersion.split('/');
+  const apiGroup = owner.apiVersion.includes('/') ? group : '';
+  const ver = owner.apiVersion.includes('/') ? version : group || 'v1';
+  const resource = kindToResource(owner.kind);
+  if (!resource || !owner.name) return '';
+  const base = apiGroup ? `/apis/${apiGroup}/${ver}` : `/api/${ver}`;
+  const ns = namespace ? `/namespaces/${namespace}` : '';
+  return `${base}${ns}/${resource}/${owner.name}`;
+}
+
+/** 归属对象的路由（族 B 形态；信息不全返回 null）。 */
+export function ownerDetailRoute(
+  clusterId: string,
+  owner: OwnerRef,
+): null | string {
+  const [group = '', version = 'v1'] = owner.apiVersion.split('/');
+  const apiGroup = owner.apiVersion.includes('/') ? group : '';
+  const ver = owner.apiVersion.includes('/') ? version : group || 'v1';
+  const resource = kindToResource(owner.kind);
+  if (!clusterId || !resource || !owner.name) return null;
+  const groupSeg = apiGroup || 'api';
+  return `/k8s/${clusterId}/${groupSeg}/${ver}/${resource}/${owner.name}`;
+}
+
+/**
+ * 事件查询路径（列表 + fieldSelector）。
+ *
+ * 原版详情页头部用 regarding-uid/regarding-name 拉事件；这里等价地按
+ * involvedObject.uid 精确命中，只有对象没有 uid 时才退回 name+kind。
+ */
+export function eventsPath(target: DetailTarget, obj: any): string {
+  const ns = target.namespace
+    ? `/api/v1/namespaces/${target.namespace}/events`
+    : '/api/v1/events';
+  const uid = String(obj?.metadata?.uid ?? '');
+  const name = String(obj?.metadata?.name ?? target.name);
+  const kind = String(obj?.kind ?? '');
+  const selector = uid
+    ? `involvedObject.uid=${uid}`
+    : [`involvedObject.name=${name}`, kind && `involvedObject.kind=${kind}`]
+        .filter(Boolean)
+        .join(',');
+  return `${ns}?fieldSelector=${encodeURIComponent(selector)}`;
+}
+
+/** 事件表行。 */
+export interface EventRow {
+  count: number;
+  lastSeen: string;
+  message: string;
+  reason: string;
+  source: string;
+  type: string;
+}
+
+/**
+ * 事件列表 ⇒ 表格行（按最近发生时间倒序，与原版事件列表一致）。
+ */
+export function eventRows(events: any[]): EventRow[] {
+  const rows: EventRow[] = (events ?? []).map((e: any) => ({
+    count: Number(e?.count ?? 1),
+    lastSeen: String(
+      e?.lastTimestamp ??
+        e?.eventTime ??
+        e?.metadata?.creationTimestamp ??
+        e?.firstTimestamp ??
+        '',
+    ),
+    message: String(e?.message ?? ''),
+    reason: String(e?.reason ?? ''),
+    source: String(
+      e?.reportingComponent ||
+        e?.source?.component ||
+        e?.source?.host ||
+        e?.reportingInstance ||
+        '',
+    ),
+    type: String(e?.type ?? ''),
+  }));
+  return rows.sort((a, b) => (a.lastSeen < b.lastSeen ? 1 : -1));
+}
+
+/** 删除参数（原版只把非默认值放进 query）。 */
+export function deleteOptionsQuery(options: {
+  gracePeriodSeconds?: number;
+  propagationPolicy?: string;
+}): Record<string, string> {
+  const query: Record<string, string> = {};
+  const grace = Number(options.gracePeriodSeconds ?? 0);
+  if (Number.isFinite(grace) && grace > 0) {
+    query.gracePeriodSeconds = String(Math.trunc(grace));
+  }
+  const policy = String(options.propagationPolicy ?? '');
+  if ((PROPAGATION_POLICIES as readonly string[]).includes(policy)) {
+    query.propagationPolicy = policy;
+  }
+  return query;
+}
+
+/** 详情页面包屑：列表名（kind 复数中文）/ 详情。 */
+export function detailBreadcrumb(resourceLabel: string): string[] {
+  return [resourceLabel, `${resourceLabel}详情`];
+}
