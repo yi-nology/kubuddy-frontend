@@ -42,6 +42,7 @@ import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import {
   getCacheStatus,
   listClusterCache,
+  listK8sObjectDirectly,
   unwrapList,
 } from '#/api/core/cluster';
 import {
@@ -86,6 +87,7 @@ import {
   versionOnly,
 } from './helpers';
 import { createInflightGate } from './inflight';
+import { isDirectListPage } from './listFamily';
 import {
   buildPrinterColumns,
   fillPrinterCells,
@@ -133,6 +135,9 @@ const pageSize = ref(PAGE_SIZE);
 const totalRows = ref(0);
 /** 直连 apiserver 兜底得到的整份列表（缓存里没有该资源时用，翻页复用不重复拉）。 */
 const directRows = ref<Record<string, any>[]>([]);
+/** 直连族（k8sList）的游标：有值 ⇒ 还能「加载更多」。 */
+const directToken = ref<null | string>(null);
+const directLoadingMore = ref(false);
 /** 在飞去重闸门（同 key 重复触发不再并发，避免一次拉 2–3 份大包）。 */
 const inflight = createInflightGate();
 /** 取数序号：晚到的旧页响应据此丢弃，避免把上一页内容盖到当前页上。 */
@@ -546,6 +551,17 @@ const pickCluster = computed(
   () => scopeMode.value === 'search' && !scopeReady.value,
 );
 
+/**
+ * 该页是否属于**直连族**（原版 `k8sList`）。
+ *
+ * 两族行为不同（2026-12-05 逐页实测，见 `listFamily.ts` 抬头）：
+ *  - 直连族：空范围不发请求；选中范围后走 `/cluster-cache/direct`（clusterId + limit=100 + 游标）
+ *  - 缓存族：默认查全部（空范围也取数），走 `/cluster-cache` 分页
+ */
+const directList = computed(() =>
+  isDirectListPage(ctx.value.apiGroup, ctx.value.resource),
+);
+
 /** 表格空态（上游 #empty 插槽的两行文案，逐字）。 */
 const tableEmptyTitle = computed(() => `当前范围内没有 ${ctx.value.resource}`);
 const TABLE_EMPTY_DESC =
@@ -690,14 +706,19 @@ async function fetchList(id: string, seq: number) {
     applyFilter();
     return;
   }
-  // 范围为空 ⇒ 与原版一致：明细请求**根本不发**（不是「发了得到 0 行」）。
-  // 上游 k8sList 的 request-api 首句就是空范围直接 return {list: [], total: 0}；
-  // 这里连直连 apiserver 的兜底也一并跳过（否则「空态」会被兜底填满行）。
-  if (!scopeReady.value) {
+  // 空范围要不要取数，**分族**（2026-12-05 逐页实测原版 152 页，见 listFamily.ts）：
+  //  - 直连族（原版 k8sList）：request-api 首句 `if (!singleNodeClusterLevel) return {list: []}`
+  //    ⇒ 空范围**根本不发请求**；
+  //  - 缓存族（原版 kbCachedList）：空范围照常查全部（pods 21 行 / nodes 8 行）。
+  // 单范围没选集群 ⇒ 上游整块换成空态（k8sList 的 Re 分支），两族都不取数。
+  const skipForScope =
+    pickCluster.value || (directList.value && !scopeReady.value);
+  if (skipForScope) {
     if (seq === loadSeq) {
       directRows.value = [];
       allRows.value = [];
       totalRows.value = 0;
+      directToken.value = null;
       loading.value = false;
       applyFilter();
     }
@@ -718,63 +739,73 @@ async function fetchList(id: string, seq: number) {
   try {
     let rows: Record<string, any>[] = [];
     let total = 0;
-    try {
-      const res: any = await listClusterCache({
-        aliveType: aliveType.value,
-        apiGroup: ctx.value.apiGroup,
-        namespaced: namespaced.value ? 'true' : 'false',
-        pageNum: pageNum.value,
-        pageSize: pageSize.value,
-        // 名称关键字交给服务端（LIKE 匹配），否则只会过滤当前这一页
-        name: keyword.value.trim() || undefined,
-        // 排序口径对齐原版：ClusterCacheController 的 orderBy 默认值是 "name"、
-        // 原版列表页 prop 也是 orderBy:{default:"name"}。按创建时间倒序时，
-        // 体积巨大的 helm release Secret 全挤在第 1–2 页（实测 1.69 MB / 5.98 MB，
-        // 第 2 页在这条链路上直接被中断）；按 name 则是 244 KB / 781 KB（原版 236 KB）。
-        // ⚠️ 只能是 "name"：后端把 "name,asc" 当「非 name」落到 creation DESC。
-        orderBy: 'name',
-        resource: ctx.value.resource,
-        ...activeScopeQuery.value,
-      });
-      total = Number(res?.total ?? res?.data?.total ?? 0);
-      // 缓存里有数据 ⇒ 兜底列表作废（否则翻页还会串用上一份直连结果）
-      directRows.value = [];
-      rows = unwrapList(res).map((it: any) => {
-        const row = toRow(it?.data ?? it, it?.clusterName || clusterNameOf(id));
-        // 缓存项的 id / deleteTime 不在 K8s 对象里，单独挂到行上：
-        // deleteTime 有值 ⇒ 该对象在 K8s 侧已删除，只能用 id 清缓存
-        // （上游 index-DDJmL92w.js 的 ge() 分支）。
-        row.__cacheId = it?.id ?? '';
-        row.__clusterId = String(it?.clusterId ?? id);
-        row.deleteTime = it?.deleteTime ?? '';
-        return row;
-      });
-    } catch {
-      rows = [];
-      // 请求失败时不要留着上一次的总数（否则分页器显示旧页数、且兜底被跳过）
-      total = 0;
-    }
-    // 已删除态只在缓存里存在，直连 apiserver 兜底无意义。
-    // 缓存空 ⇒ 直连 apiserver 取整份列表，再按当前页切片（翻页复用同一份）。
-    if (rows.length === 0 && total === 0 && aliveType.value === 'alive') {
+    if (directList.value) {
+      // 直连族：走 /cluster-cache/direct（首块 100 条；更多靠 continueToken 累加）
+      directToken.value = null;
+      rows = await fetchDirectRows(id);
+      total = rows.length;
+    } else {
       try {
-        const res: any = await k8sList(
-          id,
-          ctx.value.apiGroup,
-          ctx.value.resource,
-          directNamespace.value,
-        );
-        directRows.value = (res?.items ?? []).map((it: any) =>
-          toRow(it, clusterNameOf(id)),
-        );
-      } catch {
+        const res: any = await listClusterCache({
+          aliveType: aliveType.value,
+          apiGroup: ctx.value.apiGroup,
+          namespaced: namespaced.value ? 'true' : 'false',
+          pageNum: pageNum.value,
+          pageSize: pageSize.value,
+          // 名称关键字交给服务端（LIKE 匹配），否则只会过滤当前这一页
+          name: keyword.value.trim() || undefined,
+          // 排序口径对齐原版：ClusterCacheController 的 orderBy 默认值是 "name"、
+          // 原版列表页 prop 也是 orderBy:{default:"name"}。按创建时间倒序时，
+          // 体积巨大的 helm release Secret 全挤在第 1–2 页（实测 1.69 MB / 5.98 MB，
+          // 第 2 页在这条链路上直接被中断）；按 name 则是 244 KB / 781 KB（原版 236 KB）。
+          // ⚠️ 只能是 "name"：后端把 "name,asc" 当「非 name」落到 creation DESC。
+          orderBy: 'name',
+          resource: ctx.value.resource,
+          ...activeScopeQuery.value,
+        });
+        total = Number(res?.total ?? res?.data?.total ?? 0);
+        // 缓存里有数据 ⇒ 兜底列表作废（否则翻页还会串用上一份直连结果）
         directRows.value = [];
+        rows = unwrapList(res).map((it: any) => {
+          const row = toRow(
+            it?.data ?? it,
+            it?.clusterName || clusterNameOf(id),
+          );
+          // 缓存项的 id / deleteTime 不在 K8s 对象里，单独挂到行上：
+          // deleteTime 有值 ⇒ 该对象在 K8s 侧已删除，只能用 id 清缓存
+          // （上游 index-DDJmL92w.js 的 ge() 分支）。
+          row.__cacheId = it?.id ?? '';
+          row.__clusterId = String(it?.clusterId ?? id);
+          row.deleteTime = it?.deleteTime ?? '';
+          return row;
+        });
+      } catch {
+        rows = [];
+        // 请求失败时不要留着上一次的总数（否则分页器显示旧页数、且兜底被跳过）
+        total = 0;
       }
-    }
-    if (directRows.value.length > 0) {
-      total = directRows.value.length;
-      const from = (pageNum.value - 1) * pageSize.value;
-      rows = directRows.value.slice(from, from + pageSize.value);
+      // 已删除态只在缓存里存在，直连 apiserver 兜底无意义。
+      // 缓存空 ⇒ 直连 apiserver 取整份列表，再按当前页切片（翻页复用同一份）。
+      if (rows.length === 0 && total === 0 && aliveType.value === 'alive') {
+        try {
+          const res: any = await k8sList(
+            id,
+            ctx.value.apiGroup,
+            ctx.value.resource,
+            directNamespace.value,
+          );
+          directRows.value = (res?.items ?? []).map((it: any) =>
+            toRow(it, clusterNameOf(id)),
+          );
+        } catch {
+          directRows.value = [];
+        }
+      }
+      if (directRows.value.length > 0) {
+        total = directRows.value.length;
+        const from = (pageNum.value - 1) * pageSize.value;
+        rows = directRows.value.slice(from, from + pageSize.value);
+      }
     }
     // 慢链路上翻页时，上一页的响应可能后到 ⇒ 丢弃，别盖掉当前页
     if (seq !== loadSeq) return;
@@ -784,6 +815,81 @@ async function fetchList(id: string, seq: number) {
     loading.value = false;
     void statusTask;
     applyFilter();
+  }
+}
+
+/**
+ * 直连族取数：对齐原版 `k8sList` 的 `/cluster-cache/direct`。
+ *
+ * clusterId 取单范围集群（多范围取首项 —— 原版 `k8sList` 只认 `singleNodeClusterLevel`）；
+ * namespace 取范围里的名称空间（集群级或 `*` ⇒ 不带）；limit = 原版 chunkSize（默认 100）。
+ */
+async function fetchDirectRows(
+  clusterId: string,
+): Promise<Record<string, any>[]> {
+  const first = firstScopeOf(scopes.value, namespaced.value);
+  const cid =
+    scopeMode.value === 'search' ? clusterId : first.clusterId || clusterId;
+  const rawNs =
+    scopeMode.value === 'search' ? namespace.value : first.namespace;
+  const ns = rawNs === '*' ? '' : rawNs;
+  const res: any = await listK8sObjectDirectly({
+    apiVersion: effectiveApiVersion.value,
+    clusterId: cid,
+    limit: 100,
+    name: keyword.value.trim() || undefined,
+    namespace: namespaced.value && ns ? ns : undefined,
+    resource: ctx.value.resource,
+  });
+  directToken.value = res?.continueToken || null;
+  return (Array.isArray(res?.list) ? res.list : []).map((it: any) =>
+    directRowOf(it, cid),
+  );
+}
+
+/** 直连行 ⇒ 表格行（字段与缓存行对齐：__cacheId / __clusterId）。 */
+function directRowOf(it: any, clusterId: string): Record<string, any> {
+  const row = toRow(
+    it?.data ?? it,
+    it?.clusterName || clusterNameOf(clusterId),
+  );
+  row.__cacheId = it?.id ?? '';
+  row.__clusterId = String(it?.clusterId ?? clusterId);
+  return row;
+}
+
+/** 直连族「加载更多」：沿用 continueToken 追加一页（原版 accumulate 口径）。 */
+async function loadMoreDirect() {
+  if (!directToken.value || directLoadingMore.value) return;
+  directLoadingMore.value = true;
+  try {
+    const first = firstScopeOf(scopes.value, namespaced.value);
+    const cid =
+      scopeMode.value === 'search'
+        ? ctx.value.clusterId || clusterStore.currentId
+        : first.clusterId;
+    const rawNs =
+      scopeMode.value === 'search' ? namespace.value : first.namespace;
+    const ns = rawNs === '*' ? '' : rawNs;
+    const res: any = await listK8sObjectDirectly({
+      apiVersion: effectiveApiVersion.value,
+      clusterId: cid,
+      continueToken: directToken.value,
+      limit: 100,
+      namespace: namespaced.value && ns ? ns : undefined,
+      resource: ctx.value.resource,
+    });
+    const more = (Array.isArray(res?.list) ? res.list : []).map((it: any) =>
+      directRowOf(it, cid),
+    );
+    directToken.value = res?.continueToken || null;
+    allRows.value = [...allRows.value, ...more];
+    totalRows.value = allRows.value.length;
+    applyFilter();
+  } catch {
+    directToken.value = null;
+  } finally {
+    directLoadingMore.value = false;
   }
 }
 
@@ -2111,7 +2217,22 @@ onMounted(async () => {
               >
             </template>
           </Grid>
-          <div v-if="totalRows > 0" class="table-pager">
+          <!-- 直连族沿用原版 accumulate 口径：只显示「已加载 N 条」，还有游标就给「加载更多」 -->
+          <div
+            v-if="totalRows > 0 && directList"
+            class="table-pager table-pager--direct"
+          >
+            <span class="table-pager__loaded">已加载 {{ totalRows }} 条</span>
+            <el-button
+              v-if="directToken"
+              size="small"
+              :loading="directLoadingMore"
+              @click="loadMoreDirect"
+            >
+              加载更多
+            </el-button>
+          </div>
+          <div v-else-if="totalRows > 0" class="table-pager">
             <el-pagination
               :current-page="pageNum"
               :page-size="pageSize"
