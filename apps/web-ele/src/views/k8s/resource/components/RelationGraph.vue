@@ -223,10 +223,13 @@ async function relayout() {
   }
   try {
     const elk = await layoutWithElk(subset.nodes, subset.edges, []);
-    // ELK 偶尔会给出空坐标（worker 异常/图层丢弃），此时宁可退回手写分层，
-    // 也不能把一张「有节点但画不出来」的空画布交给用户。
-    if (elk.nodes.length === 0) {
-      throw new Error('elk 输出为空');
+    // 不变量：交给 ELK 的每个节点都必须带着坐标回来。少一个就说明摊平层漏了
+    // 节点（曾经就是「顶层散节点被静默丢弃」导致整图为空），此时宁可退回手写
+    // 分层并如实标注，也不能把一张有节点却画不出来的空画布交给用户。
+    if (elk.nodes.length !== subset.nodes.length) {
+      throw new Error(
+        `elk 只回了 ${elk.nodes.length}/${subset.nodes.length} 个节点`,
+      );
     }
     layoutMode.value = 'elk';
     layout.value = {
@@ -253,7 +256,7 @@ async function relayout() {
       width: elk.width,
     };
   } catch {
-    // ELK worker 不可用（或输出为空）⇒ 退回手写分层，画布不能空着。
+    // ELK 不可用或产出不完整 ⇒ 退回手写分层，画布不能空着。
     layoutMode.value = 'fallback';
     const fallback = layoutGraph(subset.nodes, subset.edges);
     layout.value = {

@@ -323,22 +323,40 @@ function flatten(
         x: gx,
         y: gy,
       });
+      for (const leaf of child.children ?? []) {
+        const node = meta.nodeById.get(leaf.id);
+        if (!node) continue;
+        positioned.push({
+          h: leaf.height ?? NODE_H,
+          id: leaf.id,
+          layer: 0,
+          node,
+          tone: kindTone(node.kind),
+          w: leaf.width ?? NODE_W,
+          x: gx + (leaf.x ?? 0),
+          y: gy + (leaf.y ?? 0),
+        });
+      }
+      pushEdges(child, gx, gy);
+      continue;
     }
-    for (const leaf of child.children ?? []) {
-      const node = meta.nodeById.get(leaf.id);
-      if (!node) continue;
-      positioned.push({
-        h: leaf.height ?? NODE_H,
-        id: leaf.id,
-        layer: 0,
-        node,
-        tone: kindTone(node.kind),
-        w: leaf.width ?? NODE_W,
-        x: gx + (leaf.x ?? 0),
-        y: gy + (leaf.y ?? 0),
-      });
-    }
-    pushEdges(child, gx, gy);
+
+    // 顶层散节点：不分组（groupsTree 为空）或该对象不属于任何组时，ELK 把它
+    // 直接挂在根下 —— 既没有 children，也不在 groupMeta 里。此前这里只收
+    // 容器的成员，散节点被静默丢弃：ELK 明明算出了坐标，摊平后却一个节点都
+    // 没有（边的 section 在根上照样产出，于是表现为「有边无点」或整图为空）。
+    const loose = meta.nodeById.get(child.id);
+    if (!loose) continue;
+    positioned.push({
+      h: child.height ?? NODE_H,
+      id: child.id,
+      layer: 0,
+      node: loose,
+      tone: kindTone(loose.kind),
+      w: child.width ?? NODE_W,
+      x: gx,
+      y: gy,
+    });
   }
   pushEdges(graph, 0, 0);
 
