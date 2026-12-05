@@ -13,7 +13,6 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
-import { ElMessage } from '#/adapter/element-plus';
 import { getCluster } from '#/api/core/cluster';
 import { k8sGetPath } from '#/api/core/k8s';
 
@@ -378,10 +377,13 @@ const historyVisible = ref(false);
 /** 删除对象（原版 HandleDeleteDialog）。 */
 const deleteVisible = ref(false);
 
-/** 删除成功后回列表页（原版 oe() 回列表并带 autoRefresh=true）。 */
+/**
+ * 删除成功后回列表页（原版 oe() 回列表并带 autoRefresh=true）。
+ *
+ * 成功提示由弹窗自己发（实测弹了两次：弹窗 + 这里），所以这里不再提示。
+ */
 function onDeleted() {
   if (!listPath.value) return;
-  ElMessage.success('删除对象成功');
   router.push({ path: listPath.value, query: { autoRefresh: 'true' } });
 }
 
