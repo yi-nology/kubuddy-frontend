@@ -1383,7 +1383,10 @@ const linkQuery = computed<Record<string, string>>(() => {
   }
   query.sources = selectedSources.value.join(',');
   query.relCats = enabledCategories.value.join(',');
-  query.groupBy = groupMode.value;
+  // 默认分组（按命名空间）**不写进 URL**：原版实测默认态 URL 只有
+  // clusterId / namespaces / sources / relCats 四个键（差异 F 的实测口径）。
+  // 非默认分组才写，否则深链还原不出用户选过的分组。
+  if (groupMode.value !== 'namespace') query.groupBy = groupMode.value;
   if (selectedId.value) query.selectedNodeId = selectedId.value;
   return query;
 });
