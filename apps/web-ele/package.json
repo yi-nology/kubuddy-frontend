@@ -1,6 +1,6 @@
 {
   "name": "@kubuddy/web-ele",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "KuBuddy 控制台前端（Element Plus 版）",
   "homepage": "https://yi-nology.github.io/kubuddy/",
   "bugs": "https://github.com/yi-nology/kubuddy-frontend/issues",
