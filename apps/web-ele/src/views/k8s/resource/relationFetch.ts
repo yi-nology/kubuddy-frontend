@@ -612,8 +612,36 @@ export const SOURCE_ORDER_BY_KIND: Record<string, string[]> = {
   StatefulSet: WORKLOAD_SOURCES,
 };
 
-/** 锚点 kind 的 source 顺序；未知 kind 退回「只有它自己」。 */
+/**
+ * 个别锚点 kind 的**列内次序**与原版不同，用它覆盖（只影响排序，不影响取数）。
+ *
+ * 实测：原版 Deployment 锚点（默认深度 4）第 1 列是 **PVC 在上、ReplicaSet 在下**
+ * （两次探针一致：PVC(300,0) / RS(300,104)）；而 Pod 锚点第 1 列是
+ * RS → Service → SA → PVC。同一张表解释不了这两种次序，所以按锚点 kind 单独记账。
+ * StatefulSet / DaemonSet / ReplicaSet 锚点未实测，仍用 source 顺序。
+ */
+const COLUMN_ORDER_OVERRIDE: Record<string, string[]> = {
+  Deployment: [
+    'deployments',
+    'persistentvolumeclaims',
+    'statefulsets',
+    'daemonsets',
+    'replicasets',
+    'pods',
+    'horizontalpodautoscalers',
+    'services',
+    'endpointslices',
+    'ingresses',
+    'configmaps',
+    'secrets',
+    'serviceaccounts',
+  ],
+};
+
+/** 锚点 kind 的 source 顺序（列内排序用）；未知 kind 退回「只有它自己」。 */
 export function sourceOrderFor(kind: string, resource: string): string[] {
+  const override = COLUMN_ORDER_OVERRIDE[kind];
+  if (override) return override;
   return SOURCE_ORDER_BY_KIND[kind] ?? (resource ? [resource] : []);
 }
 

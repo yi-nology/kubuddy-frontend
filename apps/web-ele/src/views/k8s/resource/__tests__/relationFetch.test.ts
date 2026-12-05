@@ -349,6 +349,13 @@ describe('关系图取数：列内行序（原版 gt 的 source 顺序）', () =
     expect(sorted).toEqual(['pod', 'rs', 'svc', 'eps', 'sa', 'pvc']);
   });
 
+  it('Deployment 锚点：PVC 排在 ReplicaSet 之上（原版实测列内次序）', () => {
+    const sorted = sortBySourceOrder(nodes, 'Deployment', 'deployments').map(
+      (n) => n.id,
+    );
+    expect(sorted).toEqual(['pvc', 'rs', 'pod', 'svc', 'eps', 'sa']);
+  });
+
   it('未知 kind 退回自身资源顺序（不改变输入顺序）', () => {
     const sorted = sortBySourceOrder(nodes, 'SomethingElse', 'somethings');
     expect(sorted.map((n) => n.id)).toEqual(nodes.map((n) => n.id));
