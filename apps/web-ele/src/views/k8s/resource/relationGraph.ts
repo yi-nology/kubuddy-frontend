@@ -16,8 +16,8 @@ export interface RelationSubset {
   nodes: GraphNode[];
 }
 
-/** 深度可选项（原版面板 1–5）。 */
-export const RELATION_DEPTHS = [1, 2, 3, 4, 5] as const;
+/** 深度可选项（原版面板 1–5）：单一真相源在 relationDepth.ts，这里只做转出。 */
+export { RELATION_DEPTHS } from './relationDepth';
 
 /** 按关系类别过滤边。 */
 export function filterByCategories(

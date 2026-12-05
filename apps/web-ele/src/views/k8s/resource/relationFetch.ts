@@ -70,15 +70,27 @@ export const CLUSTER_SCOPED = new Set([
  */
 export const REVERSE_RESOURCES = ['services', 'endpointslices'];
 
-/** 工作负载 → 需要按 ownerUid 下钻的子资源（原版 gt 里对应的 source）。 */
-export const CHILD_RESOURCES: Record<string, string[]> = {
-  CronJob: ['jobs'],
-  DaemonSet: ['pods'],
-  Deployment: ['replicasets'],
-  Job: ['pods'],
-  ReplicaSet: ['pods'],
-  StatefulSet: ['pods'],
-};
+/**
+ * 某对象「向下」选 Pod 用的 selector（原版向下只走 selector，**不按 ownerUid 枚举子对象**）。
+ *
+ * 口径来源是原版实测：Deployment 锚点（默认深度 4）只有 1 个 ReplicaSet + 1 个 Pod。
+ * 若按 ownerUid 下钻，这个 Deployment 的 10 个历史 ReplicaSet 会全被拉进图
+ * （Pod 锚点深度 3 时 7 → 17 个节点），与原版对不上。
+ *
+ * Service / NetworkPolicy 的 selector 在 spec.selector / spec.podSelector.matchLabels，
+ * 工作负载在 spec.selector.matchLabels（matchExpressions 不做集合运算，直接放弃）。
+ */
+export function podSelectorOf(object: any): Record<string, any> | undefined {
+  if (object?.kind === 'NetworkPolicy') {
+    return object?.spec?.podSelector?.matchLabels;
+  }
+  if (object?.kind === 'Service') {
+    return object?.spec?.selector;
+  }
+  const selector = object?.spec?.selector;
+  if (!selector || selector.matchExpressions) return undefined;
+  return selector.matchLabels;
+}
 
 /** 锚点（详情页当前对象）。 */
 export interface RelationAnchor {
@@ -198,13 +210,23 @@ export async function collectRelationPool(
   const pool = new Map<string, any>();
   const fetched = new Set<string>();
   const failed: string[] = [];
+  /**
+   * 锚点 kind 允许出现的资源（原版 `gt(kind)` 的第一个作用：**过滤展示面**）。
+   *
+   * 证据：原版 Service 锚点（默认深度 4）的 15 个节点里没有 ServiceAccount / PVC，
+   * 因为 `gt('Service')` 就不含这两类；而 Pod 锚点有它们。所以 source 表既是取数表，
+   * 也是「哪些 kind 允许进图」的白名单。
+   */
+  const allowed = new Set(sourceOrderFor(anchor.kind, anchor.resource));
 
   const keyOf = (resource: string, namespace: string, name: string) =>
     `${resource}/${namespace}/${name}`;
 
-  const remember = (wrapper: any) => {
+  const remember = (wrapper: any, resource: string, force = false) => {
     const uid = wrapper?.data?.metadata?.uid ?? wrapper?.id;
     if (!uid || pool.has(uid)) return false;
+    // 白名单外的资源不进池（锚点自己强制保留）。
+    if (!allowed.has(resource) && !force) return false;
     pool.set(uid, wrapper);
     return true;
   };
@@ -226,27 +248,6 @@ export async function collectRelationPool(
         clusterId: anchor.clusterId,
         name,
         namespace: ns || undefined,
-        resource,
-      });
-    } catch {
-      if (!failed.includes(resource)) failed.push(resource);
-      return [];
-    }
-  }
-
-  /** 按 ownerUid 取子对象（ReplicaSet 的 Pod、CronJob 的 Job…）。 */
-  async function fetchByOwner(resource: string, ownerUid: string) {
-    const apiVersion = RESOURCE_API_VERSION[resource];
-    if (!apiVersion || !ownerUid) return [];
-    const key = `${resource}/owner/${ownerUid}`;
-    if (fetched.has(key)) return [];
-    fetched.add(key);
-    try {
-      return await fetchDirect({
-        apiVersion,
-        clusterId: anchor.clusterId,
-        namespace: anchor.namespace || undefined,
-        ownerUid,
         resource,
       });
     } catch {
@@ -282,7 +283,7 @@ export async function collectRelationPool(
     anchor.name,
     anchor.namespace,
   );
-  for (const seed of seeds) remember(seed);
+  for (const seed of seeds) remember(seed, anchor.resource, true);
 
   // ② 逐跳按引用展开：ownerReferences + 配置/存储/SA 的名字引用
   let frontier = seeds;
@@ -316,35 +317,24 @@ export async function collectRelationPool(
         });
       }
       for (const item of wanted) {
-        if (!item.name) continue;
+        if (!item.name || !allowed.has(item.resource)) continue;
         for (const hit of await fetchByName(
           item.resource,
           item.name,
           anchor.namespace,
         )) {
-          if (remember(hit)) next.push(hit);
+          if (remember(hit, item.resource)) next.push(hit);
         }
       }
 
-      // 子对象（原版对工作负载锚点会按 owner / selector 把下钻对象取上来）：
-      //   Deployment → ReplicaSet → Pod、STS/DS/Job → Pod、CronJob → Job（ownerUid 精确取）；
-      //   Service / NetworkPolicy → Pod（按 selector 过滤，命中的才进池）。
-      const uid = object?.metadata?.uid ?? '';
-      for (const resource of CHILD_RESOURCES[String(object?.kind ?? '')] ??
-        []) {
-        for (const hit of await fetchByOwner(resource, uid)) {
-          if (remember(hit)) next.push(hit);
-        }
-      }
-      const podSelector =
-        object?.kind === 'Service'
-          ? object?.spec?.selector
-          : object?.kind === 'NetworkPolicy'
-            ? object?.spec?.podSelector?.matchLabels
-            : undefined;
+      // 子对象：只按 selector 列举 Pod（Service / NetworkPolicy / 工作负载各自的选择器）。
+      // 不按 ownerUid 向下枚举 —— 原版不做，那会把历史 ReplicaSet 全拉进图。
+      const podSelector = allowed.has('pods')
+        ? podSelectorOf(object)
+        : undefined;
       if (podSelector && Object.keys(podSelector).length > 0) {
         for (const hit of await fetchPodsBySelector(podSelector)) {
-          if (remember(hit)) next.push(hit);
+          if (remember(hit, 'pods')) next.push(hit);
         }
       }
     }
@@ -355,7 +345,7 @@ export async function collectRelationPool(
   // ③ 反向候补：列举一次，是否进图交给 BFS（没有边的候补不会出现）
   for (const resource of REVERSE_RESOURCES) {
     const apiVersion = RESOURCE_API_VERSION[resource];
-    if (!apiVersion) continue;
+    if (!apiVersion || !allowed.has(resource)) continue;
     try {
       const list = await fetchDirect({
         apiVersion,
@@ -363,7 +353,7 @@ export async function collectRelationPool(
         namespace: anchor.namespace || undefined,
         resource,
       });
-      for (const wrapper of list) remember(wrapper);
+      for (const wrapper of list) remember(wrapper, resource);
     } catch {
       if (!failed.includes(resource)) failed.push(resource);
     }

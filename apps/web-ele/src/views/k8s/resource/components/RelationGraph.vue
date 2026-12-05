@@ -34,6 +34,14 @@ import {
   RELATION_CATEGORIES,
 } from '../../resourceMap/relations';
 import { kindToResource } from '../detailHelpers';
+import {
+  markDepthTipSeen,
+  readDepthTipSeen,
+  readStoredRelationDepth,
+  RELATION_DEEP_DEFAULT_DEPTH,
+  resolveRelationDepth,
+  writeStoredRelationDepth,
+} from '../relationDepth';
 import { collectRelationPool, sortBySourceOrder } from '../relationFetch';
 import {
   filterByCategories,
@@ -58,8 +66,21 @@ const props = defineProps<{
 
 const router = useRouter();
 
-/** 深度（原版面板 1–5，默认 2：一层归属 + 一层被引用）。 */
-const depth = ref(2);
+/**
+ * 深度：范围 1–5，初始值按原版口径解析（`tn(stored, kind)`）——记住用户上次的选择；
+ * 没记过就按 kind 取默认值（Deployment / StatefulSet / DaemonSet / Service / Ingress
+ * 默认 4，其余 3）。
+ */
+const depth = ref(resolveRelationDepth(readStoredRelationDepth(), props.kind));
+
+/** 深度提示条是否可见（原版：进面板时 depth ≥ 4 且没提示过，就提示一次）。 */
+const depthTipVisible = ref(false);
+
+/** 关掉深度提示条并记住已看过（原版 `ce()`）。 */
+function dismissDepthTip(): void {
+  depthTipVisible.value = false;
+  markDepthTipSeen();
+}
 /** 启用的关系类别。 */
 const enabledCategories = ref<string[]>([...DEFAULT_RELATION_CATEGORIES]);
 
@@ -274,11 +295,20 @@ function openNode(id: string) {
 /** 圆心高亮。 */
 const isFocus = (id: string) => id === focusId.value;
 
-onMounted(load);
+onMounted(() => {
+  // 原版 `Ze()`：depth ≥ 4 且提示没看过时弹一次提示条（只看一次，记在 localStorage）。
+  if (depth.value >= RELATION_DEEP_DEFAULT_DEPTH && !readDepthTipSeen()) {
+    depthTipVisible.value = true;
+  }
+  load();
+});
 watch(() => [props.clusterId, props.namespace, props.focusUid], load);
-// 深度变了要重新按引用展开（取数本身就带深度，见 relationFetch.ts），
-// 类别开关只影响裁剪，不必重取。
-watch(depth, load);
+// 深度变了要重新按引用展开（取数本身就带深度，见 relationFetch.ts），并把选择记下来
+// （原版同样的 localStorage 记忆）。类别开关只影响裁剪，不必重取。
+watch(depth, (next) => {
+  writeStoredRelationDepth(next);
+  load();
+});
 watch(enabledCategories, relayout, { deep: true });
 </script>
 
@@ -305,6 +335,15 @@ watch(enabledCategories, relayout, { deep: true });
         圆心{{ focusFound ? '已命中' : '未命中' }} · 当前显示
         {{ subsetSize }} 个（布局：跳数网格）
       </span>
+    </div>
+    <div v-if="depthTipVisible" class="relation__depth-tip">
+      <span>
+        该类型对象默认展开到第 {{ depth }}
+        层，可直接看到 Ingress；可点选「深度」继续调整
+      </span>
+      <el-button size="small" text type="primary" @click="dismissDepthTip">
+        知道了
+      </el-button>
     </div>
     <div v-if="allNodes.length > 0" class="relation__kinds">
       {{ kindCounts }}
@@ -418,6 +457,19 @@ watch(enabledCategories, relayout, { deep: true });
 .relation__hint {
   font-size: 12px;
   color: var(--el-text-color-secondary);
+}
+
+.relation__depth-tip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 10px;
+  margin: 8px 0;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  background: var(--el-color-primary-light-9);
+  border-radius: 4px;
 }
 
 .relation__kinds {

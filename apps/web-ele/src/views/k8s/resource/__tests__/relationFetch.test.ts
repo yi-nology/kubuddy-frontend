@@ -3,10 +3,10 @@ import { describe, expect, it } from 'vitest';
 import type { DirectFetch } from '../relationFetch';
 
 import {
-  CHILD_RESOURCES,
   collectRelationPool,
   configMapNames,
   ownerRefsOf,
+  podSelectorOf,
   podSpecOf,
   REVERSE_RESOURCES,
   secretNames,
@@ -179,19 +179,91 @@ describe('关系图取数：按锚点引用窄化（对齐原版 gt/xe/narrow）
     const listed = calls
       .filter((call) => !call.name)
       .map((call) => call.resource);
-    // 【反向候补】services / endpointslices；【selector 下钻】pods。
-    // 除此之外的列举（尤其全量 replicasets / deployments）一个都不许有。
-    expect(new Set(listed)).toEqual(new Set([...REVERSE_RESOURCES, 'pods']));
+    // 只允许【反向候补】services / endpointslices 两类列举。
+    // 除此之外的列举（尤其全量 replicasets / deployments / pods）一个都不许有。
+    expect(new Set(listed)).toEqual(new Set(REVERSE_RESOURCES));
     // selector 下钻必须过滤：不匹配的 Pod 不进池（否则又回到 19 个节点的老路）。
     const uids = objects.map((item) => item.data.metadata.uid);
     expect(uids).not.toContain('other-pod');
   });
 
-  it('工作负载的 ownerUid 下钻路径已登记（Deployment → ReplicaSet）', () => {
-    expect(CHILD_RESOURCES.Deployment).toEqual(['replicasets']);
-    expect(CHILD_RESOURCES.ReplicaSet).toEqual(['pods']);
-    expect(CHILD_RESOURCES.CronJob).toEqual(['jobs']);
-    expect(CHILD_RESOURCES.Pod).toBeUndefined();
+  it('向下只走 selector：工作负载取 matchLabels，Service 取 spec.selector', () => {
+    expect(
+      podSelectorOf({
+        kind: 'Deployment',
+        spec: { selector: { matchLabels: { app: 'x' } } },
+      }),
+    ).toEqual({ app: 'x' });
+    expect(
+      podSelectorOf({ kind: 'Service', spec: { selector: { app: 'x' } } }),
+    ).toEqual({
+      app: 'x',
+    });
+    expect(
+      podSelectorOf({
+        kind: 'NetworkPolicy',
+        spec: { podSelector: { matchLabels: { role: 'db' } } },
+      }),
+    ).toEqual({ role: 'db' });
+  });
+
+  it('不该向下取的情形一律返回 undefined（Pod 无 selector；matchExpressions 不做集合运算）', () => {
+    expect(podSelectorOf({ kind: 'Pod', spec: {} })).toBeUndefined();
+    expect(
+      podSelectorOf({
+        kind: 'Deployment',
+        spec: {
+          selector: {
+            matchExpressions: [{ key: 'a', operator: 'In', values: ['b'] }],
+          },
+        },
+      }),
+    ).toBeUndefined();
+  });
+
+  it('不再按 ownerUid 下钻（原版不做，会把历史 ReplicaSet 全拉进图）', async () => {
+    const { calls, fetchDirect } = makeCluster();
+    await collectRelationPool(ANCHOR, 3, fetchDirect);
+    expect(calls.filter((call) => call.ownerUid)).toEqual([]);
+  });
+
+  it('source 白名单：Service 锚点下 Pod 引用的 PVC / SA 也不进池', async () => {
+    const svc = wrapper(
+      obj('Service', 'svc', 'svc', { spec: { selector: { app: 'x' } } }),
+    );
+    const pod = wrapper(
+      obj('Pod', 'p', 'pod', {
+        metadata: { labels: { app: 'x' } },
+        spec: {
+          serviceAccountName: 'default',
+          volumes: [{ persistentVolumeClaim: { claimName: 'pvc-1' } }],
+        },
+      }),
+    );
+    const sa = wrapper(obj('ServiceAccount', 'default', 'sa'));
+    const pvc = wrapper(obj('PersistentVolumeClaim', 'pvc-1', 'pvc'));
+    const byName: Record<string, any> = {
+      'persistentvolumeclaims/pvc-1': pvc,
+      'pods/p': pod,
+      'serviceaccounts/default': sa,
+      'services/svc': svc,
+    };
+    const lists: Record<string, any[]> = {
+      endpointslices: [],
+      pods: [pod],
+      services: [svc],
+    };
+    const fetchDirect: DirectFetch = async (args) =>
+      args.name
+        ? [byName[`${args.resource}/${args.name}`]].filter(Boolean)
+        : (lists[args.resource] ?? []);
+    const { objects } = await collectRelationPool(
+      { ...ANCHOR, kind: 'Service', name: 'svc', resource: 'services' },
+      4,
+      fetchDirect,
+    );
+    // gt('Service') 不含 serviceaccounts / persistentvolumeclaims ⇒ 即便 Pod 引用了也不进池
+    expect(objects.map((item) => item.data.kind)).toEqual(['Service', 'Pod']);
   });
 
   it('取数失败的资源名如实回报，不静默', async () => {
