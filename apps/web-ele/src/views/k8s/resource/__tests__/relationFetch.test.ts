@@ -1,0 +1,274 @@
+import { describe, expect, it } from 'vitest';
+
+import type { DirectFetch } from '../relationFetch';
+
+import {
+  CHILD_RESOURCES,
+  collectRelationPool,
+  configMapNames,
+  ownerRefsOf,
+  podSpecOf,
+  REVERSE_RESOURCES,
+  secretNames,
+  sortBySourceOrder,
+} from '../relationFetch';
+
+/** 造一个直连接口形态的包装对象（{id, clusterId, data}）。 */
+function wrapper(data: any) {
+  return { clusterId: 'c1', data, id: data.metadata.uid };
+}
+
+function obj(
+  kind: string,
+  name: string,
+  uid: string,
+  extra: Record<string, any> = {},
+): any {
+  return {
+    apiVersion: 'v1',
+    kind,
+    metadata: {
+      name,
+      namespace: 'ns',
+      uid,
+      ...(extra.metadata ?? {}),
+    },
+    ...Object.fromEntries(
+      Object.entries(extra).filter(([key]) => key !== 'metadata'),
+    ),
+  };
+}
+
+/**
+ * 原版取数口径的假集群：
+ *   Pod → ReplicaSet → Deployment（owner 链）
+ *   Pod → SA / PVC / ConfigMap（名字引用）
+ *   Service → Pod（selector，反向列举）
+ *   EndpointSlice → Service（owner，反向列举）
+ *   unrelated-service / unrelated-pod 必须**不进图**（BFS 过滤），
+ *   但 unrelated-service 会在候补池里（列举而来）。
+ */
+function makeCluster() {
+  const pod = obj('Pod', 'p', 'pod', {
+    metadata: {
+      ownerReferences: [
+        { apiVersion: 'apps/v1', kind: 'ReplicaSet', name: 'rs-1', uid: 'rs' },
+      ],
+    },
+    spec: {
+      containers: [],
+      serviceAccountName: 'default',
+      volumes: [
+        { persistentVolumeClaim: { claimName: 'pvc-1' } },
+        { configMap: { name: 'cm-1' } },
+      ],
+    },
+  });
+  const replicaSet = obj('ReplicaSet', 'rs-1', 'rs', {
+    metadata: {
+      ownerReferences: [
+        {
+          apiVersion: 'apps/v1',
+          kind: 'Deployment',
+          name: 'dep-1',
+          uid: 'dep',
+        },
+      ],
+    },
+  });
+  const deployment = obj('Deployment', 'dep-1', 'dep');
+  const serviceAccount = obj('ServiceAccount', 'default', 'sa');
+  const pvc = obj('PersistentVolumeClaim', 'pvc-1', 'pvc');
+  const configMap = obj('ConfigMap', 'cm-1', 'cm');
+  const service = obj('Service', 'svc', 'svc', {
+    spec: { selector: { app: 'x' } },
+  });
+  const endpointSlice = obj('EndpointSlice', 'svc-abc', 'eps', {
+    metadata: {
+      ownerReferences: [
+        { apiVersion: 'v1', kind: 'Service', name: 'svc', uid: 'svc' },
+      ],
+    },
+  });
+  const unrelatedService = obj('Service', 'other', 'other-svc', {
+    spec: { selector: { app: 'y' } },
+  });
+  const unrelatedPod = obj('Pod', 'other-pod', 'other-pod');
+
+  const byKey = new Map<string, any>([
+    ['pods/p', wrapper(pod)],
+    ['replicasets/rs-1', wrapper(replicaSet)],
+    ['deployments/dep-1', wrapper(deployment)],
+    ['serviceaccounts/default', wrapper(serviceAccount)],
+    ['persistentvolumeclaims/pvc-1', wrapper(pvc)],
+    ['configmaps/cm-1', wrapper(configMap)],
+    ['pods/other-pod', wrapper(unrelatedPod)],
+  ]);
+  const lists = new Map<string, any[]>([
+    ['services', [wrapper(service), wrapper(unrelatedService)]],
+    ['endpointslices', [wrapper(endpointSlice)]],
+    ['endpoints', []],
+    // 全量 pods 列表**不应该被调用**（原版不列举 Pod）。
+    ['pods', [wrapper(pod), wrapper(unrelatedPod)]],
+  ]);
+
+  const calls: { name?: string; ownerUid?: string; resource: string }[] = [];
+  const fetchDirect: DirectFetch = async (args) => {
+    calls.push({
+      name: args.name,
+      ownerUid: args.ownerUid,
+      resource: args.resource,
+    });
+    if (args.name)
+      return [byKey.get(`${args.resource}/${args.name}`)].filter(Boolean);
+    const all = lists.get(args.resource) ?? [];
+    // ownerUid 由后端过滤，假实现必须同样生效（否则 owner 下钻会把整批对象放进来）。
+    if (args.ownerUid) {
+      return all.filter((item) =>
+        (item.data?.metadata?.ownerReferences ?? []).some(
+          (ref: any) => ref.uid === args.ownerUid,
+        ),
+      );
+    }
+    return all;
+  };
+  return { calls, fetchDirect };
+}
+
+const ANCHOR = {
+  apiVersion: 'v1',
+  clusterId: 'c1',
+  kind: 'Pod',
+  name: 'p',
+  namespace: 'ns',
+  resource: 'pods',
+};
+
+describe('关系图取数：按锚点引用窄化（对齐原版 gt/xe/narrow）', () => {
+  it('深度 2 取到 owner 链与名字引用的对象', async () => {
+    const { fetchDirect } = makeCluster();
+    const { objects } = await collectRelationPool(ANCHOR, 2, fetchDirect);
+    const uids = objects.map((item) => item.data.metadata.uid).toSorted();
+    // pod + RS(owner) + Deployment(owner 的 owner) + SA/PVC/ConfigMap(名字引用)
+    // + Service/EndpointSlice（反向候补）
+    expect(uids).toEqual(
+      expect.arrayContaining([
+        'cm',
+        'dep',
+        'eps',
+        'pod',
+        'pvc',
+        'rs',
+        'sa',
+        'svc',
+      ]),
+    );
+  });
+
+  it('深度 1 时不再展开 RS 的 owner（Deployment 不出现）', async () => {
+    const { fetchDirect } = makeCluster();
+    const { objects } = await collectRelationPool(ANCHOR, 1, fetchDirect);
+    const uids = objects.map((item) => item.data.metadata.uid);
+    expect(uids).toContain('rs');
+    expect(uids).not.toContain('dep');
+  });
+
+  it('只允许两类列举：反向候补 + 按 selector 下钻的 Pod', async () => {
+    const { calls, fetchDirect } = makeCluster();
+    const { objects } = await collectRelationPool(ANCHOR, 2, fetchDirect);
+    const listed = calls
+      .filter((call) => !call.name)
+      .map((call) => call.resource);
+    // 【反向候补】services / endpointslices；【selector 下钻】pods。
+    // 除此之外的列举（尤其全量 replicasets / deployments）一个都不许有。
+    expect(new Set(listed)).toEqual(new Set([...REVERSE_RESOURCES, 'pods']));
+    // selector 下钻必须过滤：不匹配的 Pod 不进池（否则又回到 19 个节点的老路）。
+    const uids = objects.map((item) => item.data.metadata.uid);
+    expect(uids).not.toContain('other-pod');
+  });
+
+  it('工作负载的 ownerUid 下钻路径已登记（Deployment → ReplicaSet）', () => {
+    expect(CHILD_RESOURCES.Deployment).toEqual(['replicasets']);
+    expect(CHILD_RESOURCES.ReplicaSet).toEqual(['pods']);
+    expect(CHILD_RESOURCES.CronJob).toEqual(['jobs']);
+    expect(CHILD_RESOURCES.Pod).toBeUndefined();
+  });
+
+  it('取数失败的资源名如实回报，不静默', async () => {
+    const { fetchDirect } = makeCluster();
+    const failing: DirectFetch = async (args) => {
+      if (args.resource === 'configmaps') throw new Error('403');
+      return fetchDirect(args);
+    };
+    const { failed } = await collectRelationPool(ANCHOR, 2, failing);
+    expect(failed).toContain('configmaps');
+  });
+});
+
+describe('关系图取数：引用抽取小工具', () => {
+  it('Pod / 工作负载 / CronJob 都能取到模板 spec', () => {
+    expect(podSpecOf({ spec: { containers: [] } })).toBeTruthy();
+    expect(
+      podSpecOf({ spec: { template: { spec: { containers: [] } } } }),
+    ).toBeTruthy();
+    expect(
+      podSpecOf({
+        spec: {
+          jobTemplate: { spec: { template: { spec: { containers: [] } } } },
+        },
+      }),
+    ).toBeTruthy();
+    expect(podSpecOf({ spec: {} })).toBeUndefined();
+  });
+
+  it('extracts ConfigMap / Secret / owner 引用', () => {
+    const spec = {
+      containers: [
+        { envFrom: [{ configMapRef: { name: 'cm-env' } }] },
+        { env: [{ valueFrom: { secretKeyRef: { name: 'sec-env' } } }] },
+      ],
+      imagePullSecrets: [{ name: 'sec-pull' }],
+      volumes: [
+        { configMap: { name: 'cm-vol' } },
+        { projected: { sources: [{ secret: { name: 'sec-proj' } }] } },
+      ],
+    };
+    expect(configMapNames(spec).toSorted()).toEqual(['cm-env', 'cm-vol']);
+    expect(secretNames(spec).toSorted()).toEqual([
+      'sec-env',
+      'sec-proj',
+      'sec-pull',
+    ]);
+    expect(
+      ownerRefsOf({
+        metadata: {
+          ownerReferences: [
+            { kind: 'ReplicaSet', name: 'rs-1', uid: 'rs' },
+            { kind: 'SomethingUnknown', name: 'x', uid: 'x' },
+          ],
+        },
+      }),
+    ).toEqual([{ name: 'rs-1', resource: 'replicasets' }]);
+  });
+});
+
+describe('关系图取数：列内行序（原版 gt 的 source 顺序）', () => {
+  const nodes = [
+    { id: 'sa', kind: 'ServiceAccount' },
+    { id: 'pvc', kind: 'PersistentVolumeClaim' },
+    { id: 'svc', kind: 'Service' },
+    { id: 'rs', kind: 'ReplicaSet' },
+    { id: 'eps', kind: 'EndpointSlice' },
+    { id: 'pod', kind: 'Pod' },
+  ];
+
+  it('Pod 锚点：ReplicaSet → Service → EndpointSlice → ServiceAccount → PVC', () => {
+    const sorted = sortBySourceOrder(nodes, 'Pod', 'pods').map((n) => n.id);
+    expect(sorted).toEqual(['pod', 'rs', 'svc', 'eps', 'sa', 'pvc']);
+  });
+
+  it('未知 kind 退回自身资源顺序（不改变输入顺序）', () => {
+    const sorted = sortBySourceOrder(nodes, 'SomethingElse', 'somethings');
+    expect(sorted.map((n) => n.id)).toEqual(nodes.map((n) => n.id));
+  });
+});

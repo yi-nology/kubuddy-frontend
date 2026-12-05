@@ -34,10 +34,11 @@ import {
   RELATION_CATEGORIES,
 } from '../../resourceMap/relations';
 import { kindToResource } from '../detailHelpers';
+import { collectRelationPool, sortBySourceOrder } from '../relationFetch';
 import {
   filterByCategories,
   RELATION_DEPTHS,
-  subgraphAround,
+  subgraphAroundAnchors,
 } from '../relationGraph';
 import { layoutRelation } from '../relationLayout';
 
@@ -56,32 +57,6 @@ const props = defineProps<{
 }>();
 
 const router = useRouter();
-
-/**
- * 参与建边的资源类型（apiVersion + 复数 resource）。
- *
- * 选型口径：覆盖 relations.ts 里 8 类规则的两端 kind（owner / selector /
- * reference / rbac / storage / config），不取全量 48 个数据源，避免一次打开
- * 页签就打十几个全量列表。
- */
-const KINDS: { apiVersion: string; resource: string }[] = [
-  { apiVersion: 'v1', resource: 'pods' },
-  { apiVersion: 'v1', resource: 'services' },
-  { apiVersion: 'v1', resource: 'configmaps' },
-  { apiVersion: 'v1', resource: 'secrets' },
-  { apiVersion: 'v1', resource: 'persistentvolumeclaims' },
-  { apiVersion: 'v1', resource: 'serviceaccounts' },
-  { apiVersion: 'apps/v1', resource: 'deployments' },
-  { apiVersion: 'apps/v1', resource: 'replicasets' },
-  { apiVersion: 'apps/v1', resource: 'statefulsets' },
-  { apiVersion: 'apps/v1', resource: 'daemonsets' },
-  { apiVersion: 'batch/v1', resource: 'jobs' },
-  { apiVersion: 'batch/v1', resource: 'cronjobs' },
-  { apiVersion: 'networking.k8s.io/v1', resource: 'ingresses' },
-  { apiVersion: 'autoscaling/v2', resource: 'horizontalpodautoscalers' },
-  { apiVersion: 'rbac.authorization.k8s.io/v1', resource: 'roles' },
-  { apiVersion: 'rbac.authorization.k8s.io/v1', resource: 'rolebindings' },
-];
 
 /** 深度（原版面板 1–5，默认 2：一层归属 + 一层被引用）。 */
 const depth = ref(2);
@@ -131,6 +106,16 @@ const focusId = computed(() => {
   return hit?.id ?? '';
 });
 
+/**
+ * 锚点集合：就是当前对象自己。
+ *
+ * 原版面板里有一个「Pod 连同控制器 owner 一起入锚点」的分支（`Y()`），但线上实测
+ * （Pod 深度 2）的 7 个节点正好等于**单锚点无向 BFS 2 跳**：Pod 0 跳；RS/Service/SA/PVC
+ * 1 跳；Deployment/EndpointSlice 2 跳。若把 RS 也算 0 跳，Deployment 会提前到 1 跳、
+ * 列位与原版对不上，因此这里只传当前对象。
+ */
+const anchors = computed(() => (focusId.value ? [focusId.value] : []));
+
 /** 当前子图规模（用于提示）。 */
 const subsetSize = computed(() => layout.value?.nodes.length ?? 0);
 
@@ -159,18 +144,7 @@ function toggleCategory(id: string) {
   enabledCategories.value = [...set];
 }
 
-/** 取一组资源（失败只记录，不打断）。 */
-async function fetchKind(item: { apiVersion: string; resource: string }) {
-  const res: any = await listK8sObjectDirectly({
-    apiVersion: item.apiVersion,
-    clusterId: props.clusterId,
-    namespace: props.namespace,
-    resource: item.resource,
-  });
-  return (res?.list ?? []) as any[];
-}
-
-/** 拉全量对象 → 建节点/边。只在首次进入页签或换对象时跑。 */
+/** 按原版口径取数：以锚点为根按引用窄化（详见 relationFetch.ts）。 */
 async function load() {
   if (!props.clusterId || !props.namespace) {
     error.value = '集群级对象暂不支持关系图（关系图按命名空间取数）';
@@ -180,24 +154,28 @@ async function load() {
   error.value = '';
   failedKinds.value = [];
   try {
-    const results = await Promise.allSettled(
-      KINDS.map((item) => fetchKind(item)),
+    const { objects, failed } = await collectRelationPool(
+      {
+        apiVersion: props.apiVersion,
+        clusterId: props.clusterId,
+        kind: props.kind,
+        name: props.focusName,
+        namespace: props.namespace,
+        resource: kindToResource(props.kind),
+      },
+      depth.value,
+      (args) => listK8sObjectDirectly(args).then((res: any) => res?.list ?? []),
     );
+    failedKinds.value = failed;
     const nodes: GraphNode[] = [];
-    results.forEach((result, index) => {
-      const kind = KINDS[index]!;
-      if (result.status === 'rejected') {
-        failedKinds.value.push(kind.resource);
-        return;
-      }
-      for (const object of result.value) {
-        // 直连接口返回的是**包装对象** `{id, clusterId, data: <k8s 对象>}`
-        // （backend: cluster_cache2.go listK8sObjectDirectly 的 out=Put("list", …)），
-        // toNode 正是按 `item.data ?? item` 取对象 ⇒ 直接传包装对象，别再包一层。
-        const node = toNode(object, kind.resource, props.clusterId);
-        if (node) nodes.push(node);
-      }
-    });
+    for (const object of objects) {
+      // 直连接口返回的是**包装对象** `{id, clusterId, data: <k8s 对象>}`
+      // （backend: cluster_cache2.go listK8sObjectDirectly 的 out=Put("list", …)），
+      // toNode 正是按 `item.data ?? item` 取对象 ⇒ 直接传包装对象，别再包一层。
+      const kind = String(object?.data?.kind ?? object?.kind ?? '');
+      const node = toNode(object, kindToResource(kind), props.clusterId);
+      if (node) nodes.push(node);
+    }
     allNodes.value = dedupeNodes(nodes);
     allEdges.value = buildEdges(allNodes.value);
     relayout();
@@ -210,17 +188,23 @@ async function load() {
 
 /** 按深度 / 类别裁剪并按原版口径布局（跳数分列 + 固定网格）。 */
 function relayout() {
-  const subset = subgraphAround(
+  const subset = subgraphAroundAnchors(
     allNodes.value,
     filterByCategories(allEdges.value, enabledCategories.value),
-    focusId.value,
+    anchors.value,
     depth.value,
   );
   if (subset.nodes.length === 0) {
     layout.value = null;
     return;
   }
-  const placed = layoutRelation(subset.nodes, subset.edges, focusId.value);
+  // 列内行序与原版一致：节点按 `gt(锚点 kind)` 的 source 顺序排，而不是取数返回顺序。
+  const ordered = sortBySourceOrder(
+    subset.nodes,
+    props.kind,
+    kindToResource(props.kind),
+  );
+  const placed = layoutRelation(ordered, subset.edges, focusId.value);
   const nodeById = new Map(subset.nodes.map((node) => [node.id, node]));
   const cellById = new Map(placed.cells.map((cell) => [cell.id, cell]));
   const nodes = placed.cells.flatMap((cell) => {
@@ -292,7 +276,10 @@ const isFocus = (id: string) => id === focusId.value;
 
 onMounted(load);
 watch(() => [props.clusterId, props.namespace, props.focusUid], load);
-watch([depth, enabledCategories], relayout, { deep: true });
+// 深度变了要重新按引用展开（取数本身就带深度，见 relationFetch.ts），
+// 类别开关只影响裁剪，不必重取。
+watch(depth, load);
+watch(enabledCategories, relayout, { deep: true });
 </script>
 
 <template>
@@ -314,7 +301,7 @@ watch([depth, enabledCategories], relayout, { deep: true });
       <el-button :loading="loading" size="small" @click="load">刷新</el-button>
       <!-- 如实回报规模：取到多少对象 / 建了多少关系 / 当前深度下显示多少 -->
       <span class="relation__hint">
-        取到 {{ allNodes.length }} 个对象 · {{ allEdges.length }} 条关系 ·
+        候选 {{ allNodes.length }} 个对象 · {{ allEdges.length }} 条关系 ·
         圆心{{ focusFound ? '已命中' : '未命中' }} · 当前显示
         {{ subsetSize }} 个（布局：跳数网格）
       </span>
@@ -479,10 +466,10 @@ watch([depth, enabledCategories], relayout, { deep: true });
 }
 
 .node rect {
+  cursor: pointer;
   fill: var(--el-bg-color);
   stroke: var(--el-border-color);
   stroke-width: 1.2;
-  cursor: pointer;
 }
 
 .node--focus rect {

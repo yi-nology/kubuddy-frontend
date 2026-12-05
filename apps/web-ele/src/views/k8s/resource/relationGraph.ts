@@ -108,3 +108,55 @@ export function hopDistances(
   }
   return dist;
 }
+
+/**
+ * 多锚点、带「相邻层边」约束的子图（等价原版 `Jt`）。
+ *
+ * 与原版的三处同口径：
+ *   1. 锚点是**集合**（原版 `Jt(nodes, edges, anchors, depth)` 的签名）：关系图组件
+ *      实测只传当前对象一个 —— 原版 Pod 深度 2 的 7 个节点正好等于单锚点 2 跳；
+ *   2. 距离用无向 BFS；
+ *   3. **只保留两端层差为 1 的边**（原版 `Math.abs(depth(source)-depth(target)) === 1`），
+ *      同层边丢弃 —— 否则同一层的兄弟对象会被画成一堆横线。
+ */
+export function subgraphAroundAnchors(
+  nodes: GraphNode[],
+  edges: GraphEdge[],
+  anchors: readonly string[],
+  depth: number,
+): RelationSubset {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const dist = new Map<string, number>();
+  let frontier: string[] = [];
+  for (const anchor of anchors) {
+    if (!anchor || !byId.has(anchor) || dist.has(anchor)) continue;
+    dist.set(anchor, 0);
+    frontier.push(anchor);
+  }
+  if (frontier.length === 0) return { edges: [], nodes: [] };
+
+  const adjacency = undirectedAdjacency(edges);
+  for (let hop = 0; hop < depth; hop += 1) {
+    const next: string[] = [];
+    for (const id of frontier) {
+      for (const neighbor of adjacency.get(id) ?? []) {
+        if (dist.has(neighbor) || !byId.has(neighbor)) continue;
+        dist.set(neighbor, hop + 1);
+        next.push(neighbor);
+      }
+    }
+    if (next.length === 0) break;
+    frontier = next;
+  }
+
+  const keptEdges = edges.filter((edge) => {
+    const from = dist.get(edge.source);
+    const to = dist.get(edge.target);
+    if (from === undefined || to === undefined) return false;
+    return Math.abs(from - to) === 1;
+  });
+  return {
+    edges: keptEdges,
+    nodes: nodes.filter((node) => dist.has(node.id)),
+  };
+}

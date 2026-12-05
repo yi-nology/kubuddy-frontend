@@ -7,6 +7,7 @@ import {
   hopDistances,
   RELATION_DEPTHS,
   subgraphAround,
+  subgraphAroundAnchors,
 } from '../relationGraph';
 
 /**
@@ -125,5 +126,87 @@ describe('hopDistances · 跳数', () => {
     const dist = hopDistances([edge('a', 'b')], 'a');
     expect(dist.has('c')).toBe(false);
     expect(nodes).toHaveLength(3);
+  });
+});
+
+describe('subgraphAroundAnchors（对齐原版 Jt 的深度语义）', () => {
+  /**
+   * 形状（与原版实测同一形态）：
+   *   pod — rs — dep         （owner 链）
+   *   pod — svc — eps        （selector / owner）
+   *   pod — sa               （rbac）
+   *   svc — rs               （同层边：两端都是 1 跳 ⇒ 必须被丢掉）
+   */
+  const nodes = [
+    node('pod'),
+    node('rs', 'ReplicaSet'),
+    node('dep', 'Deployment'),
+    node('svc', 'Service'),
+    node('eps', 'EndpointSlice'),
+    node('sa', 'ServiceAccount'),
+  ];
+  const edges = [
+    edge('rs', 'pod'),
+    edge('dep', 'rs'),
+    edge('svc', 'pod', 'selector'),
+    edge('eps', 'svc', 'owner'),
+    edge('sa', 'pod', 'rbac'),
+    edge('svc', 'rs', 'selector'),
+  ];
+
+  it('锚点集合含 Pod 的控制器 owner 时，Deployment 在 1 跳就能看到', () => {
+    const single = subgraphAroundAnchors(nodes, edges, ['pod'], 1);
+    const multi = subgraphAroundAnchors(nodes, edges, ['pod', 'rs'], 1);
+    expect(single.nodes.map((n) => n.id).toSorted()).toEqual([
+      'pod',
+      'rs',
+      'sa',
+      'svc',
+    ]);
+    // rs 也是第 0 层 ⇒ 它的 owner（dep）落在第 1 层。
+    expect(multi.nodes.map((n) => n.id).toSorted()).toEqual([
+      'dep',
+      'pod',
+      'rs',
+      'sa',
+      'svc',
+    ]);
+  });
+
+  it('深度 2 覆盖原版那份 7 节点集合的形态（含 EndpointSlice）', () => {
+    const result = subgraphAroundAnchors(nodes, edges, ['pod', 'rs'], 2);
+    expect(result.nodes.map((n) => n.id).toSorted()).toEqual([
+      'dep',
+      'eps',
+      'pod',
+      'rs',
+      'sa',
+      'svc',
+    ]);
+  });
+
+  it('只保留层差为 1 的边（同层边丢弃，原版 Math.abs(diff) === 1）', () => {
+    const result = subgraphAroundAnchors(nodes, edges, ['pod'], 2);
+    expect(result.edges.map((e) => e.id).toSorted()).toEqual([
+      'dep->rs',
+      'eps->svc',
+      'rs->pod',
+      'sa->pod',
+      'svc->pod',
+    ]);
+    expect(result.edges.map((e) => e.id)).not.toContain('rs->svc');
+  });
+
+  it('锚点全都不在节点集合里时返回空子图', () => {
+    expect(subgraphAroundAnchors(nodes, edges, ['nope'], 2)).toEqual({
+      edges: [],
+      nodes: [],
+    });
+  });
+
+  it('深度严格：depth=1 不含 2 跳节点', () => {
+    const result = subgraphAroundAnchors(nodes, edges, ['pod'], 1);
+    expect(result.nodes.map((n) => n.id)).not.toContain('eps');
+    expect(result.nodes.map((n) => n.id)).not.toContain('dep');
   });
 });
