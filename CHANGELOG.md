@@ -2,6 +2,25 @@
 
 本文件由 `pnpm run gen:changelog` 自动生成，请勿手工编辑。版本号真相源是 git tag：发 `vX.Y.Z` tag 后重新生成。
 
+## v0.3.1
+
+### 杂项
+
+- **release** · 前端版本号同步到 0.3.1（39 个 package.json 对齐版本门禁）
+
+### 修复
+
+- **lint** · 修 CI 门禁红——lint 四个面全绿 + CodeMirror 依赖 catalog 化
+- **resource** · 每页条数回退为 10 —— 原版实测就是 10，此前改成 20 是误判
+- **resource** · 列表每页条数对齐原版 20（常量误为 10，同页只渲染 10 行）
+
+### 文档
+
+- **comments** · 注释里指向服务端的路径随仓名改为 kubuddy-service
+- **changelog** · 生成 v0.3.0 段
+
+> 发布日期：2026-12-06
+
 ## v0.3.0
 
 ### 杂项
