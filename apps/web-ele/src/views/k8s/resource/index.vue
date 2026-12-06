@@ -125,18 +125,24 @@ const allRows = ref<Record<string, any>[]>([]);
 const loading = ref(false);
 
 /**
- * 服务端分页状态（每页条数对齐原版 pageSize=20）。
+ * 服务端分页状态（每页条数 = 原版默认 10）。
  *
- * 2026-12-06 取证：原版列表请求是 `cluster-cache?pageNum=1&pageSize=20&namespaced=true`，
- * 分页器显示「20条/页」，总数 pods 178 / deployments 94 / services 111（与 `kubectl get -A`
- * 逐项相等 ⇒ 范围口径一致，同为全部命名空间）。本常量此前写成 10 ⇒ 同页只渲染 10 行，
- * 与原版 20 行对不上；总数一致说明差异只在每页条数。
+ * 2026-12-06 用**真实登录态**对原版（v4.3.7.1）实测，三条判据互相印证：
+ *   · 列表请求：`cluster-cache?pageNum=1&pageSize=10&apiGroup=&resource=pods&namespaced=true&orderBy=name&abnormalWorkloadFirst=true`
+ *   · 分页器文案：「Total 178 10/page 1 … 18」——178 条 ÷ 10 ⇒ 18 页
+ *   · 表体可见数据行 10（DOM 11 行，含 1 行占位）
+ * 总数 pods 178 / deployments 94 / services 111（与 `kubectl get -A` 逐项相等
+ * ⇒ 范围口径一致，同为全部命名空间）。
+ *
+ * ⚠️ 本常量当天曾被误改为 20（依据是一次看错的取证，把 events 的 pageSize=50 或旧读数
+ *    当成了列表口径）：改完同页渲染 21 行、分页器「20条/页 / 9 页」，两条判据都与原版
+ *    对不上。现已按上面三条实测回退为 10 —— 判据以「原版请求参数 + 分页器文案」为准。
  *
  * 此前一次拉 1000 条：密文这类「单对象很大」的资源单次载荷 8.78 MB
  * （69 个 Secret 全量 data），请求在慢链路上被丢弃 ⇒ 页面落到「已加载 0 条」
  * 且等 120 秒仍是空。改服务端分页后同样一页降到 1.7 MB 以内（2026-12-04 实测）。
  */
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 10;
 const pageNum = ref(1);
 const pageSize = ref(PAGE_SIZE);
 /** 服务端返回的总条数（分页器据此渲染页数）。 */
@@ -531,7 +537,7 @@ const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
       enabled: false,
       pageSize: PAGE_SIZE,
       // 不再提供 100 条/页：密文这类「单对象很大」的资源 100 条一页约 12 MB，
-      // 正是本次要修掉的「一次拉太多」形态（原版服务端分页每页 20 条）。
+      // 正是本次要修掉的「一次拉太多」形态（原版服务端分页默认每页 10 条）。
       pageSizes: [10, 20, 50],
     },
   },
