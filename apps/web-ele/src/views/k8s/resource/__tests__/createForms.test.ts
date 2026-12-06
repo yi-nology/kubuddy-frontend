@@ -9,9 +9,11 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildConfigMapObject,
+  buildDockerConfigSecret,
   buildServiceObject,
   buildWorkloadObject,
   validateConfigMap,
+  validateRegistryCredentials,
   validateService,
   validateWorkload,
 } from '../createForms';
@@ -852,5 +854,44 @@ describe('数据卷 items mode、subPathExpr 与 projected', () => {
       },
     ];
     expect(validateWorkload(state)).toContain('挂载路径');
+  });
+});
+
+describe('镜像仓库密文快捷创建', () => {
+  it('生成 dockerconfigjson 密文并编码 auth', () => {
+    const secret = buildDockerConfigSecret('probe-pull', 'alert-platform', [
+      {
+        password: 'pass',
+        server: 'registry.example.com:5000',
+        username: 'user',
+      },
+    ]);
+    expect(secret.type).toBe('kubernetes.io/dockerconfigjson');
+    expect(secret.metadata).toEqual({
+      name: 'probe-pull',
+      namespace: 'alert-platform',
+    });
+    const decoded = JSON.parse(atob(secret.data['.dockerconfigjson']));
+    expect(decoded.auths['registry.example.com:5000']).toEqual({
+      auth: btoa('user:pass'),
+      password: 'pass',
+      username: 'user',
+    });
+  });
+
+  it('镜像仓库地址校验', () => {
+    expect(
+      validateRegistryCredentials([
+        { password: '', server: 'registry.example.com:5000', username: '' },
+      ]),
+    ).toBeNull();
+    expect(
+      validateRegistryCredentials([
+        { password: '', server: 'bad host', username: '' },
+      ]),
+    ).toContain('格式');
+    expect(
+      validateRegistryCredentials([{ password: '', server: '', username: '' }]),
+    ).toContain('至少');
   });
 });

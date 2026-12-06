@@ -1349,3 +1349,73 @@ export function validateConfigMap(state: ConfigMapState): null | string {
   }
   return null;
 }
+
+/* ============================== 镜像仓库密文 ============================== */
+
+export interface RegistryCredential {
+  password: string;
+  server: string;
+  username: string;
+}
+
+function toBase64(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCodePoint(byte);
+  return btoa(binary);
+}
+
+/** 镜像仓库地址：host 或 host:port，可带路径（如 registry.example.com/ns）。 */
+export function isRegistryServer(value: string): boolean {
+  const text = (value ?? '').trim();
+  if (!text) return false;
+  return /^[a-z0-9]([-a-z0-9.]*[a-z0-9])?(:\d{1,5})?(\/[\w./-]+)?$/i.test(text);
+}
+
+export function validateRegistryCredentials(
+  entries: RegistryCredential[],
+): null | string {
+  const rows = entries.filter(
+    (entry) => entry.server.trim() || entry.username.trim() || entry.password,
+  );
+  if (rows.length === 0) return '请至少填写一个镜像仓库';
+  for (const entry of rows) {
+    if (!entry.server.trim()) return '请填写镜像仓库地址';
+    if (!isRegistryServer(entry.server)) {
+      return '镜像仓库地址格式不正确，例如 registry.example.com:5000';
+    }
+  }
+  return null;
+}
+
+/** dockerconfigjson 密文（原版「新增镜像仓库密文」的数据形态）。 */
+export function buildDockerConfigSecret(
+  name: string,
+  namespace: string,
+  entries: RegistryCredential[],
+): Record<string, any> {
+  const auths: Record<string, any> = {};
+  for (const entry of entries) {
+    const server = entry.server.trim();
+    if (!server) continue;
+    const username = entry.username;
+    const password = entry.password;
+    auths[server] = {
+      auth: toBase64(`${username}:${password}`),
+      password,
+      username,
+    };
+  }
+  return {
+    apiVersion: 'v1',
+    data: {
+      '.dockerconfigjson': toBase64(JSON.stringify({ auths })),
+    },
+    kind: 'Secret',
+    metadata: {
+      name: name.trim(),
+      ...(namespace ? { namespace } : {}),
+    },
+    type: 'kubernetes.io/dockerconfigjson',
+  };
+}

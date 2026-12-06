@@ -43,6 +43,7 @@ import { ElMessage } from '#/adapter/element-plus';
 import { requestClient } from '#/api/request';
 
 import { buildWorkloadObject, validateWorkload } from '../createForms';
+import ImagePullSecretDialog from './ImagePullSecretDialog.vue';
 
 interface FormInfo {
   apiGroup: string;
@@ -464,6 +465,7 @@ const collectionPath = computed(() => {
 });
 
 const saving = ref(false);
+const quickSecretOpen = ref(false);
 
 function formState(): WorkloadState {
   return {
@@ -573,6 +575,17 @@ async function submit() {
 
 function cancel() {
   router.back();
+}
+
+/** 快捷创建密文成功后：刷新候选并回填当前容器。 */
+async function onSecretCreated(secretName: string) {
+  await loadPullSecrets();
+  if (activeKey.value !== null) {
+    const container = containers.value.find(
+      (item) => item.key === activeKey.value,
+    );
+    if (container) container.imagePullSecret = secretName;
+  }
 }
 
 /** 镜像仓库密文候选：当前名称空间的 Secrets（取不到就只留空）。 */
@@ -1616,7 +1629,7 @@ loadVolumeOptions();
                       </div>
                       <div class="wcf-form-item">
                         <div class="wcf-form-item__label">镜像仓库密文</div>
-                        <div class="wcf-form-item__content">
+                        <div class="wcf-form-item__content wcf-secret-row">
                           <el-select
                             v-model="activeContainer.imagePullSecret"
                             clearable
@@ -1629,6 +1642,9 @@ loadVolumeOptions();
                               :value="secret"
                             />
                           </el-select>
+                          <el-button text @click="quickSecretOpen = true">
+                            新增
+                          </el-button>
                         </div>
                       </div>
                       <div class="wcf-form-item">
@@ -2679,6 +2695,13 @@ loadVolumeOptions();
         </div>
       </el-tab-pane>
     </el-tabs>
+
+    <ImagePullSecretDialog
+      v-model="quickSecretOpen"
+      :cluster-id="info.clusterId"
+      :namespace="info.namespace"
+      @created="onSecretCreated"
+    />
   </div>
 </template>
 

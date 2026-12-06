@@ -436,3 +436,9 @@
   gap: 8px;
   align-items: center;
 }
+
+.wcf-secret-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
