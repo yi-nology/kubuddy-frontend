@@ -8,7 +8,7 @@
  */
 import type { KvRow, RegistryCredential } from '../createForms';
 
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 import { ElMessage } from '#/adapter/element-plus';
 import { requestClient } from '#/api/request';
@@ -36,6 +36,33 @@ const entries = ref<RegistryCredential[]>([emptyEntry()]);
 const labelRows = ref<KvRow[]>([]);
 const annotationRows = ref<KvRow[]>([]);
 const saving = ref(false);
+
+const firstEntry = computed(() =>
+  entries.value.find((entry) => entry.server.trim()),
+);
+
+const loginCommand = computed(() => {
+  const entry = firstEntry.value;
+  if (!entry) return '';
+  return `docker login -u ${entry.username} -p ${entry.password} ${entry.server.trim()}`;
+});
+
+const maskedCommand = computed(() =>
+  loginCommand.value ? loginCommand.value.replace(/-p \S+/, '-p ********') : '',
+);
+
+async function copyCommand() {
+  if (!loginCommand.value) {
+    ElMessage.warning('请先填写镜像仓库');
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(loginCommand.value);
+    ElMessage.success('已复制');
+  } catch {
+    ElMessage.warning('复制失败');
+  }
+}
 
 function emptyEntry(): RegistryCredential {
   return { password: '', server: '', username: '' };
@@ -169,6 +196,22 @@ async function submit() {
       <el-form-item>
         <el-button text type="primary" @click="addEntry">新增</el-button>
       </el-form-item>
+      <el-form-item v-if="maskedCommand" label="命令">
+        <div class="docker-hint">
+          <div>
+            请在任意节点上执行如下命令，以确保信息填写正确，且节点能够正常登陆您的
+            docker 镜像仓库。
+          </div>
+          <pre class="docker-command">{{ maskedCommand }}</pre>
+          <div class="docker-hint__foot">
+            <span
+              >复制指令后，粘贴板中的 ********
+              将被替换为您表单中填写的密码</span
+            >
+            <el-button text @click="copyCommand">复制</el-button>
+          </div>
+        </div>
+      </el-form-item>
       <el-form-item label="标签">
         <div class="kv-rows">
           <div v-for="(row, index) in labelRows" :key="index" class="kv-row">
@@ -218,6 +261,29 @@ async function submit() {
   grid-template-columns: 1fr 1fr auto;
   gap: 8px;
   align-items: center;
+}
+
+.docker-hint {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: rgb(140, 146, 158);
+}
+
+.docker-command {
+  padding: 8px 10px;
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: rgb(31, 35, 41);
+  background: rgb(249, 250, 251);
+  border-radius: 6px;
+}
+
+.docker-hint__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
 .registry-row {
