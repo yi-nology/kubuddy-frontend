@@ -268,7 +268,7 @@ onMounted(async () => {
             <path
               d="M160 832h704a32 32 0 1 1 0 64H160a32 32 0 1 1 0-64m384-578.304V704h-64V247.296L237.248 490.048 192 444.8 508.8 128l316.8 316.8-45.312 45.248z"
               fill="currentColor"
-            ></path>
+            />
           </svg>
         </i>
         <span class="kb-page__title">导出 K8S 对象</span>
@@ -293,71 +293,71 @@ onMounted(async () => {
     </div>
 
     <div class="kb-page__content">
-      <el-card
-        v-if="step === 1"
-        class="kb-page-main"
-        shadow="never"
-      >
+      <el-card v-if="step === 1" class="kb-page-main" shadow="never">
         <div class="mb20 kb-title">请选择集群和名称空间</div>
         <el-form label-position="right" label-width="180px">
-        <el-form-item label="集群：">
-          <el-select
-            v-model="clusterId"
-            class="full-width text-mono"
-            placeholder="请选择"
-            @change="loadNamespaces"
-          >
-            <el-option
-              v-for="c in clusters"
-              :key="c?.metadata?.uid"
-              :label="c?.metadata?.name"
-              :value="c?.metadata?.uid"
-            />
-          </el-select>
-          <span class="sep">，</span>
-        </el-form-item>
-        <el-form-item label="名称空间：">
-          <el-select
-            v-model="namespace"
-            class="full-width text-mono"
-            placeholder="请选择"
-          >
-            <el-option
-              v-for="ns in namespaces"
-              :key="ns"
-              :label="ns"
-              :value="ns"
-            />
-          </el-select>
-        </el-form-item>
-      </el-form>
+          <el-form-item label="集群：">
+            <el-select
+              v-model="clusterId"
+              class="full-width text-mono"
+              placeholder="请选择"
+              @change="loadNamespaces"
+            >
+              <el-option
+                v-for="c in clusters"
+                :key="c?.metadata?.uid"
+                :label="c?.metadata?.name"
+                :value="c?.metadata?.uid"
+              />
+            </el-select>
+            <span class="sep">，</span>
+          </el-form-item>
+          <el-form-item label="名称空间：">
+            <el-select
+              v-model="namespace"
+              class="full-width text-mono"
+              placeholder="请选择"
+            >
+              <el-option
+                v-for="ns in namespaces"
+                :key="ns"
+                :label="ns"
+                :value="ns"
+              />
+            </el-select>
+          </el-form-item>
+        </el-form>
       </el-card>
 
       <el-card v-else class="kb-page-main" shadow="never">
         <div class="mb20 kb-title">选择要导出的对象</div>
         <el-checkbox-group v-model="activeCategories" class="mb-4">
-        <el-checkbox v-for="cat in CATEGORIES" :key="cat.key" :label="cat.key">
-          {{ cat.label }}
+          <el-checkbox
+            v-for="cat in CATEGORIES"
+            :key="cat.key"
+            :label="cat.key"
+          >
+            {{ cat.label }}
+          </el-checkbox>
+        </el-checkbox-group>
+        <el-table
+          v-loading="loading"
+          :data="items"
+          :selectable="() => true"
+          size="small"
+          @selection-change="
+            (rows: any[]) => (selectedKeys = rows.map((r: any) => r.key))
+          "
+        >
+          <el-table-column type="selection" width="50" />
+          <el-table-column label="类型" prop="kind" width="200" />
+          <el-table-column label="名称" prop="name" />
+          <el-table-column label="名称空间" prop="namespace" width="160" />
+        </el-table>
+        <div class="mt-4">共 {{ selectedItems.length }} 个待导出的对象</div>
+        <el-checkbox v-model="slim" class="mt-2">
+          导出精简的 YAML（不包含 metadata 等字段）
         </el-checkbox>
-      </el-checkbox-group>
-      <el-table
-        v-loading="loading"
-        :data="items"
-        :selectable="() => true"
-        size="small"
-        @selection-change="
-          (rows: any[]) => (selectedKeys = rows.map((r: any) => r.key))
-        "
-      >
-        <el-table-column type="selection" width="50" />
-        <el-table-column label="类型" prop="kind" width="200" />
-        <el-table-column label="名称" prop="name" />
-        <el-table-column label="名称空间" prop="namespace" width="160" />
-      </el-table>
-      <div class="mt-4">共 {{ selectedItems.length }} 个待导出的对象</div>
-      <el-checkbox v-model="slim" class="mt-2">
-        导出精简的 YAML（不包含 metadata 等字段）
-      </el-checkbox>
       </el-card>
     </div>
   </div>
@@ -384,8 +384,8 @@ onMounted(async () => {
 
 .kb-page__title-left {
   display: flex;
-  align-items: center;
   gap: 6px;
+  align-items: center;
 }
 
 .kb-page-title-icon {
@@ -401,10 +401,10 @@ onMounted(async () => {
 
 .kb-page__pre-buttons {
   display: flex;
-  align-items: center;
   gap: 8px;
-  margin-left: auto;
+  align-items: center;
   margin-right: 12px;
+  margin-left: auto;
 }
 
 .kb-page__buttons {

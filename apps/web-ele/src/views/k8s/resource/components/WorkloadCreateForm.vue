@@ -47,23 +47,20 @@ const props = defineProps<{ info: FormInfo }>();
 const router = useRouter();
 
 /** 各类工作负载在向导里的文案/文档外链（只登记已取证项，其余 kind 不开表单）。 */
-const KINDS: Record<
-  string,
-  { apiUrl: string; docUrl: string; kind: string; title: string }
-> = {
-  deployments: {
-    docUrl:
-      'https://kubernetes.io/zh-cn/docs/concepts/workloads/controllers/deployment/',
-    apiUrl:
-      'https://kubernetes.io/zh-cn/docs/reference/kubernetes-api/workload-resources/deployment-v1/',
-    kind: 'Deployment',
-    title: '新增部署',
-  },
+const DEPLOYMENT_CFG = {
+  docUrl:
+    'https://kubernetes.io/zh-cn/docs/concepts/workloads/controllers/deployment/',
+  apiUrl:
+    'https://kubernetes.io/zh-cn/docs/reference/kubernetes-api/workload-resources/deployment-v1/',
+  kind: 'Deployment',
+  title: '新增部署',
 };
 
-const kindCfg = computed(
-  () => KINDS[props.info.resource] ?? KINDS.deployments!,
-);
+const KINDS: Record<string, typeof DEPLOYMENT_CFG> = {
+  deployments: DEPLOYMENT_CFG,
+};
+
+const kindCfg = computed(() => KINDS[props.info.resource] ?? DEPLOYMENT_CFG);
 
 const topTab = ref<'metadata' | 'strategy' | 'template'>('metadata');
 const innerTab = ref<'basic' | 'container' | 'group' | 'volume'>('container');
@@ -157,11 +154,9 @@ const collectionPath = computed(() => {
   const { apiGroup, clusterId, namespace, resource } = props.info;
   if (!clusterId || !resource) return '';
   const version = props.info.version || 'v1';
-  const base = apiGroup
-    ? '/apis/' + apiGroup + '/' + version
-    : '/api/' + version;
-  const ns = namespace ? '/namespaces/' + namespace : '';
-  return '/k8s-api/' + clusterId + base + ns + '/' + resource;
+  const base = apiGroup ? `/apis/${apiGroup}/${version}` : `/api/${version}`;
+  const ns = namespace ? `/namespaces/${namespace}` : '';
+  return `/k8s-api/${clusterId}${base}${ns}/${resource}`;
 });
 
 const saving = ref(false);
@@ -191,11 +186,11 @@ function validate(): boolean {
       return false;
     }
     if (cn.length > 63 || !NAME_RE.test(cn)) {
-      ElMessage.warning('容器名称 ' + cn + ' 需符合 DNS-1123');
+      ElMessage.warning(`容器名称 ${cn} 需符合 DNS-1123`);
       return false;
     }
     if (!(c.image ?? '').trim()) {
-      ElMessage.warning('容器 ' + cn + ' 的镜像标签不能为空');
+      ElMessage.warning(`容器 ${cn} 的镜像标签不能为空`);
       return false;
     }
   }
@@ -242,12 +237,12 @@ function buildObject(): Record<string, any> {
       spec: {
         containers: containers.value
           .filter((c) => c.kind === 'work')
-          .map(toContainer),
+          .map((c) => toContainer(c)),
         ...(containers.value.some((c) => c.kind === 'init')
           ? {
               initContainers: containers.value
                 .filter((c) => c.kind === 'init')
-                .map(toContainer),
+                .map((c) => toContainer(c)),
             }
           : {}),
       },
@@ -258,9 +253,9 @@ function buildObject(): Record<string, any> {
     .map((c) => (c.imagePullSecret ?? '').trim())
     .filter(Boolean);
   if (secrets.length > 0) {
-    spec.template.spec.imagePullSecrets = [...new Set(secrets)].map(
-      (s) => ({ name: s }),
-    );
+    spec.template.spec.imagePullSecrets = [...new Set(secrets)].map((s) => ({
+      name: s,
+    }));
   }
 
   if (strategyOn.value) {
@@ -284,7 +279,7 @@ function buildObject(): Record<string, any> {
 
   return {
     apiVersion: props.info.apiGroup
-      ? props.info.apiGroup + '/' + props.info.version
+      ? `${props.info.apiGroup}/${props.info.version}`
       : props.info.version,
     kind: kindCfg.value.kind,
     metadata: {
@@ -327,7 +322,7 @@ async function loadPullSecrets() {
   if (!clusterId || !namespace) return;
   try {
     const res = await requestClient.get<any>(
-      '/k8s-api/' + clusterId + '/api/v1/namespaces/' + namespace + '/secrets',
+      `/k8s-api/${clusterId}/api/v1/namespaces/${namespace}/secrets`,
     );
     const items = res?.items ?? [];
     pullSecrets.value = items
@@ -369,10 +364,9 @@ loadPullSecrets();
             :loading="saving"
             type="primary"
             @click="submit"
-            >
-保存
-</el-button
           >
+            保存
+          </el-button>
         </div>
       </div>
     </div>
@@ -404,7 +398,7 @@ loadPullSecrets();
                     <el-input
                       v-model="name"
                       class="wcf-mono-input"
-                      :placeholder="`${info.resource } name`"
+                      :placeholder="`${info.resource} name`"
                     />
                   </div>
                 </div>
@@ -421,11 +415,9 @@ loadPullSecrets();
             <div class="wcf-row__content">
               <div class="wcf-desc">其他组件可以使用此标签检索当前控制器</div>
               <div class="wcf-row__body">
-                <el-checkbox v-model="syncSpecSelector"
-                  >
-同步修改 .spec.selector.matchLabels
-</el-checkbox
-                >
+                <el-checkbox v-model="syncSpecSelector">
+                  同步修改 .spec.selector.matchLabels
+                </el-checkbox>
                 <div class="wcf-kv">
                   <div
                     v-for="(row, i) in labelRows"
@@ -434,17 +426,13 @@ loadPullSecrets();
                   >
                     <el-input v-model="row.key" />
                     <el-input v-model="row.value" />
-                    <el-button text @click="dropRow(labelRows, i)"
-                      >
-删除
-</el-button
-                    >
+                    <el-button text @click="dropRow(labelRows, i)">
+                      删除
+                    </el-button>
                   </div>
-                  <el-button class="wcf-add" text @click="addRow(labelRows)"
-                    >
-新增
-</el-button
-                  >
+                  <el-button class="wcf-add" text @click="addRow(labelRows)">
+                    新增
+                  </el-button>
                 </div>
               </div>
             </div>
@@ -467,20 +455,17 @@ loadPullSecrets();
                   >
                     <el-input v-model="row.key" />
                     <el-input v-model="row.value" />
-                    <el-button text @click="dropRow(annotationRows, i)"
-                      >
-删除
-</el-button
-                    >
+                    <el-button text @click="dropRow(annotationRows, i)">
+                      删除
+                    </el-button>
                   </div>
                   <el-button
                     class="wcf-add"
                     text
                     @click="addRow(annotationRows)"
-                    >
-新增
-</el-button
                   >
+                    新增
+                  </el-button>
                 </div>
               </div>
             </div>
@@ -502,16 +487,12 @@ loadPullSecrets();
                 匹配此标签选择器的容器组都将被认为是此控制器管理的容器组。
               </div>
               <div class="wcf-row__body">
-                <el-checkbox v-model="selectorKeepMeta"
-                  >
-始终与 .metadata.labels 保持一致
-</el-checkbox
-                >
-                <el-checkbox v-model="selectorSyncTemplate"
-                  >
-同步修改 .spec.template.metadata.labels
-</el-checkbox
-                >
+                <el-checkbox v-model="selectorKeepMeta">
+                  始终与 .metadata.labels 保持一致
+                </el-checkbox>
+                <el-checkbox v-model="selectorSyncTemplate">
+                  同步修改 .spec.template.metadata.labels
+                </el-checkbox>
                 <div v-if="!selectorKeepMeta" class="wcf-kv">
                   <div
                     v-for="(row, i) in selectorRows"
@@ -520,17 +501,13 @@ loadPullSecrets();
                   >
                     <el-input v-model="row.key" />
                     <el-input v-model="row.value" />
-                    <el-button text @click="dropRow(selectorRows, i)"
-                      >
-删除
-</el-button
-                    >
+                    <el-button text @click="dropRow(selectorRows, i)">
+                      删除
+                    </el-button>
                   </div>
-                  <el-button class="wcf-add" text @click="addRow(selectorRows)"
-                    >
-新增
-</el-button
-                  >
+                  <el-button class="wcf-add" text @click="addRow(selectorRows)">
+                    新增
+                  </el-button>
                 </div>
               </div>
             </div>
@@ -658,16 +635,12 @@ loadPullSecrets();
         <div class="wcf-card">
           <!-- 原版：这两个按钮在外层「容器组模板」页签内、内层页签之上，始终可见 -->
           <div class="wcf-toolbar">
-            <el-button text @click="addContainer('init')"
-              >
-添加初始化容器
-</el-button
-            >
-            <el-button text @click="addContainer('work')"
-              >
-添加工作容器
-</el-button
-            >
+            <el-button text @click="addContainer('init')">
+              添加初始化容器
+            </el-button>
+            <el-button text @click="addContainer('work')">
+              添加工作容器
+            </el-button>
           </div>
           <el-tabs v-model="innerTab" class="wcf-tabs-inner">
             <el-tab-pane label="基本信息" name="basic">
@@ -693,20 +666,17 @@ loadPullSecrets();
                       >
                         <el-input v-model="row.key" />
                         <el-input v-model="row.value" />
-                        <el-button text @click="dropRow(podLabelRows, i)"
-                          >
-删除
-</el-button
-                        >
+                        <el-button text @click="dropRow(podLabelRows, i)">
+                          删除
+                        </el-button>
                       </div>
                       <el-button
                         class="wcf-add"
                         text
                         @click="addRow(podLabelRows)"
-                        >
-新增
-</el-button
                       >
+                        新增
+                      </el-button>
                     </div>
                   </div>
                 </div>
@@ -730,20 +700,17 @@ loadPullSecrets();
                       >
                         <el-input v-model="row.key" />
                         <el-input v-model="row.value" />
-                        <el-button text @click="dropRow(podAnnotationRows, i)"
-                          >
-删除
-</el-button
-                        >
+                        <el-button text @click="dropRow(podAnnotationRows, i)">
+                          删除
+                        </el-button>
                       </div>
                       <el-button
                         class="wcf-add"
                         text
                         @click="addRow(podAnnotationRows)"
-                        >
-新增
-</el-button
                       >
+                        新增
+                      </el-button>
                     </div>
                   </div>
                 </div>
@@ -794,16 +761,12 @@ loadPullSecrets();
                   <div class="wcf-form-item__label">镜像拉取策略</div>
                   <div class="wcf-form-item__content">
                     <el-radio-group v-model="activeContainer.imagePullPolicy">
-                      <el-radio value="Always"
-                        >
-始终拉取新镜像（Always）
-</el-radio
-                      >
-                      <el-radio value="IfNotPresent"
-                        >
-本地不存在时拉取镜像（IfNotPresent）
-</el-radio
-                      >
+                      <el-radio value="Always">
+                        始终拉取新镜像（Always）
+                      </el-radio>
+                      <el-radio value="IfNotPresent">
+                        本地不存在时拉取镜像（IfNotPresent）
+                      </el-radio>
                       <el-radio value="Never">从不拉取镜像（Never）</el-radio>
                     </el-radio-group>
                   </div>
@@ -837,11 +800,9 @@ loadPullSecrets();
                   <span class="wcf-list__img">{{
                     c.image || '（未填镜像）'
                   }}</span>
-                  <el-button text @click.stop="removeContainer(c.key)"
-                    >
-删除
-</el-button
-                  >
+                  <el-button text @click.stop="removeContainer(c.key)">
+                    删除
+                  </el-button>
                 </div>
               </div>
             </el-tab-pane>
@@ -868,7 +829,7 @@ loadPullSecrets();
 .wcf-head__title {
   font-size: 20px;
   font-weight: 600;
-  color: rgb(31, 35, 41);
+  color: rgb(31 35 41);
 }
 
 .wcf-head__right {
@@ -879,7 +840,7 @@ loadPullSecrets();
 
 .wcf-link {
   font-size: 14px;
-  color: rgb(57, 90, 143);
+  color: rgb(57 90 143);
   text-decoration: none;
 }
 
@@ -900,7 +861,7 @@ loadPullSecrets();
 }
 
 .wcf-tabs :deep(.el-tabs__nav-wrap) {
-  background: rgb(249, 250, 251);
+  background: rgb(249 250 251);
 }
 
 .wcf-tabs :deep(.el-tabs__item) {
@@ -911,7 +872,7 @@ loadPullSecrets();
 }
 
 .wcf-tabs :deep(.el-tabs__item.is-active) {
-  color: rgb(57, 90, 143);
+  color: rgb(57 90 143);
 }
 
 .wcf-tabs-inner :deep(.el-tabs__item) {
@@ -922,7 +883,7 @@ loadPullSecrets();
 .wcf-card {
   padding: 20px;
   background: #fff;
-  border: 1px solid rgb(238, 240, 243);
+  border: 1px solid rgb(238 240 243);
   border-radius: 0 0 12px 12px;
 }
 
@@ -935,7 +896,7 @@ loadPullSecrets();
   width: 120px;
   padding-right: 12px;
   font-size: 14px;
-  color: rgb(75, 85, 99);
+  color: rgb(75 85 99);
 }
 
 .wcf-row__title {
@@ -955,7 +916,7 @@ loadPullSecrets();
   font-size: 13px;
   font-weight: 700;
   color: #fff;
-  background: rgb(57, 90, 143);
+  background: rgb(57 90 143);
 }
 
 .wcf-row__body {
@@ -977,13 +938,13 @@ loadPullSecrets();
   padding-right: 12px;
   font-size: 14px;
   line-height: 32px;
-  color: rgb(75, 85, 99);
+  color: rgb(75 85 99);
 }
 
 .wcf-form-item__label.is-required::before {
-  content: '*';
   margin-right: 4px;
-  color: rgb(245, 108, 108);
+  color: rgb(245 108 108);
+  content: '*';
 }
 
 .wcf-form-item__content {
@@ -1011,13 +972,13 @@ loadPullSecrets();
 }
 
 .wcf-add {
-  border: 1px dashed rgb(220, 223, 230);
+  border: 1px dashed rgb(220 223 230);
 }
 
 .wcf-sub {
   width: 100px;
   font-size: 14px;
-  color: rgb(75, 85, 99);
+  color: rgb(75 85 99);
 }
 
 .wcf-w120 {
@@ -1027,7 +988,7 @@ loadPullSecrets();
 .wcf-suffix {
   margin-left: 8px;
   font-size: 14px;
-  color: rgb(75, 85, 99);
+  color: rgb(75 85 99);
 }
 
 .wcf-toolbar {
@@ -1039,7 +1000,7 @@ loadPullSecrets();
 .wcf-empty {
   padding: 24px 0;
   font-size: 14px;
-  color: rgb(140, 146, 158);
+  color: rgb(140 146 158);
   text-align: center;
 }
 
@@ -1047,9 +1008,9 @@ loadPullSecrets();
   padding: 12px 16px;
   font-size: 13px;
   line-height: 20px;
-  color: rgb(75, 85, 99);
-  background: rgb(254, 249, 232);
-  border: 1px solid rgb(250, 236, 200);
+  color: rgb(75 85 99);
+  background: rgb(254 249 232);
+  border: 1px solid rgb(250 236 200);
   border-radius: 8px;
 }
 
@@ -1059,7 +1020,7 @@ loadPullSecrets();
   align-items: center;
   padding: 8px 12px;
   cursor: pointer;
-  border: 1px solid rgb(238, 240, 243);
+  border: 1px solid rgb(238 240 243);
   border-radius: 8px;
 }
 
@@ -1068,18 +1029,18 @@ loadPullSecrets();
 }
 
 .wcf-list__item.is-active {
-  border-color: rgb(57, 90, 143);
+  border-color: rgb(57 90 143);
 }
 
 .wcf-list__kind {
   font-size: 12px;
-  color: rgb(57, 90, 143);
+  color: rgb(57 90 143);
 }
 
 .wcf-list__img {
   margin-left: auto;
   font-size: 12px;
-  color: rgb(140, 146, 158);
+  color: rgb(140 146 158);
 }
 
 .wcf-container {

@@ -151,7 +151,7 @@ export function defaultCopyName(name: string): {
 export function validateName(
   name: string,
   kind: string,
-): 'dns253' | 'dns63' | 'empty' | null {
+): 'dns63' | 'dns253' | 'empty' | null {
   const text = typeof name === 'string' ? name : '';
   if (!text.trim()) return 'empty';
   if (DNS1123_KINDS.has(kind)) {
@@ -166,6 +166,7 @@ function clone<T>(value: T): T {
   try {
     return structuredClone(value);
   } catch {
+    // eslint-disable-next-line unicorn/prefer-structured-clone -- 这就是 structuredClone 失败后的兜底路径
     return JSON.parse(JSON.stringify(value)) as T;
   }
 }
@@ -176,10 +177,10 @@ function stripServerFields(object: Record<string, any>): Record<string, any> {
   if (!out || typeof out !== 'object') return out;
   const meta = out.metadata;
   if (meta && typeof meta === 'object') {
-    for (const key of METADATA_STRIP) delete meta[key];
+    for (const key of METADATA_STRIP) Reflect.deleteProperty(meta, key);
     const ann = meta.annotations;
     if (ann && typeof ann === 'object' && !Array.isArray(ann)) {
-      for (const key of ANNOTATION_STRIP) delete ann[key];
+      for (const key of ANNOTATION_STRIP) Reflect.deleteProperty(ann, key);
       if (Object.keys(ann).length === 0) delete meta.annotations;
     }
   }
@@ -230,7 +231,8 @@ function stripJobSelector(object: Record<string, any>) {
   if (!object || typeof object !== 'object') return;
   const dropUid = (labels: any) => {
     if (!labels || typeof labels !== 'object' || Array.isArray(labels)) return;
-    for (const key of JOB_CONTROLLER_LABELS) delete labels[key];
+    for (const key of JOB_CONTROLLER_LABELS)
+      Reflect.deleteProperty(labels, key);
   };
   const dropSelector = (spec: any) => {
     if (!spec || typeof spec !== 'object') return;
@@ -271,6 +273,12 @@ function applyKindFixups(
   },
 ) {
   switch (ctx.kind) {
+    case 'CronJob':
+    case 'Job': {
+      stripJobSelector(object);
+      ctx.issues.push({ code: 'job-selector-removed', severity: 'info' });
+      break;
+    }
     case 'DaemonSet': {
       // 跨集群复制守护进程集：目标集群节点标签可能完全不同
       if (ctx.sourceClusterId === ctx.clusterId) {
@@ -291,12 +299,6 @@ function applyKindFixups(
     }
     case 'Ingress': {
       stripIngressBackends(object, ctx.issues);
-      break;
-    }
-    case 'Job':
-    case 'CronJob': {
-      stripJobSelector(object);
-      ctx.issues.push({ code: 'job-selector-removed', severity: 'info' });
       break;
     }
     case 'PersistentVolume': {
@@ -399,7 +401,7 @@ function stripPvcBinding(object: Record<string, any>) {
   if (ann && typeof ann === 'object' && !Array.isArray(ann)) {
     for (const key of Object.keys(ann)) {
       if (PVC_ANNOTATION_PREFIXES.some((p) => key.startsWith(p)))
-        delete ann[key];
+        Reflect.deleteProperty(ann, key);
     }
     if (Object.keys(ann).length === 0) delete object.metadata.annotations;
   }
@@ -455,7 +457,7 @@ export function buildCopyObject(
     typeof annotations === 'object' &&
     !Array.isArray(annotations)
   ) {
-    delete annotations[COPIED_FROM_ANNOTATION];
+    Reflect.deleteProperty(annotations, COPIED_FROM_ANNOTATION);
     if (ctx.annotateSource) {
       annotations[COPIED_FROM_ANNOTATION] = copiedFromValue({
         kind,
@@ -584,5 +586,5 @@ export function sortIssues(issues: CopyIssue[]): CopyIssue[] {
     out.push(issue);
   }
   const rank = (issue: CopyIssue) => order[issue.severity] ?? 3;
-  return out.sort((a, b) => rank(a) - rank(b));
+  return out.toSorted((a, b) => rank(a) - rank(b));
 }

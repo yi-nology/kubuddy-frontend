@@ -266,7 +266,6 @@ onMounted(load);
         </div>
       </template>
     </Grid>
-
   </div>
 </template>
 

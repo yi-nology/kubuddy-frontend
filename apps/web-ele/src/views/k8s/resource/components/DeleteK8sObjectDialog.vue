@@ -28,15 +28,15 @@ const props = defineProps<{
   clusterId: string;
   /** 所属集群名称（展示用）。 */
   clusterName: string;
-  /** 对象的 apiserver 路径（不含 /k8s-api 前缀）。 */
-  objectPath: string;
-  /** 对象名（二次确认要比对的名字）。 */
-  objectName: string;
+  modelValue: boolean;
   /** 所属名称空间（集群级资源为空）。 */
   namespace: string;
+  /** 对象名（二次确认要比对的名字）。 */
+  objectName: string;
+  /** 对象的 apiserver 路径（不含 /k8s-api 前缀）。 */
+  objectPath: string;
   /** 复数 resource 名（展示用）。 */
   resource: string;
-  modelValue: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -69,7 +69,7 @@ const policyPlaceholder =
 
 async function submit() {
   if (!nameMatched.value) {
-    ElMessage.warning('输入内容必须为 ' + props.objectName);
+    ElMessage.warning(`输入内容必须为 ${props.objectName}`);
     return;
   }
   if (!props.objectPath) {
@@ -98,7 +98,7 @@ async function submit() {
 </script>
 
 <template>
-  <el-dialog v-model="visible" :title="'删除 K8S 对象'" width="640px">
+  <el-dialog v-model="visible" title="删除 K8S 对象" width="640px">
     <el-alert
       :closable="false"
       show-icon
@@ -109,9 +109,9 @@ async function submit() {
       <el-descriptions-item label="Api Version">
         {{ apiVersion }}
       </el-descriptions-item>
-      <el-descriptions-item label="Resource">{{
-        resource
-      }}</el-descriptions-item>
+      <el-descriptions-item label="Resource">
+        {{ resource }}
+      </el-descriptions-item>
       <el-descriptions-item label="所属集群ID">
         {{ clusterId }}
       </el-descriptions-item>

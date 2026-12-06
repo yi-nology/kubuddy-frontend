@@ -107,7 +107,7 @@ describe('resolveNamespaced · kind 未落定时的兜底', () => {
 });
 
 describe('resolveNamespaced · CRD 作用域最优先', () => {
-  it('CR 路由拿到 spec.scope ⇒ 以 CRD 为准（压过 kind 与菜单）', () => {
+  it('cR 路由拿到 spec.scope ⇒ 以 CRD 为准（压过 kind 与菜单）', () => {
     expect(
       resolveNamespaced({
         ...base,
@@ -130,7 +130,7 @@ describe('resolveNamespaced · CRD 作用域最优先', () => {
     ).toBe(false);
   });
 
-  it('CR 路由但 scope 还没取到 ⇒ 走普通优先级', () => {
+  it('cR 路由但 scope 还没取到 ⇒ 走普通优先级', () => {
     expect(
       resolveNamespaced({
         ...base,

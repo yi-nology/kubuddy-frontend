@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { CacheStatusItem } from './scope';
+import type { CacheStatusItem, ScopeMode } from './scope';
 
 /**
  * 通用 K8s 资源页（承接菜单里所有 /k8s/** 列表路由）。
@@ -108,7 +108,6 @@ import {
   parseScopeQuery,
   scopeKeyOf,
   scopeLabelOf,
-  type ScopeMode,
 } from './scope';
 
 import './styles/list.css';
@@ -1086,13 +1085,11 @@ function openLogs(row: any) {
     const ns = String(row?.namespace ?? ctx.value.namespace ?? '');
     router
       .push(
-        '/k8s/' +
-          encodeURIComponent(String(cid)) +
-          '/api/v1/namespaces/' +
-          encodeURIComponent(ns) +
-          '/pods/' +
-          encodeURIComponent(String(name)) +
-          '/log',
+        `/k8s/${encodeURIComponent(
+          String(cid),
+        )}/api/v1/namespaces/${encodeURIComponent(
+          ns,
+        )}/pods/${encodeURIComponent(String(name))}/log`,
       )
       .catch(() => undefined);
     return;

@@ -118,10 +118,7 @@ function setupAccessGuard(router: Router) {
      * 原版会保留（实测 /home/index?x=1 → /home/index?x=1，/layout?x=1 → /home/index?x=1）
      * ⇒ 仅在这一支（且不是登录回跳）里把原 query/hash 补回来。
      */
-    if (
-      !from.query.redirect &&
-      to.path === preferences.app.defaultHomePath
-    ) {
+    if (!from.query.redirect && to.path === preferences.app.defaultHomePath) {
       resolved.query = to.query;
       resolved.hash = to.hash;
     }

@@ -12,6 +12,17 @@ import {
 } from '../relationLayout';
 
 /**
+ * 取不到就抛错 —— 替掉非空断言 `!`。
+ *
+ * 断言失败语义与 `x!` 一致（都是抛异常中止用例），但错误信息可读，
+ * 且不违反 oxlint 的 typescript/no-non-null-assertion 规则。
+ */
+function must<T>(value: T | undefined, what: string): T {
+  if (value === undefined) throw new Error(`not found: ${what}`);
+  return value;
+}
+
+/**
  * 金标准：原版 `RelationGraphCanvas` 线上实测坐标。
  *
  * 采集口径（2026-12-06）：http://kb-orig…/k8s/a2os0vi1dzwg/api/v1/namespaces/kuboard/
@@ -99,7 +110,11 @@ describe('关系图布局：对齐原版 RelationGraphCanvas（跳数分列 + �
 
   it('各列垂直居中到最高列', () => {
     const result = layoutRelation(ORIGINAL_NODES, ORIGINAL_EDGES, 'pod');
-    const cell = (id: string) => result.cells.find((c) => c.id === id)!;
+    const cell = (id: string) =>
+      must(
+        result.cells.find((c) => c.id === id),
+        `cell ${id}`,
+      );
     // 最高列高 388：单节点列（1*76）居中 offset = (388-76)/2 = 156。
     expect(cell('pod').y).toBe(156);
     // 两节点列（2*76+28 = 180）居中 offset = (388-180)/2 = 104。
@@ -111,7 +126,7 @@ describe('关系图布局：对齐原版 RelationGraphCanvas（跳数分列 + �
     const result = layoutRelation(ORIGINAL_NODES, ORIGINAL_EDGES, 'pod');
     const column = result.cells
       .filter((cell) => cell.x === 300)
-      .sort((a, b) => a.y - b.y)
+      .toSorted((a, b) => a.y - b.y)
       .map((cell) => cell.id);
     expect(column).toEqual(['rs', 'svc', 'sa', 'pvc']);
   });
@@ -128,7 +143,11 @@ describe('关系图布局：对齐原版 RelationGraphCanvas（跳数分列 + �
     const base = RELATION_NODE_W + RELATION_COL_GAP; // 圆心列宽 + 列间距 = 300
     const pitch = RELATION_NODE_W + RELATION_COL_GAP; // 网格内栏距 = 300
     const rowPitch = RELATION_NODE_H + RELATION_ROW_GAP; // 行距 = 104
-    const at = (id: string) => result.cells.find((c) => c.id === id)!;
+    const at = (id: string) =>
+      must(
+        result.cells.find((c) => c.id === id),
+        `cell ${id}`,
+      );
     expect([at('n0').x, at('n0').y]).toEqual([base, 0]);
     expect([at('n1').x, at('n1').y]).toEqual([base + pitch, 0]);
     expect([at('n4').x, at('n4').y]).toEqual([base, rowPitch]);
@@ -139,9 +158,12 @@ describe('关系图布局：对齐原版 RelationGraphCanvas（跳数分列 + �
     const result = layoutRelation(ORIGINAL_NODES, ORIGINAL_EDGES, 'pod');
     const column = result.cells
       .filter((cell) => cell.x === 300)
-      .sort((a, b) => a.y - b.y);
+      .toSorted((a, b) => a.y - b.y);
     for (let index = 1; index < column.length; index += 1) {
-      expect(column[index]!.y - column[index - 1]!.y).toBe(104);
+      expect(
+        must(column[index], `column[${index}]`).y -
+          must(column[index - 1], `column[${index - 1}]`).y,
+      ).toBe(104);
     }
   });
 
@@ -151,7 +173,10 @@ describe('关系图布局：对齐原版 RelationGraphCanvas（跳数分列 + �
       node('lonely', 'Secret', 'orphan'),
     ];
     const result = layoutRelation(nodes, [], 'pod');
-    const lonely = result.cells.find((cell) => cell.id === 'lonely')!;
+    const lonely = must(
+      result.cells.find((cell) => cell.id === 'lonely'),
+      'cell lonely',
+    );
     expect(lonely.x).toBe(0);
   });
 

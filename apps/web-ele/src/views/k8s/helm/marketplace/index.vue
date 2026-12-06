@@ -171,7 +171,13 @@ onMounted(async () => {
     <div v-else-if="charts.length === 0" class="kb-empty kb-empty--neutral">
       <div class="kb-empty__art">
         <svg fill="none" viewBox="0 0 64 64" width="64" height="64">
-          <circle cx="32" cy="32" r="26" stroke="currentColor" stroke-width="2" />
+          <circle
+            cx="32"
+            cy="32"
+            r="26"
+            stroke="currentColor"
+            stroke-width="2"
+          />
           <path
             d="M32 18v28M20 26l24 12M44 26L20 38"
             stroke="currentColor"
@@ -181,7 +187,8 @@ onMounted(async () => {
       </div>
       <p class="kb-empty__title">暂无 Chart</p>
       <p class="kb-empty__desc">
-        当前 Helm 仓库里还没有可安装的 Chart。可以刷新仓库，或在「系统管理 → Helm 仓库」添加新的仓库。
+        当前 Helm 仓库里还没有可安装的 Chart。可以刷新仓库，或在「系统管理 →
+        Helm 仓库」添加新的仓库。
       </p>
     </div>
     <div v-else class="chart-grid-scroll">
@@ -284,7 +291,9 @@ onMounted(async () => {
 
 .chart-card {
   cursor: pointer;
-  transition: transform 0.2s, box-shadow 0.2s;
+  transition:
+    transform 0.2s,
+    box-shadow 0.2s;
 }
 
 .chart-card:hover {
@@ -336,10 +345,10 @@ onMounted(async () => {
   display: -webkit-box;
   margin: 8px 0 0;
   overflow: hidden;
+  -webkit-line-clamp: 2;
   font-size: var(--kb-font-size-sm);
   line-height: 1.5;
   color: var(--el-text-color-regular);
-  -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
 }
 
@@ -352,9 +361,9 @@ onMounted(async () => {
   display: flex;
   flex: 1;
   flex-direction: column;
+  gap: 8px;
   align-items: center;
   justify-content: center;
-  gap: 8px;
   padding: 48px 16px;
 }
 

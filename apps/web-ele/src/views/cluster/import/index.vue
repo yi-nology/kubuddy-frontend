@@ -55,7 +55,6 @@ interface ApplyResult {
 /** 导入操作类型（原版每个对象一列 apply / create / delete）。 */
 type ImportOp = 'apply' | 'create' | 'delete';
 
-
 /** 原始 YAML 对象（非响应式，避免 structuredClone 拿到 Proxy）。 */
 const rawStore = new Map<string, any>();
 
@@ -548,7 +547,7 @@ onMounted(async () => {
             <path
               d="M160 832h704a32 32 0 1 1 0 64H160a32 32 0 1 1 0-64m384-253.696 236.288-236.352 45.248 45.248L508.8 704 192 387.2l45.248-45.248L480 584.704V128h64z"
               fill="currentColor"
-            ></path>
+            />
           </svg>
         </i>
         <span class="kb-page__title">导入 K8S 对象</span>
@@ -568,7 +567,12 @@ onMounted(async () => {
           >
             下一步
           </el-button>
-          <el-button v-else :loading="applying" type="primary" @click="applyAll">
+          <el-button
+            v-else
+            :loading="applying"
+            type="primary"
+            @click="applyAll"
+          >
             确 定
           </el-button>
         </div>
@@ -593,381 +597,387 @@ onMounted(async () => {
         <!-- 步骤 1：选择导入文件 -->
         <div v-if="step === 1" class="kb-step-body">
           <div class="kb-title">确定目标名称空间</div>
-      <el-form label-width="120px">
-        <el-form-item label="集群">
-          <el-select
-            v-model="clusterId"
-            class="w-64"
-            placeholder="请选择"
-            @change="loadNamespaces"
+          <el-form label-width="120px">
+            <el-form-item label="集群">
+              <el-select
+                v-model="clusterId"
+                class="w-64"
+                placeholder="请选择"
+                @change="loadNamespaces"
+              >
+                <el-option
+                  v-for="c in clusters"
+                  :key="c?.metadata?.uid"
+                  :label="c?.metadata?.name"
+                  :value="c?.metadata?.uid"
+                />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="名称空间">
+              <div class="ns-row">
+                <el-select
+                  v-model="namespace"
+                  class="full-width"
+                  placeholder="请选择"
+                >
+                  <el-option
+                    v-for="ns in namespaces"
+                    :key="ns"
+                    :label="ns"
+                    :value="ns"
+                  />
+                </el-select>
+              </div>
+            </el-form-item>
+          </el-form>
+
+          <!-- 操作：原版是 .kb-title + el-form-item(label=操作) 双层文案 + el-radio-button 组 -->
+          <div class="kb-title">操作</div>
+          <el-form label-width="120px">
+            <el-form-item label="操作">
+              <el-radio-group
+                :model-value="globalOp"
+                @update:model-value="(v: ImportOp) => applyOpToAll(v)"
+              >
+                <el-radio-button value="apply">apply</el-radio-button>
+                <el-radio-button value="create">create</el-radio-button>
+                <el-radio-button value="delete">delete</el-radio-button>
+              </el-radio-group>
+            </el-form-item>
+          </el-form>
+
+          <div class="kb-title">上传文件</div>
+          <el-upload
+            drag
+            accept=".yaml,.yml"
+            :auto-upload="false"
+            :show-file-list="false"
+            :on-change="onImportFile"
           >
-            <el-option
-              v-for="c in clusters"
-              :key="c?.metadata?.uid"
-              :label="c?.metadata?.name"
-              :value="c?.metadata?.uid"
-            />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="名称空间">
-          <div class="ns-row">
-            <el-select
-              v-model="namespace"
-              class="full-width"
-              placeholder="请选择"
+            <i class="el-icon-upload"></i>
+            <div class="el-upload__text">
+              将文件拖到此处，或<em>点击上传</em>
+            </div>
+          </el-upload>
+
+          <!-- 原版：选完文件后按 kind 汇总成 el-badge + el-tag（不是表格） -->
+          <div style="margin-top: 10px">
+            <div v-if="globalOp === 'delete'" class="kb-title">准备删除：</div>
+            <div v-else class="kb-title">准备导入：</div>
+            <span
+              v-for="(list, kind) in docsByKind"
+              :key="kind"
+              class="kind-badge"
             >
-              <el-option
-                v-for="ns in namespaces"
-                :key="ns"
-                :label="ns"
-                :value="ns"
-              />
-            </el-select>
+              <el-badge :value="list.length">
+                <el-tag effect="light" size="large" type="primary">
+                  {{ kind }}
+                </el-tag>
+              </el-badge>
+            </span>
+            <div v-if="importDocs.length > 0 && !hasIngressDoc" class="hint">
+              没有应用路由需要导入
+            </div>
           </div>
-        </el-form-item>
-      </el-form>
 
-      <!-- 操作：原版是 .kb-title + el-form-item(label=操作) 双层文案 + el-radio-button 组 -->
-      <div class="kb-title">操作</div>
-      <el-form label-width="120px">
-        <el-form-item label="操作">
-          <el-radio-group
-            :model-value="globalOp"
-            @update:model-value="(v: ImportOp) => applyOpToAll(v)"
-          >
-            <el-radio-button value="apply">apply</el-radio-button>
-            <el-radio-button value="create">create</el-radio-button>
-            <el-radio-button value="delete">delete</el-radio-button>
-          </el-radio-group>
-        </el-form-item>
-      </el-form>
+          <template v-if="globalOp !== 'delete'">
+            <el-divider />
+            <div class="kb-title mb10">依赖镜像：</div>
+            <div class="mb10">
+              替换镜像标签
+              <el-switch v-model="replaceTag" style="margin-left: 10px" />
+            </div>
+            <el-alert v-if="!replaceTag" :closable="false" title="私有镜像仓库">
+              <el-input v-model="privateRegistry" class="mb10" />
+              <li>如果您正在导入自己导出的 YAML 文件，请忽略此参数</li>
+              <li>
+                如果您正在内网环境安装 KuBuddy 套件，您极有可能需要 替换镜像标签
+              </li>
+            </el-alert>
+          </template>
 
-      <div class="kb-title">上传文件</div>
-      <el-upload
-        drag
-        accept=".yaml,.yml"
-        :auto-upload="false"
-        :show-file-list="false"
-        :on-change="onImportFile"
-      >
-        <i class="el-icon-upload"></i>
-        <div class="el-upload__text">将文件拖到此处，或<em>点击上传</em></div>
-      </el-upload>
-
-      <!-- 原版：选完文件后按 kind 汇总成 el-badge + el-tag（不是表格） -->
-      <div style="margin-top: 10px">
-        <div v-if="globalOp === 'delete'" class="kb-title">准备删除：</div>
-        <div v-else class="kb-title">准备导入：</div>
-        <span
-          v-for="(list, kind) in docsByKind"
-          :key="kind"
-          class="kind-badge"
-        >
-          <el-badge :value="list.length">
-            <el-tag effect="light" size="large" type="primary">
-              {{ kind }}
-            </el-tag>
-          </el-badge>
-        </span>
-        <div
-          v-if="importDocs.length > 0 && !hasIngressDoc"
-          class="hint"
-        >
-          没有应用路由需要导入
-        </div>
-      </div>
-
-      <template v-if="globalOp !== 'delete'">
-        <el-divider />
-        <div class="kb-title mb10">依赖镜像：</div>
-        <div class="mb10">
-          替换镜像标签
-          <el-switch v-model="replaceTag" style="margin-left: 10px" />
-        </div>
-        <el-alert v-if="!replaceTag" :closable="false" title="私有镜像仓库">
-          <el-input v-model="privateRegistry" class="mb10" />
-          <li>如果您正在导入自己导出的 YAML 文件，请忽略此参数</li>
-          <li>
-            如果您正在内网环境安装 KuBuddy 套件，您极有可能需要 替换镜像标签
-          </li>
-        </el-alert>
-      </template>
-
-      <!-- 删除对象：原版走 method=delete 分支（整套步骤标题都不同），这里按其语义只在操作=delete 时出现 -->
-      <template v-if="globalOp === 'delete'">
-        <el-divider>删除对象</el-divider>
-        <el-upload
-          accept=".yaml,.yml"
-          :auto-upload="false"
-          :show-file-list="false"
-          :on-change="onDeleteFile"
-        >
-          <el-button type="danger">选择删除文件</el-button>
-        </el-upload>
-        <el-table
-          v-if="deleteDocs.length > 0"
-          class="mt-4"
-          :data="deleteDocs"
-          size="small"
-        >
-          <el-table-column label="类型" prop="kind" width="160" />
-          <el-table-column label="名称" prop="name" />
-          <el-table-column label="名称空间" prop="namespace" width="140" />
-          <el-table-column label="操作" width="140">
-            <template #default="{ row }">
-              <el-button link type="primary" @click="toggleDelete(row)">
-                选择删除对象
-              </el-button>
-            </template>
-          </el-table-column>
-        </el-table>
-      </template>
+          <!-- 删除对象：原版走 method=delete 分支（整套步骤标题都不同），这里按其语义只在操作=delete 时出现 -->
+          <template v-if="globalOp === 'delete'">
+            <el-divider>删除对象</el-divider>
+            <el-upload
+              accept=".yaml,.yml"
+              :auto-upload="false"
+              :show-file-list="false"
+              :on-change="onDeleteFile"
+            >
+              <el-button type="danger">选择删除文件</el-button>
+            </el-upload>
+            <el-table
+              v-if="deleteDocs.length > 0"
+              class="mt-4"
+              :data="deleteDocs"
+              size="small"
+            >
+              <el-table-column label="类型" prop="kind" width="160" />
+              <el-table-column label="名称" prop="name" />
+              <el-table-column label="名称空间" prop="namespace" width="140" />
+              <el-table-column label="操作" width="140">
+                <template #default="{ row }">
+                  <el-button link type="primary" @click="toggleDelete(row)">
+                    选择删除对象
+                  </el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+          </template>
         </div>
 
         <!-- 步骤 2：选择导入对象 -->
         <el-card v-else-if="step === 2" shadow="never">
-      <template #header>选择导入对象</template>
-      <el-table
-        :data="importDocs"
-        :selectable="() => true"
-        size="small"
-        @selection-change="
-          (rows: any[]) => (importKeys = rows.map((r: any) => r.key))
-        "
-      >
-        <el-table-column type="selection" width="50" />
-        <el-table-column label="类型" prop="kind" width="160" />
-        <el-table-column label="名称" prop="name" />
-        <el-table-column label="名称空间" prop="namespace" width="140" />
-        <el-table-column label="操作" width="260">
-          <template #default="{ row }">
-            <el-radio-group
-              :model-value="opOf(row)"
-              size="small"
-              @update:model-value="(v: ImportOp) => setOp(row, v)"
-            >
-              <el-radio value="apply">apply</el-radio>
-              <el-radio value="create">create</el-radio>
-              <el-radio value="delete">delete</el-radio>
-            </el-radio-group>
-          </template>
-        </el-table-column>
-      </el-table>
-      <el-alert
-        v-if="selectedDeleteDocs.length > 0"
-        class="mt-4"
-        :closable="false"
-        title="将要删除:"
-        type="warning"
-      >
-        <div v-for="d in selectedDeleteDocs" :key="d.key">{{ docName(d) }}</div>
-      </el-alert>
-    </el-card>
-
-    <!-- 步骤 3：调整存储卷参数 -->
-    <el-card v-else-if="step === 3" shadow="never">
-      <template #header>调整存储卷参数</template>
-      <el-table :data="workloadDocs" size="small">
-        <el-table-column label="对象" width="240">
-          <template #default="{ row }">{{ docName(row) }}</template>
-        </el-table-column>
-        <el-table-column label="副本数" width="120">
-          <template #default="{ row }">
-            <el-input-number
-              :model-value="replicaOf(row)"
-              :min="0"
-              size="small"
-              @change="(v: number) => setReplicas(row, v)"
-            />
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="220">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="setReplicasOne(row)">
-              设置副本数为 1
-            </el-button>
-            <el-button link type="info" @click="resetReplicas(row)">
-              重置副本数
-            </el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-      <el-table class="mt-4" :data="workloadDocs" size="small">
-        <el-table-column label="对象" width="240">
-          <template #default="{ row }">{{ docName(row) }}</template>
-        </el-table-column>
-        <el-table-column label="卷名" width="200">
-          <template #default="{ row }">
-            <div v-for="v in volumesOf(row)" :key="v.name">{{ v.name }}</div>
-          </template>
-        </el-table-column>
-        <el-table-column label="PVC 名称" width="200">
-          <template #default="{ row }">
-            <el-input
-              v-for="v in volumesOf(row)"
-              :key="v.name"
-              class="mb-2"
-              :model-value="volumeEdit(row.key, v.name).pvcName"
-              size="small"
-              @update:model-value="
-                (val: string) => setVolumeField(row.key, v.name, 'pvcName', val)
-              "
-            />
-          </template>
-        </el-table-column>
-        <el-table-column label="存储类" width="180">
-          <template #default="{ row }">
-            <el-input
-              v-for="v in volumesOf(row)"
-              :key="v.name"
-              class="mb-2"
-              :model-value="volumeEdit(row.key, v.name).storageClass"
-              size="small"
-              @update:model-value="
-                (val: string) =>
-                  setVolumeField(row.key, v.name, 'storageClass', val)
-              "
-            />
-          </template>
-        </el-table-column>
-        <el-table-column label="容量" width="140">
-          <template #default="{ row }">
-            <el-input
-              v-for="v in volumesOf(row)"
-              :key="v.name"
-              class="mb-2"
-              :model-value="volumeEdit(row.key, v.name).capacity"
-              size="small"
-              @update:model-value="
-                (val: string) =>
-                  setVolumeField(row.key, v.name, 'capacity', val)
-              "
-            />
-          </template>
-        </el-table-column>
-      </el-table>
-    </el-card>
-
-    <!-- 步骤 4：调整 NodePort -->
-    <el-card v-else-if="step === 4" shadow="never">
-      <template #header>调整 NodePort</template>
-      <el-table :data="nodePortDocs" size="small">
-        <el-table-column label="对象" width="240">
-          <template #default="{ row }">{{ docName(row) }}</template>
-        </el-table-column>
-        <el-table-column label="端口" width="200">
-          <template #default="{ row }">
-            <div
-              v-for="p in rawStore.get(row.key)?.spec?.ports ?? []"
-              :key="p.name ?? p.port"
-            >
-              {{ p.name || p.port }}
+          <template #header>选择导入对象</template>
+          <el-table
+            :data="importDocs"
+            :selectable="() => true"
+            size="small"
+            @selection-change="
+              (rows: any[]) => (importKeys = rows.map((r: any) => r.key))
+            "
+          >
+            <el-table-column type="selection" width="50" />
+            <el-table-column label="类型" prop="kind" width="160" />
+            <el-table-column label="名称" prop="name" />
+            <el-table-column label="名称空间" prop="namespace" width="140" />
+            <el-table-column label="操作" width="260">
+              <template #default="{ row }">
+                <el-radio-group
+                  :model-value="opOf(row)"
+                  size="small"
+                  @update:model-value="(v: ImportOp) => setOp(row, v)"
+                >
+                  <el-radio value="apply">apply</el-radio>
+                  <el-radio value="create">create</el-radio>
+                  <el-radio value="delete">delete</el-radio>
+                </el-radio-group>
+              </template>
+            </el-table-column>
+          </el-table>
+          <el-alert
+            v-if="selectedDeleteDocs.length > 0"
+            class="mt-4"
+            :closable="false"
+            title="将要删除:"
+            type="warning"
+          >
+            <div v-for="d in selectedDeleteDocs" :key="d.key">
+              {{ docName(d) }}
             </div>
-          </template>
-        </el-table-column>
-        <el-table-column label="NodePort" width="180">
-          <template #default="{ row }">
-            <el-input-number
-              v-for="p in rawStore.get(row.key)?.spec?.ports ?? []"
-              :key="p.name ?? p.port"
-              class="mb-2"
-              :model-value="nodePortOf(row, p.name ?? '', p.nodePort)"
-              size="small"
-              @change="(v: number) => setNodePort(row, p.name ?? '', v)"
-            />
-          </template>
-        </el-table-column>
-      </el-table>
-    </el-card>
+          </el-alert>
+        </el-card>
 
-    <!-- 步骤 5：调整 Ingress 参数 -->
-    <el-card v-else-if="step === 5" shadow="never">
-      <template #header>调整 Ingress 参数</template>
-      <el-table :data="ingressDocs" size="small">
-        <el-table-column label="对象" width="240">
-          <template #default="{ row }">{{ docName(row) }}</template>
-        </el-table-column>
-        <el-table-column label="host" width="240">
-          <template #default="{ row }">
-            <el-input
-              v-for="r in rawStore.get(row.key)?.spec?.rules ?? []"
-              :key="r.host ?? ''"
-              class="mb-2"
-              :model-value="
-                ingressRuleOf(
-                  row,
-                  r.host ?? '',
-                  r.http?.paths?.[0]?.path ?? '/',
-                )
-              "
-              size="small"
-              @update:model-value="
-                (val: string) =>
-                  setIngressField(row.key, r.host ?? '', 'host', val)
-              "
-            />
-          </template>
-        </el-table-column>
-        <el-table-column label="path" width="200">
-          <template #default="{ row }">
-            <el-input
-              v-for="r in rawStore.get(row.key)?.spec?.rules ?? []"
-              :key="r.host ?? ''"
-              class="mb-2"
-              :model-value="
-                ingressRuleOf(
-                  row,
-                  r.host ?? '',
-                  r.http?.paths?.[0]?.path ?? '/',
-                )
-              "
-              size="small"
-              @update:model-value="
-                (val: string) =>
-                  setIngressField(row.key, r.host ?? '', 'path', val)
-              "
-            />
-          </template>
-        </el-table-column>
-      </el-table>
-      <el-empty
-        v-if="ingressDocs.length === 0"
-        description="没有应用路由需要导入"
-      />
-    </el-card>
+        <!-- 步骤 3：调整存储卷参数 -->
+        <el-card v-else-if="step === 3" shadow="never">
+          <template #header>调整存储卷参数</template>
+          <el-table :data="workloadDocs" size="small">
+            <el-table-column label="对象" width="240">
+              <template #default="{ row }">{{ docName(row) }}</template>
+            </el-table-column>
+            <el-table-column label="副本数" width="120">
+              <template #default="{ row }">
+                <el-input-number
+                  :model-value="replicaOf(row)"
+                  :min="0"
+                  size="small"
+                  @change="(v: number) => setReplicas(row, v)"
+                />
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="220">
+              <template #default="{ row }">
+                <el-button link type="primary" @click="setReplicasOne(row)">
+                  设置副本数为 1
+                </el-button>
+                <el-button link type="info" @click="resetReplicas(row)">
+                  重置副本数
+                </el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+          <el-table class="mt-4" :data="workloadDocs" size="small">
+            <el-table-column label="对象" width="240">
+              <template #default="{ row }">{{ docName(row) }}</template>
+            </el-table-column>
+            <el-table-column label="卷名" width="200">
+              <template #default="{ row }">
+                <div v-for="v in volumesOf(row)" :key="v.name">
+                  {{ v.name }}
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column label="PVC 名称" width="200">
+              <template #default="{ row }">
+                <el-input
+                  v-for="v in volumesOf(row)"
+                  :key="v.name"
+                  class="mb-2"
+                  :model-value="volumeEdit(row.key, v.name).pvcName"
+                  size="small"
+                  @update:model-value="
+                    (val: string) =>
+                      setVolumeField(row.key, v.name, 'pvcName', val)
+                  "
+                />
+              </template>
+            </el-table-column>
+            <el-table-column label="存储类" width="180">
+              <template #default="{ row }">
+                <el-input
+                  v-for="v in volumesOf(row)"
+                  :key="v.name"
+                  class="mb-2"
+                  :model-value="volumeEdit(row.key, v.name).storageClass"
+                  size="small"
+                  @update:model-value="
+                    (val: string) =>
+                      setVolumeField(row.key, v.name, 'storageClass', val)
+                  "
+                />
+              </template>
+            </el-table-column>
+            <el-table-column label="容量" width="140">
+              <template #default="{ row }">
+                <el-input
+                  v-for="v in volumesOf(row)"
+                  :key="v.name"
+                  class="mb-2"
+                  :model-value="volumeEdit(row.key, v.name).capacity"
+                  size="small"
+                  @update:model-value="
+                    (val: string) =>
+                      setVolumeField(row.key, v.name, 'capacity', val)
+                  "
+                />
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-card>
 
-    <!-- 步骤 6：确认 -->
-    <el-card v-else shadow="never">
-      <template #header>确认</template>
-      <el-alert :closable="false" title="请核对表单" type="warning" />
-      <div class="mt-4">将要导入:</div>
-      <ul>
-        <li v-for="d in selectedImportDocs" :key="d.key">
-          {{ docName(d) }}（{{ opOf(d) }}）
-        </li>
-      </ul>
-      <div>将要删除:</div>
-      <ul>
-        <li v-for="d in selectedDeleteDocs" :key="d.key">{{ docName(d) }}</li>
-      </ul>
-      <el-table
-        v-if="results.length > 0"
-        class="mt-4"
-        :data="results"
-        size="small"
-      >
-        <el-table-column label="对象" prop="name" />
-        <el-table-column label="结果" prop="msg" />
-      </el-table>
-      <el-alert
-        v-if="finished"
-        class="mt-4"
-        :closable="false"
-        title="已完成"
-        type="success"
-      >
-        已成功导入了应用程序，请检查其运行情况
-      </el-alert>
+        <!-- 步骤 4：调整 NodePort -->
+        <el-card v-else-if="step === 4" shadow="never">
+          <template #header>调整 NodePort</template>
+          <el-table :data="nodePortDocs" size="small">
+            <el-table-column label="对象" width="240">
+              <template #default="{ row }">{{ docName(row) }}</template>
+            </el-table-column>
+            <el-table-column label="端口" width="200">
+              <template #default="{ row }">
+                <div
+                  v-for="p in rawStore.get(row.key)?.spec?.ports ?? []"
+                  :key="p.name ?? p.port"
+                >
+                  {{ p.name || p.port }}
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column label="NodePort" width="180">
+              <template #default="{ row }">
+                <el-input-number
+                  v-for="p in rawStore.get(row.key)?.spec?.ports ?? []"
+                  :key="p.name ?? p.port"
+                  class="mb-2"
+                  :model-value="nodePortOf(row, p.name ?? '', p.nodePort)"
+                  size="small"
+                  @change="(v: number) => setNodePort(row, p.name ?? '', v)"
+                />
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-card>
+
+        <!-- 步骤 5：调整 Ingress 参数 -->
+        <el-card v-else-if="step === 5" shadow="never">
+          <template #header>调整 Ingress 参数</template>
+          <el-table :data="ingressDocs" size="small">
+            <el-table-column label="对象" width="240">
+              <template #default="{ row }">{{ docName(row) }}</template>
+            </el-table-column>
+            <el-table-column label="host" width="240">
+              <template #default="{ row }">
+                <el-input
+                  v-for="r in rawStore.get(row.key)?.spec?.rules ?? []"
+                  :key="r.host ?? ''"
+                  class="mb-2"
+                  :model-value="
+                    ingressRuleOf(
+                      row,
+                      r.host ?? '',
+                      r.http?.paths?.[0]?.path ?? '/',
+                    )
+                  "
+                  size="small"
+                  @update:model-value="
+                    (val: string) =>
+                      setIngressField(row.key, r.host ?? '', 'host', val)
+                  "
+                />
+              </template>
+            </el-table-column>
+            <el-table-column label="path" width="200">
+              <template #default="{ row }">
+                <el-input
+                  v-for="r in rawStore.get(row.key)?.spec?.rules ?? []"
+                  :key="r.host ?? ''"
+                  class="mb-2"
+                  :model-value="
+                    ingressRuleOf(
+                      row,
+                      r.host ?? '',
+                      r.http?.paths?.[0]?.path ?? '/',
+                    )
+                  "
+                  size="small"
+                  @update:model-value="
+                    (val: string) =>
+                      setIngressField(row.key, r.host ?? '', 'path', val)
+                  "
+                />
+              </template>
+            </el-table-column>
+          </el-table>
+          <el-empty
+            v-if="ingressDocs.length === 0"
+            description="没有应用路由需要导入"
+          />
+        </el-card>
+
+        <!-- 步骤 6：确认 -->
+        <el-card v-else shadow="never">
+          <template #header>确认</template>
+          <el-alert :closable="false" title="请核对表单" type="warning" />
+          <div class="mt-4">将要导入:</div>
+          <ul>
+            <li v-for="d in selectedImportDocs" :key="d.key">
+              {{ docName(d) }}（{{ opOf(d) }}）
+            </li>
+          </ul>
+          <div>将要删除:</div>
+          <ul>
+            <li v-for="d in selectedDeleteDocs" :key="d.key">
+              {{ docName(d) }}
+            </li>
+          </ul>
+          <el-table
+            v-if="results.length > 0"
+            class="mt-4"
+            :data="results"
+            size="small"
+          >
+            <el-table-column label="对象" prop="name" />
+            <el-table-column label="结果" prop="msg" />
+          </el-table>
+          <el-alert
+            v-if="finished"
+            class="mt-4"
+            :closable="false"
+            title="已完成"
+            type="success"
+          >
+            已成功导入了应用程序，请检查其运行情况
+          </el-alert>
         </el-card>
       </div>
     </div>
@@ -995,8 +1005,8 @@ onMounted(async () => {
 
 .kb-page__title-left {
   display: flex;
-  align-items: center;
   gap: 6px;
+  align-items: center;
 }
 
 .kb-page-title-icon {
@@ -1012,10 +1022,10 @@ onMounted(async () => {
 
 .kb-page__pre-buttons {
   display: flex;
-  align-items: center;
   gap: 8px;
-  margin-left: auto;
+  align-items: center;
   margin-right: 12px;
+  margin-left: auto;
 }
 
 .kb-page__buttons {

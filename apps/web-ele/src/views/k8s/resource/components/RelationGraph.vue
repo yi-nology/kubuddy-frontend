@@ -107,8 +107,8 @@ const layout = ref<null | {
   nodes: {
     h: number;
     id: string;
-    label: string;
     kind: string;
+    label: string;
     namespace: string;
     tone: string;
     w: number;
@@ -147,7 +147,7 @@ const kindCounts = computed(() => {
     counts.set(node.kind, (counts.get(node.kind) ?? 0) + 1);
   }
   return [...counts.entries()]
-    .sort((a, b) => b[1] - a[1])
+    .toSorted((a, b) => b[1] - a[1])
     .map(([kind, count]) => `${kind} ${count}`)
     .join(' · ');
 });
@@ -397,11 +397,8 @@ watch(enabledCategories, relayout, { deep: true });
           <g
             v-for="node in layout.nodes"
             :key="node.id"
-            :class="[
-              'node',
-              `node--${node.tone}`,
-              { 'node--focus': isFocus(node.id) },
-            ]"
+            class="node"
+            :class="[`node--${node.tone}`, { 'node--focus': isFocus(node.id) }]"
             role="button"
             tabindex="0"
             @click="openNode(node.id)"
