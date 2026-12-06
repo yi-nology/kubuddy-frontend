@@ -10,9 +10,11 @@ import { describe, expect, it } from 'vitest';
 import {
   buildConfigMapObject,
   buildDockerConfigSecret,
+  buildPvcObject,
   buildServiceObject,
   buildWorkloadObject,
   validateConfigMap,
+  validatePvc,
   validateRegistryCredentials,
   validateService,
   validateWorkload,
@@ -90,6 +92,8 @@ function workload(kind: WorkloadKind): WorkloadState {
         ports: [],
         readinessProbe: probe(),
         resources: {
+          gpu: 'none',
+          gpuCount: 1,
           limitsCpu: '',
           limitsMemory: '',
           requestsCpu: '',
@@ -543,11 +547,21 @@ describe('容器编辑字段', () => {
   it('环境变量支持字面量与 ConfigMap 引用', () => {
     const state = workload('deployments');
     must(state.containers[0], 'containers[0]').env = [
-      { name: 'MODE', refKey: '', refName: '', source: 'value', value: 'prod' },
       {
+        divisor: '',
+        name: 'MODE',
+        refKey: '',
+        refName: '',
+        resource: '',
+        source: 'value',
+        value: 'prod',
+      },
+      {
+        divisor: '',
         name: 'FROM_CM',
         refKey: 'app.conf',
         refName: 'probe-config',
+        resource: '',
         source: 'configMapKeyRef',
         value: '',
       },
@@ -576,6 +590,8 @@ describe('容器编辑字段', () => {
       },
     ];
     must(state.containers[0], 'containers[0]').resources = {
+      gpu: 'none',
+      gpuCount: 1,
       limitsCpu: '1',
       limitsMemory: '256Mi',
       requestsCpu: '100m',
@@ -901,5 +917,79 @@ describe('镜像仓库密文快捷创建', () => {
     expect(
       validateRegistryCredentials([{ password: '', server: '', username: '' }]),
     ).toContain('至少');
+  });
+});
+
+describe('资源字段引用、GPU 与 PVC 快捷创建', () => {
+  it('resourceFieldRef 写入 valueFrom', () => {
+    const state = workload('deployments');
+    must(state.containers[0], 'containers[0]').env = [
+      {
+        divisor: '',
+        name: 'CPU_LIMIT',
+        refKey: '',
+        refName: '',
+        resource: 'limits.cpu',
+        source: 'resourceFieldRef',
+        value: '',
+      },
+    ];
+    const env = buildWorkloadObject(state, 'apps', 'v1').spec.template.spec
+      .containers[0].env;
+    expect(env).toEqual([
+      {
+        name: 'CPU_LIMIT',
+        valueFrom: { resourceFieldRef: { resource: 'limits.cpu' } },
+      },
+    ]);
+  });
+
+  it('写入 GPU 限制', () => {
+    const state = workload('deployments');
+    must(state.containers[0], 'containers[0]').resources = {
+      gpu: 'nvidia.com/gpu',
+      gpuCount: 2,
+      limitsCpu: '1',
+      limitsMemory: '1Gi',
+      requestsCpu: '100m',
+      requestsMemory: '128Mi',
+    };
+    const resources = buildWorkloadObject(state, 'apps', 'v1').spec.template
+      .spec.containers[0].resources;
+    expect(resources.limits).toEqual({
+      cpu: '1',
+      memory: '1Gi',
+      'nvidia.com/gpu': '2',
+    });
+  });
+
+  it('构建并校验 PVC', () => {
+    const object = buildPvcObject(
+      {
+        accessModes: ['ReadWriteOnce'],
+        name: 'probe-pvc',
+        storage: '1Gi',
+        storageClassName: 'local-path',
+      },
+      'alert-platform',
+    );
+    expect(object).toEqual({
+      apiVersion: 'v1',
+      kind: 'PersistentVolumeClaim',
+      metadata: { name: 'probe-pvc', namespace: 'alert-platform' },
+      spec: {
+        accessModes: ['ReadWriteOnce'],
+        resources: { requests: { storage: '1Gi' } },
+        storageClassName: 'local-path',
+      },
+    });
+    expect(
+      validatePvc({
+        accessModes: ['ReadWriteOnce'],
+        name: 'probe-pvc',
+        storage: '',
+        storageClassName: '',
+      }),
+    ).toContain('需求容量');
   });
 });

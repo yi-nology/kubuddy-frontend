@@ -44,6 +44,7 @@ import { requestClient } from '#/api/request';
 
 import { buildWorkloadObject, validateWorkload } from '../createForms';
 import ImagePullSecretDialog from './ImagePullSecretDialog.vue';
+import PvcQuickCreateDialog from './PvcQuickCreateDialog.vue';
 
 interface FormInfo {
   apiGroup: string;
@@ -266,6 +267,16 @@ function removeMount(container: ContainerRow, index: number) {
   container.volumeMounts.splice(index, 1);
 }
 
+function openPvcDialog(volume: VolumeInput) {
+  quickPvcVolume.value = volume;
+  quickPvcOpen.value = true;
+}
+
+async function onPvcCreated(name: string) {
+  await loadVolumeOptions();
+  if (quickPvcVolume.value) quickPvcVolume.value.pvcName = name;
+}
+
 function addVolumeItem(items: VolumeInput['items']) {
   items.push({ key: '', mode: undefined, path: '' });
 }
@@ -327,6 +338,8 @@ interface ContainerRow extends ContainerInput {
 
 function defaultResources(): ContainerInput['resources'] {
   return {
+    gpu: 'none',
+    gpuCount: 1,
     limitsCpu: '',
     limitsMemory: '',
     requestsCpu: '',
@@ -410,9 +423,11 @@ function addContainer(kind: 'init' | 'work') {
 
 function addEnv(container: ContainerRow) {
   container.env.push({
+    divisor: '',
     name: '',
     refKey: '',
     refName: '',
+    resource: '',
     source: 'value',
     value: '',
   });
@@ -466,6 +481,8 @@ const collectionPath = computed(() => {
 
 const saving = ref(false);
 const quickSecretOpen = ref(false);
+const quickPvcOpen = ref(false);
+const quickPvcVolume = ref<null | VolumeInput>(null);
 
 function formState(): WorkloadState {
   return {
@@ -1723,6 +1740,10 @@ loadVolumeOptions();
                           <el-option label="值" value="value" />
                           <el-option label="字段引用" value="fieldRef" />
                           <el-option
+                            label="资源字段"
+                            value="resourceFieldRef"
+                          />
+                          <el-option
                             label="ConfigMap"
                             value="configMapKeyRef"
                           />
@@ -1764,6 +1785,32 @@ loadVolumeOptions();
                             value="status.podIP"
                           />
                         </el-select>
+                        <template
+                          v-else-if="envVar.source === 'resourceFieldRef'"
+                        >
+                          <el-select
+                            v-model="envVar.resource"
+                            placeholder="资源字段"
+                          >
+                            <el-option label="limits.cpu" value="limits.cpu" />
+                            <el-option
+                              label="limits.memory"
+                              value="limits.memory"
+                            />
+                            <el-option
+                              label="requests.cpu"
+                              value="requests.cpu"
+                            />
+                            <el-option
+                              label="requests.memory"
+                              value="requests.memory"
+                            />
+                          </el-select>
+                          <el-input
+                            v-model="envVar.divisor"
+                            placeholder="除数（选填，如 1）"
+                          />
+                        </template>
                         <template v-else>
                           <el-select
                             v-model="envVar.refName"
@@ -1871,6 +1918,21 @@ loadVolumeOptions();
                           <el-input
                             v-model="activeContainer.resources.limitsMemory"
                             placeholder="256Mi"
+                          />
+                        </label>
+                        <label>
+                          <span>GPU 类型</span>
+                          <el-select v-model="activeContainer.resources.gpu">
+                            <el-option label="None" value="none" />
+                            <el-option label="AMD" value="amd.com/gpu" />
+                            <el-option label="NVIDIA" value="nvidia.com/gpu" />
+                          </el-select>
+                        </label>
+                        <label>
+                          <span>GPU 数量</span>
+                          <el-input-number
+                            v-model="activeContainer.resources.gpuCount"
+                            :min="0"
                           />
                         </label>
                       </div>
@@ -2277,18 +2339,23 @@ loadVolumeOptions();
                   >
                     <label>
                       <span>存储卷声明</span>
-                      <el-select
-                        v-model="volume.pvcName"
-                        filterable
-                        placeholder="请选择"
-                      >
-                        <el-option
-                          v-for="option in pvcNames"
-                          :key="option"
-                          :label="option"
-                          :value="option"
-                        />
-                      </el-select>
+                      <div class="wcf-secret-row">
+                        <el-select
+                          v-model="volume.pvcName"
+                          filterable
+                          placeholder="请选择"
+                        >
+                          <el-option
+                            v-for="option in pvcNames"
+                            :key="option"
+                            :label="option"
+                            :value="option"
+                          />
+                        </el-select>
+                        <el-button text @click="openPvcDialog(volume)">
+                          新增
+                        </el-button>
+                      </div>
                     </label>
                   </div>
 
@@ -2701,6 +2768,14 @@ loadVolumeOptions();
       :cluster-id="info.clusterId"
       :namespace="info.namespace"
       @created="onSecretCreated"
+    />
+
+    <PvcQuickCreateDialog
+      v-model="quickPvcOpen"
+      :cluster-id="info.clusterId"
+      :namespace="info.namespace"
+      :storage-classes="storageClasses"
+      @created="onPvcCreated"
     />
   </div>
 </template>

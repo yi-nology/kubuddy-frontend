@@ -39,11 +39,20 @@ export interface VolumeMountInput {
 }
 
 export interface EnvVarInput {
+  /** resourceFieldRef 的除数，例如 1。 */
+  divisor: string;
   name: string;
-  /** value(字面量) / fieldRef / configMapKeyRef / secretKeyRef */
+  /** value(字面量) / fieldRef / resourceFieldRef / configMapKeyRef / secretKeyRef */
   refKey: string;
   refName: string;
-  source: 'configMapKeyRef' | 'fieldRef' | 'secretKeyRef' | 'value';
+  /** resourceFieldRef 的资源路径，例如 limits.cpu。 */
+  resource: string;
+  source:
+    | 'configMapKeyRef'
+    | 'fieldRef'
+    | 'resourceFieldRef'
+    | 'secretKeyRef'
+    | 'value';
   value: string;
 }
 
@@ -76,6 +85,9 @@ export interface ProbeInput {
 }
 
 export interface ResourceInput {
+  /** none / amd.com/gpu / nvidia.com/gpu */
+  gpu: string;
+  gpuCount: number;
   limitsCpu: string;
   limitsMemory: string;
   requestsCpu: string;
@@ -323,6 +335,17 @@ function envSpec(env: EnvVarInput): null | Record<string, any> {
         valueFrom: { fieldRef: { fieldPath: (env.refKey ?? '').trim() } },
       };
     }
+    case 'resourceFieldRef': {
+      return {
+        name,
+        valueFrom: {
+          resourceFieldRef: {
+            resource: (env.resource ?? '').trim(),
+            ...(env.divisor?.trim() ? { divisor: env.divisor.trim() } : {}),
+          },
+        },
+      };
+    }
     case 'secretKeyRef': {
       return {
         name,
@@ -368,6 +391,14 @@ function resourcesSpec(resources: ResourceInput): null | Record<string, any> {
     limits.cpu = resources.limitsCpu.trim();
   if ((resources.limitsMemory ?? '').trim()) {
     limits.memory = resources.limitsMemory.trim();
+  }
+  if (
+    resources.gpu &&
+    resources.gpu !== 'none' &&
+    resources.gpuCount !== undefined &&
+    resources.gpuCount > 0
+  ) {
+    limits[resources.gpu] = String(resources.gpuCount);
   }
   const out: Record<string, any> = {};
   if (Object.keys(limits).length > 0) out.limits = limits;
@@ -950,7 +981,13 @@ export function validateWorkload(state: WorkloadState): null | string {
       if (!(envVar.name ?? '').trim()) {
         return `容器 ${containerName} 的环境变量缺少名称`;
       }
-      if (envVar.source !== 'value') {
+      if (
+        envVar.source === 'resourceFieldRef' &&
+        !(envVar.resource ?? '').trim()
+      ) {
+        return `容器 ${containerName} 的环境变量 ${envVar.name} 缺少资源字段`;
+      }
+      if (envVar.source !== 'value' && envVar.source !== 'resourceFieldRef') {
         if (!(envVar.refKey ?? '').trim()) {
           return `容器 ${containerName} 的环境变量 ${envVar.name} 缺少引用键`;
         }
@@ -1422,4 +1459,45 @@ export function buildDockerConfigSecret(
     },
     type: 'kubernetes.io/dockerconfigjson',
   };
+}
+
+/* ============================== 存储卷声明 ============================== */
+
+export interface PvcInput {
+  accessModes: string[];
+  name: string;
+  storage: string;
+  storageClassName: string;
+}
+
+export function buildPvcObject(
+  state: PvcInput,
+  namespace: string,
+): Record<string, any> {
+  return {
+    apiVersion: 'v1',
+    kind: 'PersistentVolumeClaim',
+    metadata: {
+      name: state.name.trim(),
+      ...(namespace ? { namespace } : {}),
+    },
+    spec: {
+      accessModes: state.accessModes,
+      resources: { requests: { storage: state.storage.trim() } },
+      ...(state.storageClassName
+        ? { storageClassName: state.storageClassName }
+        : {}),
+    },
+  };
+}
+
+export function validatePvc(state: PvcInput): null | string {
+  const name = state.name.trim();
+  if (!name) return '请填写名称';
+  if (!isDns1123Subdomain(name)) {
+    return '名称需符合 DNS-1123（小写字母/数字/中划线/点，长度 ≤ 253）';
+  }
+  if (state.accessModes.length === 0) return '请选择访问模式';
+  if (!state.storage.trim()) return '请填写需求容量';
+  return null;
 }
