@@ -26,12 +26,58 @@ export interface KvRow {
   value: string;
 }
 
+export interface VolumeMountInput {
+  mountPath: string;
+  /** None / HostToContainer / Bidirectional；空串表示不写。 */
+  mountPropagation: string;
+  name: string;
+  readOnly: boolean;
+  subPath: string;
+}
+
 export interface ContainerInput {
   image: string;
   imagePullPolicy: 'Always' | 'IfNotPresent' | 'Never';
   imagePullSecret: string;
   kind: 'init' | 'work';
   name: string;
+  volumeMounts: VolumeMountInput[];
+}
+
+export type VolumeType =
+  | 'configMap'
+  | 'emptyDir'
+  | 'hostPath'
+  | 'nfs'
+  | 'persistentVolumeClaim'
+  | 'secret';
+
+/** Pod 级数据卷（spec.template.spec.volumes[i]）。 */
+export interface VolumeInput {
+  /** configMap / secret 的条目（key → path）。 */
+  configMapItems: KvRow[];
+  configMapName: string;
+  configMapOptional: boolean;
+  defaultMode: number;
+  hostPathPath: string;
+  hostPathType: string;
+  name: string;
+  nfsPath: string;
+  nfsReadOnly: boolean;
+  nfsServer: string;
+  pvcName: string;
+  secretName: string;
+  secretOptional: boolean;
+  type: VolumeType;
+}
+
+/** StatefulSet 的 spec.volumeClaimTemplates[i]。 */
+export interface VolumeClaimTemplateInput {
+  accessModes: string[];
+  name: string;
+  storage: string;
+  storageClassName: string;
+  volumeMode: 'Block' | 'Filesystem';
 }
 
 export interface WorkloadState {
@@ -81,6 +127,10 @@ export interface WorkloadState {
   ttlSecondsAfterFinished: number | undefined;
   /** StatefulSet / DaemonSet 的更新策略类型。 */
   updateType: 'OnDelete' | 'RollingUpdate';
+  /** Pod 级数据卷。 */
+  volumes: VolumeInput[];
+  /** StatefulSet 的存储卷声明模板。 */
+  volumeClaimTemplates: VolumeClaimTemplateInput[];
 }
 
 export const WORKLOAD_KIND_NAMES: Record<WorkloadKind, string> = {
@@ -138,10 +188,119 @@ export function selectorOf(state: WorkloadState): Record<string, string> {
 }
 
 function containerSpec(container: ContainerInput) {
+  const volumeMounts = (container.volumeMounts ?? [])
+    .filter(
+      (mount) => (mount.name ?? '').trim() && (mount.mountPath ?? '').trim(),
+    )
+    .map((mount) => ({
+      mountPath: mount.mountPath.trim(),
+      name: mount.name.trim(),
+      ...(mount.readOnly ? { readOnly: true } : {}),
+      ...(mount.subPath?.trim() ? { subPath: mount.subPath.trim() } : {}),
+      ...(mount.mountPropagation
+        ? { mountPropagation: mount.mountPropagation }
+        : {}),
+    }));
   return {
     image: container.image.trim(),
     imagePullPolicy: container.imagePullPolicy,
     name: container.name.trim(),
+    ...(volumeMounts.length > 0 ? { volumeMounts } : {}),
+  };
+}
+
+/** 单个 Pod 数据卷（按类型展开）。 */
+function volumeSpec(volume: VolumeInput): Record<string, any> {
+  const name = volume.name.trim();
+  switch (volume.type) {
+    case 'configMap': {
+      const items = volume.configMapItems
+        .filter((item) => (item.key ?? '').trim())
+        .map((item) => ({
+          key: item.key.trim(),
+          path: (item.value ?? '').trim() || item.key.trim(),
+        }));
+      return {
+        configMap: {
+          name: volume.configMapName.trim(),
+          ...(volume.configMapOptional ? { optional: true } : {}),
+          ...(volume.defaultMode === 420
+            ? {}
+            : { defaultMode: volume.defaultMode }),
+          ...(items.length > 0 ? { items } : {}),
+        },
+        name,
+      };
+    }
+    case 'emptyDir': {
+      return { emptyDir: {}, name };
+    }
+    case 'hostPath': {
+      return {
+        hostPath: {
+          path: volume.hostPathPath.trim(),
+          ...(volume.hostPathType ? { type: volume.hostPathType } : {}),
+        },
+        name,
+      };
+    }
+    case 'nfs': {
+      return {
+        name,
+        nfs: {
+          path: volume.nfsPath.trim(),
+          server: volume.nfsServer.trim(),
+          ...(volume.nfsReadOnly ? { readOnly: true } : {}),
+        },
+      };
+    }
+    case 'persistentVolumeClaim': {
+      return {
+        name,
+        persistentVolumeClaim: { claimName: volume.pvcName.trim() },
+      };
+    }
+    default: {
+      const items = volume.configMapItems
+        .filter((item) => (item.key ?? '').trim())
+        .map((item) => ({
+          key: item.key.trim(),
+          path: (item.value ?? '').trim() || item.key.trim(),
+        }));
+      return {
+        name,
+        secret: {
+          secretName: volume.secretName.trim(),
+          ...(volume.secretOptional ? { optional: true } : {}),
+          ...(volume.defaultMode === 420
+            ? {}
+            : { defaultMode: volume.defaultMode }),
+          ...(items.length > 0 ? { items } : {}),
+        },
+      };
+    }
+  }
+}
+
+/** StatefulSet 的存储卷声明模板。 */
+function volumeClaimTemplateSpec(
+  template: VolumeClaimTemplateInput,
+): Record<string, any> {
+  return {
+    apiVersion: 'v1',
+    kind: 'PersistentVolumeClaim',
+    metadata: {
+      name: template.name.trim(),
+      annotations: { 'k8s.kuboard.cn/pvcType': 'Dynamic' },
+    },
+    spec: {
+      accessModes: template.accessModes,
+      resources: { requests: { storage: template.storage.trim() } },
+      ...(template.storageClassName
+        ? { storageClassName: template.storageClassName }
+        : {}),
+      volumeMode: template.volumeMode,
+    },
   };
 }
 
@@ -168,6 +327,10 @@ export function buildPodTemplate(state: WorkloadState): Record<string, any> {
 
   const podSpec: Record<string, any> = { containers: work };
   if (init.length > 0) podSpec.initContainers = init;
+  const volumes = (state.volumes ?? [])
+    .filter((volume) => (volume.name ?? '').trim())
+    .map((volume) => volumeSpec(volume));
+  if (volumes.length > 0) podSpec.volumes = volumes;
   if (pullSecrets.length > 0) {
     podSpec.imagePullSecrets = pullSecrets.map((name) => ({ name }));
   }
@@ -228,6 +391,13 @@ function statefulSetSpec(state: WorkloadState): Record<string, any> {
           },
     minReadySeconds: state.minReadySeconds,
     template: buildPodTemplate(state),
+    ...(state.volumeClaimTemplates.length > 0
+      ? {
+          volumeClaimTemplates: state.volumeClaimTemplates.map((template) =>
+            volumeClaimTemplateSpec(template),
+          ),
+        }
+      : {}),
   };
 }
 
@@ -354,6 +524,78 @@ export function validateWorkload(state: WorkloadState): null | string {
     }
     if (!(container.image ?? '').trim()) {
       return `容器 ${containerName} 的镜像标签不能为空`;
+    }
+  }
+
+  const volumeNames = new Set<string>();
+  for (const volume of state.volumes ?? []) {
+    const volumeName = (volume.name ?? '').trim();
+    if (!volumeName) return '数据卷名称不能为空';
+    if (!isDns1123Label(volumeName)) {
+      return `数据卷名称 ${volumeName} 需符合 DNS-1123`;
+    }
+    if (volumeNames.has(volumeName)) return `数据卷名称重复：${volumeName}`;
+    volumeNames.add(volumeName);
+    if (volume.type === 'persistentVolumeClaim' && !volume.pvcName.trim()) {
+      return `数据卷 ${volumeName} 需要选择存储卷声明`;
+    }
+    if (volume.type === 'hostPath' && !volume.hostPathPath.trim()) {
+      return `数据卷 ${volumeName} 需要填写宿主机路径`;
+    }
+    if (
+      volume.type === 'nfs' &&
+      (!volume.nfsServer.trim() || !volume.nfsPath.trim())
+    ) {
+      return `数据卷 ${volumeName} 需要填写 NFS server 与 path`;
+    }
+    if (volume.type === 'configMap' && !volume.configMapName.trim()) {
+      return `数据卷 ${volumeName} 需要选择配置字典`;
+    }
+    if (volume.type === 'secret' && !volume.secretName.trim()) {
+      return `数据卷 ${volumeName} 需要选择密文`;
+    }
+  }
+
+  const vctNames = new Set<string>();
+  for (const template of state.volumeClaimTemplates ?? []) {
+    const templateName = (template.name ?? '').trim();
+    if (!templateName) return '存储卷声明模板名称不能为空';
+    if (!isDns1123Label(templateName)) {
+      return `存储卷声明模板 ${templateName} 名称需符合 DNS-1123`;
+    }
+    if (vctNames.has(templateName)) {
+      return `存储卷声明模板名称重复：${templateName}`;
+    }
+    vctNames.add(templateName);
+    if (!template.storage.trim()) {
+      return `存储卷声明模板 ${templateName} 需要填写需求容量`;
+    }
+    if (!template.storageClassName) {
+      return `存储卷声明模板 ${templateName} 需要选择存储类`;
+    }
+  }
+  if (
+    state.kind !== 'statefulsets' &&
+    (state.volumeClaimTemplates ?? []).length > 0
+  ) {
+    return '只有有状态副本集支持存储卷声明模板';
+  }
+
+  const allVolumeNames = new Set([...volumeNames, ...vctNames]);
+  for (const container of state.containers) {
+    for (const mount of container.volumeMounts ?? []) {
+      const mountName = (mount.name ?? '').trim();
+      const mountPath = (mount.mountPath ?? '').trim();
+      if (!mountName && !mountPath) continue;
+      if (!mountName) {
+        return `容器 ${container.name} 的挂载需要选择数据卷`;
+      }
+      if (!allVolumeNames.has(mountName)) {
+        return `容器 ${container.name} 挂载了不存在的数据卷 ${mountName}`;
+      }
+      if (!mountPath) {
+        return `容器 ${container.name} 的挂载需要填写挂载路径`;
+      }
     }
   }
 

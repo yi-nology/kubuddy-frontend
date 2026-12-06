@@ -28,7 +28,13 @@
  *   ④ 「数据卷」页签原版内容未取到 ⇒ 明确标注未实现，不摆假控件；
  *   ⑤ 「从表单创建」的镜像仓库密文列表取当前名称空间的 Secrets（原版同样来源）。
  */
-import type { WorkloadKind, WorkloadState } from '../createForms';
+import type {
+  ContainerInput,
+  VolumeClaimTemplateInput,
+  VolumeInput,
+  WorkloadKind,
+  WorkloadState,
+} from '../createForms';
 
 import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
@@ -182,6 +188,97 @@ const isDaemonSet = computed(() => props.info.resource === 'daemonsets');
 const isJob = computed(() => props.info.resource === 'jobs');
 const isCronJob = computed(() => props.info.resource === 'cronjobs');
 
+/* ---------------- 数据卷 ---------------- */
+const volumes = ref<VolumeInput[]>([]);
+const volumeClaimTemplates = ref<VolumeClaimTemplateInput[]>([]);
+const pvcNames = ref<string[]>([]);
+const configMapNames = ref<string[]>([]);
+const secretNames = ref<string[]>([]);
+const storageClasses = ref<string[]>([]);
+
+function emptyVolume(): VolumeInput {
+  return {
+    configMapItems: [],
+    configMapName: '',
+    configMapOptional: false,
+    defaultMode: 420,
+    hostPathPath: '',
+    hostPathType: '',
+    name: '',
+    nfsPath: '',
+    nfsReadOnly: false,
+    nfsServer: '',
+    pvcName: '',
+    secretName: '',
+    secretOptional: false,
+    type: 'persistentVolumeClaim',
+  };
+}
+
+function emptyVolumeClaimTemplate(): VolumeClaimTemplateInput {
+  return {
+    accessModes: ['ReadWriteOnce'],
+    name: '',
+    storage: '',
+    storageClassName: '',
+    volumeMode: 'Filesystem',
+  };
+}
+
+function addVolume() {
+  volumes.value.push(emptyVolume());
+}
+
+function removeVolume(index: number) {
+  volumes.value.splice(index, 1);
+}
+
+function addVolumeClaimTemplate() {
+  volumeClaimTemplates.value.push(emptyVolumeClaimTemplate());
+}
+
+function removeVolumeClaimTemplate(index: number) {
+  volumeClaimTemplates.value.splice(index, 1);
+}
+
+function addMount(container: ContainerRow) {
+  container.volumeMounts.push({
+    mountPath: '',
+    mountPropagation: '',
+    name: '',
+    readOnly: false,
+    subPath: '',
+  });
+}
+
+function removeMount(container: ContainerRow, index: number) {
+  container.volumeMounts.splice(index, 1);
+}
+
+function addVolumeItem(volume: VolumeInput) {
+  volume.configMapItems.push({ key: '', value: '' });
+}
+
+function removeVolumeItem(volume: VolumeInput, index: number) {
+  volume.configMapItems.splice(index, 1);
+}
+
+/** 挂载下拉的候选：Pod 数据卷 + 存储卷声明模板名称（原版同口径）。 */
+const volumeNameOptions = computed(() => [
+  ...new Set(
+    [
+      ...volumes.value.map((volume) => (volume.name ?? '').trim()),
+      ...volumeClaimTemplates.value.map((template) =>
+        (template.name ?? '').trim(),
+      ),
+    ].filter(Boolean),
+  ),
+]);
+
+function itemsOf(response: any): any[] {
+  return Array.isArray(response?.items) ? response.items : [];
+}
+
 /* ---------------- 容器组模板 ---------------- */
 interface ContainerRow {
   image: string;
@@ -190,6 +287,7 @@ interface ContainerRow {
   key: number;
   kind: 'init' | 'work';
   name: string;
+  volumeMounts: ContainerInput['volumeMounts'];
 }
 
 let seq = 0;
@@ -212,6 +310,7 @@ function addContainer(kind: 'init' | 'work') {
     key: seq,
     kind,
     name: '',
+    volumeMounts: [],
   };
   containers.value.push(row);
   activeKey.value = row.key;
@@ -258,6 +357,7 @@ function formState(): WorkloadState {
       imagePullSecret: c.imagePullSecret,
       kind: c.kind,
       name: c.name,
+      volumeMounts: c.volumeMounts.map((mount) => ({ ...mount })),
     })),
     deadlineOn: deadlineOn.value,
     dsMaxUnavailable: dsMaxUnavailable.value,
@@ -294,6 +394,8 @@ function formState(): WorkloadState {
     suspend: suspend.value,
     ttlSecondsAfterFinished: ttlSecondsAfterFinished.value ?? undefined,
     updateType: updateType.value,
+    volumes: volumes.value,
+    volumeClaimTemplates: volumeClaimTemplates.value,
   };
 }
 
@@ -372,8 +474,42 @@ async function loadHeadlessServices() {
   }
 }
 
+/** 数据卷下拉候选：PVC / ConfigMap / Secret / StorageClass。 */
+async function loadVolumeOptions() {
+  const { clusterId, namespace } = props.info;
+  if (!clusterId) return;
+  const base =
+    '/k8s-api/' +
+    clusterId +
+    '/api/v1' +
+    (namespace ? '/namespaces/' + namespace : '');
+  const [pvc, cm, secret, sc] = await Promise.all([
+    requestClient.get<any>(base + '/persistentvolumeclaims').catch(() => null),
+    requestClient.get<any>(base + '/configmaps').catch(() => null),
+    requestClient.get<any>(base + '/secrets').catch(() => null),
+    requestClient
+      .get<any>(
+        '/k8s-api/' + clusterId + '/apis/storage.k8s.io/v1/storageclasses',
+      )
+      .catch(() => null),
+  ]);
+  pvcNames.value = itemsOf(pvc)
+    .map((item: any) => String(item?.metadata?.name ?? ''))
+    .filter(Boolean);
+  configMapNames.value = itemsOf(cm)
+    .map((item: any) => String(item?.metadata?.name ?? ''))
+    .filter(Boolean);
+  secretNames.value = itemsOf(secret)
+    .map((item: any) => String(item?.metadata?.name ?? ''))
+    .filter(Boolean);
+  storageClasses.value = itemsOf(sc)
+    .map((item: any) => String(item?.metadata?.name ?? ''))
+    .filter(Boolean);
+}
+
 loadPullSecrets();
 loadHeadlessServices();
+loadVolumeOptions();
 </script>
 
 <template>
@@ -1357,9 +1493,365 @@ loadHeadlessServices();
             </el-tab-pane>
 
             <el-tab-pane label="数据卷" name="volume">
-              <div class="wcf-note">
-                数据卷编辑尚未实现（原版此页签内容未取到，见对比报告
-                §5.1）；需要数据卷时请用「从 YAML 创建」。
+              <div class="wcf-card">
+                <div class="wcf-vol-title">数据卷</div>
+
+                <template v-if="isStatefulSet">
+                  <div
+                    v-for="(template, ti) in volumeClaimTemplates"
+                    :key="`vct${ti}`"
+                    class="wcf-vol"
+                  >
+                    <div class="wcf-vol__head">
+                      <el-input
+                        v-model="template.name"
+                        class="wcf-mono-input"
+                        placeholder="数据卷名称"
+                      />
+                      <el-tag>存储卷声明模板</el-tag>
+                      <el-button text @click="removeVolumeClaimTemplate(ti)">
+                        删除
+                      </el-button>
+                    </div>
+                    <div class="wcf-vol__grid">
+                      <label>
+                        <span>存储类</span>
+                        <el-select
+                          v-model="template.storageClassName"
+                          filterable
+                          placeholder="请选择存储类"
+                        >
+                          <el-option
+                            v-for="sc in storageClasses"
+                            :key="sc"
+                            :label="sc"
+                            :value="sc"
+                          />
+                        </el-select>
+                      </label>
+                      <label>
+                        <span>分配模式</span>
+                        <el-radio-group model-value="Dynamic" disabled>
+                          <el-radio value="Dynamic">动态分配</el-radio>
+                        </el-radio-group>
+                      </label>
+                      <label>
+                        <span>卷类型</span>
+                        <el-radio-group v-model="template.volumeMode">
+                          <el-radio value="Filesystem">文件系统</el-radio>
+                          <el-radio value="Block">存储块</el-radio>
+                        </el-radio-group>
+                      </label>
+                      <label>
+                        <span>读写模式</span>
+                        <el-select v-model="template.accessModes" multiple>
+                          <el-option
+                            label="只能被单节点读写"
+                            value="ReadWriteOnce"
+                          />
+                          <el-option
+                            label="可被多节点只读"
+                            value="ReadOnlyMany"
+                          />
+                          <el-option
+                            label="可被多节点读写"
+                            value="ReadWriteMany"
+                          />
+                          <el-option
+                            label="被单个容器组读写"
+                            value="ReadWriteOncePod"
+                          />
+                        </el-select>
+                      </label>
+                      <label>
+                        <span>需求容量</span>
+                        <el-input
+                          v-model="template.storage"
+                          class="wcf-mono-input"
+                          placeholder="例如： 2Gi, 2000Mi, 2GB, 2000MB 等"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                  <div class="wcf-vol__actions">
+                    <el-button
+                      text
+                      type="primary"
+                      @click="addVolumeClaimTemplate"
+                    >
+                      添加存储卷声明模板
+                    </el-button>
+                  </div>
+                </template>
+
+                <div
+                  v-for="(volume, vi) in volumes"
+                  :key="`vol${vi}`"
+                  class="wcf-vol"
+                >
+                  <div class="wcf-vol__head">
+                    <el-input
+                      v-model="volume.name"
+                      class="wcf-mono-input"
+                      placeholder="数据卷名称"
+                    />
+                    <el-select v-model="volume.type" placeholder="请选择类型">
+                      <el-option
+                        label="存储卷声明"
+                        value="persistentVolumeClaim"
+                      />
+                      <el-option label="EmptyDir" value="emptyDir" />
+                      <el-option label="宿主机路径" value="hostPath" />
+                      <el-option label="NFS" value="nfs" />
+                      <el-option label="配置字典" value="configMap" />
+                      <el-option label="密文" value="secret" />
+                    </el-select>
+                    <el-button text @click="removeVolume(vi)">删除</el-button>
+                  </div>
+
+                  <div
+                    v-if="volume.type === 'persistentVolumeClaim'"
+                    class="wcf-vol__grid"
+                  >
+                    <label>
+                      <span>存储卷声明</span>
+                      <el-select
+                        v-model="volume.pvcName"
+                        filterable
+                        placeholder="请选择"
+                      >
+                        <el-option
+                          v-for="option in pvcNames"
+                          :key="option"
+                          :label="option"
+                          :value="option"
+                        />
+                      </el-select>
+                    </label>
+                  </div>
+
+                  <div
+                    v-else-if="volume.type === 'hostPath'"
+                    class="wcf-vol__grid"
+                  >
+                    <label>
+                      <span>宿主机路径</span>
+                      <el-input
+                        v-model="volume.hostPathPath"
+                        class="wcf-mono-input"
+                      />
+                    </label>
+                    <label>
+                      <span>类型</span>
+                      <el-select v-model="volume.hostPathType" clearable>
+                        <el-option label="default" value="" />
+                        <el-option
+                          label="DirectoryOrCreate"
+                          value="DirectoryOrCreate"
+                        />
+                        <el-option label="Directory" value="Directory" />
+                        <el-option label="FileOrCreate" value="FileOrCreate" />
+                        <el-option label="File" value="File" />
+                        <el-option label="Socket" value="Socket" />
+                        <el-option label="CharDevice" value="CharDevice" />
+                        <el-option label="BlockDevice" value="BlockDevice" />
+                      </el-select>
+                    </label>
+                  </div>
+
+                  <div v-else-if="volume.type === 'nfs'" class="wcf-vol__grid">
+                    <label>
+                      <span>server</span>
+                      <el-input
+                        v-model="volume.nfsServer"
+                        class="wcf-mono-input"
+                      />
+                    </label>
+                    <label>
+                      <span>path</span>
+                      <el-input
+                        v-model="volume.nfsPath"
+                        class="wcf-mono-input"
+                      />
+                    </label>
+                    <label class="wcf-vol__check">
+                      <span>readOnly</span>
+                      <el-switch v-model="volume.nfsReadOnly" />
+                    </label>
+                  </div>
+
+                  <div
+                    v-else-if="volume.type === 'configMap'"
+                    class="wcf-vol__grid"
+                  >
+                    <label>
+                      <span>配置字典名称</span>
+                      <el-select
+                        v-model="volume.configMapName"
+                        filterable
+                        placeholder="请选择"
+                      >
+                        <el-option
+                          v-for="option in configMapNames"
+                          :key="option"
+                          :label="option"
+                          :value="option"
+                        />
+                      </el-select>
+                    </label>
+                    <label class="wcf-vol__check">
+                      <span>optional</span>
+                      <el-switch v-model="volume.configMapOptional" />
+                    </label>
+                    <label>
+                      <span>defaultMode</span>
+                      <el-input-number v-model="volume.defaultMode" :min="0" />
+                    </label>
+                    <div class="wcf-vol__items">
+                      <div
+                        v-for="(item, ii) in volume.configMapItems"
+                        :key="ii"
+                        class="wcf-kv__row"
+                      >
+                        <el-input v-model="item.key" placeholder="key" />
+                        <el-input v-model="item.value" placeholder="path" />
+                        <el-button text @click="removeVolumeItem(volume, ii)">
+                          删除
+                        </el-button>
+                      </div>
+                      <el-button text @click="addVolumeItem(volume)">
+                        添加条目
+                      </el-button>
+                    </div>
+                  </div>
+
+                  <div
+                    v-else-if="volume.type === 'secret'"
+                    class="wcf-vol__grid"
+                  >
+                    <label>
+                      <span>密文名称</span>
+                      <el-select
+                        v-model="volume.secretName"
+                        filterable
+                        placeholder="请选择"
+                      >
+                        <el-option
+                          v-for="option in secretNames"
+                          :key="option"
+                          :label="option"
+                          :value="option"
+                        />
+                      </el-select>
+                    </label>
+                    <label class="wcf-vol__check">
+                      <span>optional</span>
+                      <el-switch v-model="volume.secretOptional" />
+                    </label>
+                    <label>
+                      <span>defaultMode</span>
+                      <el-input-number v-model="volume.defaultMode" :min="0" />
+                    </label>
+                    <div class="wcf-vol__items">
+                      <div
+                        v-for="(item, ii) in volume.configMapItems"
+                        :key="ii"
+                        class="wcf-kv__row"
+                      >
+                        <el-input v-model="item.key" placeholder="key" />
+                        <el-input v-model="item.value" placeholder="path" />
+                        <el-button text @click="removeVolumeItem(volume, ii)">
+                          删除
+                        </el-button>
+                      </div>
+                      <el-button text @click="addVolumeItem(volume)">
+                        添加条目
+                      </el-button>
+                    </div>
+                  </div>
+
+                  <div v-else class="wcf-note">
+                    EmptyDir：随容器组生命周期创建的空目录。
+                  </div>
+                </div>
+
+                <div class="wcf-vol__actions">
+                  <el-button text type="primary" @click="addVolume">
+                    添加数据卷
+                  </el-button>
+                </div>
+              </div>
+
+              <div class="wcf-card wcf-card--gap">
+                <div class="wcf-vol-title">挂载数据卷到容器</div>
+                <div v-if="containers.length === 0" class="wcf-empty">
+                  请先选择一个容器
+                </div>
+                <div
+                  v-for="container in containers"
+                  :key="`m${container.key}`"
+                  class="wcf-mount"
+                >
+                  <div class="wcf-mount__head">
+                    <span class="wcf-mono">{{
+                      container.name || '（未命名）'
+                    }}</span>
+                    <el-tag>
+                      {{
+                        container.kind === 'init' ? '初始化容器' : '工作容器'
+                      }}
+                    </el-tag>
+                  </div>
+                  <div
+                    v-for="(mount, mi) in container.volumeMounts"
+                    :key="mi"
+                    class="wcf-mount__row"
+                  >
+                    <el-select v-model="mount.name" placeholder="数据卷名称">
+                      <el-option
+                        v-for="option in volumeNameOptions"
+                        :key="option"
+                        :label="option"
+                        :value="option"
+                      />
+                    </el-select>
+                    <el-input
+                      v-model="mount.mountPath"
+                      class="wcf-mono-input"
+                      placeholder="挂载到容器内路径，例如 /data"
+                    />
+                    <el-switch
+                      v-model="mount.readOnly"
+                      active-text="只读"
+                      inactive-text="读写"
+                      inline-prompt
+                    />
+                    <el-select
+                      v-model="mount.mountPropagation"
+                      clearable
+                      placeholder="默认为 None"
+                    >
+                      <el-option label="None" value="None" />
+                      <el-option
+                        label="HostToContainer"
+                        value="HostToContainer"
+                      />
+                      <el-option label="Bidirectional" value="Bidirectional" />
+                    </el-select>
+                    <el-input
+                      v-model="mount.subPath"
+                      placeholder="（选填）subPath"
+                    />
+                    <el-button text @click="removeMount(container, mi)">
+                      删除
+                    </el-button>
+                  </div>
+                  <div class="wcf-vol__actions">
+                    <el-button text type="primary" @click="addMount(container)">
+                      添加挂载
+                    </el-button>
+                  </div>
+                </div>
               </div>
             </el-tab-pane>
 

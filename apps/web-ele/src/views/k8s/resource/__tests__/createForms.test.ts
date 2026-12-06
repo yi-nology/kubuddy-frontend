@@ -43,6 +43,7 @@ function workload(kind: WorkloadKind): WorkloadState {
         imagePullSecret: '',
         kind: 'work',
         name: 'main',
+        volumeMounts: [],
       },
     ],
     deadlineOn: false,
@@ -80,6 +81,8 @@ function workload(kind: WorkloadKind): WorkloadState {
     suspend: false,
     ttlSecondsAfterFinished: undefined,
     updateType: 'RollingUpdate',
+    volumeClaimTemplates: [],
+    volumes: [],
   };
 }
 
@@ -322,5 +325,136 @@ describe('validateConfigMap', () => {
     const state = configMap();
     state.name = '';
     expect(validateConfigMap(state)).toContain('名称');
+  });
+});
+
+describe('数据卷与存储卷声明模板', () => {
+  it('Deployment：configMap 数据卷与容器挂载写入容器组模板', () => {
+    const state = workload('deployments');
+    state.volumes = [
+      {
+        configMapItems: [{ key: 'app.conf', value: '' }],
+        configMapName: 'probe-config',
+        configMapOptional: false,
+        defaultMode: 420,
+        hostPathPath: '',
+        hostPathType: '',
+        name: 'config',
+        nfsPath: '',
+        nfsReadOnly: false,
+        nfsServer: '',
+        pvcName: '',
+        secretName: '',
+        secretOptional: false,
+        type: 'configMap',
+      },
+    ];
+    state.containers[0]!.volumeMounts = [
+      {
+        mountPath: '/etc/app',
+        mountPropagation: '',
+        name: 'config',
+        readOnly: true,
+        subPath: '',
+      },
+    ];
+    const obj = buildWorkloadObject(state, 'apps', 'v1');
+    expect(obj.spec.template.spec.volumes).toEqual([
+      {
+        configMap: {
+          items: [{ key: 'app.conf', path: 'app.conf' }],
+          name: 'probe-config',
+        },
+        name: 'config',
+      },
+    ]);
+    expect(obj.spec.template.spec.containers[0].volumeMounts).toEqual([
+      { mountPath: '/etc/app', name: 'config', readOnly: true },
+    ]);
+  });
+
+  it('StatefulSet：存储卷声明模板写入 spec.volumeClaimTemplates', () => {
+    const state = workload('statefulsets');
+    state.volumeClaimTemplates = [
+      {
+        accessModes: ['ReadWriteOnce'],
+        name: 'data',
+        storage: '2Gi',
+        storageClassName: 'local-path',
+        volumeMode: 'Filesystem',
+      },
+    ];
+    state.containers[0]!.volumeMounts = [
+      {
+        mountPath: '/data',
+        mountPropagation: '',
+        name: 'data',
+        readOnly: false,
+        subPath: '',
+      },
+    ];
+    const obj = buildWorkloadObject(state, 'apps', 'v1');
+    expect(obj.spec.volumeClaimTemplates).toEqual([
+      {
+        apiVersion: 'v1',
+        kind: 'PersistentVolumeClaim',
+        metadata: {
+          annotations: { 'k8s.kuboard.cn/pvcType': 'Dynamic' },
+          name: 'data',
+        },
+        spec: {
+          accessModes: ['ReadWriteOnce'],
+          resources: { requests: { storage: '2Gi' } },
+          storageClassName: 'local-path',
+          volumeMode: 'Filesystem',
+        },
+      },
+    ]);
+    expect(obj.spec.template.spec.containers[0].volumeMounts[0]).toEqual({
+      mountPath: '/data',
+      name: 'data',
+    });
+  });
+
+  it('挂载引用不存在的数据卷时报错', () => {
+    const state = workload('deployments');
+    state.containers[0]!.volumeMounts = [
+      {
+        mountPath: '/data',
+        mountPropagation: '',
+        name: 'missing',
+        readOnly: false,
+        subPath: '',
+      },
+    ];
+    expect(validateWorkload(state)).toContain('不存在的数据卷');
+  });
+
+  it('StatefulSet 模板缺存储类时报错', () => {
+    const state = workload('statefulsets');
+    state.volumeClaimTemplates = [
+      {
+        accessModes: [],
+        name: 'data',
+        storage: '2Gi',
+        storageClassName: '',
+        volumeMode: 'Filesystem',
+      },
+    ];
+    expect(validateWorkload(state)).toContain('存储类');
+  });
+
+  it('非 StatefulSet 不允许存储卷声明模板', () => {
+    const state = workload('deployments');
+    state.volumeClaimTemplates = [
+      {
+        accessModes: [],
+        name: 'data',
+        storage: '2Gi',
+        storageClassName: 'local-path',
+        volumeMode: 'Filesystem',
+      },
+    ];
+    expect(validateWorkload(state)).toContain('只有有状态副本集');
   });
 });

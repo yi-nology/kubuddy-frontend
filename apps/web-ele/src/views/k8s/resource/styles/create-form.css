@@ -283,3 +283,79 @@
   font-size: 12px;
   color: rgb(140 146 158);
 }
+
+.wcf-vol-title {
+  margin-bottom: 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.wcf-vol {
+  padding: 12px;
+  margin-bottom: 12px;
+  border: 1px solid rgb(238 240 243);
+  border-radius: 8px;
+}
+
+.wcf-vol__head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.wcf-vol__head .el-input {
+  max-width: 320px;
+}
+
+.wcf-vol__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.wcf-vol__grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: rgb(140 146 158);
+}
+
+.wcf-vol__check {
+  align-items: flex-start;
+}
+
+.wcf-vol__items {
+  grid-column: 1 / -1;
+}
+
+.wcf-vol__actions {
+  text-align: right;
+}
+
+.wcf-mount {
+  padding: 12px;
+  margin-bottom: 12px;
+  border: 1px solid rgb(238 240 243);
+  border-radius: 8px;
+}
+
+.wcf-mount__head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.wcf-mount__row {
+  display: grid;
+  grid-template-columns: 1.2fr 1.6fr auto 1fr 1fr auto;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.wcf-card--gap {
+  margin-top: 12px;
+}
