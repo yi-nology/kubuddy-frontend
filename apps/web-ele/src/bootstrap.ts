@@ -10,6 +10,8 @@ import '@kubuddy/styles/ele';
 import { useTitle } from '@vueuse/core';
 
 import { $t, setupI18n } from '#/locales';
+import { installGlobalErrorHandlers } from '#/utils/global-errors';
+import { appLogger, nowMs } from '#/utils/logger';
 
 import { initComponentAdapter } from './adapter/component';
 import { registerElementPlus } from './adapter/element-plus';
@@ -25,6 +27,11 @@ import { router } from './router';
 //   ⚠️ 前提：所有表格页都必须从 '#/adapter/vxe-table' 引 useVbenVxeGrid（勿从 '@kubuddy/plugins' 引）。
 
 async function bootstrap(namespace: string) {
+  const startedAt = nowMs();
+  appLogger.info('应用启动', {
+    version: import.meta.env.VITE_APP_VERSION,
+  });
+
   // 初始化组件适配器
   await initComponentAdapter();
 
@@ -43,6 +50,10 @@ async function bootstrap(namespace: string) {
   //   zIndex: 2000,
   // });
   const app = createApp(App);
+
+  // 全局错误兜底（Vue 运行时 / 未处理 Promise / 路由错误）
+  // ⚠️ 必须在任何业务代码之前安装：登录页的异步失败也要能被记录。
+  installGlobalErrorHandlers(app, { router });
 
   // 全局注册 Element Plus 组件库（**按需引入**，清单见 adapter/element-plus.ts）。
   //
@@ -94,6 +105,10 @@ async function bootstrap(namespace: string) {
   });
 
   app.mount('#app');
+
+  appLogger.info('应用启动完成', {
+    durationMs: Math.round(nowMs() - startedAt),
+  });
 }
 
 export { bootstrap };

@@ -1,203 +1,48 @@
+/**
+ * KuBuddy 请求层装配（唯一的客户端工厂）。
+ *
+ * 这个文件以前是 291 行的「上帝文件」：信封拆解、错误归一、令牌续期、客户端装配
+ * 全挤在一起，且**没有任何日志**。现在按职责拆开，这里只负责"接线"：
+ *
+ * | 关注点 | 位置 |
+ * | --- | --- |
+ * | 信封 / 错误类型 / 令牌失效判定 | `api/errors.ts` |
+ * | 透明续期 / 统一登出 | `api/auth-refresh.ts` |
+ * | 链路 id 与耗时 | `api/middleware/trace.ts` |
+ * | 幂等重试 | `api/middleware/retry.ts` |
+ * | 观测日志 | `api/middleware/logging.ts` |
+ * | 鉴权头 | `api/middleware/auth.ts` |
+ *
+ * 拦截器顺序（axios 请求拦截器是**后加先跑**、响应拦截器是**先加先跑**）：
+ *
+ *   trace(先跑，起点最早) → 鉴权(续期/Bearer) → [网络]
+ *   → 重试(最先看到失败) → 信封 + 归一 + 日志
+ *
+ * 重试排在信封之前是有意的：重发成功的响应会继续流向信封拦截器，
+ * 调用方拿到的仍是普通解包结果，而不是"重试中间件专属"的返回形态。
+ */
 import type { RequestClientOptions } from '@kubuddy/request';
 
 import { useAppConfig } from '@kubuddy/hooks';
-import { preferences } from '@kubuddy/preferences';
 import { RequestClient } from '@kubuddy/request';
-import { useAccessStore } from '@kubuddy/stores';
+
+import { nowMs } from '#/utils/logger';
+
+import { notifyUnauthorized, setUnauthorizedHandler } from './auth-refresh';
+import {
+  KubuddyApiError,
+  KubuddyHttpError,
+  normalizeHttpError,
+  Rc,
+} from './errors';
+import type { KubuddyResponse } from './errors';
+import { createAuthRequestInterceptor } from './middleware/auth';
+import { logRequestOutcome } from './middleware/logging';
+import { createRetryInterceptor } from './middleware/retry';
+import { attachTrace, elapsedMs } from './middleware/trace';
+import type { TracedConfig } from './middleware/trace';
 
 const { apiURL } = useAppConfig(import.meta.env, import.meta.env.PROD);
-
-/**
- * KuBuddy 统一响应信封（与后端 pkg/response.Response 一一对应）。
- *
- * 成功：{ code: 200, data: ... }
- * 业务失败：{ code: 401|4xx|5xx, message: '...' }（HTTP 仍是 200）
- */
-export interface KubuddyResponse<T = unknown> {
-  code: number;
-  data?: T;
-  exception?: string;
-  message?: string;
-  timestamp: string;
-}
-
-/** 响应码常量（与前端原实现 Rc 保持一致）。 */
-export const Rc = {
-  ERROR: 500,
-  OVERDUE: 401,
-  SUCCESS: 200,
-} as const;
-
-/** 业务错误：由响应信封的 code 判定。 */
-export class KubuddyApiError extends Error {
-  /** 信封里的 code（401 表示令牌过期）。 */
-  readonly code: number;
-  /** 信封里的 data 段（如 login 400 的 { mfaRequired: true }），供调用方分支判定。 */
-  readonly data?: unknown;
-
-  constructor(code: number, message: string, data?: unknown) {
-    super(message);
-    this.code = code;
-    this.data = data;
-    this.name = 'KubuddyApiError';
-  }
-}
-
-/**
- * HTTP 层失败的归一化错误。
- *
- * ⚠️ **为什么必须归一**：`@kubuddy/request` 的 RequestClient 在 axios reject 时
- * 会把**响应体原样抛出**（packages/effects/request/src/request-client/request-client.ts:158
- * `throw error.response ? error.response.data : error`）
- * ⇒ 调用方拿到的**不是** axios error，而是 `{code, message, timestamp}` 这样的裸响应体
- * ⇒ `error.response.status` / `error.response.data.message` **恒为 undefined**。
- * （上游用的是裸 axios ⇒ 那个形状在上游是能用的；复刻端换了客户端 ⇒ 必须跟着改。）
- *
- * 归一后的字段：
- *   - `message` —— 响应体的 message（**与归一前完全一致** ⇒ 业务提示文案不变），
- *     没有 message 时依次回退 detail / title / `HTTP <status>`；
- *   - `status`  —— HTTP 状态码；
- *   - `code`    —— 响应体里的业务码（没有则等于 HTTP 状态码）；
- *   - `data`    —— 响应体原样（Blob / ProblemDetail 等都在这里）。
- *
- * ⚠️ 归一对象**不能带 `response` 字段**：带的话 RequestClient 的 catch 会再把它
- * 拆回 `response.data`（裸响应体）⇒ 归一等于白做。
- */
-export class KubuddyHttpError extends Error {
-  /** 业务码（响应体里的 code；没有则等于 HTTP 状态码）。 */
-  readonly code: number;
-  /** 响应体原样。 */
-  readonly data?: unknown;
-  /** HTTP 状态码。 */
-  readonly status: number;
-
-  constructor(status: number, body: unknown) {
-    const record = (body ?? {}) as Record<string, unknown>;
-    const message =
-      (typeof record.message === 'string' && record.message) ||
-      (typeof record.detail === 'string' && record.detail) ||
-      (typeof record.title === 'string' && record.title) ||
-      `HTTP ${status}`;
-    super(message);
-    this.name = 'KubuddyHttpError';
-    this.status = status;
-    this.code = typeof record.code === 'number' ? record.code : status;
-    this.data = body;
-  }
-}
-
-/** 令牌失效回调（由 store/auth 注册：清令牌 + 回登录页）。 */
-let unauthorizedHandler: (() => Promise<void> | void) | null = null;
-
-export function setUnauthorizedHandler(
-  fn: (() => Promise<void> | void) | null,
-) {
-  unauthorizedHandler = fn;
-}
-
-/**
- * 透明续期的跳过名单（不含 query，只比路径）。
- *
- * 逐字对齐上游 `K$`（原版 bundle `index-8E-ewyVQ.js` off≈1599791）的排除条件：
- * 登录、待办列表、`/api/anonymous.*` 前缀。**复刻端追加两条**：
- *   - `login-refresh-token` 自身：上游续期用的是**另建的 axios 实例**（只挂
- *     Authorization 拦截器）⇒ 天然不会递归；复刻端续期走独立的裸客户端，
- *     这里再加一道判等，防未来改回 requestClient 时静默递归；
- *   - `login-password-policy` 不跳过（上游也没跳）。
- */
-const REFRESH_SKIP_PATHS = new Set([
-  '/api/login.kubuddy.cn/v4/login',
-  '/api/login.kubuddy.cn/v4/login-refresh-token',
-  '/api/login.kubuddy.cn/v4/login-todo-list',
-]);
-
-/** 续期节流窗口（毫秒）：上游是 `diff(tokenRefreshTime, 'minute') < 1`。 */
-const REFRESH_THROTTLE_MS = 60_000;
-
-/**
- * 续期专用客户端：**只**加 Authorization / Accept-Language，不挂本模块的信封
- * 拆解与续期拦截器（否则续期请求会再次触发续期）。
- */
-const refreshClient = new RequestClient({ baseURL: apiURL, timeout: 15_000 });
-refreshClient.addRequestInterceptor({
-  fulfilled: async (config) => {
-    const token = useAccessStore().accessToken;
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    config.headers['Accept-Language'] = preferences.app.locale;
-    return config;
-  },
-});
-
-/** 进行中的续期（并发请求共用一次；上游会并发打 N 次，结果等价）。 */
-let refreshing: null | Promise<void> = null;
-
-/**
- * 请求前透明续期当前令牌（对齐上游 axios 请求拦截器里的 `K$`）。
- *
- * 触发条件（全满足）：有令牌 ⇒ 不在跳过名单 ⇒ 距上次续期 ≥ 1 分钟。
- * 成功：覆盖 accessToken ＋ 用**信封的 timestamp** 重置节流基准；
- * 401：走统一的令牌失效处理（清态回登录页）。
- *
- * ⚠️ 与上游唯一的实现差异：上游用拼好的整条 URL 判「事件列表」那条
- * （`...cluster-cache?pageSize=50&apiGroup=&resource=events&namespaced=true&...`），
- * 而本仓 requestClient 把 query 放在 `config.params` 里 ⇒ 这里改成按
- * `params.resource === 'events'` 精确判等（语义等价，且不会误伤其它 cluster-cache 请求）。
- */
-async function maybeRefreshToken(config: {
-  params?: any;
-  url?: string;
-}): Promise<void> {
-  const accessStore = useAccessStore();
-  if (!accessStore.accessToken) {
-    return;
-  }
-  const path = String(config.url ?? '');
-  if (
-    REFRESH_SKIP_PATHS.has(path) ||
-    path.startsWith('/api/anonymous.kubuddy.cn/')
-  ) {
-    return;
-  }
-  if (config.params?.resource === 'events') {
-    return;
-  }
-  const last = accessStore.tokenRefreshTime;
-  if (last && Date.now() - new Date(last).getTime() < REFRESH_THROTTLE_MS) {
-    return;
-  }
-  if (refreshing) {
-    await refreshing;
-    return;
-  }
-  refreshing = (async () => {
-    try {
-      const res: any = await refreshClient.post(
-        '/api/login.kubuddy.cn/v4/login-refresh-token',
-      );
-      const body = res?.data ?? {};
-      const next = body?.data?.accessToken;
-      if (next) {
-        accessStore.setAccessToken(next);
-      }
-      // 上游：setTokenRefreshTime(dayjs(o.timestamp))；无 timestamp 时退回本地时钟，
-      // 否则节流失效 ⇒ 每个请求都会续期一次。
-      accessStore.setTokenRefreshTime(
-        typeof body?.timestamp === 'string'
-          ? body.timestamp
-          : new Date().toISOString(),
-      );
-    } catch (error: any) {
-      if (error?.response?.status === 401) {
-        await unauthorizedHandler?.();
-      }
-    } finally {
-      refreshing = null;
-    }
-  })();
-  await refreshing;
-}
 
 function createRequestClient(baseURL: string, options?: RequestClientOptions) {
   const client = new RequestClient({
@@ -216,28 +61,33 @@ function createRequestClient(baseURL: string, options?: RequestClientOptions) {
     paramsSerializer: 'repeat',
   });
 
-  // 请求头：Bearer 令牌 + 语言
+  // ① 鉴权：透明续期 + Bearer + 语言（先加 ⇒ 后跑）
+  client.addRequestInterceptor(createAuthRequestInterceptor());
+
+  // ② 链路 id 与耗时起点（后加 ⇒ 先跑：耗时要把续期也算进去）
   client.addRequestInterceptor({
-    fulfilled: async (config) => {
-      // 透明续期：先续期，再取（可能已被覆盖的）令牌
-      await maybeRefreshToken(config as any);
-      const accessStore = useAccessStore();
-      const token = accessStore.accessToken;
-      if (token) {
-        config.headers.Authorization = `Bearer ${token}`;
-      }
-      config.headers['Accept-Language'] = preferences.app.locale;
-      return config;
-    },
+    fulfilled: (config) => attachTrace(config, nowMs),
   });
 
-  // 响应信封拆解 + 401 处理
+  // ③ 重试：只处理读请求的抖动（先加 ⇒ 失败时最先被调用）
+  client.addResponseInterceptor({
+    rejected: createRetryInterceptor({
+      reissue: (config) => client.instance(config as any),
+    }),
+  });
+
+  // ④ 信封拆解 + 失败归一 + 观测
   client.addResponseInterceptor({
     fulfilled: async (response) => {
-      const { config, data: body, status } = response;
+      const { config, data: body, status } = response as any;
+      const traced = (config ?? {}) as TracedConfig;
+      const durationMs = elapsedMs(traced, nowMs);
+
       if (config.responseReturn === 'raw') {
+        logRequestOutcome({ config: traced, durationMs, ok: true, status });
         return response;
       }
+
       if (status >= 200 && status < 300) {
         const envelope = body as KubuddyResponse;
         const code = envelope?.code;
@@ -246,33 +96,64 @@ function createRequestClient(baseURL: string, options?: RequestClientOptions) {
           // 返回的是**原生 Kubernetes JSON**（{ kind: 'NodeList', items: [...] }），
           // 没有 code 字段 ⇒ 不能按信封拆（否则整页取数静默失败、表格永远空）。
           // KuBuddy 自家端点的信封一定带 code ⇒ 用「有无 code」区分两者是安全的。
+          logRequestOutcome({ config: traced, durationMs, ok: true, status });
           return body;
         }
         if (code === Rc.SUCCESS) {
+          logRequestOutcome({ config: traced, durationMs, ok: true, status });
           return config.responseReturn === 'body' ? body : envelope.data;
         }
-        // HTTP 200 + code 401 ⇒ 令牌过期（KuBuddy 的 OVERDUE 语义）
-        if (code === Rc.OVERDUE) {
-          await unauthorizedHandler?.();
-        }
-        throw new KubuddyApiError(
+
+        const error = new KubuddyApiError(
           code ?? Rc.ERROR,
           envelope?.message ?? '请求失败',
           envelope?.data,
         );
+        logRequestOutcome({
+          businessCode: code,
+          config: traced,
+          durationMs,
+          error,
+          ok: false,
+          status,
+        });
+        // HTTP 200 + code 401 ⇒ 令牌过期（KuBuddy 的 OVERDUE 语义）
+        if (code === Rc.OVERDUE) {
+          await notifyUnauthorized('envelope-401');
+        }
+        throw error;
       }
-      throw new KubuddyApiError(status, `HTTP ${status}`);
+
+      const error = new KubuddyApiError(status, `HTTP ${status}`);
+      logRequestOutcome({
+        config: traced,
+        durationMs,
+        error,
+        ok: false,
+        status,
+      });
+      throw error;
     },
     rejected: async (error) => {
       const status = error?.response?.status;
+      const traced = (error?.config ?? {}) as TracedConfig;
+
+      logRequestOutcome({
+        config: traced,
+        durationMs: elapsedMs(traced, nowMs),
+        error,
+        ok: false,
+        status,
+      });
+
       // HTTP 401 ⇒ 令牌无效/过期
       if (status === 401) {
-        await unauthorizedHandler?.();
+        await notifyUnauthorized('http-401');
       }
       // 归一 HTTP 失败（见 KubuddyHttpError 注释）：
       // 不保留 `response` 字段，否则 RequestClient 的 catch 会把它拆回裸响应体。
       if (typeof status === 'number') {
-        throw new KubuddyHttpError(status, error?.response?.data);
+        throw normalizeHttpError(status, error?.response?.data);
       }
       throw error;
     },
@@ -281,11 +162,28 @@ function createRequestClient(baseURL: string, options?: RequestClientOptions) {
   return client;
 }
 
-/** 业务请求客户端：自动拆信封、抛 KubuddyApiError。 */
+/** 业务请求客户端：自动拆信封、抛 KubuddyApiError、带重试与观测。 */
 export const requestClient = createRequestClient(apiURL, {
   responseReturn: 'data',
   timeout: 30_000,
 });
 
-/** 裸请求客户端（不拆信封，用于文件下载等）。 */
-export const baseRequestClient = new RequestClient({ baseURL: apiURL });
+/**
+ * 裸请求客户端（不拆信封，用于文件下载等需要原始 Response 的场景）。
+ *
+ * ⚠️ 它以前是**裸的**：没有 Authorization、没有超时，谁用谁踩坑（请求必然 401
+ * 或永远挂着）。现在补齐同一套鉴权头与超时 —— 即使当前没有调用方，
+ * 也不该在仓库里留一个"看起来能用、其实必然失败"的实例。
+ */
+export const baseRequestClient = new RequestClient({
+  baseURL: apiURL,
+  timeout: 30_000,
+});
+
+baseRequestClient.addRequestInterceptor(createAuthRequestInterceptor());
+baseRequestClient.addRequestInterceptor({
+  fulfilled: (config) => attachTrace(config, nowMs),
+});
+
+export type { KubuddyResponse };
+export { KubuddyApiError, KubuddyHttpError, Rc, setUnauthorizedHandler };

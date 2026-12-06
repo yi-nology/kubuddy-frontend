@@ -118,6 +118,15 @@ export function useMetricsPanel(params: () => MetricsPanelParams) {
 
   const ring = createSampleRing();
   let timer: ReturnType<typeof setInterval> | undefined;
+  /**
+   * 组件已卸载。
+   *
+   * ⚠️ 没有它就会出现**僵尸轮询**：卸载时 `stopPolling()` 把 timer 清成 undefined，
+   * 但此刻可能正有一次 `refresh()` 卡在 await 上；它回来后看到 `timer === undefined`
+   * 就又 setInterval 一个新的 —— 这个新定时器**再也没人清**，页面切走后仍每 30s
+   * 打一次 metrics-server。所以卸载后既不能续排，也不能继续跑。
+   */
+  let disposed = false;
 
   function stopPolling() {
     if (timer !== undefined) {
@@ -378,6 +387,7 @@ export function useMetricsPanel(params: () => MetricsPanelParams) {
 
   /** 一次完整探测（原版 `M`）。 */
   async function refresh(force = false): Promise<void> {
+    if (disposed) return;
     // 既有定时器又已 resolve 的情况下，只有 force 才重探
     if (!force && state.firstLoad === false && shouldContinue()) return;
 
@@ -401,6 +411,8 @@ export function useMetricsPanel(params: () => MetricsPanelParams) {
       state.firstLoad = false;
     }
 
+    // 卸载后（含 await 期间被卸载）不再续排
+    if (disposed) return;
     if (shouldContinue()) stopPolling();
     else if (timer === undefined) {
       timer = setInterval(() => {
@@ -425,7 +437,10 @@ export function useMetricsPanel(params: () => MetricsPanelParams) {
 
   const initialReady = refresh();
 
-  onBeforeUnmount(stopPolling);
+  onBeforeUnmount(() => {
+    disposed = true;
+    stopPolling();
+  });
 
   return {
     ...toRefs(state),

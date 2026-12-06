@@ -40,6 +40,7 @@ import {
 import { k8sNodes } from '#/api/core/k8s';
 import { metricsServerNodes } from '#/api/core/metrics';
 import { useMenuStore } from '#/store/menu';
+import { createLogger } from '#/utils/logger';
 
 import AbnormalWorkloadList from './components/AbnormalWorkloadList.vue';
 import ClusterCard from './components/ClusterCard.vue';
@@ -63,6 +64,8 @@ import {
 } from './helpers';
 
 import './styles/home.css';
+
+const log = createLogger('view.home');
 
 defineOptions({ name: 'KubuddyHome' });
 
@@ -559,7 +562,7 @@ async function loadAll(clusterId: string) {
 function goDetail(path: string) {
   const resolved = router.resolve(path);
   if (resolved.matched.length === 0) {
-    console.warn(`[home] 详情页路由不存在，已忽略跳转: ${path}`);
+    log.warn('详情页路由不存在，已忽略跳转', { path });
     return;
   }
   router.push(path).catch(() => {

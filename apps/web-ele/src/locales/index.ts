@@ -16,9 +16,13 @@ import {
 } from '@kubuddy/locales';
 import { preferences } from '@kubuddy/preferences';
 
+import { createLogger } from '#/utils/logger';
+
 import dayjs from 'dayjs';
 import enLocale from 'element-plus/es/locale/lang/en';
 import defaultLocale from 'element-plus/es/locale/lang/zh-cn';
+
+const log = createLogger('i18n');
 
 const elementLocale = ref<Language>(defaultLocale);
 
@@ -72,7 +76,7 @@ async function loadDayjsLocale(lang: SupportedLanguagesType) {
   if (locale) {
     dayjs.locale(locale);
   } else {
-    console.error(`Failed to load dayjs locale for ${lang}`);
+    log.error('dayjs 语言包加载失败', { lang });
   }
 }
 

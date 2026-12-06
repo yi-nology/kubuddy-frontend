@@ -130,11 +130,18 @@ export const useAuthStore = defineStore('auth', () => {
     return userInfo;
   }
 
-  /** 令牌失效（HTTP 401 或信封 code=401）⇒ 清态回登录页。 */
+  /**
+   * 令牌失效（HTTP 401 或信封 code=401）⇒ 清态回登录页。
+   *
+   * 并发合并由 `api/auth-refresh` 的 `notifyUnauthorized` 负责
+   * （首屏几十个请求同时 401 时只执行一次），这里只保证本函数自身幂等：
+   * 重复调用不会产生额外副作用（令牌本来就是 null、已经在登录页就不再跳）。
+   */
   async function handleUnauthorized() {
     accessStore.setAccessToken(null);
+    // resetAllStores 会把各 store（含 accessStore）恢复默认值；原实现之后又调了一次
+    // setAccessToken(null)，属重复写入，已删。
     resetAllStores();
-    accessStore.setAccessToken(null);
     if (router.currentRoute.value.path !== KUBUDDY_LOGIN_PATH) {
       await router.replace({
         path: KUBUDDY_LOGIN_PATH,

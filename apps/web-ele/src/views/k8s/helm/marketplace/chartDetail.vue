@@ -33,6 +33,9 @@ import {
   getChartValues,
   listChartVersions,
 } from '#/api/core/helm';
+import { createLogger } from '#/utils/logger';
+
+const log = createLogger('view.helm.chart-detail');
 
 defineOptions({ name: 'HelmMarketplaceView' });
 
@@ -203,7 +206,7 @@ async function loadDetail(version?: string) {
       currentVersion.value = versions.value[0].version;
     }
   } catch (error: any) {
-    console.error('Failed to load chart details:', error);
+    log.error('加载 Chart 详情失败', error);
   } finally {
     loading.value = false;
   }
@@ -223,7 +226,7 @@ async function onVersionChange(e: Event) {
     values.value = val || '';
     info.value = i ?? null;
   } catch (error: any) {
-    console.error('Failed to load version details:', error);
+    log.error('加载 Chart 版本详情失败', error);
   }
 }
 

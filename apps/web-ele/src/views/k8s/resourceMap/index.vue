@@ -37,6 +37,7 @@ import {
   unwrapList,
 } from '#/api/core/cluster';
 import DetailPanel from '#/views/_shared/DetailPanel.vue';
+import { createLogger } from '#/utils/logger';
 
 import {
   buildEdges,
@@ -62,6 +63,8 @@ import {
   RELATION_RULES,
 } from './relations';
 import { objectStatus, worstStatus } from './status';
+
+const log = createLogger('view.resource-map');
 
 defineOptions({ name: 'KubernetesResourceMap' });
 
@@ -603,7 +606,7 @@ async function runLayout() {
     if (seq !== layoutSeq) return;
     // ELK 不可用（worker 加载失败且主线程版也失败）⇒ 回落到手写分层布局，
     // 画布不会空着；分组容器此时没有坐标，只能留空。
-    console.warn('[resourceMap] ELK 布局不可用，回落到手写分层布局：', error);
+    log.warn('ELK 布局不可用，回落到手写分层布局', error);
     layout.value = { ...layoutGraph(nodeList, edgeList), groups: [] };
     applyPendingSelection();
     autoFitIfNeeded();

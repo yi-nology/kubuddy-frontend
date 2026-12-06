@@ -39,6 +39,9 @@ import {
   refreshChartRepo,
   updateChartRepo,
 } from '#/api/core/helm';
+import { createLogger } from '#/utils/logger';
+
+const log = createLogger('view.helm.repo-manager');
 
 defineOptions({ name: 'HelmMarketplaceRepos' });
 
@@ -112,7 +115,8 @@ async function load() {
     const list = await listChartRepos();
     repos.value = Array.isArray(list) ? list : [];
   } catch (error: any) {
-    console.error('Failed to load repos:', error);
+    log.error('加载 Chart 仓库列表失败', error);
+    ElMessage.error('仓库列表加载失败');
   } finally {
     loading.value = false;
   }
@@ -143,7 +147,7 @@ async function onRefresh(repo: any) {
     await load();
     emit('reposUpdated');
   } catch (error: any) {
-    console.error('Failed to refresh repo:', error);
+    log.error('刷新 Chart 仓库失败', error);
     ElMessage.error('仓库刷新失败');
   } finally {
     refreshing.value.delete(repo.id);
@@ -171,7 +175,7 @@ async function onDelete(repo: any) {
     await load();
     emit('reposUpdated');
   } catch (error: any) {
-    console.error('Failed to delete repo:', error);
+    log.error('删除 Chart 仓库失败', error);
     ElMessage.error('删除失败');
   }
 }
@@ -198,7 +202,7 @@ async function onSave() {
     await load();
     emit('reposUpdated');
   } catch (error: any) {
-    console.error('Failed to save repo:', error);
+    log.error('保存 Chart 仓库失败', error);
     ElMessage.error('保存失败');
   } finally {
     submitting.value = false;
