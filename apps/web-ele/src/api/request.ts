@@ -23,6 +23,9 @@
  */
 import type { RequestClientOptions } from '@kubuddy/request';
 
+import type { KubuddyResponse } from './errors';
+import type { TracedConfig } from './middleware/trace';
+
 import { useAppConfig } from '@kubuddy/hooks';
 import { RequestClient } from '@kubuddy/request';
 
@@ -35,12 +38,10 @@ import {
   normalizeHttpError,
   Rc,
 } from './errors';
-import type { KubuddyResponse } from './errors';
 import { createAuthRequestInterceptor } from './middleware/auth';
 import { logRequestOutcome } from './middleware/logging';
 import { createRetryInterceptor } from './middleware/retry';
 import { attachTrace, elapsedMs } from './middleware/trace';
-import type { TracedConfig } from './middleware/trace';
 
 const { apiURL } = useAppConfig(import.meta.env, import.meta.env.PROD);
 

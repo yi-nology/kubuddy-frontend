@@ -251,9 +251,9 @@ async function submit() {
 <style scoped>
 .kv-rows {
   display: flex;
-  width: 100%;
   flex-direction: column;
   gap: 8px;
+  width: 100%;
 }
 
 .kv-row {
@@ -268,15 +268,15 @@ async function submit() {
   flex-direction: column;
   gap: 6px;
   font-size: 12px;
-  color: rgb(140, 146, 158);
+  color: rgb(140 146 158);
 }
 
 .docker-command {
   padding: 8px 10px;
   margin: 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  color: rgb(31, 35, 41);
-  background: rgb(249, 250, 251);
+  color: rgb(31 35 41);
+  background: rgb(249 250 251);
   border-radius: 6px;
 }
 
@@ -290,7 +290,7 @@ async function submit() {
   display: grid;
   grid-template-columns: 1.4fr 1fr 1fr auto;
   gap: 8px;
-  width: 100%;
   align-items: center;
+  width: 100%;
 }
 </style>

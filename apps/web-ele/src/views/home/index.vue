@@ -65,9 +65,9 @@ import {
 
 import './styles/home.css';
 
-const log = createLogger('view.home');
-
 defineOptions({ name: 'KubuddyHome' });
+
+const log = createLogger('view.home');
 
 /** 原版用于判定集群健康徽标的 7 类资源。 */
 const HEALTH_RESOURCES = [

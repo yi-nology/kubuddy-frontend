@@ -16,11 +16,11 @@ import {
 } from '@kubuddy/locales';
 import { preferences } from '@kubuddy/preferences';
 
-import { createLogger } from '#/utils/logger';
-
 import dayjs from 'dayjs';
 import enLocale from 'element-plus/es/locale/lang/en';
 import defaultLocale from 'element-plus/es/locale/lang/zh-cn';
+
+import { createLogger } from '#/utils/logger';
 
 const log = createLogger('i18n');
 
