@@ -127,11 +127,16 @@ const loading = ref(false);
 /**
  * 服务端分页状态（每页条数对齐原版 pageSize=20）。
  *
+ * 2026-12-06 取证：原版列表请求是 `cluster-cache?pageNum=1&pageSize=20&namespaced=true`，
+ * 分页器显示「20条/页」，总数 pods 178 / deployments 94 / services 111（与 `kubectl get -A`
+ * 逐项相等 ⇒ 范围口径一致，同为全部命名空间）。本常量此前写成 10 ⇒ 同页只渲染 10 行，
+ * 与原版 20 行对不上；总数一致说明差异只在每页条数。
+ *
  * 此前一次拉 1000 条：密文这类「单对象很大」的资源单次载荷 8.78 MB
  * （69 个 Secret 全量 data），请求在慢链路上被丢弃 ⇒ 页面落到「已加载 0 条」
  * 且等 120 秒仍是空。改服务端分页后同样一页降到 1.7 MB 以内（2026-12-04 实测）。
  */
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 20;
 const pageNum = ref(1);
 const pageSize = ref(PAGE_SIZE);
 /** 服务端返回的总条数（分页器据此渲染页数）。 */
