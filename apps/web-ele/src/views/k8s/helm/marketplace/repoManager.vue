@@ -47,7 +47,7 @@ const props = withDefaults(defineProps<{ visible?: boolean }>(), {
 });
 
 const emit = defineEmits<{
-  'reposUpdated': [];
+  reposUpdated: [];
   'update:visible': [boolean];
 }>();
 
@@ -234,7 +234,9 @@ watch(
     <template #header>
       <div class="drawer-header">
         <span>Chart 仓库管理</span>
-        <el-button size="small" type="primary" @click="onAdd">添加仓库</el-button>
+        <el-button size="small" type="primary" @click="onAdd">
+          添加仓库
+        </el-button>
       </div>
     </template>
 
@@ -275,7 +277,11 @@ watch(
               height="16"
             >
               <circle cx="8" cy="8" r="6.5" stroke="currentColor" />
-              <path d="M8 4.8v3.6M8 11h.01" stroke="currentColor" stroke-width="1.5" />
+              <path
+                d="M8 4.8v3.6M8 11h.01"
+                stroke="currentColor"
+                stroke-width="1.5"
+              />
             </svg>
             <span class="repo-error__text">{{ repo.lastError }}</span>
           </div>
@@ -288,10 +294,7 @@ watch(
               刷新
             </el-button>
             <el-button size="small" @click="onEdit(repo)">编辑</el-button>
-            <el-popconfirm
-              title="确认删除此仓库？"
-              @confirm="onDelete(repo)"
-            >
+            <el-popconfirm title="确认删除此仓库？" @confirm="onDelete(repo)">
               <template #reference>
                 <el-button size="small" type="danger">删除</el-button>
               </template>

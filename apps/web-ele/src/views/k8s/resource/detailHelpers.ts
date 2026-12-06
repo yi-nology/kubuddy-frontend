@@ -150,9 +150,19 @@ function statusOf(
   const hit = (statuses ?? []).find((s) => s?.name === name);
   if (!hit) return { ready: '-', restartCount: 0 };
   return {
-    ready: hit.ready === undefined ? '-' : hit.ready ? '是' : '否',
+    ready: readyTextOf(hit.ready),
     restartCount: Number(hit.restartCount ?? 0),
   };
+}
+
+/** 就绪文案：未上报 ⇒ '-'，上报为真 ⇒ '是'，上报为假 ⇒ '否'。
+ *
+ * 注：不写成嵌套三元 —— oxfmt 会抹掉括号，而 eslint 的 unicorn/no-nested-ternary
+ * 又要求括号 ⇒ 两个工具互相打架，只能拆成函数。
+ */
+function readyTextOf(ready: unknown): string {
+  if (ready === undefined) return '-';
+  return ready ? '是' : '否';
 }
 
 /** 结构化区块：容器表。 */
@@ -212,8 +222,8 @@ export function conditionRows(obj: any): ConditionRow[] {
 /** 卷行（spec.volumes：名称 + 类型）。 */
 export function volumeRows(obj: any): { name: string; type: string }[] {
   return (obj?.spec?.volumes ?? []).map((v: any) => {
-    const keys = Object.keys(v ?? {}).filter((k) => k !== 'name');
-    return { name: String(v?.name ?? ''), type: keys[0] ?? '' };
+    const key = Object.keys(v ?? {}).find((k) => k !== 'name');
+    return { name: String(v?.name ?? ''), type: key ?? '' };
   });
 }
 
@@ -237,7 +247,7 @@ export function ownerRefs(obj: any): OwnerRef[] {
       uid: String(o?.uid ?? ''),
     }),
   );
-  return [...list].sort(
+  return [...list].toSorted(
     (a, b) => Number(b.controller === true) - Number(a.controller === true),
   );
 }
@@ -344,7 +354,7 @@ export function eventRows(events: any[]): EventRow[] {
     ),
     type: String(e?.type ?? ''),
   }));
-  return rows.sort((a, b) => (a.lastSeen < b.lastSeen ? 1 : -1));
+  return rows.toSorted((a, b) => (a.lastSeen < b.lastSeen ? 1 : -1));
 }
 
 /** 删除参数（原版只把非默认值放进 query）。 */

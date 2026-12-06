@@ -552,9 +552,9 @@ function jobDuration(status: any): string {
   if (!Number.isFinite(s)) return '';
   const end = Number.isFinite(e) ? e : Date.now();
   const sec = Math.max(0, Math.round((end - s) / 1000));
-  if (sec < 60) return sec + 's';
+  if (sec < 60) return `${sec}s`;
   const m = Math.floor(sec / 60);
-  return m + 'm' + (sec % 60) + 's';
+  return `${m}m${sec % 60}s`;
 }
 
 export function relativeTime(ts: string): string {
@@ -562,29 +562,33 @@ export function relativeTime(ts: string): string {
   const t = Date.parse(ts);
   if (!Number.isFinite(t)) return ts;
   const diff = Math.max(0, Date.now() - t);
-  const minute = 60_000,
-    hour = 60 * minute,
-    day = 24 * hour;
+  const minute = 60_000;
+  const hour = 60 * minute;
+  const day = 24 * hour;
   if (diff < minute) return '刚刚';
-  if (diff < hour) return Math.floor(diff / minute) + ' 分钟前';
-  if (diff < day) return Math.floor(diff / hour) + ' 小时前';
-  if (diff < 30 * day) return Math.floor(diff / day) + ' 天前';
-  if (diff < 365 * day) return Math.floor(diff / (30 * day)) + ' 个月前';
-  return Math.floor(diff / (365 * day)) + ' 年前';
+  if (diff < hour) return `${Math.floor(diff / minute)} 分钟前`;
+  if (diff < day) return `${Math.floor(diff / hour)} 小时前`;
+  if (diff < 30 * day) return `${Math.floor(diff / day)} 天前`;
+  if (diff < 365 * day) return `${Math.floor(diff / (30 * day))} 个月前`;
+  return `${Math.floor(diff / (365 * day))} 年前`;
 }
 
 /** base64 数据长度（解码后字节数）。 */
 function b64Bytes(v: unknown): number {
   if (typeof v !== 'string') return 0;
-  const pad = v.endsWith('==') ? 2 : v.endsWith('=') ? 1 : 0;
+  // 注：嵌套三元写不成 —— oxfmt 会抹掉括号，而 eslint 的 unicorn/no-nested-ternary
+  // 又要求括号 ⇒ 两个工具互相打架，只能改写成分支。
+  let pad = 0;
+  if (v.endsWith('==')) pad = 2;
+  else if (v.endsWith('=')) pad = 1;
   return Math.max(0, Math.floor((v.length * 3) / 4) - pad);
 }
 
 function humanSize(bytes: number): string {
   if (!bytes) return '';
-  if (bytes < 1024) return bytes + ' B';
-  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KiB';
-  return (bytes / (1024 * 1024)).toFixed(1) + ' MiB';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
 }
 
 export function toRow(obj: any, clusterName: string): Record<string, any> {
@@ -708,9 +712,9 @@ export function toRow(obj: any, clusterName: string): Record<string, any> {
       .map((s: any) => `${s?.kind ?? ''}/${s?.name ?? ''}`)
       .join(', '),
     succeeded:
-      status.succeeded !== undefined
-        ? String(status.succeeded) + '/' + String(spec.completions ?? 1)
-        : '',
+      status.succeeded === undefined
+        ? ''
+        : `${String(status.succeeded)}/${String(spec.completions ?? 1)}`,
     suspend: yesNo(spec.suspend),
     targetRef: spec.scaleTargetRef
       ? `${spec.scaleTargetRef.kind}/${spec.scaleTargetRef.name}`
@@ -741,20 +745,19 @@ export function toRow(obj: any, clusterName: string): Record<string, any> {
     kind: obj?.kind ?? '',
     statusText: statusTextOf(obj, status, spec),
     reference: spec.scaleTargetRef
-      ? String(spec.scaleTargetRef.kind ?? '') +
-        ' / ' +
-        String(spec.scaleTargetRef.name ?? '')
+      ? `${String(spec.scaleTargetRef.kind ?? '')} / ${String(
+          spec.scaleTargetRef.name ?? '',
+        )}`
       : '',
-    replicasText:
-      String(status.currentReplicas ?? status.replicas ?? 0) +
-      ' / ' +
-      String(
-        spec.replicas ??
-          (status.desiredReplicas !== undefined ? status.desiredReplicas : ''),
-      ),
+    replicasText: `${String(
+      status.currentReplicas ?? status.replicas ?? 0,
+    )} / ${String(
+      spec.replicas ??
+        (status.desiredReplicas === undefined ? '' : status.desiredReplicas),
+    )}`,
     portsText: (spec.ports ?? [])
       .map(
-        (p: any) => String(p?.port ?? '') + '/' + String(p?.protocol ?? 'TCP'),
+        (p: any) => `${String(p?.port ?? '')}/${String(p?.protocol ?? 'TCP')}`,
       )
       .join(', '),
     addresses: [
@@ -771,7 +774,7 @@ export function toRow(obj: any, clusterName: string): Record<string, any> {
           .flatMap((r: any) => r?.http?.paths ?? [])
           .map((p: any) => {
             const svc = p?.backend?.service;
-            return String(p?.path ?? '/') + ' → ' + String(svc?.name ?? '');
+            return `${String(p?.path ?? '/')} → ${String(svc?.name ?? '')}`;
           })
           .join(', ')
       : '',
@@ -785,10 +788,10 @@ export function toRow(obj: any, clusterName: string): Record<string, any> {
       (n: number, c: any) => n + Number(c?.restartCount ?? 0),
       0,
     ),
-    readyText:
-      arrLen(status.containerStatuses) +
-      '/' +
-      arrLen((spec.containers ?? []).concat(spec.initContainers ?? [])),
+    readyText: `${arrLen(status.containerStatuses)}/${arrLen([
+      ...(spec.containers ?? []),
+      ...(spec.initContainers ?? []),
+    ])}`,
     secretRefs: (obj?.secrets ?? []).map((s: any) => s?.name ?? '').join(', '),
     imagePullSecrets: (spec.imagePullSecrets ?? [])
       .map((s: any) => s?.name ?? '')

@@ -112,7 +112,7 @@ export function layoutRelation(
   }
 
   const columns = [...byHop.keys()]
-    .sort((a, b) => a - b)
+    .toSorted((a, b) => a - b)
     .map((hop) => wrapColumn(byHop.get(hop) ?? []));
   const tallest = Math.max(
     ...columns.map((column) => column.height),

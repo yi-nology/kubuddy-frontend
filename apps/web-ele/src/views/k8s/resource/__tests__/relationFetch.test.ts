@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
-
 import type { DirectFetch } from '../relationFetch';
+
+import { describe, expect, it } from 'vitest';
 
 import {
   collectRelationPool,
@@ -31,7 +31,7 @@ function obj(
       name,
       namespace: 'ns',
       uid,
-      ...(extra.metadata ?? {}),
+      ...extra.metadata,
     },
     ...Object.fromEntries(
       Object.entries(extra).filter(([key]) => key !== 'metadata'),
@@ -111,22 +111,22 @@ function makeCluster() {
   const unrelatedPod = obj('Pod', 'other-pod', 'other-pod');
 
   const byKey = new Map<string, any>([
+    ['configmaps/cm-1', wrapper(configMap)],
+    ['deployments/dep-1', wrapper(deployment)],
+    ['persistentvolumeclaims/pvc-1', wrapper(pvc)],
+    ['pods/other-pod', wrapper(unrelatedPod)],
     ['pods/p', wrapper(pod)],
     ['replicasets/rs-1', wrapper(replicaSet)],
-    ['deployments/dep-1', wrapper(deployment)],
     ['serviceaccounts/default', wrapper(serviceAccount)],
-    ['persistentvolumeclaims/pvc-1', wrapper(pvc)],
-    ['configmaps/cm-1', wrapper(configMap)],
     ['services/svc', wrapper(service)],
-    ['pods/other-pod', wrapper(unrelatedPod)],
   ]);
   const lists = new Map<string, any[]>([
-    ['replicasets', [wrapper(replicaSet), wrapper(staleReplicaSet)]],
-    ['services', [wrapper(service), wrapper(unrelatedService)]],
-    ['endpointslices', [wrapper(endpointSlice)]],
     ['endpoints', []],
+    ['endpointslices', [wrapper(endpointSlice)]],
     // 全量 pods 列表**不应该被调用**（原版不列举 Pod）。
     ['pods', [wrapper(pod), wrapper(unrelatedPod)]],
+    ['replicasets', [wrapper(replicaSet), wrapper(staleReplicaSet)]],
+    ['services', [wrapper(service), wrapper(unrelatedService)]],
   ]);
 
   const calls: { name?: string; ownerUid?: string; resource: string }[] = [];
@@ -263,7 +263,7 @@ describe('关系图取数：按锚点引用窄化（对齐原版 gt/xe/narrow）
     }
   });
 
-  it('Service 锚点整列列举 ReplicaSet（原版把历史 RS 也画出来）', async () => {
+  it('service 锚点整列列举 ReplicaSet（原版把历史 RS 也画出来）', async () => {
     const { objects } = await collectRelationPool(
       { ...ANCHOR, kind: 'Service', name: 'svc', resource: 'services' },
       4,
@@ -288,7 +288,7 @@ describe('关系图取数：按锚点引用窄化（对齐原版 gt/xe/narrow）
 });
 
 describe('关系图取数：引用抽取小工具', () => {
-  it('Pod / 工作负载 / CronJob 都能取到模板 spec', () => {
+  it('pod / 工作负载 / CronJob 都能取到模板 spec', () => {
     expect(podSpecOf({ spec: { containers: [] } })).toBeTruthy();
     expect(
       podSpecOf({ spec: { template: { spec: { containers: [] } } } }),
@@ -344,12 +344,12 @@ describe('关系图取数：列内行序（原版 gt 的 source 顺序）', () =
     { id: 'pod', kind: 'Pod' },
   ];
 
-  it('Pod 锚点：ReplicaSet → Service → EndpointSlice → ServiceAccount → PVC', () => {
+  it('pod 锚点：ReplicaSet → Service → EndpointSlice → ServiceAccount → PVC', () => {
     const sorted = sortBySourceOrder(nodes, 'Pod', 'pods').map((n) => n.id);
     expect(sorted).toEqual(['pod', 'rs', 'svc', 'eps', 'sa', 'pvc']);
   });
 
-  it('Deployment 锚点：PVC 排在 ReplicaSet 之上（原版实测列内次序）', () => {
+  it('deployment 锚点：PVC 排在 ReplicaSet 之上（原版实测列内次序）', () => {
     const sorted = sortBySourceOrder(nodes, 'Deployment', 'deployments').map(
       (n) => n.id,
     );

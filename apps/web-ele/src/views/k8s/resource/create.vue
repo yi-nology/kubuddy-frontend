@@ -150,7 +150,9 @@ const isIngressClass = computed(() => info.value.resource === 'ingressclasses');
  * （唯一逐项取证过的 kind，见 components/WorkloadCreateForm.vue 头注释），
  * 其余 kind 仍走通用 YAML 创建页（差额登记在报告 §5.1）。
  */
-const workloadFormEnabled = computed(() => info.value.resource === 'deployments');
+const workloadFormEnabled = computed(
+  () => info.value.resource === 'deployments',
+);
 
 /** 有效 apiVersion 全形态（'apps/v1' / 'v1'）：优先后端 preferredVersion。 */
 const effectiveApiVersion = computed(() =>

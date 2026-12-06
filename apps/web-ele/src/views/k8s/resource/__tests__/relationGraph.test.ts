@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
-
 import type { GraphEdge, GraphNode } from '../../resourceMap/graph';
+
+import { describe, expect, it } from 'vitest';
 
 import {
   filterByCategories,
@@ -43,7 +43,7 @@ function edge(source: string, target: string, category = 'owner'): GraphEdge {
   };
 }
 
-describe('RELATION_DEPTHS', () => {
+describe('rELATION_DEPTHS', () => {
   it('与原版面板一致：1–5', () => {
     expect([...RELATION_DEPTHS]).toEqual([1, 2, 3, 4, 5]);
   });

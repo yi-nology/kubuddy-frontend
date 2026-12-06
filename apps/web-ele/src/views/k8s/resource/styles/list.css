@@ -672,6 +672,7 @@
 
 /* 页头「缓存生效」popover 的内容（差异 D）。
    ⚠️ el-popover 默认 teleport 到 body ⇒ 这里不能加 .kb-list 前缀，否则不生效。 */
+
 /* 各段高度按原版实测校准（head 22 / meta 24 / summary 34 / 表头 40 / 行 63 / footer 17） */
 .kb-cache .el-table__header th.el-table__cell {
   height: 40px;
@@ -980,15 +981,16 @@
 .svc-proxy-port-item {
   display: flex;
 }
+
 /* 直连族（原版 k8sList）的页脚：只有「已加载 N 条」+「加载更多」，没有页码。 */
 .table-pager--direct {
   display: flex;
+  gap: 12px;
   align-items: center;
   justify-content: flex-end;
-  gap: 12px;
 }
 
 .table-pager__loaded {
-  color: var(--el-text-color-secondary);
   font-size: 13px;
+  color: var(--el-text-color-secondary);
 }

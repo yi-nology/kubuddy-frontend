@@ -71,7 +71,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="host" class="yaml-viewer" :style="{ height }" />
+  <div ref="host" class="yaml-viewer" :style="{ height }"></div>
 </template>
 
 <style scoped>

@@ -361,7 +361,11 @@ onMounted(load);
         <el-table-column label="作用域" prop="scope" width="90" />
         <el-table-column label="集群" prop="cluster" min-width="140" />
         <el-table-column label="名称空间" prop="namespace" width="130" />
-        <el-table-column label="资源分组" prop="resourceGroup" min-width="140" />
+        <el-table-column
+          label="资源分组"
+          prop="resourceGroup"
+          min-width="140"
+        />
         <el-table-column label="资源类型" prop="resourceType" min-width="130" />
         <el-table-column label="ID/名称" prop="instance" min-width="150" />
       </el-table-column>

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { OwnerRef } from './detailHelpers';
+
 /**
  * 通用 K8s 资源详情页。
  *
@@ -15,38 +17,36 @@ import { useRoute, useRouter } from 'vue-router';
 
 import { getCluster } from '#/api/core/cluster';
 import { k8sGetPath } from '#/api/core/k8s';
+import { formatRelativeTime } from '#/utils/diagnostics-format';
 
 import DebugContainerDialog from './components/DebugContainerDialog.vue';
-import RelationGraph from './components/RelationGraph.vue';
-import YamlViewer from './components/YamlViewer.vue';
 import DeleteK8sObjectDialog from './components/DeleteK8sObjectDialog.vue';
 import MetricsPanel from './components/MetricsPanel.vue';
 import PodFilesDialog from './components/PodFilesDialog.vue';
+import RelationGraph from './components/RelationGraph.vue';
 import ResourceHistory from './components/ResourceHistory.vue';
 import RestartWorkloadDialog from './components/RestartWorkloadDialog.vue';
 import ServiceProxyDialog from './components/ServiceProxyDialog.vue';
 import UpdateImageTagDialog from './components/UpdateImageTagDialog.vue';
-import type { OwnerRef } from './detailHelpers';
-
+import YamlViewer from './components/YamlViewer.vue';
 import {
+  conditionRows,
+  containerRows,
+  DETAIL_TAB_LABELS,
+  DETAIL_TABS,
+  eventRows,
+  eventsPath,
   kindToResource,
   objectApiPath,
   objectYaml,
-  containerRows,
-  conditionRows,
-  eventRows,
-  eventsPath,
   ownerApiPath,
   ownerDetailRoute,
   ownerRefs,
   parseDetailTarget,
   resolveDetailTab,
   volumeRows,
-  DETAIL_TAB_LABELS,
-  DETAIL_TABS,
 } from './detailHelpers';
 import { kindLabel } from './kindNames';
-import { formatRelativeTime } from '#/utils/diagnostics-format';
 
 defineOptions({ name: 'K8sResourceDetail' });
 
@@ -183,7 +183,7 @@ const volumes = computed(() => volumeRows(detail.value));
 const yamlText = computed(() => objectYaml(detail.value));
 
 /** 切换页签：写回 URL（原版 router.replace + kb-tab-name）。 */
-function switchTab(name: string | number) {
+function switchTab(name: number | string) {
   const next = String(name);
   if (next === tab.value) return;
   router.replace({
@@ -810,9 +810,9 @@ watch(
 
 .head {
   display: flex;
+  gap: 12px;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
 }
 
 .head__name {
@@ -857,8 +857,8 @@ watch(
 }
 
 .owners {
-  margin: 0;
   padding-left: 18px;
+  margin: 0;
 }
 
 .mt-3 {

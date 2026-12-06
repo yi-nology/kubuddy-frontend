@@ -63,8 +63,8 @@ const drawerVisible = computed({
 
 const kubeVersion = computed(
   () =>
-    versions.value.find((v) => v.version === currentVersion.value)?.kubeVersion ??
-    null,
+    versions.value.find((v) => v.version === currentVersion.value)
+      ?.kubeVersion ?? null,
 );
 
 /** chart.name 可能是 `repository/name`，也可能把仓库放在 chart.repository。 */
@@ -72,8 +72,8 @@ function repoNames(): { chartName: string; repoName: string } {
   const full = String(props.chart?.name ?? '');
   const idx = full.indexOf('/');
   const repoName =
-    props.chart?.repository || (idx >= 0 ? full.slice(0, idx) : '');
-  const chartName = idx >= 0 ? full.slice(idx + 1) : full;
+    props.chart?.repository || (idx === -1 ? '' : full.slice(0, idx));
+  const chartName = idx === -1 ? full : full.slice(idx + 1);
   return { chartName, repoName };
 }
 
@@ -101,17 +101,25 @@ function renderMarkdown(md: string): string {
   let src = escapeHtml(md).replaceAll('\r\n', '\n');
 
   // 围栏代码块先抽出来占位，避免内部被当作 markdown
-  src = src.replaceAll(/```([a-zA-Z0-9]*)\n([\s\S]*?)```/g, (_m, _lang, code) => {
-    blocks.push(`<pre><code>${code.replace(/\n$/, '')}</code></pre>`);
-    return `\u0000BLOCK${blocks.length - 1}\u0000`;
-  });
+  src = src.replaceAll(
+    /```([a-zA-Z0-9]*)\n([\s\S]*?)```/g,
+    (_m, _lang, code) => {
+      blocks.push(`<pre><code>${code.replace(/\n$/, '')}</code></pre>`);
+      return `\u0000BLOCK${blocks.length - 1}\u0000`;
+    },
+  );
 
   const inline = (t: string): string =>
     t
-      .replaceAll(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_m, alt, url) =>
-        `<img alt="${alt}" src="${safeUrl(url)}" />`)
-      .replaceAll(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, text, url) =>
-        `<a href="${safeUrl(url)}" target="_blank" rel="noopener noreferrer">${text}</a>`)
+      .replaceAll(
+        /!\[([^\]]*)\]\(([^)\s]+)\)/g,
+        (_m, alt, url) => `<img alt="${alt}" src="${safeUrl(url)}" />`,
+      )
+      .replaceAll(
+        /\[([^\]]+)\]\(([^)\s]+)\)/g,
+        (_m, text, url) =>
+          `<a href="${safeUrl(url)}" target="_blank" rel="noopener noreferrer">${text}</a>`,
+      )
       .replaceAll(/`([^`]+)`/g, '<code>$1</code>')
       .replaceAll(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
       .replaceAll(/\*([^*]+)\*/g, '<em>$1</em>');
@@ -154,7 +162,9 @@ function renderMarkdown(md: string): string {
       out.push('<hr />');
     } else if (/^\s*>\s?(.*)$/.test(line)) {
       closeList();
-      out.push(`<blockquote>${inline(line.replace(/^\s*>\s?/, ''))}</blockquote>`);
+      out.push(
+        `<blockquote>${inline(line.replace(/^\s*>\s?/, ''))}</blockquote>`,
+      );
     } else if (line.trim() === '') {
       closeList();
     } else {
@@ -165,7 +175,11 @@ function renderMarkdown(md: string): string {
   closeList();
 
   const html = out.join('\n');
-  return html.replaceAll(/\u0000BLOCK(\d+)\u0000/g, (_m, i) => blocks[Number(i)] ?? '');
+  return html.replaceAll(
+    // eslint-disable-next-line no-control-regex -- 哨兵用 \u0000 是刻意选的控制字符（与下方写入点同一约定）
+    /\u0000BLOCK(\d+)\u0000/g,
+    (_m, i) => blocks[Number(i)] ?? '',
+  );
 }
 
 const readmeHtml = computed(() => renderMarkdown(readme.value));
@@ -249,19 +263,10 @@ watch(
 </script>
 
 <template>
-  <el-drawer
-    v-model="drawerVisible"
-    :title="chart?.name || ''"
-    size="75vw"
-  >
+  <el-drawer v-model="drawerVisible" :title="chart?.name || ''" size="75vw">
     <div v-loading="loading" class="drawer-content">
       <div class="chart-header">
-        <img
-          v-if="info?.icon"
-          :src="info.icon"
-          alt=""
-          class="chart-icon"
-        />
+        <img v-if="info?.icon" :src="info.icon" alt="" class="chart-icon" />
         <div>
           <h2>{{ info?.name || chart?.name }}</h2>
           <small v-if="info">
@@ -281,11 +286,15 @@ watch(
           </div>
           <div class="meta-field">
             <span class="meta-label">版本:</span>
-            <span class="meta-value">{{ info?.version || chart?.version || '-' }}</span>
+            <span class="meta-value">{{
+              info?.version || chart?.version || '-'
+            }}</span>
           </div>
           <div class="meta-field">
             <span class="meta-label">应用版本:</span>
-            <span class="meta-value">{{ info?.appVersion || chart?.appVersion || '-' }}</span>
+            <span class="meta-value">{{
+              info?.appVersion || chart?.appVersion || '-'
+            }}</span>
           </div>
           <div class="meta-field">
             <span class="meta-label">主页:</span>
@@ -303,7 +312,9 @@ watch(
           <div class="meta-field">
             <span class="meta-label">关键词:</span>
             <span class="meta-value">
-              {{ info?.keywords?.join(', ') || chart?.keywords?.join(', ') || '-' }}
+              {{
+                info?.keywords?.join(', ') || chart?.keywords?.join(', ') || '-'
+              }}
             </span>
           </div>
           <div class="meta-field">
@@ -328,7 +339,11 @@ watch(
             class="maintainer-item"
           >
             <span class="maintainer-name">{{ m.name }}</span>
-            <a v-if="m.email" :href="`mailto:${m.email}`" class="maintainer-email">
+            <a
+              v-if="m.email"
+              :href="`mailto:${m.email}`"
+              class="maintainer-email"
+            >
               {{ m.email }}
             </a>
             <a
@@ -540,8 +555,8 @@ watch(
 
 .source-list a {
   color: var(--kb-color-primary-text);
-  text-decoration: none;
   word-break: break-all;
+  text-decoration: none;
 }
 
 .source-list a:hover {
@@ -581,10 +596,10 @@ watch(
   font-size: var(--kb-font-size-base);
   color: var(--el-text-color-primary);
   cursor: pointer;
+  outline: none;
   background: var(--el-fill-color-blank);
   border: 1px solid var(--el-border-color);
   border-radius: var(--kb-radius-sm);
-  outline: none;
 }
 
 .chart-version-select:focus {

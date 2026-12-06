@@ -242,8 +242,8 @@ defineExpose({ focusFilter });
 
 <style scoped>
 .kb-scope-tree__filter {
-  margin-bottom: 6px;
   padding: 0 8px;
+  margin-bottom: 6px;
 }
 
 /* 标题行：标题在左、「范围 · N」在右（上游 filter__title-row + titleExtra） */

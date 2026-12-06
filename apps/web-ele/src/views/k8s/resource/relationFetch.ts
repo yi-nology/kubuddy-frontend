@@ -219,7 +219,7 @@ export async function collectRelationPool(
   anchor: RelationAnchor,
   depth: number,
   fetchDirect: DirectFetch,
-): Promise<{ objects: any[]; failed: string[] }> {
+): Promise<{ failed: string[]; objects: any[] }> {
   const pool = new Map<string, any>();
   const fetched = new Set<string>();
   const failed: string[] = [];
@@ -661,6 +661,6 @@ export function sortBySourceOrder<T extends { kind: string }>(
   };
   return nodes
     .map((node, index) => ({ index, node, rank: rankOf(node) }))
-    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+    .toSorted((a, b) => a.rank - b.rank || a.index - b.index)
     .map((item) => item.node);
 }

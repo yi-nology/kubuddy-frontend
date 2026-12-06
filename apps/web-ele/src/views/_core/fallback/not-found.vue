@@ -73,7 +73,7 @@ function goBack() {
   font-size: 60px;
   font-weight: 700;
   line-height: normal;
-  color: rgb(31, 35, 41);
+  color: rgb(31 35 41);
 }
 
 /* 原版按钮实测 100x32、padding 8px 15px、圆角 8px（vben 主题的按钮内边距更窄，这里按原版钉住）。 */
@@ -90,6 +90,6 @@ function goBack() {
   font-size: 20px;
   font-weight: 400;
   line-height: normal;
-  color: rgb(75, 85, 99);
+  color: rgb(75 85 99);
 }
 </style>

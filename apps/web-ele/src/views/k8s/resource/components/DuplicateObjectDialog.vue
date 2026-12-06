@@ -116,7 +116,7 @@ async function loadNamespaces(clusterId: string): Promise<string[]> {
     const list = (res?.items ?? res?.data?.items ?? [])
       .map((item: any) => String(item?.metadata?.name ?? ''))
       .filter(Boolean)
-      .sort((a: string, b: string) => a.localeCompare(b));
+      .toSorted((a: string, b: string) => a.localeCompare(b));
     namespaceCache.set(clusterId, list);
     return list;
   } catch {

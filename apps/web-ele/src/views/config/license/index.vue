@@ -306,15 +306,10 @@ onMounted(() => {
 
       <el-tab-pane label="我的订单" lazy name="orders">
         <div class="license-orders-pane">
-          <el-alert
-            class="mb10"
-            :closable="false"
-            show-icon
-            type="info"
-          >
+          <el-alert class="mb10" :closable="false" show-icon type="info">
             用户中心使用手机号登录，与 Kuboard 账号无关。
           </el-alert>
-          <iframe :src="ucHomeUrl" class="uc-frame" title="我的订单" />
+          <iframe :src="ucHomeUrl" class="uc-frame" title="我的订单"></iframe>
         </div>
       </el-tab-pane>
     </el-tabs>
@@ -325,15 +320,19 @@ onMounted(() => {
       <ul class="rules-list">
         <li>每套 Kuboard 可以免费管理三套 K8S 集群</li>
         <li>
-          每超过一套，需要导入一份 Kuboard 授权文件。例如，使用 Kuboard 管理 4 套
-          K8S 集群，需要 1 份授权文件； 管理 5 套 K8S 集群，需要 2
+          每超过一套，需要导入一份 Kuboard 授权文件。例如，使用 Kuboard 管理 4
+          套 K8S 集群，需要 1 份授权文件； 管理 5 套 K8S 集群，需要 2
           份授权文件；以此类推。
         </li>
-        <li>Kuboard V3 版本时，已经获得的授权文件，可以用于 Kuboard V4 版本。</li>
+        <li>
+          Kuboard V3 版本时，已经获得的授权文件，可以用于 Kuboard V4 版本。
+        </li>
       </ul>
       <div class="rules-extra">
         <span>可管理的集群</span>
-        <el-tag type="primary">{{ clusterCount ?? licensedClusterCount }}</el-tag>
+        <el-tag type="primary">
+          {{ clusterCount ?? licensedClusterCount }}
+        </el-tag>
       </div>
       <template #footer>
         <el-button type="primary" @click="rulesVisible = false">确定</el-button>

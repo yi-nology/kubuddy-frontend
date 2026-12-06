@@ -142,7 +142,7 @@ const canCopy = computed(() => {
 
 /** 标题：创建 + kind 显示名 + 对象（前后各一个空格，与上游 i18n 模板一致）。 */
 const dialogTitle = computed(
-  () => '创建 ' + kindLabel(request.apiGroup, request.resource) + ' 对象',
+  () => `创建 ${kindLabel(request.apiGroup, request.resource)} 对象`,
 );
 
 async function loadNamespaces(clusterId: string): Promise<string[]> {
@@ -154,7 +154,7 @@ async function loadNamespaces(clusterId: string): Promise<string[]> {
     const list = (res?.items ?? [])
       .map((item: any) => String(item?.metadata?.name ?? ''))
       .filter(Boolean)
-      .sort((a: string, b: string) => a.localeCompare(b));
+      .toSorted((a: string, b: string) => a.localeCompare(b));
     namespaceCache.set(clusterId, list);
     return list;
   } catch {
@@ -374,11 +374,9 @@ defineExpose({ show });
           <div class="create-approach">
             <el-radio-group v-model="form.approach">
               <el-radio v-if="showFormOption" value="form">从表单创建</el-radio>
-              <el-radio v-if="showYamlOption" value="yaml"
-                >
-从 YAML 创建
-</el-radio
-              >
+              <el-radio v-if="showYamlOption" value="yaml">
+                从 YAML 创建
+              </el-radio>
             </el-radio-group>
             <el-button
               v-if="canCopy"
@@ -428,11 +426,9 @@ defineExpose({ show });
       </div>
       <template #footer>
         <div>
-          <el-button type="primary" @click="hintVisible = false"
-            >
-确认
-</el-button
-          >
+          <el-button type="primary" @click="hintVisible = false">
+            确认
+          </el-button>
         </div>
       </template>
     </el-dialog>
@@ -442,7 +438,7 @@ defineExpose({ show });
       :api-group="request.apiGroup"
       :api-version="
         kindInfo?.apiVersion ||
-        (request.apiGroup ? `${request.apiGroup }/v1` : 'v1')
+        (request.apiGroup ? `${request.apiGroup}/v1` : 'v1')
       "
       :cluster-id="form.clusterId"
       :namespace="form.namespace"

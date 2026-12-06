@@ -207,11 +207,9 @@ async function save() {
     <template #footer>
       <div>
         <el-button @click="visible = false">取消</el-button>
-        <el-button :loading="saving" type="primary" @click="save"
-          >
-保存
-</el-button
-        >
+        <el-button :loading="saving" type="primary" @click="save">
+          保存
+        </el-button>
       </div>
     </template>
   </el-dialog>
@@ -243,9 +241,9 @@ async function save() {
   height: 60vh;
   min-height: 420px;
   overflow: hidden;
+  background: #fafafa;
   border: 1px solid var(--el-border-color);
   border-radius: 2px;
-  background: #fafafa;
 }
 
 .kb-yaml--base16-dark .kb-yaml__editor {
@@ -254,16 +252,16 @@ async function save() {
 }
 
 .kb-yaml__gutter {
-  overflow: hidden;
   flex: 0 0 auto;
   padding: 8px 6px 8px 10px;
+  overflow: hidden;
   font-family: Menlo, Monaco, Consolas, monospace;
   font-size: 12px;
   line-height: 20px;
   color: var(--el-text-color-placeholder);
   text-align: right;
-  background: #f2f2f2;
   user-select: none;
+  background: #f2f2f2;
 }
 
 .kb-yaml--base16-dark .kb-yaml__gutter {
@@ -284,9 +282,9 @@ async function save() {
   color: var(--el-text-color-primary);
   white-space: pre;
   resize: none;
+  outline: none;
   background: transparent;
   border: 0;
-  outline: none;
 }
 
 .kb-yaml--base16-dark .kb-yaml__area {

@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
-
 import type { RelationDepthStorage } from '../relationDepth';
+
+import { describe, expect, it } from 'vitest';
 
 import {
   defaultDepthForKind,
@@ -8,13 +8,13 @@ import {
   markDepthTipSeen,
   readDepthTipSeen,
   readStoredRelationDepth,
+  RELATION_DEEP_DEFAULT_DEPTH,
   RELATION_DEFAULT_DEPTH,
   RELATION_DEPTH_MAX,
   RELATION_DEPTH_MIN,
   RELATION_DEPTH_STORAGE_KEY,
   RELATION_DEPTH_TIP_STORAGE_KEY,
   RELATION_DEPTHS,
-  RELATION_DEEP_DEFAULT_DEPTH,
   resolveRelationDepth,
   writeStoredRelationDepth,
 } from '../relationDepth';
@@ -39,7 +39,7 @@ function memoryStorage() {
   return { map, store };
 }
 
-describe('RELATION_DEPTHS', () => {
+describe('rELATION_DEPTHS', () => {
   it('是 1–5 的连续整数，且端点与 MIN/MAX 一致', () => {
     expect([...RELATION_DEPTHS]).toEqual([1, 2, 3, 4, 5]);
     expect(RELATION_DEPTH_MIN).toBe(1);
