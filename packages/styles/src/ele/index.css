@@ -17,7 +17,7 @@
  *
  * 注：原版还有一整套 `--kb-*` 设计令牌驱动的基线（.el-main 内边距、
  * small/large 控件高度、small 表头 36px 等），本轮未移植，见
- * kuboard-go/docs/ISSUES.md「全站基座对齐」小节。
+ * kubuddy-service/docs/ISSUES.md「全站基座对齐」小节。
  */
 html {
   line-height: normal;

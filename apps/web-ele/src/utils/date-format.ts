@@ -1,7 +1,7 @@
 /**
  * 后端日期字段的统一渲染格式。
  *
- * 真相源：\`kuboard-go/biz/service/auth.go:176\` 的
+ * 真相源：\`kubuddy-service/biz/service/auth.go:176\` 的
  * \`authDateLayout = "2006-01-02T15:04:05.000Z07:00"\`
  * （= Jackson 的 \`yyyy-MM-dd'T'HH:mm:ss.SSSXXX\`，与
  * \`biz/service/user_key_secret.go\` 的 \`uksecDateRe\` 同一口径）。

@@ -11,7 +11,7 @@ import type { ResourceAvailabilityHint } from '#/api/core/cluster-cache-ext';
  *     `checkResourceAvailable({clusterId, apiGroup:'networking.k8s.io',
  *       resource:'ingressclasses/' + controllerName})`
  *     —— 注意 resource 传的是**带实例名的资源键**，后端据此反查该控制器是否已部署
- *     （kuboard-go/biz/service/cluster_cache2.go:411 checkIngressControllerAvailable）；
+ *     （kubuddy-service/biz/service/cluster_cache2.go:411 checkIngressControllerAvailable）；
  *   - 请求异常 ⇒ `available = true`（不能把网络错误说成「组件没装」）；
  *   - 只有 `!loading && available === false && hint != null` 才渲染提示：
  *     el-alert(warning, title = hint.componentName || controllerName)，

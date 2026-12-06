@@ -2,7 +2,7 @@
  * 集群监控取数（对齐原版 metrics-server-controller-CJMjB2QQ.js + MetricsPanel 内的 q 对象）。
  *
  * 路由前缀取自后端 canonical 路由
- * （/Users/zhangyi/kuboard/kuboard-go/router/routes.golden.txt:51,56）：
+ * （/Users/zhangyi/kuboard/kubuddy-service/router/routes.golden.txt:51,56）：
  *   GET /api/cluster.kuboard.cn/v4/cluster-cache/metrics-server/nodes
  *   GET .../metrics-server/pods
  *   GET .../metrics-server/dashboard
