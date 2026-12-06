@@ -56,19 +56,38 @@ const props = defineProps<{ info: FormInfo }>();
 
 const router = useRouter();
 
-/** 各类工作负载在向导里的文案/文档外链；specTab/selector 决定规格页签的标题与首行。 */
-const KINDS: Record<
-  string,
-  {
-    apiUrl: string;
-    docUrl: string;
-    kind: string;
-    selector: boolean;
-    selectorSync: boolean;
-    specTab: string;
-    title: string;
-  }
-> = {
+/** 单类工作负载的向导文案（specTab/selector 决定规格页签的标题与首行）。 */
+type KindCfg = {
+  apiUrl: string;
+  docUrl: string;
+  kind: string;
+  selector: boolean;
+  selectorSync: boolean;
+  specTab: string;
+  title: string;
+};
+
+/**
+ * resource 未知时的兜底规格（Deployment）。
+ *
+ * 独立常量，而不是 `KINDS.deployments!`：Record 的索引访问在
+ * noUncheckedIndexedAccess 下带 undefined，要消掉 undefined 只能用非空断言，
+ * 而非空断言被 oxlint 判红（typescript/no-non-null-assertion）。
+ */
+const DEFAULT_KIND: KindCfg = {
+  docUrl:
+    'https://kubernetes.io/zh-cn/docs/concepts/workloads/controllers/deployment/',
+  apiUrl:
+    'https://kubernetes.io/zh-cn/docs/reference/kubernetes-api/workload-resources/deployment-v1/',
+  kind: 'Deployment',
+  selector: true,
+  selectorSync: true,
+  specTab: '部署策略',
+  title: '新增部署',
+};
+
+/** 各类工作负载在向导里的文案/文档外链。 */
+const KINDS: Record<string, KindCfg> = {
   cronjobs: {
     docUrl:
       'https://kubernetes.io/zh-cn/docs/concepts/workloads/controllers/cron-jobs/',
@@ -91,17 +110,7 @@ const KINDS: Record<
     specTab: '守护进程集规格',
     title: '新增守护进程集',
   },
-  deployments: {
-    docUrl:
-      'https://kubernetes.io/zh-cn/docs/concepts/workloads/controllers/deployment/',
-    apiUrl:
-      'https://kubernetes.io/zh-cn/docs/reference/kubernetes-api/workload-resources/deployment-v1/',
-    kind: 'Deployment',
-    selector: true,
-    selectorSync: true,
-    specTab: '部署策略',
-    title: '新增部署',
-  },
+  deployments: DEFAULT_KIND,
   jobs: {
     docUrl:
       'https://kubernetes.io/zh-cn/docs/concepts/workloads/controllers/job/',
@@ -126,9 +135,7 @@ const KINDS: Record<
   },
 };
 
-const kindCfg = computed(
-  () => KINDS[props.info.resource] ?? KINDS.deployments!,
-);
+const kindCfg = computed(() => KINDS[props.info.resource] ?? DEFAULT_KIND);
 
 const topTab = ref<'metadata' | 'strategy' | 'template'>('metadata');
 const innerTab = ref<'basic' | 'container' | 'group' | 'volume'>('container');
@@ -564,7 +571,7 @@ async function loadHeadlessServices() {
   if (!clusterId || !namespace) return;
   try {
     const res = await requestClient.get<any>(
-      '/k8s-api/' + clusterId + '/api/v1/namespaces/' + namespace + '/services',
+      `/k8s-api/${clusterId}/api/v1/namespaces/${namespace}/services`,
     );
     const items = res?.items ?? [];
     headlessServices.value = items
@@ -580,19 +587,15 @@ async function loadHeadlessServices() {
 async function loadVolumeOptions() {
   const { clusterId, namespace } = props.info;
   if (!clusterId) return;
-  const base =
-    '/k8s-api/' +
-    clusterId +
-    '/api/v1' +
-    (namespace ? '/namespaces/' + namespace : '');
+  const base = `/k8s-api/${clusterId}/api/v1${
+    namespace ? `/namespaces/${namespace}` : ''
+  }`;
   const [pvc, cm, secret, sc] = await Promise.all([
-    requestClient.get<any>(base + '/persistentvolumeclaims').catch(() => null),
-    requestClient.get<any>(base + '/configmaps').catch(() => null),
-    requestClient.get<any>(base + '/secrets').catch(() => null),
+    requestClient.get<any>(`${base}/persistentvolumeclaims`).catch(() => null),
+    requestClient.get<any>(`${base}/configmaps`).catch(() => null),
+    requestClient.get<any>(`${base}/secrets`).catch(() => null),
     requestClient
-      .get<any>(
-        '/k8s-api/' + clusterId + '/apis/storage.k8s.io/v1/storageclasses',
-      )
+      .get<any>(`/k8s-api/${clusterId}/apis/storage.k8s.io/v1/storageclasses`)
       .catch(() => null),
   ]);
   pvcNames.value = itemsOf(pvc)

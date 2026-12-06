@@ -99,8 +99,8 @@ const clusterIPText = computed(() => (headless.value ? 'None' : '自动分配'))
 const collectionPath = computed(() => {
   const { clusterId, namespace } = props.info;
   if (!clusterId) return '';
-  const ns = namespace ? '/namespaces/' + namespace : '';
-  return '/k8s-api/' + clusterId + '/api/v1' + ns + '/services';
+  const ns = namespace ? `/namespaces/${namespace}` : '';
+  return `/k8s-api/${clusterId}/api/v1${ns}/services`;
 });
 
 function addRow(rows: KvRow[]) {
@@ -197,7 +197,7 @@ async function loadPods() {
   if (!clusterId || !namespace) return;
   try {
     const res = await requestClient.get<any>(
-      '/k8s-api/' + clusterId + '/api/v1/namespaces/' + namespace + '/pods',
+      `/k8s-api/${clusterId}/api/v1/namespaces/${namespace}/pods`,
     );
     const items = res?.items ?? [];
     pods.value = items

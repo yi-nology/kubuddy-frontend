@@ -49,8 +49,8 @@ const saving = ref(false);
 const collectionPath = computed(() => {
   const { clusterId, namespace } = props.info;
   if (!clusterId) return '';
-  const ns = namespace ? '/namespaces/' + namespace : '';
-  return '/k8s-api/' + clusterId + '/api/v1' + ns + '/configmaps';
+  const ns = namespace ? `/namespaces/${namespace}` : '';
+  return `/k8s-api/${clusterId}/api/v1${ns}/configmaps`;
 });
 
 const tabEntries = computed(() =>
