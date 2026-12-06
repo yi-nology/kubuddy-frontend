@@ -35,8 +35,6 @@ import {
 } from '#/api/core/helm';
 import { createLogger } from '#/utils/logger';
 
-const log = createLogger('view.helm.chart-detail');
-
 defineOptions({ name: 'HelmMarketplaceView' });
 
 const props = withDefaults(
@@ -49,6 +47,8 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{ 'update:visible': [boolean] }>();
+
+const log = createLogger('view.helm.chart-detail');
 
 const router = useRouter();
 

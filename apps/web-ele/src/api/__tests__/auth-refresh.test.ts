@@ -1,14 +1,13 @@
 import { createPinia, setActivePinia } from 'pinia';
-
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { isUnauthorizedError, KubuddyHttpError } from '../errors';
 import {
   __resetAuthRefreshState,
   maybeRefreshToken,
   notifyUnauthorized,
   setUnauthorizedHandler,
 } from '../auth-refresh';
+import { isUnauthorizedError, KubuddyHttpError } from '../errors';
 
 /**
  * 把续期客户端换成"必失败"的假实现。
@@ -25,6 +24,7 @@ vi.mock('@kubuddy/request', () => {
     public async post(): Promise<unknown> {
       // 故意抛**裸响应体**而不是 Error：这正是真实链路的行为
       // （RequestClient.request 在 axios reject 时 throw error.response.data）。
+
       // eslint-disable-next-line no-throw-literal
       throw { code: 401, message: 'token expired', timestamp: '2026-01-01' };
     }
@@ -75,6 +75,7 @@ describe('maybeRefreshToken 续期失败', () => {
 
   it('续期得到 401 裸响应体时，触发统一登出（端到端）', async () => {
     setActivePinia(createPinia());
+
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const { useAccessStore } = await import('@kubuddy/stores');
     useAccessStore().setAccessToken('token-abc');
@@ -93,6 +94,7 @@ describe('maybeRefreshToken 续期失败', () => {
 
   it('跳过名单里的端点不触发续期', async () => {
     setActivePinia(createPinia());
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
     const { useAccessStore } = await import('@kubuddy/stores');
     useAccessStore().setAccessToken('token-abc');
 

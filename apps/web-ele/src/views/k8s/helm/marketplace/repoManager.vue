@@ -41,8 +41,6 @@ import {
 } from '#/api/core/helm';
 import { createLogger } from '#/utils/logger';
 
-const log = createLogger('view.helm.repo-manager');
-
 defineOptions({ name: 'HelmMarketplaceRepos' });
 
 const props = withDefaults(defineProps<{ visible?: boolean }>(), {
@@ -53,6 +51,8 @@ const emit = defineEmits<{
   reposUpdated: [];
   'update:visible': [boolean];
 }>();
+
+const log = createLogger('view.helm.repo-manager');
 
 /** 原版内置的常用仓库预设（逐字照抄 dist 里的常量表）。 */
 const PRESETS = [

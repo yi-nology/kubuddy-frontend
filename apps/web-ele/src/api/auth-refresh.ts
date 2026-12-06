@@ -39,8 +39,8 @@ export const REFRESH_PATH = '/api/login.kubuddy.cn/v4/login-refresh-token';
  */
 const REFRESH_SKIP_PATHS = new Set([
   '/api/login.kubuddy.cn/v4/login',
-  REFRESH_PATH,
   '/api/login.kubuddy.cn/v4/login-todo-list',
+  REFRESH_PATH,
 ]);
 
 /** 续期节流窗口（毫秒）：上游是 `diff(tokenRefreshTime, 'minute') < 1`。 */

@@ -36,8 +36,8 @@ import {
   selectCluster,
   unwrapList,
 } from '#/api/core/cluster';
-import DetailPanel from '#/views/_shared/DetailPanel.vue';
 import { createLogger } from '#/utils/logger';
+import DetailPanel from '#/views/_shared/DetailPanel.vue';
 
 import {
   buildEdges,
@@ -64,9 +64,9 @@ import {
 } from './relations';
 import { objectStatus, worstStatus } from './status';
 
-const log = createLogger('view.resource-map');
-
 defineOptions({ name: 'KubernetesResourceMap' });
+
+const log = createLogger('view.resource-map');
 
 /**
  * 深链读写用。原版口径（从 30895 线上 bundle 取证）：`clusterId` / `namespaces` /

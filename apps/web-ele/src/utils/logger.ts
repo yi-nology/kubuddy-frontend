@@ -1,4 +1,5 @@
 /* eslint-disable no-console -- 本模块是应用唯一的 console 出口：集中在此才能统一分级 / 脱敏 / 取现场。 */
+
 /**
  * 统一日志（KuBuddy 应用层唯一的 console 出口）。
  *
@@ -348,7 +349,7 @@ export function describeError(error: unknown): {
   if (typeof error === 'string') {
     return { message: error, name: 'string' };
   }
-  const record = error as Record<string, unknown> | null;
+  const record = error as null | Record<string, unknown>;
   const message =
     (typeof record?.message === 'string' && record.message) || 'unknown error';
   return { message, name: 'unknown' };
