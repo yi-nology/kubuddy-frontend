@@ -17,7 +17,18 @@ import {
 } from '../createForms';
 
 /**
- * 判据来源：原版 Kuboard v4.3.7.1 构建产物 + prod-home 实测创建页
+ * 取不到就抛错 —— 替掉非空断言 `!`。
+ *
+ * 断言失败语义与 `x!` 一致（都是抛异常中止用例），但错误信息可读，
+ * 且不违反 oxlint 的 typescript/no-non-null-assertion 规则。
+ */
+function must<T>(value: T | undefined, what: string): T {
+  if (value === undefined) throw new Error(`not found: ${what}`);
+  return value;
+}
+
+/**
+ * 判据来源：原版 Kubuddy v4.3.7.1 构建产物 + prod-home 实测创建页
  * （2026-12-06，6 个创建页逐页抓 DOM）：
  *
  *   · StatefulSet 页签「基本信息 / 副本集规格 / 容器组模板」，默认 podManagementPolicy=OrderedReady、
@@ -116,7 +127,7 @@ function workload(kind: WorkloadKind): WorkloadState {
 }
 
 describe('buildWorkloadObject', () => {
-  it('Deployment：默认不写 strategy，标签选择器取 metadata.labels', () => {
+  it('deployment：默认不写 strategy，标签选择器取 metadata.labels', () => {
     const obj = buildWorkloadObject(workload('deployments'), 'apps', 'v1');
     expect(obj.apiVersion).toBe('apps/v1');
     expect(obj.kind).toBe('Deployment');
@@ -135,7 +146,7 @@ describe('buildWorkloadObject', () => {
     });
   });
 
-  it('StatefulSet：serviceName / podManagementPolicy / 更新分区恒写', () => {
+  it('statefulset：serviceName / podManagementPolicy / 更新分区恒写', () => {
     const obj = buildWorkloadObject(workload('statefulsets'), 'apps', 'v1');
     expect(obj.kind).toBe('StatefulSet');
     expect(obj.spec.serviceName).toBe('probe-headless');
@@ -148,7 +159,7 @@ describe('buildWorkloadObject', () => {
     expect(obj.spec.minReadySeconds).toBe(0);
   });
 
-  it('DaemonSet：没有 replicas，最大不可用默认 1', () => {
+  it('daemonset：没有 replicas，最大不可用默认 1', () => {
     const obj = buildWorkloadObject(workload('daemonsets'), 'apps', 'v1');
     expect(obj.kind).toBe('DaemonSet');
     expect(obj.spec.replicas).toBeUndefined();
@@ -158,7 +169,7 @@ describe('buildWorkloadObject', () => {
     });
   });
 
-  it('Job：restartPolicy 落在容器组模板，Indexed 才写 completionMode', () => {
+  it('job：restartPolicy 落在容器组模板，Indexed 才写 completionMode', () => {
     const state = workload('jobs');
     state.completions = 3;
     const obj = buildWorkloadObject(state, 'batch', 'v1');
@@ -173,7 +184,7 @@ describe('buildWorkloadObject', () => {
     expect(indexed.spec.completionMode).toBe('Indexed');
   });
 
-  it('CronJob：Job 模板与容器组模板层级正确', () => {
+  it('cronjob：Job 模板与容器组模板层级正确', () => {
     const state = workload('cronjobs');
     state.parallelism = 2;
     const obj = buildWorkloadObject(state, 'batch', 'v1');
@@ -188,7 +199,7 @@ describe('buildWorkloadObject', () => {
 });
 
 describe('validateWorkload', () => {
-  it('StatefulSet 缺少服务名时报错', () => {
+  it('statefulset 缺少服务名时报错', () => {
     const state = workload('statefulsets');
     state.serviceName = '  ';
     expect(validateWorkload(state)).toContain('服务名');
@@ -201,13 +212,13 @@ describe('validateWorkload', () => {
     expect(validateWorkload(state)).toContain('标签选择器');
   });
 
-  it('Indexed 完成模式必须填写 completions', () => {
+  it('indexed 完成模式必须填写 completions', () => {
     const state = workload('jobs');
     state.completionMode = 'Indexed';
     expect(validateWorkload(state)).toContain('completions');
   });
 
-  it('Cron 表达式必须是 5 段', () => {
+  it('cron 表达式必须是 5 段', () => {
     const state = workload('cronjobs');
     state.schedule = '0 0 * * * *';
     expect(validateWorkload(state)).toContain('5 段');
@@ -215,7 +226,7 @@ describe('validateWorkload', () => {
 
   it('容器镜像不能为空', () => {
     const state = workload('deployments');
-    state.containers[0]!.image = ' ';
+    must(state.containers[0], 'containers[0]').image = ' ';
     expect(validateWorkload(state)).toContain('镜像');
   });
 });
@@ -268,17 +279,17 @@ describe('buildServiceObject', () => {
     ]);
   });
 
-  it('Headless：clusterIP=None，选择器与 NodePort 按分支写入', () => {
+  it('headless：clusterIP=None，选择器与 NodePort 按分支写入', () => {
     const state = service();
     state.headless = true;
     state.type = 'NodePort';
     state.selectorRows = [{ key: 'app', value: 'probe' }];
-    state.ports[0]!.nodePort = 30_080;
+    must(state.ports[0], 'ports[0]').nodePort = 30_080;
     const obj = buildServiceObject(state);
     expect(obj.spec.clusterIP).toBe('None');
     expect(obj.spec.type).toBe('ClusterIP');
     expect(obj.spec.selector).toEqual({ app: 'probe' });
-    expect(obj.spec.ports[0]!.nodePort).toBe(30_080);
+    expect(must(obj.spec.ports[0], 'ports[0]').nodePort).toBe(30_080);
   });
 
   it('会话亲和 ClientIP 带超时配置', () => {
@@ -296,13 +307,13 @@ describe('buildServiceObject', () => {
 describe('validateService', () => {
   it('同端口同协议重复时报错', () => {
     const state = service();
-    state.ports.push({ ...state.ports[0]!, name: 'http2' });
+    state.ports.push({ ...must(state.ports[0], 'ports[0]'), name: 'http2' });
     expect(validateService(state)).toContain('重复');
   });
 
   it('目标端口为空时报错', () => {
     const state = service();
-    state.ports[0]!.targetPort = '';
+    must(state.ports[0], 'ports[0]').targetPort = '';
     expect(validateService(state)).toContain('目标端口');
   });
 
@@ -358,7 +369,7 @@ describe('validateConfigMap', () => {
 });
 
 describe('数据卷与存储卷声明模板', () => {
-  it('Deployment：configMap 数据卷与容器挂载写入容器组模板', () => {
+  it('deployment：configMap 数据卷与容器挂载写入容器组模板', () => {
     const state = workload('deployments');
     state.volumes = [
       {
@@ -378,7 +389,7 @@ describe('数据卷与存储卷声明模板', () => {
         type: 'configMap',
       },
     ];
-    state.containers[0]!.volumeMounts = [
+    must(state.containers[0], 'containers[0]').volumeMounts = [
       {
         mountPath: '/etc/app',
         mountPropagation: '',
@@ -402,7 +413,7 @@ describe('数据卷与存储卷声明模板', () => {
     ]);
   });
 
-  it('StatefulSet：存储卷声明模板写入 spec.volumeClaimTemplates', () => {
+  it('statefulset：存储卷声明模板写入 spec.volumeClaimTemplates', () => {
     const state = workload('statefulsets');
     state.volumeClaimTemplates = [
       {
@@ -413,7 +424,7 @@ describe('数据卷与存储卷声明模板', () => {
         volumeMode: 'Filesystem',
       },
     ];
-    state.containers[0]!.volumeMounts = [
+    must(state.containers[0], 'containers[0]').volumeMounts = [
       {
         mountPath: '/data',
         mountPropagation: '',
@@ -447,7 +458,7 @@ describe('数据卷与存储卷声明模板', () => {
 
   it('挂载引用不存在的数据卷时报错', () => {
     const state = workload('deployments');
-    state.containers[0]!.volumeMounts = [
+    must(state.containers[0], 'containers[0]').volumeMounts = [
       {
         mountPath: '/data',
         mountPropagation: '',
@@ -459,7 +470,7 @@ describe('数据卷与存储卷声明模板', () => {
     expect(validateWorkload(state)).toContain('不存在的数据卷');
   });
 
-  it('StatefulSet 模板缺存储类时报错', () => {
+  it('statefulset 模板缺存储类时报错', () => {
     const state = workload('statefulsets');
     state.volumeClaimTemplates = [
       {
@@ -491,9 +502,9 @@ describe('数据卷与存储卷声明模板', () => {
 describe('容器编辑字段', () => {
   it('命令/参数按行拆开，工作目录写入容器', () => {
     const state = workload('deployments');
-    state.containers[0]!.command = '/bin/sh\n-c';
-    state.containers[0]!.args = 'echo hi\nsleep 1';
-    state.containers[0]!.workingDir = '/app';
+    must(state.containers[0], 'containers[0]').command = '/bin/sh\n-c';
+    must(state.containers[0], 'containers[0]').args = 'echo hi\nsleep 1';
+    must(state.containers[0], 'containers[0]').workingDir = '/app';
     const container = buildWorkloadObject(state, 'apps', 'v1').spec.template
       .spec.containers[0];
     expect(container.command).toEqual(['/bin/sh', '-c']);
@@ -503,7 +514,7 @@ describe('容器编辑字段', () => {
 
   it('环境变量支持字面量与 ConfigMap 引用', () => {
     const state = workload('deployments');
-    state.containers[0]!.env = [
+    must(state.containers[0], 'containers[0]').env = [
       { name: 'MODE', refKey: '', refName: '', source: 'value', value: 'prod' },
       {
         name: 'FROM_CM',
@@ -528,7 +539,7 @@ describe('容器编辑字段', () => {
 
   it('端口与资源请求/限制', () => {
     const state = workload('deployments');
-    state.containers[0]!.ports = [
+    must(state.containers[0], 'containers[0]').ports = [
       {
         containerPort: 8080,
         hostPort: undefined,
@@ -536,7 +547,7 @@ describe('容器编辑字段', () => {
         protocol: 'TCP',
       },
     ];
-    state.containers[0]!.resources = {
+    must(state.containers[0], 'containers[0]').resources = {
       limitsCpu: '1',
       limitsMemory: '256Mi',
       requestsCpu: '100m',
@@ -553,9 +564,9 @@ describe('容器编辑字段', () => {
     });
   });
 
-  it('HTTP 探针写入 livenessProbe', () => {
+  it('http 探针写入 livenessProbe', () => {
     const state = workload('deployments');
-    state.containers[0]!.livenessProbe = {
+    must(state.containers[0], 'containers[0]').livenessProbe = {
       ...probe(),
       enabled: true,
       path: '/healthz',
@@ -575,7 +586,7 @@ describe('容器编辑字段', () => {
 
   it('端口名为空但容器端口越界时报错', () => {
     const state = workload('deployments');
-    state.containers[0]!.ports = [
+    must(state.containers[0], 'containers[0]').ports = [
       { containerPort: 70_000, hostPort: undefined, name: '', protocol: 'TCP' },
     ];
     expect(validateWorkload(state)).toContain('1-65535');
@@ -583,7 +594,7 @@ describe('容器编辑字段', () => {
 
   it('探针端口缺失时报错', () => {
     const state = workload('deployments');
-    state.containers[0]!.readinessProbe = {
+    must(state.containers[0], 'containers[0]').readinessProbe = {
       ...probe(),
       enabled: true,
       port: undefined,
