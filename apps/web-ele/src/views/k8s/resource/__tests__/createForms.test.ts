@@ -77,6 +77,7 @@ function workload(kind: WorkloadKind): WorkloadState {
         args: '',
         command: '',
         env: [],
+        envFrom: [],
         image: 'nginx:1.25.4',
         imagePullPolicy: 'IfNotPresent',
         imagePullSecret: '',
@@ -670,5 +671,31 @@ describe('生命周期回调与安全上下文', () => {
       enabled: true,
     };
     expect(validateWorkload(state)).toContain('postStart');
+  });
+});
+
+describe('环境变量导入（envFrom）', () => {
+  it('configMapRef / secretRef 与前缀写入容器', () => {
+    const state = workload('deployments');
+    const container = state.containers[0];
+    if (!container) throw new Error('missing container');
+    container.envFrom = [
+      { name: 'app-config', prefix: 'APP_', type: 'configMapRef' },
+      { name: 'app-secret', prefix: '', type: 'secretRef' },
+    ];
+    const envFrom = buildWorkloadObject(state, 'apps', 'v1').spec.template.spec
+      .containers[0].envFrom;
+    expect(envFrom).toEqual([
+      { configMapRef: { name: 'app-config' }, prefix: 'APP_' },
+      { secretRef: { name: 'app-secret' } },
+    ]);
+  });
+
+  it('导入项未选择对象时报错', () => {
+    const state = workload('deployments');
+    const container = state.containers[0];
+    if (!container) throw new Error('missing container');
+    container.envFrom = [{ name: '', prefix: '', type: 'configMapRef' }];
+    expect(validateWorkload(state)).toContain('导入项');
   });
 });

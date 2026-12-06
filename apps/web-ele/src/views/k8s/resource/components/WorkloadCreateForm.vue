@@ -363,6 +363,7 @@ function addContainer(kind: 'init' | 'work') {
     args: '',
     command: '',
     env: [],
+    envFrom: [],
     image: '',
     imagePullPolicy: 'IfNotPresent',
     imagePullSecret: '',
@@ -392,6 +393,10 @@ function addEnv(container: ContainerRow) {
     source: 'value',
     value: '',
   });
+}
+
+function addEnvFrom(container: ContainerRow) {
+  container.envFrom.push({ name: '', prefix: '', type: 'configMapRef' });
 }
 
 function addContainerPort(container: ContainerRow) {
@@ -450,6 +455,7 @@ function formState(): WorkloadState {
       args: c.args,
       command: c.command,
       env: c.env.map((envVar) => ({ ...envVar })),
+      envFrom: c.envFrom.map((item) => ({ ...item })),
       image: c.image,
       imagePullPolicy: c.imagePullPolicy,
       imagePullSecret: c.imagePullSecret,
@@ -1545,6 +1551,18 @@ loadVolumeOptions();
                 请先选择一个容器
               </div>
               <div v-else class="wcf-container">
+                <div class="wcf-container__head">
+                  <span class="wcf-mono">{{
+                    activeContainer.name || '（未命名）'
+                  }}</span>
+                  <el-tag>
+                    {{
+                      activeContainer.kind === 'init'
+                        ? '初始化容器'
+                        : '工作容器'
+                    }}
+                  </el-tag>
+                </div>
                 <div class="wcf-row">
                   <div class="wcf-row__label">
                     <el-checkbox v-model="sections.image">
@@ -1734,6 +1752,46 @@ loadVolumeOptions();
                       </div>
                       <el-button text @click="addEnv(activeContainer)">
                         添加名值对
+                      </el-button>
+                      <div
+                        v-for="(envFrom, fi) in activeContainer.envFrom"
+                        :key="`envFrom${fi}`"
+                        class="wcf-env__row"
+                      >
+                        <el-select v-model="envFrom.type">
+                          <el-option
+                            label="配置字典引用"
+                            value="configMapRef"
+                          />
+                          <el-option label="密文引用" value="secretRef" />
+                        </el-select>
+                        <el-select
+                          v-model="envFrom.name"
+                          filterable
+                          placeholder="选择对象"
+                        >
+                          <el-option
+                            v-for="option in envFrom.type === 'secretRef'
+                              ? secretNames
+                              : configMapNames"
+                            :key="option"
+                            :label="option"
+                            :value="option"
+                          />
+                        </el-select>
+                        <el-input
+                          v-model="envFrom.prefix"
+                          placeholder="映射到环境变量时，为 Key 增加前缀（选填）"
+                        />
+                        <el-button
+                          text
+                          @click="activeContainer.envFrom.splice(fi, 1)"
+                        >
+                          删除
+                        </el-button>
+                      </div>
+                      <el-button text @click="addEnvFrom(activeContainer)">
+                        从配置或密文导入
                       </el-button>
                     </div>
                   </div>

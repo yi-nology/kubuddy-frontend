@@ -406,3 +406,12 @@
   font-size: 13px;
   color: rgb(75 85 99);
 }
+
+.wcf-container__head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+  font-size: 14px;
+  color: rgb(75 85 99);
+}

@@ -44,6 +44,13 @@ export interface EnvVarInput {
   value: string;
 }
 
+export interface EnvFromInput {
+  /** configMapRef / secretRef */
+  name: string;
+  prefix: string;
+  type: 'configMapRef' | 'secretRef';
+}
+
 export interface ContainerPortInput {
   containerPort: number | undefined;
   hostPort: number | undefined;
@@ -98,6 +105,7 @@ export interface ContainerInput {
   args: string;
   command: string;
   env: EnvVarInput[];
+  envFrom: EnvFromInput[];
   image: string;
   imagePullPolicy: 'Always' | 'IfNotPresent' | 'Never';
   imagePullSecret: string;
@@ -427,6 +435,14 @@ function containerSpec(container: ContainerInput) {
   const env = (container.env ?? [])
     .map((item) => envSpec(item))
     .filter(Boolean);
+  const envFrom = (container.envFrom ?? [])
+    .filter((item) => (item.name ?? '').trim())
+    .map((item) => ({
+      ...(item.type === 'secretRef'
+        ? { secretRef: { name: item.name.trim() } }
+        : { configMapRef: { name: item.name.trim() } }),
+      ...(item.prefix?.trim() ? { prefix: item.prefix.trim() } : {}),
+    }));
   const ports = (container.ports ?? [])
     .map((port) => containerPortSpec(port))
     .filter(Boolean);
@@ -465,6 +481,7 @@ function containerSpec(container: ContainerInput) {
     ...(args.length > 0 ? { args } : {}),
     ...(command.length > 0 ? { command } : {}),
     ...(env.length > 0 ? { env } : {}),
+    ...(envFrom.length > 0 ? { envFrom } : {}),
     image: container.image.trim(),
     imagePullPolicy: container.imagePullPolicy,
     ...(lifecycle ? { lifecycle } : {}),
@@ -816,6 +833,12 @@ export function validateWorkload(state: WorkloadState): null | string {
           return `容器 ${containerName} 的端口名重复：${portName}`;
         }
         portNames.add(portName);
+      }
+    }
+
+    for (const envFrom of container.envFrom ?? []) {
+      if (!(envFrom.name ?? '').trim()) {
+        return `容器 ${containerName} 的导入项需要选择配置字典或密文`;
       }
     }
 
