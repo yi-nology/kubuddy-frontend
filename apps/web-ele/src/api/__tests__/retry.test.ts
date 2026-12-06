@@ -97,6 +97,28 @@ describe('createRetryInterceptor', () => {
     expect(sleep).toHaveBeenCalledTimes(1);
   });
 
+  it('重试再次失败时继续循环，直到成功或上限', async () => {
+    const config = makeConfig();
+    const reissue = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('again'))
+      .mockResolvedValue({ ok: true });
+    const sleep = vi.fn().mockResolvedValue(undefined);
+
+    const interceptor = createRetryInterceptor({
+      maxRetries: 2,
+      reissue,
+      sleep,
+    });
+    await expect(
+      interceptor({ config, message: 'Network Error' }),
+    ).resolves.toEqual({
+      ok: true,
+    });
+    expect(reissue).toHaveBeenCalledTimes(2);
+    expect(sleep).toHaveBeenCalledTimes(2);
+  });
+
   it('不可重试时原样抛出，不重发', async () => {
     const config = makeConfig({ method: 'post' });
     const error = { config, message: 'Network Error' };

@@ -44,7 +44,16 @@ import type { TracedConfig } from './middleware/trace';
 
 const { apiURL } = useAppConfig(import.meta.env, import.meta.env.PROD);
 
-function createRequestClient(baseURL: string, options?: RequestClientOptions) {
+/**
+ * 建一个带完整中间件链的客户端。
+ *
+ * 导出是**可测性**用途：单测需要注入自定义 axios adapter 验证重试/解包链路；
+ * 业务代码请一律用下面导出的 `requestClient` / `baseRequestClient`。
+ */
+export function createRequestClient(
+  baseURL: string,
+  options?: RequestClientOptions,
+) {
   const client = new RequestClient({
     ...options,
     baseURL,
@@ -69,10 +78,27 @@ function createRequestClient(baseURL: string, options?: RequestClientOptions) {
     fulfilled: (config) => attachTrace(config, nowMs),
   });
 
+  /**
+   * 重试专用传输实例：**不挂任何拦截器**。
+   *
+   * 重发若走 `client.instance`，重发结果会先被信封解包，再回到外层链被
+   * **第二次**处理（拿到的不再是 AxiosResponse ⇒ `config` 为 undefined 崩溃）。
+   * 用裸实例只发不解析，原始 AxiosResponse 交回外层，解包与日志都只发生一次。
+   *
+   * 请求头（Authorization / Accept-Language / 链路 id）随 config 复用，
+   * 因此这里不需要再挂鉴权拦截器。
+   */
+  const transport = new RequestClient({
+    adapter: options?.adapter,
+    baseURL,
+    paramsSerializer: 'repeat',
+    timeout: options?.timeout ?? 10_000,
+  });
+
   // ③ 重试：只处理读请求的抖动（先加 ⇒ 失败时最先被调用）
   client.addResponseInterceptor({
     rejected: createRetryInterceptor({
-      reissue: (config) => client.instance(config as any),
+      reissue: (config) => transport.instance(config as any),
     }),
   });
 

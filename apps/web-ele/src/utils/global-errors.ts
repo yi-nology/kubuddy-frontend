@@ -33,6 +33,8 @@ const surfaced = new WeakSet<object>();
 
 let lastSurfaceAt = 0;
 let lastSurfaceText = '';
+/** 是否已安装（installGlobalErrorHandlers 幂等）。 */
+let installed = false;
 
 /**
  * 把底层错误文案翻成用户能看懂的一句话。
@@ -101,6 +103,12 @@ export function installGlobalErrorHandlers(
   app: App,
   options: GlobalErrorHandlerOptions = {},
 ): void {
+  if (installed) {
+    log.warn('全局错误兜底已安装过，忽略重复调用');
+    return;
+  }
+  installed = true;
+
   // Vue 组件内未捕获的异常
   app.config.errorHandler = (error, instance, info) => {
     log.error('Vue 运行时错误', {

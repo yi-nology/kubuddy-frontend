@@ -90,8 +90,13 @@ export function shouldRetry(
 /**
  * 生成响应拦截器的 rejected 处理器。
  *
- * 注意它在拦截器链里的位置：必须挂在**信封拆解之前**。成功重发时，
- * 返回值会继续流向后面的拦截器（正常拆信封），调用方拿到的仍是普通结果。
+ * ⚠️ **重发绝不能再走一遍本客户端**：那会让重发结果先被信封解包一次，
+ * 解包后的数据再回到外层链、被信封拦截器**第二次**处理
+ * （此时已经不是 AxiosResponse，`config` 为 undefined ⇒ 直接抛 TypeError）。
+ * 所以：
+ *   1. 重试循环写在本处理器**内部**（一次进入，多次尝试）；
+ *   2. `reissue` 由装配处注入一个**不带任何拦截器**的传输实例，
+ *      返回原始 AxiosResponse ⇒ 外层信封只处理一次，日志也只记一条。
  */
 export function createRetryInterceptor(options: RetryOptions) {
   const {
@@ -103,29 +108,34 @@ export function createRetryInterceptor(options: RetryOptions) {
 
   return async (error: any): Promise<unknown> => {
     const config = error?.config as TracedConfig | undefined;
+    let lastError = error;
 
-    if (!shouldRetry(config, error, maxRetries) || !config) {
-      throw error;
+    for (;;) {
+      if (!config || !shouldRetry(config, lastError, maxRetries)) break;
+      const attempt = (config.__retryCount ?? 0) + 1;
+      config.__retryCount = attempt;
+      const delay = retryDelay(attempt, baseDelayMs);
+
+      log.warn('读请求失败，准备重试', {
+        attempt,
+        delayMs: delay,
+        maxRetries,
+        method: String(config.method ?? 'get').toUpperCase(),
+        status: lastError?.response?.status,
+        traceId: config.__traceId,
+        url: config.url,
+      });
+
+      await sleep(delay);
+
+      try {
+        return await reissue(config);
+      } catch (retryError) {
+        lastError = retryError;
+      }
     }
 
-    const attempt = (config.__retryCount ?? 0) + 1;
-    config.__retryCount = attempt;
-    const delay = retryDelay(attempt, baseDelayMs);
-
-    log.warn('读请求失败，准备重试', {
-      attempt,
-      delayMs: delay,
-      maxRetries,
-      method: String(config.method ?? 'get').toUpperCase(),
-      status: error?.response?.status,
-      traceId: config.__traceId,
-      url: config.url,
-    });
-
-    await sleep(delay);
-
-    // 重新走一遍完整链路（含请求拦截器与后续响应拦截器）
-    return reissue(config);
+    throw lastError;
   };
 }
 

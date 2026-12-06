@@ -61,7 +61,7 @@ const REDACTED = '[REDACTED]';
  * `data` / `items` 这类通用容器不在此列（它们承载的是业务数据，不是凭据）。
  */
 const SENSITIVE_KEY =
-  /^(api[-_]?key|authorization|client[-_]?secret|cookie|credential|id[-_]?token|kubeconfig|passwd|password|private[-_]?key|refresh[-_]?token|secret|session[-_]?id|set-cookie|signature|token|totp|totp[-_]?code)$/i;
+  /^(access[-_]?token|api[-_]?key|authorization|client[-_]?secret|cookie|credential|id[-_]?token|kubeconfig|passwd|password|private[-_]?key|refresh[-_]?token|secret|session[-_]?id|set-cookie|signature|token|totp|totp[-_]?code)$/i;
 
 const STORAGE_KEY = 'kb-log-level';
 
@@ -146,13 +146,16 @@ function sanitize(
     if (value.length > MAX_ARRAY_ITEMS) {
       items.push(`…(+ ${value.length - MAX_ARRAY_ITEMS})`);
     }
+    seen.delete(value as object);
     return items;
   }
 
   if (value instanceof Map) {
+    seen.delete(value as object);
     return sanitize(Object.fromEntries(value), depth, seen);
   }
   if (value instanceof Set) {
+    seen.delete(value as object);
     return sanitize([...value], depth, seen);
   }
 
@@ -175,6 +178,8 @@ function sanitize(
     }
     count += 1;
   }
+  // 只在「祖先链」上判重：同一对象被两个兄弟字段引用是正常结构，不该报 Circular
+  seen.delete(value as object);
   return out;
 }
 

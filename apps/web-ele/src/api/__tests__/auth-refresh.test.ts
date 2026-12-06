@@ -1,11 +1,36 @@
+import { createPinia, setActivePinia } from 'pinia';
+
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { isUnauthorizedError, KubuddyHttpError } from '../errors';
 import {
   __resetAuthRefreshState,
+  maybeRefreshToken,
   notifyUnauthorized,
   setUnauthorizedHandler,
 } from '../auth-refresh';
+
+/**
+ * 把续期客户端换成"必失败"的假实现。
+ *
+ * 关键点：`RequestClient.request()` 在 axios reject 时会 `throw error.response.data`
+ * ⇒ 这里必须抛**裸响应体**（没有 response 字段），才是真实链路的形态。
+ */
+vi.mock('@kubuddy/request', () => {
+  class FakeRequestClient {
+    public addRequestInterceptor(): void {
+      // 无操作
+    }
+
+    public async post(): Promise<unknown> {
+      // 故意抛**裸响应体**而不是 Error：这正是真实链路的行为
+      // （RequestClient.request 在 axios reject 时 throw error.response.data）。
+      // eslint-disable-next-line no-throw-literal
+      throw { code: 401, message: 'token expired', timestamp: '2026-01-01' };
+    }
+  }
+  return { RequestClient: FakeRequestClient };
+});
 
 describe('isUnauthorizedError', () => {
   it('认得归一后的 HTTP 错误', () => {
@@ -40,6 +65,45 @@ describe('isUnauthorizedError', () => {
     ]) {
       expect(isUnauthorizedError(value)).toBe(false);
     }
+  });
+});
+
+describe('maybeRefreshToken 续期失败', () => {
+  afterEach(() => {
+    __resetAuthRefreshState();
+  });
+
+  it('续期得到 401 裸响应体时，触发统一登出（端到端）', async () => {
+    setActivePinia(createPinia());
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { useAccessStore } = await import('@kubuddy/stores');
+    useAccessStore().setAccessToken('token-abc');
+
+    let called = 0;
+    setUnauthorizedHandler(() => {
+      called += 1;
+    });
+
+    await maybeRefreshToken({
+      url: '/api/cluster.kubuddy.cn/v4/select-cluster',
+    });
+
+    expect(called).toBe(1);
+  });
+
+  it('跳过名单里的端点不触发续期', async () => {
+    setActivePinia(createPinia());
+    const { useAccessStore } = await import('@kubuddy/stores');
+    useAccessStore().setAccessToken('token-abc');
+
+    let called = 0;
+    setUnauthorizedHandler(() => {
+      called += 1;
+    });
+
+    await maybeRefreshToken({ url: '/api/login.kubuddy.cn/v4/login' });
+
+    expect(called).toBe(0);
   });
 });
 

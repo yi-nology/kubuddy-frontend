@@ -75,6 +75,26 @@ describe('logger', () => {
     expect(detail.config.headers['Accept-Language']).toBe('zh-CN');
   });
 
+  it('脱敏覆盖 accessToken / refreshToken / idToken（驼峰）', () => {
+    log.error('令牌', {
+      accessToken: 'a.b.c',
+      idToken: 'd.e.f',
+      refreshToken: 'g.h.i',
+    });
+    const detail = dumpLogs()[0]?.detail as any;
+    expect(detail.accessToken).toBe('[REDACTED]');
+    expect(detail.refreshToken).toBe('[REDACTED]');
+    expect(detail.idToken).toBe('[REDACTED]');
+  });
+
+  it('同一对象被两个兄弟字段引用不算循环（只在祖先链上判重）', () => {
+    const shared = { id: 1 };
+    log.info('共享引用', { first: shared, second: shared });
+    const detail = dumpLogs()[0]?.detail as any;
+    expect(detail.first).toEqual({ id: 1 });
+    expect(detail.second).toEqual({ id: 1 });
+  });
+
   it('循环引用不抛异常', () => {
     const node: any = { name: 'a' };
     node.self = node;
