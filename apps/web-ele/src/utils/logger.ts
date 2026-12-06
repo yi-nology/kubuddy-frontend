@@ -160,6 +160,8 @@ function sanitize(
   }
 
   const source = value as Record<string, unknown>;
+  // Secret 的敏感内容藏在 data / stringData 的值里（键名不可预判）
+  const secretLike = source.kind === 'Secret';
   const out: Record<string, unknown> = {};
   let count = 0;
   for (const key of Object.keys(source)) {
@@ -169,6 +171,8 @@ function sanitize(
     }
     if (SENSITIVE_KEY.test(key)) {
       out[key] = REDACTED;
+    } else if (secretLike && (key === 'data' || key === 'stringData')) {
+      out[key] = redactValues(source[key]);
     } else {
       try {
         out[key] = sanitize(source[key], depth + 1, seen);
@@ -180,6 +184,26 @@ function sanitize(
   }
   // 只在「祖先链」上判重：同一对象被两个兄弟字段引用是正常结构，不该报 Circular
   seen.delete(value as object);
+  return out;
+}
+
+/**
+ * Secret 类对象的 `data` / `stringData`：键名是用户自定义的
+ * （`foo` / `config.yaml` / `tls.crt` 都可能出现），按名字判不出来
+ * ⇒ 只能按「这是个 Secret」整体脱敏，**保留键名**便于对账。
+ */
+function redactValues(value: unknown): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return REDACTED;
+  }
+  const out: Record<string, unknown> = {};
+  const keys = Object.keys(value as Record<string, unknown>).slice(
+    0,
+    MAX_OBJECT_KEYS,
+  );
+  for (const key of keys) {
+    out[key] = REDACTED;
+  }
   return out;
 }
 

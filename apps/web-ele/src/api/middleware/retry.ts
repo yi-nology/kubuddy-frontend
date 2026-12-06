@@ -12,7 +12,8 @@
  *     只是把错误页推迟；
  *   - 不重试 `responseType: 'stream'`（已开始消费的流无法安全重放）；
  *   - 不重试已取消的请求（调用方主动 abort，重发等于无视取消）；
- *   - 调用方可用 `__noRetry: true` 单条关闭。
+ *   - 调用方可用 `__noRetry: true` 单条关闭（该字段未声明进包的
+ *     `RequestClientConfig`，TS 下需对 config 做一次结构断言）。
  *
  * 重试沿用**同一个** config ⇒ 沿用同一个 traceId 与开始时间：
  * 日志里一次逻辑请求的重试共用一条链路，总耗时也包含退避时间。

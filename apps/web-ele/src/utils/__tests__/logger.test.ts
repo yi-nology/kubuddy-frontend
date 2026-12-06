@@ -87,6 +87,20 @@ describe('logger', () => {
     expect(detail.idToken).toBe('[REDACTED]');
   });
 
+  it('k8s Secret 的 data/stringData 整体脱敏（键名保留）', () => {
+    log.error('对象', {
+      kind: 'Secret',
+      metadata: { name: 'db-cred' },
+      data: { 'tls.crt': 'LS0tLS1CRUdJTi', foo: 'YmFy' },
+      stringData: { 'config.yaml': 'password: p@ss' },
+    });
+    const detail = dumpLogs()[0]?.detail as any;
+    expect(detail.data).toEqual({ 'tls.crt': '[REDACTED]', foo: '[REDACTED]' });
+    expect(detail.stringData).toEqual({ 'config.yaml': '[REDACTED]' });
+    // 非敏感元数据保留，便于定位是哪个 Secret
+    expect(detail.metadata).toEqual({ name: 'db-cred' });
+  });
+
   it('同一对象被两个兄弟字段引用不算循环（只在祖先链上判重）', () => {
     const shared = { id: 1 };
     log.info('共享引用', { first: shared, second: shared });

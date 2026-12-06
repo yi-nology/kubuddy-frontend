@@ -121,6 +121,24 @@ describe('requestClient 整链', () => {
     expect(calls).toHaveLength(1);
   });
 
+  it('__noRetry 可关闭单条请求的重试', async () => {
+    const { adapter, calls } = queueAdapter([
+      { status: 503 },
+      { body: { code: 200, data: 1 }, status: 200 },
+    ]);
+    const client = createRequestClient('/', {
+      adapter,
+      responseReturn: 'data',
+      timeout: 1000,
+    });
+
+    await expect(
+      // __noRetry 不在包里 RequestClientConfig 的声明上，透传递靠结构兼容
+      client.get('/api/x', { __noRetry: true } as any),
+    ).rejects.toBeInstanceOf(KubuddyHttpError);
+    expect(calls).toHaveLength(1);
+  });
+
   it('原生 K8s 响应（无信封 code）原样返回', async () => {
     const { adapter } = queueAdapter([
       { body: { items: [], kind: 'NodeList' }, status: 200 },
