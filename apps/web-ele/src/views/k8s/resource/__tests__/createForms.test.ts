@@ -28,6 +28,16 @@ import {
  *   · Service 默认 type=ClusterIP、端口 80 → targetPort 80、selector 为空时不写；
  *   · ConfigMap 的条目写进 data，immutable 只在开启时写。
  */
+function hook() {
+  return {
+    command: '',
+    enabled: false,
+    path: '/',
+    port: undefined,
+    type: 'exec' as const,
+  };
+}
+
 function probe() {
   return {
     command: '',
@@ -60,6 +70,7 @@ function workload(kind: WorkloadKind): WorkloadState {
         imagePullPolicy: 'IfNotPresent',
         imagePullSecret: '',
         kind: 'work',
+        lifecycle: { postStart: hook(), preStop: hook() },
         livenessProbe: probe(),
         name: 'main',
         ports: [],
@@ -69,6 +80,13 @@ function workload(kind: WorkloadKind): WorkloadState {
           limitsMemory: '',
           requestsCpu: '',
           requestsMemory: '',
+        },
+        securityContext: {
+          allowPrivilegeEscalation: true,
+          privileged: false,
+          readOnlyRootFilesystem: false,
+          runAsGroup: undefined,
+          runAsUser: undefined,
         },
         startupProbe: probe(),
         volumeMounts: [],
@@ -590,5 +608,56 @@ describe('容器编辑字段', () => {
       type: 'tcpSocket',
     };
     expect(validateWorkload(state)).toContain('端口');
+  });
+});
+
+describe('生命周期回调与安全上下文', () => {
+  it('postStart 执行命令写入 lifecycle', () => {
+    const state = workload('deployments');
+    state.containers[0]!.lifecycle.postStart = {
+      ...hook(),
+      command: '/bin/sh\n-c\necho started',
+      enabled: true,
+    };
+    const container = buildWorkloadObject(state, 'apps', 'v1').spec.template
+      .spec.containers[0];
+    expect(container.lifecycle).toEqual({
+      postStart: { exec: { command: ['/bin/sh', '-c', 'echo started'] } },
+    });
+  });
+
+  it('安全上下文只写非默认项', () => {
+    const state = workload('deployments');
+    state.containers[0]!.securityContext = {
+      allowPrivilegeEscalation: false,
+      privileged: true,
+      readOnlyRootFilesystem: true,
+      runAsGroup: 2000,
+      runAsUser: 1000,
+    };
+    const container = buildWorkloadObject(state, 'apps', 'v1').spec.template
+      .spec.containers[0];
+    expect(container.securityContext).toEqual({
+      allowPrivilegeEscalation: false,
+      privileged: true,
+      readOnlyRootFilesystem: true,
+      runAsGroup: 2000,
+      runAsUser: 1000,
+    });
+  });
+
+  it('默认安全上下文不写', () => {
+    const container = buildWorkloadObject(workload('deployments'), 'apps', 'v1')
+      .spec.template.spec.containers[0];
+    expect(container.securityContext).toBeUndefined();
+  });
+
+  it('postStart 启用但命令为空时报错', () => {
+    const state = workload('deployments');
+    state.containers[0]!.lifecycle.postStart = {
+      ...hook(),
+      enabled: true,
+    };
+    expect(validateWorkload(state)).toContain('postStart');
   });
 });
