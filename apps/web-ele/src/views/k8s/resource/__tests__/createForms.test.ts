@@ -625,7 +625,7 @@ describe('容器编辑字段', () => {
 describe('生命周期回调与安全上下文', () => {
   it('postStart 执行命令写入 lifecycle', () => {
     const state = workload('deployments');
-    state.containers[0]!.lifecycle.postStart = {
+    must(state.containers[0], 'containers[0]').lifecycle.postStart = {
       ...hook(),
       command: '/bin/sh\n-c\necho started',
       enabled: true,
@@ -639,7 +639,7 @@ describe('生命周期回调与安全上下文', () => {
 
   it('安全上下文只写非默认项', () => {
     const state = workload('deployments');
-    state.containers[0]!.securityContext = {
+    must(state.containers[0], 'containers[0]').securityContext = {
       allowPrivilegeEscalation: false,
       privileged: true,
       readOnlyRootFilesystem: true,
@@ -665,7 +665,7 @@ describe('生命周期回调与安全上下文', () => {
 
   it('postStart 启用但命令为空时报错', () => {
     const state = workload('deployments');
-    state.containers[0]!.lifecycle.postStart = {
+    must(state.containers[0], 'containers[0]').lifecycle.postStart = {
       ...hook(),
       enabled: true,
     };
