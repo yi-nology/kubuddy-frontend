@@ -28,11 +28,15 @@
  *   ④ 「数据卷」页签原版内容未取到 ⇒ 明确标注未实现，不摆假控件；
  *   ⑤ 「从表单创建」的镜像仓库密文列表取当前名称空间的 Secrets（原版同样来源）。
  */
+import type { WorkloadKind, WorkloadState } from '../createForms';
+
 import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { ElMessage } from '#/adapter/element-plus';
 import { requestClient } from '#/api/request';
+
+import { buildWorkloadObject, validateWorkload } from '../createForms';
 
 interface FormInfo {
   apiGroup: string;
@@ -46,21 +50,79 @@ const props = defineProps<{ info: FormInfo }>();
 
 const router = useRouter();
 
-/** 各类工作负载在向导里的文案/文档外链（只登记已取证项，其余 kind 不开表单）。 */
-const DEPLOYMENT_CFG = {
-  docUrl:
-    'https://kubernetes.io/zh-cn/docs/concepts/workloads/controllers/deployment/',
-  apiUrl:
-    'https://kubernetes.io/zh-cn/docs/reference/kubernetes-api/workload-resources/deployment-v1/',
-  kind: 'Deployment',
-  title: '新增部署',
+/** 各类工作负载在向导里的文案/文档外链；specTab/selector 决定规格页签的标题与首行。 */
+const KINDS: Record<
+  string,
+  {
+    apiUrl: string;
+    docUrl: string;
+    kind: string;
+    selector: boolean;
+    selectorSync: boolean;
+    specTab: string;
+    title: string;
+  }
+> = {
+  cronjobs: {
+    docUrl:
+      'https://kubernetes.io/zh-cn/docs/concepts/workloads/controllers/cron-jobs/',
+    apiUrl:
+      'https://kubernetes.io/zh-cn/docs/reference/kubernetes-api/workload-resources/cron-job-v1/',
+    kind: 'CronJob',
+    selector: false,
+    selectorSync: false,
+    specTab: '定时调度',
+    title: '新增定时任务',
+  },
+  daemonsets: {
+    docUrl:
+      'https://kubernetes.io/zh-cn/docs/concepts/workloads/controllers/daemonset/',
+    apiUrl:
+      'https://kubernetes.io/zh-cn/docs/reference/kubernetes-api/workload-resources/daemon-set-v1/',
+    kind: 'DaemonSet',
+    selector: true,
+    selectorSync: true,
+    specTab: '守护进程集规格',
+    title: '新增守护进程集',
+  },
+  deployments: {
+    docUrl:
+      'https://kubernetes.io/zh-cn/docs/concepts/workloads/controllers/deployment/',
+    apiUrl:
+      'https://kubernetes.io/zh-cn/docs/reference/kubernetes-api/workload-resources/deployment-v1/',
+    kind: 'Deployment',
+    selector: true,
+    selectorSync: true,
+    specTab: '部署策略',
+    title: '新增部署',
+  },
+  jobs: {
+    docUrl:
+      'https://kubernetes.io/zh-cn/docs/concepts/workloads/controllers/job/',
+    apiUrl:
+      'https://kubernetes.io/zh-cn/docs/reference/kubernetes-api/workload-resources/job-v1/',
+    kind: 'Job',
+    selector: false,
+    selectorSync: false,
+    specTab: '任务信息',
+    title: '新增任务',
+  },
+  statefulsets: {
+    docUrl:
+      'https://kubernetes.io/zh-cn/docs/concepts/workloads/controllers/statefulset/',
+    apiUrl:
+      'https://kubernetes.io/zh-cn/docs/reference/kubernetes-api/workload-resources/stateful-set-v1/',
+    kind: 'StatefulSet',
+    selector: true,
+    selectorSync: true,
+    specTab: '副本集规格',
+    title: '新增有状态副本集',
+  },
 };
 
-const KINDS: Record<string, typeof DEPLOYMENT_CFG> = {
-  deployments: DEPLOYMENT_CFG,
-};
-
-const kindCfg = computed(() => KINDS[props.info.resource] ?? DEPLOYMENT_CFG);
+const kindCfg = computed(
+  () => KINDS[props.info.resource] ?? KINDS.deployments!,
+);
 
 const topTab = ref<'metadata' | 'strategy' | 'template'>('metadata');
 const innerTab = ref<'basic' | 'container' | 'group' | 'volume'>('container');
@@ -87,6 +149,38 @@ const minReadySeconds = ref(0);
 const deadlineOn = ref(false);
 const progressDeadlineSeconds = ref(600);
 const paused = ref(false);
+
+/* ---------------- StatefulSet ---------------- */
+const serviceName = ref('');
+const headlessServices = ref<string[]>([]);
+const podManagementPolicy = ref<'OrderedReady' | 'Parallel'>('OrderedReady');
+const partition = ref(0);
+const updateType = ref<'OnDelete' | 'RollingUpdate'>('RollingUpdate');
+
+/* ---------------- DaemonSet ---------------- */
+const dsMaxUnavailable = ref(1);
+
+/* ---------------- Job / CronJob ---------------- */
+const completions = ref<number>();
+const parallelism = ref<number>();
+const jobRestartPolicy = ref<'Never' | 'OnFailure'>('OnFailure');
+const backoffLimit = ref<number>();
+const activeDeadlineSeconds = ref<number>();
+const ttlSecondsAfterFinished = ref<number>();
+const completionMode = ref<'Indexed' | 'NonIndexed'>('NonIndexed');
+const jobLabelRows = ref<Array<{ key: string; value: string }>>([]);
+const schedule = ref('* * * * *');
+const suspend = ref(false);
+const startingDeadlineSeconds = ref<number>();
+const concurrencyPolicy = ref<'Allow' | 'Forbid' | 'Replace'>();
+const successfulJobsHistoryLimit = ref<number>();
+const failedJobsHistoryLimit = ref<number>();
+
+const isDeployment = computed(() => props.info.resource === 'deployments');
+const isStatefulSet = computed(() => props.info.resource === 'statefulsets');
+const isDaemonSet = computed(() => props.info.resource === 'daemonsets');
+const isJob = computed(() => props.info.resource === 'jobs');
+const isCronJob = computed(() => props.info.resource === 'cronjobs');
 
 /* ---------------- 容器组模板 ---------------- */
 interface ContainerRow {
@@ -138,17 +232,6 @@ function dropRow(rows: Array<{ key: string; value: string }>, index: number) {
   rows.splice(index, 1);
 }
 
-function toMap(
-  rows: Array<{ key: string; value: string }>,
-): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const row of rows) {
-    const k = (row.key ?? '').trim();
-    if (k) out[k] = row.value ?? '';
-  }
-  return out;
-}
-
 /** 集合端点（POST 用），与原版同一套 /k8s-api 代理口径。 */
 const collectionPath = computed(() => {
   const { apiGroup, clusterId, namespace, resource } = props.info;
@@ -161,137 +244,74 @@ const collectionPath = computed(() => {
 
 const saving = ref(false);
 
-/** DNS-1123 label（K8s 名称规则），原版也是这个规则。 */
-const NAME_RE = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/;
+function formState(): WorkloadState {
+  return {
+    activeDeadlineSeconds: activeDeadlineSeconds.value ?? undefined,
+    annotations: annotationRows.value,
+    backoffLimit: backoffLimit.value ?? undefined,
+    completionMode: completionMode.value,
+    completions: completions.value ?? undefined,
+    concurrencyPolicy: concurrencyPolicy.value,
+    containers: containers.value.map((c) => ({
+      image: c.image,
+      imagePullPolicy: c.imagePullPolicy,
+      imagePullSecret: c.imagePullSecret,
+      kind: c.kind,
+      name: c.name,
+    })),
+    deadlineOn: deadlineOn.value,
+    dsMaxUnavailable: dsMaxUnavailable.value,
+    failedJobsHistoryLimit: failedJobsHistoryLimit.value ?? undefined,
+    jobLabels: jobLabelRows.value,
+    jobRestartPolicy: jobRestartPolicy.value,
+    kind: props.info.resource as WorkloadKind,
+    labels: labelRows.value,
+    maxSurge: maxSurge.value,
+    maxUnavailable: maxUnavailable.value,
+    minReadyOn: minReadyOn.value,
+    minReadySeconds: minReadySeconds.value,
+    name: name.value,
+    namespace: props.info.namespace,
+    parallelism: parallelism.value ?? undefined,
+    partition: partition.value,
+    paused: paused.value,
+    podAnnotationRows: podAnnotationRows.value,
+    podLabelRows: podLabelRows.value,
+    podManagementPolicy: podManagementPolicy.value,
+    progressDeadlineSeconds: progressDeadlineSeconds.value,
+    replicas: replicas.value,
+    revisionHistoryLimit: revisionHistoryLimit.value,
+    revisionHistoryOn: revisionHistoryOn.value,
+    schedule: schedule.value,
+    selectorKeepMeta: selectorKeepMeta.value,
+    selectorRows: selectorRows.value,
+    selectorSyncTemplate: selectorSyncTemplate.value,
+    serviceName: serviceName.value,
+    startingDeadlineSeconds: startingDeadlineSeconds.value ?? undefined,
+    strategyOn: strategyOn.value,
+    strategyType: strategyType.value,
+    successfulJobsHistoryLimit: successfulJobsHistoryLimit.value ?? undefined,
+    suspend: suspend.value,
+    ttlSecondsAfterFinished: ttlSecondsAfterFinished.value ?? undefined,
+    updateType: updateType.value,
+  };
+}
 
 function validate(): boolean {
-  const n = name.value.trim();
-  if (!n) {
-    ElMessage.warning('请填写名称');
-    return false;
-  }
-  if (n.length > 63 || !NAME_RE.test(n)) {
-    ElMessage.warning('名称需符合 DNS-1123：小写字母/数字/中划线，长度 ≤ 63');
-    return false;
-  }
-  const work = containers.value.filter((c) => c.kind === 'work');
-  if (work.length === 0) {
-    ElMessage.warning('至少添加一个工作容器');
-    return false;
-  }
-  for (const c of containers.value) {
-    const cn = (c.name ?? '').trim();
-    if (!cn) {
-      ElMessage.warning('容器名称不能为空');
-      return false;
-    }
-    if (cn.length > 63 || !NAME_RE.test(cn)) {
-      ElMessage.warning(`容器名称 ${cn} 需符合 DNS-1123`);
-      return false;
-    }
-    if (!(c.image ?? '').trim()) {
-      ElMessage.warning(`容器 ${cn} 的镜像标签不能为空`);
-      return false;
-    }
-  }
-  const sel = selectorKeepMeta.value
-    ? toMap(labelRows.value)
-    : toMap(selectorRows.value);
-  if (Object.keys(sel).length === 0) {
-    ElMessage.warning(
-      '标签选择器不能为空（或勾选「始终与 .metadata.labels 保持一致」并填写标签）',
-    );
+  const error = validateWorkload(formState());
+  if (error) {
+    ElMessage.warning(error);
     return false;
   }
   return true;
 }
 
 function buildObject(): Record<string, any> {
-  const metaLabels = toMap(labelRows.value);
-  const selector = selectorKeepMeta.value
-    ? { ...metaLabels }
-    : toMap(selectorRows.value);
-  const podLabels = selectorSyncTemplate.value
-    ? { ...selector }
-    : toMap(podLabelRows.value);
-
-  const toContainer = (c: ContainerRow) => {
-    const item: Record<string, any> = {
-      name: c.name.trim(),
-      image: c.image.trim(),
-      imagePullPolicy: c.imagePullPolicy,
-    };
-    return item;
-  };
-
-  const spec: Record<string, any> = {
-    replicas: replicas.value,
-    selector: { matchLabels: selector },
-    template: {
-      metadata: {
-        labels: podLabels,
-        ...(Object.keys(toMap(podAnnotationRows.value)).length > 0
-          ? { annotations: toMap(podAnnotationRows.value) }
-          : {}),
-      },
-      spec: {
-        containers: containers.value
-          .filter((c) => c.kind === 'work')
-          .map((c) => toContainer(c)),
-        ...(containers.value.some((c) => c.kind === 'init')
-          ? {
-              initContainers: containers.value
-                .filter((c) => c.kind === 'init')
-                .map((c) => toContainer(c)),
-            }
-          : {}),
-      },
-    },
-  };
-
-  const secrets = containers.value
-    .map((c) => (c.imagePullSecret ?? '').trim())
-    .filter(Boolean);
-  if (secrets.length > 0) {
-    spec.template.spec.imagePullSecrets = [...new Set(secrets)].map((s) => ({
-      name: s,
-    }));
-  }
-
-  if (strategyOn.value) {
-    spec.strategy =
-      strategyType.value === 'Recreate'
-        ? { type: 'Recreate' }
-        : {
-            type: 'RollingUpdate',
-            rollingUpdate: {
-              maxSurge: maxSurge.value,
-              maxUnavailable: maxUnavailable.value,
-            },
-          };
-  }
-  if (revisionHistoryOn.value)
-    spec.revisionHistoryLimit = revisionHistoryLimit.value;
-  if (minReadyOn.value) spec.minReadySeconds = minReadySeconds.value;
-  if (deadlineOn.value)
-    spec.progressDeadlineSeconds = progressDeadlineSeconds.value;
-  if (paused.value) spec.paused = true;
-
-  return {
-    apiVersion: props.info.apiGroup
-      ? `${props.info.apiGroup}/${props.info.version}`
-      : props.info.version,
-    kind: kindCfg.value.kind,
-    metadata: {
-      name: name.value.trim(),
-      ...(props.info.namespace ? { namespace: props.info.namespace } : {}),
-      labels: metaLabels,
-      ...(Object.keys(toMap(annotationRows.value)).length > 0
-        ? { annotations: toMap(annotationRows.value) }
-        : {}),
-    },
-    spec,
-  };
+  return buildWorkloadObject(
+    formState(),
+    props.info.apiGroup,
+    props.info.version,
+  );
 }
 
 async function submit() {
@@ -334,7 +354,26 @@ async function loadPullSecrets() {
   }
 }
 
+/** 无头服务候选：StatefulSet 的 serviceName 只能指向 clusterIP=None 的服务。 */
+async function loadHeadlessServices() {
+  const { clusterId, namespace } = props.info;
+  if (!clusterId || !namespace) return;
+  try {
+    const res = await requestClient.get<any>(
+      '/k8s-api/' + clusterId + '/api/v1/namespaces/' + namespace + '/services',
+    );
+    const items = res?.items ?? [];
+    headlessServices.value = items
+      .filter((item: any) => item?.spec?.clusterIP === 'None')
+      .map((item: any) => String(item?.metadata?.name ?? ''))
+      .filter(Boolean);
+  } catch {
+    headlessServices.value = [];
+  }
+}
+
 loadPullSecrets();
+loadHeadlessServices();
 </script>
 
 <template>
@@ -415,7 +454,10 @@ loadPullSecrets();
             <div class="wcf-row__content">
               <div class="wcf-desc">其他组件可以使用此标签检索当前控制器</div>
               <div class="wcf-row__body">
-                <el-checkbox v-model="syncSpecSelector">
+                <el-checkbox
+                  v-if="kindCfg.selectorSync"
+                  v-model="syncSpecSelector"
+                >
                   同步修改 .spec.selector.matchLabels
                 </el-checkbox>
                 <div class="wcf-kv">
@@ -474,9 +516,9 @@ loadPullSecrets();
       </el-tab-pane>
 
       <!-- ============ 部署策略 ============ -->
-      <el-tab-pane label="部署策略" name="strategy">
+      <el-tab-pane :label="kindCfg.specTab" name="strategy">
         <div class="wcf-card">
-          <div class="wcf-row">
+          <div v-if="kindCfg.selector" class="wcf-row">
             <div class="wcf-row__label">
               <el-checkbox :model-value="true" disabled>
                 <span class="wcf-row__title">标签选择器</span>
@@ -513,120 +555,660 @@ loadPullSecrets();
             </div>
           </div>
 
-          <div class="wcf-row">
-            <div class="wcf-row__label">
-              <el-checkbox :model-value="true" disabled>
-                <span class="wcf-row__title">副本数</span>
-              </el-checkbox>
-            </div>
-            <div class="wcf-row__content">
-              <div class="wcf-desc">此部署期望的副本数。</div>
-              <div class="wcf-row__body">
-                <el-input-number v-model="replicas" :min="0" />
+          <template v-if="isDeployment">
+            <div class="wcf-row">
+              <div class="wcf-row__label">
+                <el-checkbox :model-value="true" disabled>
+                  <span class="wcf-row__title">副本数</span>
+                </el-checkbox>
+              </div>
+              <div class="wcf-row__content">
+                <div class="wcf-desc">此部署期望的副本数。</div>
+                <div class="wcf-row__body">
+                  <el-input-number v-model="replicas" :min="0" />
+                </div>
               </div>
             </div>
-          </div>
 
-          <div class="wcf-row">
-            <div class="wcf-row__label">
-              <el-checkbox v-model="strategyOn">
-                <span class="wcf-row__title">更新策略</span>
-              </el-checkbox>
-            </div>
-            <div class="wcf-row__content">
-              <div class="wcf-desc">版本更新时，替换已有容器组的策略</div>
-              <div v-if="strategyOn" class="wcf-row__body">
-                <el-radio-group v-model="strategyType">
-                  <el-radio value="RollingUpdate">滚动更新</el-radio>
-                  <el-radio value="Recreate">重新创建</el-radio>
-                </el-radio-group>
-                <div v-if="strategyType === 'RollingUpdate'" class="wcf-kv">
-                  <div class="wcf-kv__row">
-                    <span class="wcf-sub">最大峰值</span>
-                    <el-input v-model="maxSurge" class="wcf-w120" />
+            <div class="wcf-row">
+              <div class="wcf-row__label">
+                <el-checkbox v-model="strategyOn">
+                  <span class="wcf-row__title">更新策略</span>
+                </el-checkbox>
+              </div>
+              <div class="wcf-row__content">
+                <div class="wcf-desc">版本更新时，替换已有容器组的策略</div>
+                <div v-if="strategyOn" class="wcf-row__body">
+                  <el-radio-group v-model="strategyType">
+                    <el-radio value="RollingUpdate">滚动更新</el-radio>
+                    <el-radio value="Recreate">重新创建</el-radio>
+                  </el-radio-group>
+                  <div v-if="strategyType === 'RollingUpdate'" class="wcf-kv">
+                    <div class="wcf-kv__row">
+                      <span class="wcf-sub">最大峰值</span>
+                      <el-input v-model="maxSurge" class="wcf-w120" />
+                    </div>
+                    <div class="wcf-kv__row">
+                      <span class="wcf-sub">最大不可用</span>
+                      <el-input v-model="maxUnavailable" class="wcf-w120" />
+                    </div>
                   </div>
-                  <div class="wcf-kv__row">
-                    <span class="wcf-sub">最大不可用</span>
-                    <el-input v-model="maxUnavailable" class="wcf-w120" />
+                </div>
+                <div v-else class="wcf-row__empty"></div>
+              </div>
+            </div>
+
+            <div class="wcf-row">
+              <div class="wcf-row__label">
+                <el-checkbox v-model="revisionHistoryOn">
+                  <span class="wcf-row__title">历史版本数</span>
+                </el-checkbox>
+              </div>
+              <div class="wcf-row__content">
+                <div class="wcf-desc">
+                  保留历史 ReplicaSets 的数量，可用于回滚，默认为 10。
+                </div>
+                <div v-if="revisionHistoryOn" class="wcf-row__body">
+                  <el-input-number v-model="revisionHistoryLimit" :min="0" />
+                </div>
+                <div v-else class="wcf-row__empty"></div>
+              </div>
+            </div>
+
+            <div class="wcf-row">
+              <div class="wcf-row__label">
+                <el-checkbox v-model="minReadyOn">
+                  <span class="wcf-row__title">最小就绪时间</span>
+                </el-checkbox>
+              </div>
+              <div class="wcf-row__content">
+                <div class="wcf-desc">
+                  新建容器组就绪后在此指定时间内未出现故障，则将其视为可用，默认为
+                  0。
+                </div>
+                <div v-if="minReadyOn" class="wcf-row__body">
+                  <el-input-number v-model="minReadySeconds" :min="0" />
+                  <span class="wcf-suffix">秒</span>
+                </div>
+                <div v-else class="wcf-row__empty"></div>
+              </div>
+            </div>
+
+            <div class="wcf-row">
+              <div class="wcf-row__label">
+                <el-checkbox v-model="deadlineOn">
+                  <span class="wcf-row__title">截止时间</span>
+                </el-checkbox>
+              </div>
+              <div class="wcf-row__content">
+                <div class="wcf-desc">
+                  如果在此指定时间内，未能完成所有容器组的处理，则被认为处理失败，默认为
+                  600。
+                </div>
+                <div v-if="deadlineOn" class="wcf-row__body">
+                  <el-input-number v-model="progressDeadlineSeconds" :min="1" />
+                  <span class="wcf-suffix">秒</span>
+                </div>
+                <div v-else class="wcf-row__empty"></div>
+              </div>
+            </div>
+
+            <div class="wcf-row">
+              <div class="wcf-row__label">
+                <el-checkbox v-model="paused">
+                  <span class="wcf-row__title">暂停</span>
+                </el-checkbox>
+              </div>
+              <div class="wcf-row__content">
+                <div class="wcf-desc">
+                  暂停后，对容器组模板的修改不会触发滚动更新；取消暂停时，累积的修改会一次性发布。
+                  常用于「先改配置、确认无误后再放量」的场景。
+                </div>
+                <div v-if="paused" class="wcf-row__body">
+                  <el-switch v-model="paused" />
+                </div>
+                <div v-else class="wcf-row__empty"></div>
+              </div>
+            </div>
+          </template>
+
+          <template v-else-if="isStatefulSet">
+            <div class="wcf-row">
+              <div class="wcf-row__label">
+                <el-checkbox :model-value="true" disabled>
+                  <span class="wcf-row__title">服务名</span>
+                </el-checkbox>
+              </div>
+              <div class="wcf-row__content">
+                <div class="wcf-desc">
+                  治理此有状态副本集的服务名称。该服务必须是无头服务（clusterIP
+                  为 None），用于为每个容器组提供稳定域名。创建后不可修改。
+                </div>
+                <div class="wcf-row__body">
+                  <el-select
+                    v-model="serviceName"
+                    clearable
+                    filterable
+                    placeholder="请选择服务"
+                    style="width: 100%"
+                  >
+                    <el-option
+                      v-for="s in headlessServices"
+                      :key="s"
+                      :label="s"
+                      :value="s"
+                    />
+                  </el-select>
+                </div>
+              </div>
+            </div>
+
+            <div class="wcf-row">
+              <div class="wcf-row__label">
+                <el-checkbox :model-value="true" disabled>
+                  <span class="wcf-row__title">容器组管理策略</span>
+                </el-checkbox>
+              </div>
+              <div class="wcf-row__content">
+                <div class="wcf-desc">
+                  OrderedReady
+                  表示按序号顺序创建容器组，前一个就绪后才创建下一个；Parallel
+                  表示并行创建。创建后不可修改。
+                </div>
+                <div class="wcf-row__body">
+                  <el-radio-group v-model="podManagementPolicy">
+                    <el-radio value="OrderedReady">顺序就绪</el-radio>
+                    <el-radio value="Parallel">并行</el-radio>
+                  </el-radio-group>
+                </div>
+              </div>
+            </div>
+
+            <div class="wcf-row">
+              <div class="wcf-row__label">
+                <el-checkbox :model-value="true" disabled>
+                  <span class="wcf-row__title">历史版本数</span>
+                </el-checkbox>
+              </div>
+              <div class="wcf-row__content">
+                <div class="wcf-desc">保留的历史版本数。创建后不可修改。</div>
+                <div class="wcf-row__body">
+                  <el-input-number v-model="revisionHistoryLimit" :min="0" />
+                </div>
+              </div>
+            </div>
+
+            <div class="wcf-row">
+              <div class="wcf-row__label">
+                <el-checkbox :model-value="true" disabled>
+                  <span class="wcf-row__title">副本数</span>
+                </el-checkbox>
+              </div>
+              <div class="wcf-row__content">
+                <div class="wcf-desc">此有状态副本集期望的副本数。</div>
+                <div class="wcf-row__body">
+                  <el-input-number v-model="replicas" :min="0" />
+                </div>
+              </div>
+            </div>
+
+            <div class="wcf-row">
+              <div class="wcf-row__label">
+                <el-checkbox :model-value="true" disabled>
+                  <span class="wcf-row__title">更新策略</span>
+                </el-checkbox>
+              </div>
+              <div class="wcf-row__content">
+                <div class="wcf-desc">
+                  更新容器组时的策略。滚动更新会按序号从大到小依次替换；删除更新则需手动删除旧容器组。
+                </div>
+                <div class="wcf-row__body">
+                  <el-radio-group v-model="updateType">
+                    <el-radio value="RollingUpdate">滚动更新</el-radio>
+                    <el-radio value="OnDelete">删除更新</el-radio>
+                  </el-radio-group>
+                  <div v-if="updateType === 'RollingUpdate'" class="wcf-kv">
+                    <div class="wcf-kv__row">
+                      <span class="wcf-sub">更新分区</span>
+                      <el-input-number v-model="partition" :min="0" />
+                      <span class="wcf-suffix">
+                        仅序号大于或等于该值的容器组会被更新。
+                      </span>
+                    </div>
                   </div>
                 </div>
               </div>
-              <div v-else class="wcf-row__empty"></div>
             </div>
-          </div>
 
-          <div class="wcf-row">
-            <div class="wcf-row__label">
-              <el-checkbox v-model="revisionHistoryOn">
-                <span class="wcf-row__title">历史版本数</span>
-              </el-checkbox>
-            </div>
-            <div class="wcf-row__content">
-              <div class="wcf-desc">
-                保留历史 ReplicaSets 的数量，可用于回滚，默认为 10。
+            <div class="wcf-row">
+              <div class="wcf-row__label">
+                <el-checkbox :model-value="true" disabled>
+                  <span class="wcf-row__title">最小就绪时间</span>
+                </el-checkbox>
               </div>
-              <div v-if="revisionHistoryOn" class="wcf-row__body">
-                <el-input-number v-model="revisionHistoryLimit" :min="0" />
+              <div class="wcf-row__content">
+                <div class="wcf-desc">
+                  新建容器组需保持就绪且无故障的最短时间，超过该时间才视为可用。
+                </div>
+                <div class="wcf-row__body">
+                  <el-input-number
+                    v-model="minReadySeconds"
+                    :min="0"
+                    :step="10"
+                  />
+                  <span class="wcf-suffix">秒</span>
+                </div>
               </div>
-              <div v-else class="wcf-row__empty"></div>
             </div>
-          </div>
 
-          <div class="wcf-row">
-            <div class="wcf-row__label">
-              <el-checkbox v-model="minReadyOn">
-                <span class="wcf-row__title">最小就绪时间</span>
-              </el-checkbox>
+            <div class="wcf-footnote">
+              存储卷声明模板在「容器组模板 →
+              数据卷」页签中编辑，创建后不可修改。
             </div>
-            <div class="wcf-row__content">
-              <div class="wcf-desc">
-                新建容器组就绪后在此指定时间内未出现故障，则将其视为可用，默认为
-                0。
-              </div>
-              <div v-if="minReadyOn" class="wcf-row__body">
-                <el-input-number v-model="minReadySeconds" :min="0" />
-                <span class="wcf-suffix">秒</span>
-              </div>
-              <div v-else class="wcf-row__empty"></div>
-            </div>
-          </div>
+          </template>
 
-          <div class="wcf-row">
-            <div class="wcf-row__label">
-              <el-checkbox v-model="deadlineOn">
-                <span class="wcf-row__title">截止时间</span>
-              </el-checkbox>
-            </div>
-            <div class="wcf-row__content">
-              <div class="wcf-desc">
-                如果在此指定时间内，未能完成所有容器组的处理，则被认为处理失败，默认为
-                600。
+          <template v-else-if="isDaemonSet">
+            <div class="wcf-row">
+              <div class="wcf-row__label">
+                <el-checkbox :model-value="true" disabled>
+                  <span class="wcf-row__title">更新策略</span>
+                </el-checkbox>
               </div>
-              <div v-if="deadlineOn" class="wcf-row__body">
-                <el-input-number v-model="progressDeadlineSeconds" :min="1" />
-                <span class="wcf-suffix">秒</span>
+              <div class="wcf-row__content">
+                <div class="wcf-desc">
+                  更新容器组时的策略。滚动更新会逐个替换旧容器组；删除更新则需手动删除旧容器组。
+                </div>
+                <div class="wcf-row__body">
+                  <el-radio-group v-model="updateType">
+                    <el-radio value="RollingUpdate">滚动更新</el-radio>
+                    <el-radio value="OnDelete">删除更新</el-radio>
+                  </el-radio-group>
+                  <div v-if="updateType === 'RollingUpdate'" class="wcf-kv">
+                    <div class="wcf-kv__row">
+                      <span class="wcf-sub">最大不可用</span>
+                      <el-input-number v-model="dsMaxUnavailable" :min="0" />
+                      <span class="wcf-suffix">
+                        滚动更新过程中，允许同时不可用的容器组数量上限。
+                      </span>
+                    </div>
+                  </div>
+                </div>
               </div>
-              <div v-else class="wcf-row__empty"></div>
             </div>
-          </div>
 
-          <div class="wcf-row">
-            <div class="wcf-row__label">
-              <el-checkbox v-model="paused">
-                <span class="wcf-row__title">暂停</span>
-              </el-checkbox>
-            </div>
-            <div class="wcf-row__content">
-              <div class="wcf-desc">
-                暂停后，对容器组模板的修改不会触发滚动更新；取消暂停时，累积的修改会一次性发布。
-                常用于「先改配置、确认无误后再放量」的场景。
+            <div class="wcf-row">
+              <div class="wcf-row__label">
+                <el-checkbox :model-value="true" disabled>
+                  <span class="wcf-row__title">历史版本数</span>
+                </el-checkbox>
               </div>
-              <div v-if="paused" class="wcf-row__body">
-                <el-switch v-model="paused" />
+              <div class="wcf-row__content">
+                <div class="wcf-desc">
+                  保留的历史版本（ControllerRevision）数量，可用于回滚，默认为
+                  10。
+                </div>
+                <div class="wcf-row__body">
+                  <el-input-number v-model="revisionHistoryLimit" :min="0" />
+                </div>
               </div>
-              <div v-else class="wcf-row__empty"></div>
             </div>
-          </div>
+
+            <div class="wcf-row">
+              <div class="wcf-row__label">
+                <el-checkbox :model-value="true" disabled>
+                  <span class="wcf-row__title">最短就绪时间</span>
+                </el-checkbox>
+              </div>
+              <div class="wcf-row__content">
+                <div class="wcf-desc">
+                  新建容器组就绪后，在此指定时间内未出现故障，才将其视为可用，默认为
+                  0。
+                </div>
+                <div class="wcf-row__body">
+                  <el-input-number
+                    v-model="minReadySeconds"
+                    :min="0"
+                    :step="10"
+                  />
+                  <span class="wcf-suffix">秒</span>
+                </div>
+              </div>
+            </div>
+          </template>
+
+          <template v-else-if="isJob">
+            <div class="wcf-row">
+              <div class="wcf-row__label">
+                <el-checkbox :model-value="true" disabled>
+                  <span class="wcf-row__title">completions</span>
+                </el-checkbox>
+              </div>
+              <div class="wcf-row__content">
+                <div class="wcf-desc">期望的成功的容器组数。</div>
+                <div class="wcf-row__body">
+                  <el-input-number v-model="completions" :min="1" />
+                </div>
+              </div>
+            </div>
+
+            <div class="wcf-row">
+              <div class="wcf-row__label">
+                <el-checkbox :model-value="true" disabled>
+                  <span class="wcf-row__title">并发容器组数</span>
+                </el-checkbox>
+              </div>
+              <div class="wcf-row__content">
+                <div class="wcf-desc">同时执行的容器组最大数量。</div>
+                <div class="wcf-row__body">
+                  <el-input-number
+                    v-model="parallelism"
+                    :min="1"
+                    placeholder="默认值为 1"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div class="wcf-row">
+              <div class="wcf-row__label">
+                <el-checkbox :model-value="true" disabled>
+                  <span class="wcf-row__title">容器组重启策略</span>
+                </el-checkbox>
+              </div>
+              <div class="wcf-row__content">
+                <div class="wcf-desc">失败后重试，或直接标记为失败。</div>
+                <div class="wcf-row__body">
+                  <el-radio-group v-model="jobRestartPolicy">
+                    <el-radio value="OnFailure">失败后重试</el-radio>
+                    <el-radio value="Never">不重试</el-radio>
+                  </el-radio-group>
+                </div>
+              </div>
+            </div>
+
+            <div class="wcf-row">
+              <div class="wcf-row__label">
+                <el-checkbox :model-value="true" disabled>
+                  <span class="wcf-row__title">最大重试次数</span>
+                </el-checkbox>
+              </div>
+              <div class="wcf-row__content">
+                <div class="wcf-desc">重试指定次数后，将任务标识成失败。</div>
+                <div class="wcf-row__body">
+                  <el-input-number
+                    v-model="backoffLimit"
+                    :min="0"
+                    placeholder="默认值为 6"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div class="wcf-row">
+              <div class="wcf-row__label">
+                <el-checkbox :model-value="true" disabled>
+                  <span class="wcf-row__title">最大运行时长</span>
+                </el-checkbox>
+              </div>
+              <div class="wcf-row__content">
+                <div class="wcf-desc">
+                  任务可以运行的最大时长，超过此时长，将自动被终止。
+                </div>
+                <div class="wcf-row__body">
+                  <el-input-number
+                    v-model="activeDeadlineSeconds"
+                    :min="0"
+                    placeholder="默认不指定"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div class="wcf-row">
+              <div class="wcf-row__label">
+                <el-checkbox :model-value="true" disabled>
+                  <span class="wcf-row__title">完成后存活时间</span>
+                </el-checkbox>
+              </div>
+              <div class="wcf-row__content">
+                <div class="wcf-desc">
+                  任务完成或失败后，保留该任务的时长。如果为
+                  0，则完成或失败后，可立刻自动删除任务。
+                </div>
+                <div class="wcf-row__body">
+                  <el-input-number
+                    v-model="ttlSecondsAfterFinished"
+                    :min="0"
+                    placeholder="如果为空，则不自动删除"
+                  />
+                  <span class="wcf-suffix">秒</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="wcf-row">
+              <div class="wcf-row__label">
+                <el-checkbox :model-value="true" disabled>
+                  <span class="wcf-row__title">完成模式</span>
+                </el-checkbox>
+              </div>
+              <div class="wcf-row__content">
+                <div class="wcf-desc">
+                  索引模式下每个容器组带有一个索引号（batch.kubernetes.io/job-completion-index）。
+                </div>
+                <div class="wcf-row__body">
+                  <el-radio-group v-model="completionMode">
+                    <el-radio value="NonIndexed">非索引（NonIndexed）</el-radio>
+                    <el-radio value="Indexed">索引（Indexed）</el-radio>
+                  </el-radio-group>
+                </div>
+              </div>
+            </div>
+          </template>
+
+          <template v-else-if="isCronJob">
+            <div class="wcf-row">
+              <div class="wcf-row__label">
+                <el-checkbox :model-value="true" disabled>
+                  <span class="wcf-row__title">是否挂起</span>
+                </el-checkbox>
+              </div>
+              <div class="wcf-row__content">
+                <div class="wcf-desc">挂起期间不会创建新任务。</div>
+                <div class="wcf-row__body">
+                  <el-switch
+                    v-model="suspend"
+                    active-text="挂起"
+                    inactive-text="运行"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div class="wcf-row">
+              <div class="wcf-row__label">
+                <el-checkbox :model-value="true" disabled>
+                  <span class="wcf-row__title">Cron 表达式</span>
+                </el-checkbox>
+              </div>
+              <div class="wcf-row__content">
+                <div class="wcf-desc">分 时 日 月 周，例如 * * * * *。</div>
+                <div class="wcf-row__body">
+                  <el-input v-model="schedule" class="wcf-mono-input" />
+                </div>
+              </div>
+            </div>
+
+            <div class="wcf-row">
+              <div class="wcf-row__label">
+                <el-checkbox :model-value="true" disabled>
+                  <span class="wcf-row__title">最大延迟启动时间</span>
+                </el-checkbox>
+              </div>
+              <div class="wcf-row__content">
+                <div class="wcf-desc">
+                  实际执行中，可能有多种情况导致调度器错过调度的时刻（例如，挂起后恢复运行），如果当前离已错过的调度时刻不超过指定的秒数，则仍然启动该任务。
+                </div>
+                <div class="wcf-row__body">
+                  <el-input-number
+                    v-model="startingDeadlineSeconds"
+                    :min="0"
+                    placeholder="错过后放弃该调度机会"
+                  />
+                  <span class="wcf-suffix">秒</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="wcf-row">
+              <div class="wcf-row__label">
+                <el-checkbox :model-value="true" disabled>
+                  <span class="wcf-row__title">并发策略</span>
+                </el-checkbox>
+              </div>
+              <div class="wcf-row__content">
+                <div class="wcf-desc">默认为允许并发（Allow）。</div>
+                <div class="wcf-row__body">
+                  <el-radio-group v-model="concurrencyPolicy">
+                    <el-radio value="Allow">允许并发（Allow）</el-radio>
+                    <el-radio value="Forbid">禁止并发（Forbid）</el-radio>
+                    <el-radio value="Replace">替换已有（Replace）</el-radio>
+                  </el-radio-group>
+                </div>
+              </div>
+            </div>
+
+            <div class="wcf-row">
+              <div class="wcf-row__label">
+                <el-checkbox :model-value="true" disabled>
+                  <span class="wcf-row__title">历史记录数</span>
+                </el-checkbox>
+              </div>
+              <div class="wcf-row__content">
+                <div class="wcf-desc">保留的成功 / 失败任务数量。</div>
+                <div class="wcf-row__body">
+                  <div class="wcf-kv">
+                    <div class="wcf-kv__row">
+                      <span class="wcf-sub">最大成功历史记录数</span>
+                      <el-input-number
+                        v-model="successfulJobsHistoryLimit"
+                        :min="0"
+                        placeholder="默认值为 3"
+                      />
+                    </div>
+                    <div class="wcf-kv__row">
+                      <span class="wcf-sub">最大失败历史记录数</span>
+                      <el-input-number
+                        v-model="failedJobsHistoryLimit"
+                        :min="0"
+                        placeholder="默认值为 1"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="wcf-row">
+              <div class="wcf-row__label">
+                <el-checkbox :model-value="true" disabled>
+                  <span class="wcf-row__title">任务基本信息</span>
+                </el-checkbox>
+              </div>
+              <div class="wcf-row__content">
+                <div class="wcf-desc">任务的标签与 Job 模板参数。</div>
+                <div class="wcf-row__body">
+                  <div class="wcf-kv">
+                    <div
+                      v-for="(row, i) in jobLabelRows"
+                      :key="i"
+                      class="wcf-kv__row"
+                    >
+                      <el-input v-model="row.key" />
+                      <el-input v-model="row.value" />
+                      <el-button text @click="dropRow(jobLabelRows, i)">
+                        删除
+                      </el-button>
+                    </div>
+                    <el-button
+                      class="wcf-add"
+                      text
+                      @click="addRow(jobLabelRows)"
+                    >
+                      新增
+                    </el-button>
+                  </div>
+                  <div class="wcf-form-item">
+                    <div class="wcf-form-item__label">completions</div>
+                    <div class="wcf-form-item__content">
+                      <el-input-number v-model="completions" :min="1" />
+                    </div>
+                  </div>
+                  <div class="wcf-form-item">
+                    <div class="wcf-form-item__label">并发容器组数</div>
+                    <div class="wcf-form-item__content">
+                      <el-input-number
+                        v-model="parallelism"
+                        :min="1"
+                        placeholder="默认值为 1"
+                      />
+                    </div>
+                  </div>
+                  <div class="wcf-form-item">
+                    <div class="wcf-form-item__label">容器组重启策略</div>
+                    <div class="wcf-form-item__content">
+                      <el-radio-group v-model="jobRestartPolicy">
+                        <el-radio value="OnFailure">失败后重试</el-radio>
+                        <el-radio value="Never">不重试</el-radio>
+                      </el-radio-group>
+                    </div>
+                  </div>
+                  <div class="wcf-form-item">
+                    <div class="wcf-form-item__label">最大重试次数</div>
+                    <div class="wcf-form-item__content">
+                      <el-input-number
+                        v-model="backoffLimit"
+                        :min="0"
+                        placeholder="默认值为 6"
+                      />
+                    </div>
+                  </div>
+                  <div class="wcf-form-item">
+                    <div class="wcf-form-item__label">最大运行时长</div>
+                    <div class="wcf-form-item__content">
+                      <el-input-number
+                        v-model="activeDeadlineSeconds"
+                        :min="0"
+                        placeholder="默认不指定"
+                      />
+                    </div>
+                  </div>
+                  <div class="wcf-form-item">
+                    <div class="wcf-form-item__label">完成后存活时间</div>
+                    <div class="wcf-form-item__content">
+                      <el-input-number
+                        v-model="ttlSecondsAfterFinished"
+                        :min="0"
+                        placeholder="如果为空，则不自动删除"
+                      />
+                      <span class="wcf-suffix">秒</span>
+                    </div>
+                  </div>
+                  <div class="wcf-form-item">
+                    <div class="wcf-form-item__label">完成模式</div>
+                    <div class="wcf-form-item__content">
+                      <el-radio-group v-model="completionMode">
+                        <el-radio value="NonIndexed">
+                          非索引（NonIndexed）
+                        </el-radio>
+                        <el-radio value="Indexed">索引（Indexed）</el-radio>
+                      </el-radio-group>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </template>
         </div>
       </el-tab-pane>
 
@@ -813,237 +1395,4 @@ loadPullSecrets();
   </div>
 </template>
 
-<style scoped>
-/* 几何与配色均取自原版实测值（见文件头注释）。 */
-.wcf {
-  padding: 0 0 24px;
-}
-
-.wcf-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 20px;
-}
-
-.wcf-head__title {
-  font-size: 20px;
-  font-weight: 600;
-  color: rgb(31 35 41);
-}
-
-.wcf-head__right {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-}
-
-.wcf-link {
-  font-size: 14px;
-  color: rgb(57 90 143);
-  text-decoration: none;
-}
-
-.wcf-btns {
-  display: flex;
-}
-
-.wcf-btn-l {
-  border-radius: 8px 0 0 8px;
-}
-
-.wcf-btn-r {
-  border-radius: 0 8px 8px 0;
-}
-
-.wcf-tabs :deep(.el-tabs__header) {
-  margin-bottom: 0;
-}
-
-.wcf-tabs :deep(.el-tabs__nav-wrap) {
-  background: rgb(249 250 251);
-}
-
-.wcf-tabs :deep(.el-tabs__item) {
-  height: 40px;
-  padding: 0 20px;
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.wcf-tabs :deep(.el-tabs__item.is-active) {
-  color: rgb(57 90 143);
-}
-
-.wcf-tabs-inner :deep(.el-tabs__item) {
-  height: 34px;
-  padding: 0 16px;
-}
-
-.wcf-card {
-  padding: 20px;
-  background: #fff;
-  border: 1px solid rgb(238 240 243);
-  border-radius: 0 0 12px 12px;
-}
-
-.wcf-row {
-  display: flex;
-  margin-bottom: 12px;
-}
-
-.wcf-row__label {
-  width: 120px;
-  padding-right: 12px;
-  font-size: 14px;
-  color: rgb(75 85 99);
-}
-
-.wcf-row__title {
-  font-weight: 500;
-}
-
-.wcf-row__content {
-  flex: 1;
-  min-width: 0;
-}
-
-.wcf-desc {
-  display: flex;
-  align-items: center;
-  height: 28px;
-  padding: 0 10px;
-  font-size: 13px;
-  font-weight: 700;
-  color: #fff;
-  background: rgb(57 90 143);
-}
-
-.wcf-row__body {
-  margin-top: 10px;
-}
-
-.wcf-row__empty {
-  height: 0;
-}
-
-.wcf-form-item {
-  display: flex;
-  align-items: flex-start;
-  margin-top: 10px;
-}
-
-.wcf-form-item__label {
-  width: 120px;
-  padding-right: 12px;
-  font-size: 14px;
-  line-height: 32px;
-  color: rgb(75 85 99);
-}
-
-.wcf-form-item__label.is-required::before {
-  margin-right: 4px;
-  color: rgb(245 108 108);
-  content: '*';
-}
-
-.wcf-form-item__content {
-  flex: 1;
-  min-width: 0;
-}
-
-.wcf-mono {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-}
-
-.wcf-mono-input :deep(input) {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-}
-
-.wcf-kv {
-  margin-top: 8px;
-}
-
-.wcf-kv__row {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  margin-bottom: 8px;
-}
-
-.wcf-add {
-  border: 1px dashed rgb(220 223 230);
-}
-
-.wcf-sub {
-  width: 100px;
-  font-size: 14px;
-  color: rgb(75 85 99);
-}
-
-.wcf-w120 {
-  width: 120px;
-}
-
-.wcf-suffix {
-  margin-left: 8px;
-  font-size: 14px;
-  color: rgb(75 85 99);
-}
-
-.wcf-toolbar {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.wcf-empty {
-  padding: 24px 0;
-  font-size: 14px;
-  color: rgb(140 146 158);
-  text-align: center;
-}
-
-.wcf-note {
-  padding: 12px 16px;
-  font-size: 13px;
-  line-height: 20px;
-  color: rgb(75 85 99);
-  background: rgb(254 249 232);
-  border: 1px solid rgb(250 236 200);
-  border-radius: 8px;
-}
-
-.wcf-list__item {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  padding: 8px 12px;
-  cursor: pointer;
-  border: 1px solid rgb(238 240 243);
-  border-radius: 8px;
-}
-
-.wcf-list__item + .wcf-list__item {
-  margin-top: 8px;
-}
-
-.wcf-list__item.is-active {
-  border-color: rgb(57 90 143);
-}
-
-.wcf-list__kind {
-  font-size: 12px;
-  color: rgb(57 90 143);
-}
-
-.wcf-list__img {
-  margin-left: auto;
-  font-size: 12px;
-  color: rgb(140 146 158);
-}
-
-.wcf-container {
-  padding-top: 4px;
-}
-</style>
+<style src="../styles/create-form.css"></style>

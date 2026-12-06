@@ -1,0 +1,326 @@
+import type {
+  ConfigMapState,
+  ServiceState,
+  WorkloadKind,
+  WorkloadState,
+} from '../createForms';
+
+import { describe, expect, it } from 'vitest';
+
+import {
+  buildConfigMapObject,
+  buildServiceObject,
+  buildWorkloadObject,
+  validateConfigMap,
+  validateService,
+  validateWorkload,
+} from '../createForms';
+
+/**
+ * 判据来源：原版 Kuboard v4.3.7.1 构建产物 + prod-home 实测创建页
+ * （2026-12-06，6 个创建页逐页抓 DOM）：
+ *
+ *   · StatefulSet 页签「基本信息 / 副本集规格 / 容器组模板」，默认 podManagementPolicy=OrderedReady、
+ *     revisionHistoryLimit=10、updateStrategy=RollingUpdate{partition:0}；
+ *   · DaemonSet 规格默认 updateStrategy=RollingUpdate{maxUnavailable:1}，无 replicas；
+ *   · Job 的 restartPolicy 写在 spec.template.spec（不是 spec 顶层），默认 OnFailure；
+ *   · CronJob 的 Job 模板在 spec.jobTemplate，容器组模板在 spec.jobTemplate.spec.template；
+ *   · Service 默认 type=ClusterIP、端口 80 → targetPort 80、selector 为空时不写；
+ *   · ConfigMap 的条目写进 data，immutable 只在开启时写。
+ */
+function workload(kind: WorkloadKind): WorkloadState {
+  return {
+    activeDeadlineSeconds: undefined,
+    annotations: [],
+    backoffLimit: undefined,
+    completionMode: 'NonIndexed',
+    completions: undefined,
+    concurrencyPolicy: undefined,
+    containers: [
+      {
+        image: 'nginx:1.25.4',
+        imagePullPolicy: 'IfNotPresent',
+        imagePullSecret: '',
+        kind: 'work',
+        name: 'main',
+      },
+    ],
+    deadlineOn: false,
+    dsMaxUnavailable: 1,
+    failedJobsHistoryLimit: undefined,
+    jobLabels: [],
+    jobRestartPolicy: 'OnFailure',
+    kind,
+    labels: [{ key: 'app', value: 'probe' }],
+    maxSurge: '25%',
+    maxUnavailable: '25%',
+    minReadyOn: true,
+    minReadySeconds: 0,
+    name: 'probe',
+    namespace: 'alert-platform',
+    parallelism: undefined,
+    partition: 0,
+    paused: false,
+    podAnnotationRows: [],
+    podLabelRows: [],
+    podManagementPolicy: 'OrderedReady',
+    progressDeadlineSeconds: 600,
+    replicas: 1,
+    revisionHistoryLimit: 10,
+    revisionHistoryOn: false,
+    schedule: '* * * * *',
+    selectorKeepMeta: true,
+    selectorRows: [],
+    selectorSyncTemplate: true,
+    serviceName: 'probe-headless',
+    startingDeadlineSeconds: undefined,
+    strategyOn: false,
+    strategyType: 'RollingUpdate',
+    successfulJobsHistoryLimit: undefined,
+    suspend: false,
+    ttlSecondsAfterFinished: undefined,
+    updateType: 'RollingUpdate',
+  };
+}
+
+describe('buildWorkloadObject', () => {
+  it('Deployment：默认不写 strategy，标签选择器取 metadata.labels', () => {
+    const obj = buildWorkloadObject(workload('deployments'), 'apps', 'v1');
+    expect(obj.apiVersion).toBe('apps/v1');
+    expect(obj.kind).toBe('Deployment');
+    expect(obj.metadata).toEqual({
+      labels: { app: 'probe' },
+      name: 'probe',
+      namespace: 'alert-platform',
+    });
+    expect(obj.spec.selector).toEqual({ matchLabels: { app: 'probe' } });
+    expect(obj.spec.strategy).toBeUndefined();
+    expect(obj.spec.template.spec.containers).toHaveLength(1);
+    expect(obj.spec.template.spec.containers[0]).toEqual({
+      image: 'nginx:1.25.4',
+      imagePullPolicy: 'IfNotPresent',
+      name: 'main',
+    });
+  });
+
+  it('StatefulSet：serviceName / podManagementPolicy / 更新分区恒写', () => {
+    const obj = buildWorkloadObject(workload('statefulsets'), 'apps', 'v1');
+    expect(obj.kind).toBe('StatefulSet');
+    expect(obj.spec.serviceName).toBe('probe-headless');
+    expect(obj.spec.podManagementPolicy).toBe('OrderedReady');
+    expect(obj.spec.revisionHistoryLimit).toBe(10);
+    expect(obj.spec.updateStrategy).toEqual({
+      rollingUpdate: { partition: 0 },
+      type: 'RollingUpdate',
+    });
+    expect(obj.spec.minReadySeconds).toBe(0);
+  });
+
+  it('DaemonSet：没有 replicas，最大不可用默认 1', () => {
+    const obj = buildWorkloadObject(workload('daemonsets'), 'apps', 'v1');
+    expect(obj.kind).toBe('DaemonSet');
+    expect(obj.spec.replicas).toBeUndefined();
+    expect(obj.spec.updateStrategy).toEqual({
+      rollingUpdate: { maxUnavailable: 1 },
+      type: 'RollingUpdate',
+    });
+  });
+
+  it('Job：restartPolicy 落在容器组模板，Indexed 才写 completionMode', () => {
+    const state = workload('jobs');
+    state.completions = 3;
+    const obj = buildWorkloadObject(state, 'batch', 'v1');
+    expect(obj.kind).toBe('Job');
+    expect(obj.spec.completions).toBe(3);
+    expect(obj.spec.completionMode).toBeUndefined();
+    expect(obj.spec.template.spec.restartPolicy).toBe('OnFailure');
+    expect(obj.spec.selector).toBeUndefined();
+
+    state.completionMode = 'Indexed';
+    const indexed = buildWorkloadObject(state, 'batch', 'v1');
+    expect(indexed.spec.completionMode).toBe('Indexed');
+  });
+
+  it('CronJob：Job 模板与容器组模板层级正确', () => {
+    const state = workload('cronjobs');
+    state.parallelism = 2;
+    const obj = buildWorkloadObject(state, 'batch', 'v1');
+    expect(obj.kind).toBe('CronJob');
+    expect(obj.spec.schedule).toBe('* * * * *');
+    expect(obj.spec.jobTemplate.spec.parallelism).toBe(2);
+    expect(obj.spec.jobTemplate.spec.template.spec.restartPolicy).toBe(
+      'OnFailure',
+    );
+    expect(obj.spec.template).toBeUndefined();
+  });
+});
+
+describe('validateWorkload', () => {
+  it('StatefulSet 缺少服务名时报错', () => {
+    const state = workload('statefulsets');
+    state.serviceName = '  ';
+    expect(validateWorkload(state)).toContain('服务名');
+  });
+
+  it('选择器为空（且未勾选与 metadata.labels 一致）时报错', () => {
+    const state = workload('deployments');
+    state.selectorKeepMeta = false;
+    state.selectorRows = [];
+    expect(validateWorkload(state)).toContain('标签选择器');
+  });
+
+  it('Indexed 完成模式必须填写 completions', () => {
+    const state = workload('jobs');
+    state.completionMode = 'Indexed';
+    expect(validateWorkload(state)).toContain('completions');
+  });
+
+  it('Cron 表达式必须是 5 段', () => {
+    const state = workload('cronjobs');
+    state.schedule = '0 0 * * * *';
+    expect(validateWorkload(state)).toContain('5 段');
+  });
+
+  it('容器镜像不能为空', () => {
+    const state = workload('deployments');
+    state.containers[0]!.image = ' ';
+    expect(validateWorkload(state)).toContain('镜像');
+  });
+});
+
+function service(): ServiceState {
+  return {
+    allocateLoadBalancerNodePorts: true,
+    annotations: [],
+    externalName: '',
+    externalTrafficPolicy: '',
+    externalIPs: '',
+    headless: false,
+    healthCheckNodePort: undefined,
+    internalTrafficPolicy: '',
+    ipFamilyPolicy: '',
+    labels: [{ key: 'app', value: 'probe' }],
+    loadBalancerClass: '',
+    loadBalancerIP: '',
+    loadBalancerSourceRanges: '',
+    name: 'probe-svc',
+    namespace: 'alert-platform',
+    ports: [
+      {
+        appProtocol: '',
+        name: 'http',
+        nodePort: '',
+        port: 80,
+        protocol: 'TCP',
+        targetPort: 8080,
+      },
+    ],
+    publishNotReadyAddresses: false,
+    selectorRows: [],
+    sessionAffinity: 'None',
+    sessionAffinityTimeoutSeconds: undefined,
+    trafficDistribution: '',
+    type: 'ClusterIP',
+  };
+}
+
+describe('buildServiceObject', () => {
+  it('默认 ClusterIP：端口 80 → 8080，空选择器不写', () => {
+    const obj = buildServiceObject(service());
+    expect(obj.apiVersion).toBe('v1');
+    expect(obj.kind).toBe('Service');
+    expect(obj.spec.type).toBe('ClusterIP');
+    expect(obj.spec.selector).toBeUndefined();
+    expect(obj.spec.ports).toEqual([
+      { name: 'http', port: 80, protocol: 'TCP', targetPort: 8080 },
+    ]);
+  });
+
+  it('Headless：clusterIP=None，选择器与 NodePort 按分支写入', () => {
+    const state = service();
+    state.headless = true;
+    state.type = 'NodePort';
+    state.selectorRows = [{ key: 'app', value: 'probe' }];
+    state.ports[0]!.nodePort = 30_080;
+    const obj = buildServiceObject(state);
+    expect(obj.spec.clusterIP).toBe('None');
+    expect(obj.spec.type).toBe('ClusterIP');
+    expect(obj.spec.selector).toEqual({ app: 'probe' });
+    expect(obj.spec.ports[0]!.nodePort).toBe(30_080);
+  });
+
+  it('会话亲和 ClientIP 带超时配置', () => {
+    const state = service();
+    state.sessionAffinity = 'ClientIP';
+    state.sessionAffinityTimeoutSeconds = 10_800;
+    const obj = buildServiceObject(state);
+    expect(obj.spec.sessionAffinity).toBe('ClientIP');
+    expect(obj.spec.sessionAffinityConfig).toEqual({
+      clientIP: { timeoutSeconds: 10_800 },
+    });
+  });
+});
+
+describe('validateService', () => {
+  it('同端口同协议重复时报错', () => {
+    const state = service();
+    state.ports.push({ ...state.ports[0]!, name: 'http2' });
+    expect(validateService(state)).toContain('重复');
+  });
+
+  it('目标端口为空时报错', () => {
+    const state = service();
+    state.ports[0]!.targetPort = '';
+    expect(validateService(state)).toContain('目标端口');
+  });
+
+  it('名称不符合 DNS-1123 时报错', () => {
+    const state = service();
+    state.name = 'Probe_Svc';
+    expect(validateService(state)).toContain('DNS-1123');
+  });
+});
+
+function configMap(): ConfigMapState {
+  return {
+    annotations: [{ key: 'note', value: 'probe' }],
+    entries: [
+      { key: 'a', value: '1' },
+      { key: 'b', value: '2' },
+    ],
+    immutable: false,
+    labels: [{ key: 'app', value: 'probe' }],
+    name: 'probe-cm',
+    namespace: 'alert-platform',
+  };
+}
+
+describe('buildConfigMapObject', () => {
+  it('条目写进 data，immutable 默认不写', () => {
+    const obj = buildConfigMapObject(configMap());
+    expect(obj.kind).toBe('ConfigMap');
+    expect(obj.data).toEqual({ a: '1', b: '2' });
+    expect(obj.metadata.annotations).toEqual({ note: 'probe' });
+    expect(obj.metadata.immutable).toBeUndefined();
+  });
+
+  it('immutable 开启时写 true', () => {
+    const state = configMap();
+    state.immutable = true;
+    expect(buildConfigMapObject(state).metadata.immutable).toBe(true);
+  });
+});
+
+describe('validateConfigMap', () => {
+  it('条目键重复时报错', () => {
+    const state = configMap();
+    state.entries.push({ key: 'a', value: '3' });
+    expect(validateConfigMap(state)).toContain('重复');
+  });
+
+  it('名称为空时报错', () => {
+    const state = configMap();
+    state.name = '';
+    expect(validateConfigMap(state)).toContain('名称');
+  });
+});

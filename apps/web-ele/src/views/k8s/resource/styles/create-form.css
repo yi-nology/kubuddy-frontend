@@ -1,0 +1,285 @@
+/**
+ * 「从表单创建」页的共用几何/配色（取自原版 Kuboard v4.3.7.1 实测）。
+ * 五类工作负载、Service、ConfigMap 三个表单共用；类名前缀 wcf-。
+ */
+
+/* 几何与配色均取自原版实测值（见文件头注释）。 */
+.wcf {
+  padding: 0 0 24px;
+}
+
+.wcf-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 20px;
+}
+
+.wcf-head__title {
+  font-size: 20px;
+  font-weight: 600;
+  color: rgb(31 35 41);
+}
+
+.wcf-head__right {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.wcf-link {
+  font-size: 14px;
+  color: rgb(57 90 143);
+  text-decoration: none;
+}
+
+.wcf-btns {
+  display: flex;
+}
+
+.wcf-btn-l {
+  border-radius: 8px 0 0 8px;
+}
+
+.wcf-btn-r {
+  border-radius: 0 8px 8px 0;
+}
+
+.wcf-tabs .el-tabs__header {
+  margin-bottom: 0;
+}
+
+.wcf-tabs .el-tabs__nav-wrap {
+  background: rgb(249 250 251);
+}
+
+.wcf-tabs .el-tabs__item {
+  height: 40px;
+  padding: 0 20px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.wcf-tabs .el-tabs__item.is-active {
+  color: rgb(57 90 143);
+}
+
+.wcf-tabs-inner .el-tabs__item {
+  height: 34px;
+  padding: 0 16px;
+}
+
+.wcf-card {
+  padding: 20px;
+  background: #fff;
+  border: 1px solid rgb(238 240 243);
+  border-radius: 0 0 12px 12px;
+}
+
+.wcf-row {
+  display: flex;
+  margin-bottom: 12px;
+}
+
+.wcf-row__label {
+  width: 120px;
+  padding-right: 12px;
+  font-size: 14px;
+  color: rgb(75 85 99);
+}
+
+.wcf-row__title {
+  font-weight: 500;
+}
+
+.wcf-row__content {
+  flex: 1;
+  min-width: 0;
+}
+
+.wcf-desc {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  background: rgb(57 90 143);
+}
+
+.wcf-row__body {
+  margin-top: 10px;
+}
+
+.wcf-row__empty {
+  height: 0;
+}
+
+.wcf-form-item {
+  display: flex;
+  align-items: flex-start;
+  margin-top: 10px;
+}
+
+.wcf-form-item__label {
+  width: 120px;
+  padding-right: 12px;
+  font-size: 14px;
+  line-height: 32px;
+  color: rgb(75 85 99);
+}
+
+.wcf-form-item__label.is-required::before {
+  margin-right: 4px;
+  color: rgb(245 108 108);
+  content: '*';
+}
+
+.wcf-form-item__content {
+  flex: 1;
+  min-width: 0;
+}
+
+.wcf-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.wcf-mono-input input {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.wcf-kv {
+  margin-top: 8px;
+}
+
+.wcf-kv__row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.wcf-add {
+  border: 1px dashed rgb(220 223 230);
+}
+
+.wcf-sub {
+  width: 100px;
+  font-size: 14px;
+  color: rgb(75 85 99);
+}
+
+.wcf-w120 {
+  width: 120px;
+}
+
+.wcf-footnote {
+  padding: 8px 10px;
+  font-size: 13px;
+  color: rgb(140 146 158);
+  background: rgb(249 250 251);
+  border-radius: 6px;
+}
+
+.wcf-suffix {
+  margin-left: 8px;
+  font-size: 14px;
+  color: rgb(75 85 99);
+}
+
+.wcf-toolbar {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.wcf-empty {
+  padding: 24px 0;
+  font-size: 14px;
+  color: rgb(140 146 158);
+  text-align: center;
+}
+
+.wcf-note {
+  padding: 12px 16px;
+  font-size: 13px;
+  line-height: 20px;
+  color: rgb(75 85 99);
+  background: rgb(254 249 232);
+  border: 1px solid rgb(250 236 200);
+  border-radius: 8px;
+}
+
+.wcf-list__item {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 12px;
+  cursor: pointer;
+  border: 1px solid rgb(238 240 243);
+  border-radius: 8px;
+}
+
+.wcf-list__item + .wcf-list__item {
+  margin-top: 8px;
+}
+
+.wcf-list__item.is-active {
+  border-color: rgb(57 90 143);
+}
+
+.wcf-list__kind {
+  font-size: 12px;
+  color: rgb(57 90 143);
+}
+
+.wcf-list__img {
+  margin-left: auto;
+  font-size: 12px;
+  color: rgb(140 146 158);
+}
+
+.wcf-container {
+  padding-top: 4px;
+}
+
+.wcf-hint {
+  margin-top: 4px;
+  font-size: 12px;
+  color: rgb(140 146 158);
+}
+
+.wcf-immutable {
+  margin-right: 12px;
+}
+
+.wcf-port {
+  padding: 12px;
+  margin-bottom: 12px;
+  border: 1px solid rgb(238 240 243);
+  border-radius: 8px;
+}
+
+.wcf-port__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: rgb(75 85 99);
+}
+
+.wcf-port__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.wcf-port__grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: rgb(140 146 158);
+}

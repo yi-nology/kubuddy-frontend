@@ -51,9 +51,11 @@ import { checkResourceAvailable } from '#/api/core/cluster-cache-ext';
 import { requestClient } from '#/api/request';
 import { useClusterStore } from '#/store/cluster';
 
+import ConfigMapCreateForm from './components/ConfigMapCreateForm.vue';
 import IngressClassForm from './components/IngressClassForm.vue';
 import MatchLabelsDialog from './components/MatchLabelsDialog.vue';
 import NodeSelectionDialog from './components/NodeSelectionDialog.vue';
+import ServiceCreateForm from './components/ServiceCreateForm.vue';
 import WorkloadCreateForm from './components/WorkloadCreateForm.vue';
 import {
   fullApiVersion,
@@ -144,14 +146,27 @@ const info = computed(() => {
 const isIngressClass = computed(() => info.value.resource === 'ingressclasses');
 
 /**
- * 是否工作负载「从表单创建」向导。
+ * 「从表单创建」分流。
  *
- * 原版的「从表单创建」对每个资源都有专用表单页；本仓先落地 deployments
- * （唯一逐项取证过的 kind，见 components/WorkloadCreateForm.vue 头注释），
+ * 原版对每种资源都有专用表单页；本仓已落地：
+ *   · 五类工作负载（Deployments / StatefulSet / DaemonSet / Job / CronJob）→ WorkloadCreateForm
+ *   · Service → ServiceCreateForm
+ *   · ConfigMap → ConfigMapCreateForm
  * 其余 kind 仍走通用 YAML 创建页（差额登记在报告 §5.1）。
  */
-const workloadFormEnabled = computed(
-  () => info.value.resource === 'deployments',
+const WORKLOAD_RESOURCES = new Set([
+  'cronjobs',
+  'daemonsets',
+  'deployments',
+  'jobs',
+  'statefulsets',
+]);
+const workloadFormEnabled = computed(() =>
+  WORKLOAD_RESOURCES.has(info.value.resource),
+);
+const serviceFormEnabled = computed(() => info.value.resource === 'services');
+const configMapFormEnabled = computed(
+  () => info.value.resource === 'configmaps',
 );
 
 /** 有效 apiVersion 全形态（'apps/v1' / 'v1'）：优先后端 preferredVersion。 */
@@ -401,6 +416,8 @@ onMounted(async () => {
 
 <template>
   <WorkloadCreateForm v-if="workloadFormEnabled" :info="info" />
+  <ServiceCreateForm v-else-if="serviceFormEnabled" :info="info" />
+  <ConfigMapCreateForm v-else-if="configMapFormEnabled" :info="info" />
   <div v-else class="resource-create">
     <el-alert
       v-if="unavailable"
