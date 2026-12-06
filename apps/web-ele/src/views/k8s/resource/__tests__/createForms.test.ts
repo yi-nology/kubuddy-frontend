@@ -859,15 +859,23 @@ describe('数据卷 items mode、subPathExpr 与 projected', () => {
 
 describe('镜像仓库密文快捷创建', () => {
   it('生成 dockerconfigjson 密文并编码 auth', () => {
-    const secret = buildDockerConfigSecret('probe-pull', 'alert-platform', [
-      {
-        password: 'pass',
-        server: 'registry.example.com:5000',
-        username: 'user',
-      },
-    ]);
+    const secret = buildDockerConfigSecret(
+      'probe-pull',
+      'alert-platform',
+      [
+        {
+          password: 'pass',
+          server: 'registry.example.com:5000',
+          username: 'user',
+        },
+      ],
+      { app: 'probe' },
+      { note: 'quick' },
+    );
     expect(secret.type).toBe('kubernetes.io/dockerconfigjson');
     expect(secret.metadata).toEqual({
+      annotations: { note: 'quick' },
+      labels: { app: 'probe' },
       name: 'probe-pull',
       namespace: 'alert-platform',
     });

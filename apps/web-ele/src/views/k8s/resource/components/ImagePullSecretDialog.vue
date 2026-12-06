@@ -6,7 +6,7 @@
  * 表单字段：名称 / server / username / password（可多组）。
  * 本组件把该流程收进对话框，创建后回填容器的 imagePullSecret 并刷新候选列表。
  */
-import type { RegistryCredential } from '../createForms';
+import type { KvRow, RegistryCredential } from '../createForms';
 
 import { ref, watch } from 'vue';
 
@@ -16,6 +16,7 @@ import { requestClient } from '#/api/request';
 import {
   buildDockerConfigSecret,
   isDns1123Subdomain,
+  kvToMap,
   validateRegistryCredentials,
 } from '../createForms';
 
@@ -32,6 +33,8 @@ const emit = defineEmits<{
 
 const name = ref('');
 const entries = ref<RegistryCredential[]>([emptyEntry()]);
+const labelRows = ref<KvRow[]>([]);
+const annotationRows = ref<KvRow[]>([]);
 const saving = ref(false);
 
 function emptyEntry(): RegistryCredential {
@@ -47,6 +50,14 @@ function removeEntry(index: number) {
   entries.value.splice(index, 1);
 }
 
+function addRow(rows: KvRow[]) {
+  rows.push({ key: '', value: '' });
+}
+
+function dropRow(rows: KvRow[], index: number) {
+  rows.splice(index, 1);
+}
+
 function close() {
   emit('update:modelValue', false);
 }
@@ -57,6 +68,8 @@ watch(
     if (open) {
       name.value = '';
       entries.value = [emptyEntry()];
+      labelRows.value = [];
+      annotationRows.value = [];
     }
   },
 );
@@ -86,7 +99,13 @@ async function submit() {
   try {
     await requestClient.post<any>(
       `/k8s-api/${props.clusterId}/api/v1/namespaces/${props.namespace}/secrets`,
-      buildDockerConfigSecret(secretName, props.namespace, entries.value),
+      buildDockerConfigSecret(
+        secretName,
+        props.namespace,
+        entries.value,
+        kvToMap(labelRows.value),
+        kvToMap(annotationRows.value),
+      ),
     );
     ElMessage.success('创建成功');
     emit('created', secretName);
@@ -150,17 +169,57 @@ async function submit() {
       <el-form-item>
         <el-button text type="primary" @click="addEntry">新增</el-button>
       </el-form-item>
+      <el-form-item label="标签">
+        <div class="kv-rows">
+          <div v-for="(row, index) in labelRows" :key="index" class="kv-row">
+            <el-input v-model="row.key" placeholder="key" />
+            <el-input v-model="row.value" placeholder="value" />
+            <el-button text @click="dropRow(labelRows, index)">删除</el-button>
+          </div>
+          <el-button text @click="addRow(labelRows)">新增</el-button>
+        </div>
+      </el-form-item>
+      <el-form-item label="注解">
+        <div class="kv-rows">
+          <div
+            v-for="(row, index) in annotationRows"
+            :key="index"
+            class="kv-row"
+          >
+            <el-input v-model="row.key" placeholder="key" />
+            <el-input v-model="row.value" placeholder="value" />
+            <el-button text @click="dropRow(annotationRows, index)">
+              删除
+            </el-button>
+          </div>
+          <el-button text @click="addRow(annotationRows)">新增</el-button>
+        </div>
+      </el-form-item>
     </el-form>
     <template #footer>
       <el-button @click="close">取消</el-button>
-      <el-button :loading="saving" type="primary" @click="submit"
-        >确认</el-button
-      >
+      <el-button :loading="saving" type="primary" @click="submit">
+        确认
+      </el-button>
     </template>
   </el-dialog>
 </template>
 
 <style scoped>
+.kv-rows {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.kv-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
 .registry-row {
   display: grid;
   grid-template-columns: 1.4fr 1fr 1fr auto;

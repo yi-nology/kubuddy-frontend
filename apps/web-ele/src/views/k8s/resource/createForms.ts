@@ -1393,6 +1393,8 @@ export function buildDockerConfigSecret(
   name: string,
   namespace: string,
   entries: RegistryCredential[],
+  labels: Record<string, string> = {},
+  annotations: Record<string, string> = {},
 ): Record<string, any> {
   const auths: Record<string, any> = {};
   for (const entry of entries) {
@@ -1415,6 +1417,8 @@ export function buildDockerConfigSecret(
     metadata: {
       name: name.trim(),
       ...(namespace ? { namespace } : {}),
+      ...(Object.keys(labels).length > 0 ? { labels } : {}),
+      ...(Object.keys(annotations).length > 0 ? { annotations } : {}),
     },
     type: 'kubernetes.io/dockerconfigjson',
   };
