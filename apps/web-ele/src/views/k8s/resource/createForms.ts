@@ -35,13 +35,59 @@ export interface VolumeMountInput {
   subPath: string;
 }
 
+export interface EnvVarInput {
+  name: string;
+  /** value(字面量) / fieldRef / configMapKeyRef / secretKeyRef */
+  refKey: string;
+  refName: string;
+  source: 'configMapKeyRef' | 'fieldRef' | 'secretKeyRef' | 'value';
+  value: string;
+}
+
+export interface ContainerPortInput {
+  containerPort: number | undefined;
+  hostPort: number | undefined;
+  name: string;
+  protocol: '' | 'SCTP' | 'TCP' | 'UDP';
+}
+
+export interface ProbeInput {
+  /** 多行文本，每行一个参数（仅 exec 用）。 */
+  command: string;
+  enabled: boolean;
+  failureThreshold: number;
+  initialDelaySeconds: number;
+  path: string;
+  periodSeconds: number;
+  port: number | undefined;
+  successThreshold: number;
+  timeoutSeconds: number;
+  type: 'exec' | 'httpGet' | 'tcpSocket';
+}
+
+export interface ResourceInput {
+  limitsCpu: string;
+  limitsMemory: string;
+  requestsCpu: string;
+  requestsMemory: string;
+}
+
 export interface ContainerInput {
+  args: string;
+  command: string;
+  env: EnvVarInput[];
   image: string;
   imagePullPolicy: 'Always' | 'IfNotPresent' | 'Never';
   imagePullSecret: string;
   kind: 'init' | 'work';
+  livenessProbe: ProbeInput;
   name: string;
+  ports: ContainerPortInput[];
+  readinessProbe: ProbeInput;
+  resources: ResourceInput;
+  startupProbe: ProbeInput;
   volumeMounts: VolumeMountInput[];
+  workingDir: string;
 }
 
 export type VolumeType =
@@ -187,6 +233,114 @@ export function selectorOf(state: WorkloadState): Record<string, string> {
     : kvToMap(state.selectorRows);
 }
 
+function linesOf(text: string): string[] {
+  return (text ?? '')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+function envSpec(env: EnvVarInput): null | Record<string, any> {
+  const name = (env.name ?? '').trim();
+  if (!name) return null;
+  switch (env.source) {
+    case 'configMapKeyRef': {
+      return {
+        name,
+        valueFrom: {
+          configMapKeyRef: {
+            key: (env.refKey ?? '').trim(),
+            name: (env.refName ?? '').trim(),
+          },
+        },
+      };
+    }
+    case 'fieldRef': {
+      return {
+        name,
+        valueFrom: { fieldRef: { fieldPath: (env.refKey ?? '').trim() } },
+      };
+    }
+    case 'secretKeyRef': {
+      return {
+        name,
+        valueFrom: {
+          secretKeyRef: {
+            key: (env.refKey ?? '').trim(),
+            name: (env.refName ?? '').trim(),
+          },
+        },
+      };
+    }
+    default: {
+      return { name, value: env.value ?? '' };
+    }
+  }
+}
+
+function containerPortSpec(
+  port: ContainerPortInput,
+): null | Record<string, any> {
+  if (port.containerPort === undefined || port.containerPort === null)
+    return null;
+  return {
+    containerPort: Number(port.containerPort),
+    ...(port.hostPort === undefined || port.hostPort === null
+      ? {}
+      : { hostPort: Number(port.hostPort) }),
+    ...(port.name?.trim() ? { name: port.name.trim() } : {}),
+    ...(port.protocol ? { protocol: port.protocol } : {}),
+  };
+}
+
+function resourcesSpec(resources: ResourceInput): null | Record<string, any> {
+  const requests: Record<string, string> = {};
+  const limits: Record<string, string> = {};
+  if ((resources.requestsCpu ?? '').trim()) {
+    requests.cpu = resources.requestsCpu.trim();
+  }
+  if ((resources.requestsMemory ?? '').trim()) {
+    requests.memory = resources.requestsMemory.trim();
+  }
+  if ((resources.limitsCpu ?? '').trim())
+    limits.cpu = resources.limitsCpu.trim();
+  if ((resources.limitsMemory ?? '').trim()) {
+    limits.memory = resources.limitsMemory.trim();
+  }
+  const out: Record<string, any> = {};
+  if (Object.keys(limits).length > 0) out.limits = limits;
+  if (Object.keys(requests).length > 0) out.requests = requests;
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+function probeSpec(probe: ProbeInput): null | Record<string, any> {
+  if (!probe.enabled) return null;
+  const out: Record<string, any> = {
+    failureThreshold: probe.failureThreshold,
+    initialDelaySeconds: probe.initialDelaySeconds,
+    periodSeconds: probe.periodSeconds,
+    successThreshold: probe.successThreshold,
+    timeoutSeconds: probe.timeoutSeconds,
+  };
+  switch (probe.type) {
+    case 'exec': {
+      out.exec = { command: linesOf(probe.command) };
+      break;
+    }
+    case 'httpGet': {
+      out.httpGet = {
+        path: (probe.path ?? '').trim() || '/',
+        port: Number(probe.port),
+      };
+      break;
+    }
+    default: {
+      out.tcpSocket = { port: Number(probe.port) };
+    }
+  }
+  return out;
+}
+
 function containerSpec(container: ContainerInput) {
   const volumeMounts = (container.volumeMounts ?? [])
     .filter(
@@ -201,11 +355,42 @@ function containerSpec(container: ContainerInput) {
         ? { mountPropagation: mount.mountPropagation }
         : {}),
     }));
+  const command = linesOf(container.command);
+  const args = linesOf(container.args);
+  const env = (container.env ?? [])
+    .map((item) => envSpec(item))
+    .filter(Boolean);
+  const ports = (container.ports ?? [])
+    .map((port) => containerPortSpec(port))
+    .filter(Boolean);
+  const resources = resourcesSpec(
+    container.resources ?? {
+      limitsCpu: '',
+      limitsMemory: '',
+      requestsCpu: '',
+      requestsMemory: '',
+    },
+  );
+  const livenessProbe = probeSpec(container.livenessProbe);
+  const readinessProbe = probeSpec(container.readinessProbe);
+  const startupProbe = probeSpec(container.startupProbe);
+
   return {
+    ...(args.length > 0 ? { args } : {}),
+    ...(command.length > 0 ? { command } : {}),
+    ...(env.length > 0 ? { env } : {}),
     image: container.image.trim(),
     imagePullPolicy: container.imagePullPolicy,
+    ...(livenessProbe ? { livenessProbe } : {}),
     name: container.name.trim(),
+    ...(ports.length > 0 ? { ports } : {}),
+    ...(readinessProbe ? { readinessProbe } : {}),
+    ...(resources ? { resources } : {}),
+    ...(startupProbe ? { startupProbe } : {}),
     ...(volumeMounts.length > 0 ? { volumeMounts } : {}),
+    ...((container.workingDir ?? '').trim()
+      ? { workingDir: container.workingDir.trim() }
+      : {}),
   };
 }
 
@@ -524,6 +709,61 @@ export function validateWorkload(state: WorkloadState): null | string {
     }
     if (!(container.image ?? '').trim()) {
       return `容器 ${containerName} 的镜像标签不能为空`;
+    }
+
+    const portNames = new Set<string>();
+    for (const port of container.ports ?? []) {
+      if (port.containerPort === undefined) {
+        return `容器 ${containerName} 的端口需要填写容器端口`;
+      }
+      if (port.containerPort < 1 || port.containerPort > 65_535) {
+        return `容器 ${containerName} 的容器端口必须在 1-65535 之间`;
+      }
+      const portName = (port.name ?? '').trim();
+      if (portName) {
+        if (!isDns1123Label(portName)) {
+          return `容器 ${containerName} 的端口名不合法`;
+        }
+        if (portNames.has(portName)) {
+          return `容器 ${containerName} 的端口名重复：${portName}`;
+        }
+        portNames.add(portName);
+      }
+    }
+
+    for (const envVar of container.env ?? []) {
+      if (!(envVar.name ?? '').trim()) {
+        return `容器 ${containerName} 的环境变量缺少名称`;
+      }
+      if (envVar.source !== 'value') {
+        if (!(envVar.refKey ?? '').trim()) {
+          return `容器 ${containerName} 的环境变量 ${envVar.name} 缺少引用键`;
+        }
+        if (
+          (envVar.source === 'configMapKeyRef' ||
+            envVar.source === 'secretKeyRef') &&
+          !(envVar.refName ?? '').trim()
+        ) {
+          return `容器 ${containerName} 的环境变量 ${envVar.name} 缺少引用对象`;
+        }
+      }
+    }
+
+    for (const [probeName, probe] of Object.entries({
+      livenessProbe: container.livenessProbe,
+      readinessProbe: container.readinessProbe,
+      startupProbe: container.startupProbe,
+    })) {
+      if (!probe?.enabled) continue;
+      if (
+        (probe.type === 'httpGet' || probe.type === 'tcpSocket') &&
+        (probe.port === undefined || probe.port < 1 || probe.port > 65_535)
+      ) {
+        return `容器 ${containerName} 的 ${probeName} 需要填写 1-65535 的端口`;
+      }
+      if (probe.type === 'exec' && linesOf(probe.command).length === 0) {
+        return `容器 ${containerName} 的 ${probeName} 需要填写执行命令`;
+      }
     }
   }
 

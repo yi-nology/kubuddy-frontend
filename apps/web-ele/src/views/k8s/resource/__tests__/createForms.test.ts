@@ -28,6 +28,21 @@ import {
  *   · Service 默认 type=ClusterIP、端口 80 → targetPort 80、selector 为空时不写；
  *   · ConfigMap 的条目写进 data，immutable 只在开启时写。
  */
+function probe() {
+  return {
+    command: '',
+    enabled: false,
+    failureThreshold: 3,
+    initialDelaySeconds: 0,
+    path: '/',
+    periodSeconds: 10,
+    port: undefined,
+    successThreshold: 1,
+    timeoutSeconds: 1,
+    type: 'httpGet' as const,
+  };
+}
+
 function workload(kind: WorkloadKind): WorkloadState {
   return {
     activeDeadlineSeconds: undefined,
@@ -38,12 +53,26 @@ function workload(kind: WorkloadKind): WorkloadState {
     concurrencyPolicy: undefined,
     containers: [
       {
+        args: '',
+        command: '',
+        env: [],
         image: 'nginx:1.25.4',
         imagePullPolicy: 'IfNotPresent',
         imagePullSecret: '',
         kind: 'work',
+        livenessProbe: probe(),
         name: 'main',
+        ports: [],
+        readinessProbe: probe(),
+        resources: {
+          limitsCpu: '',
+          limitsMemory: '',
+          requestsCpu: '',
+          requestsMemory: '',
+        },
+        startupProbe: probe(),
         volumeMounts: [],
+        workingDir: '',
       },
     ],
     deadlineOn: false,
@@ -456,5 +485,110 @@ describe('数据卷与存储卷声明模板', () => {
       },
     ];
     expect(validateWorkload(state)).toContain('只有有状态副本集');
+  });
+});
+
+describe('容器编辑字段', () => {
+  it('命令/参数按行拆开，工作目录写入容器', () => {
+    const state = workload('deployments');
+    state.containers[0]!.command = '/bin/sh\n-c';
+    state.containers[0]!.args = 'echo hi\nsleep 1';
+    state.containers[0]!.workingDir = '/app';
+    const container = buildWorkloadObject(state, 'apps', 'v1').spec.template
+      .spec.containers[0];
+    expect(container.command).toEqual(['/bin/sh', '-c']);
+    expect(container.args).toEqual(['echo hi', 'sleep 1']);
+    expect(container.workingDir).toBe('/app');
+  });
+
+  it('环境变量支持字面量与 ConfigMap 引用', () => {
+    const state = workload('deployments');
+    state.containers[0]!.env = [
+      { name: 'MODE', refKey: '', refName: '', source: 'value', value: 'prod' },
+      {
+        name: 'FROM_CM',
+        refKey: 'app.conf',
+        refName: 'probe-config',
+        source: 'configMapKeyRef',
+        value: '',
+      },
+    ];
+    const env = buildWorkloadObject(state, 'apps', 'v1').spec.template.spec
+      .containers[0].env;
+    expect(env).toEqual([
+      { name: 'MODE', value: 'prod' },
+      {
+        name: 'FROM_CM',
+        valueFrom: {
+          configMapKeyRef: { key: 'app.conf', name: 'probe-config' },
+        },
+      },
+    ]);
+  });
+
+  it('端口与资源请求/限制', () => {
+    const state = workload('deployments');
+    state.containers[0]!.ports = [
+      {
+        containerPort: 8080,
+        hostPort: undefined,
+        name: 'http',
+        protocol: 'TCP',
+      },
+    ];
+    state.containers[0]!.resources = {
+      limitsCpu: '1',
+      limitsMemory: '256Mi',
+      requestsCpu: '100m',
+      requestsMemory: '128Mi',
+    };
+    const container = buildWorkloadObject(state, 'apps', 'v1').spec.template
+      .spec.containers[0];
+    expect(container.ports).toEqual([
+      { containerPort: 8080, name: 'http', protocol: 'TCP' },
+    ]);
+    expect(container.resources).toEqual({
+      limits: { cpu: '1', memory: '256Mi' },
+      requests: { cpu: '100m', memory: '128Mi' },
+    });
+  });
+
+  it('HTTP 探针写入 livenessProbe', () => {
+    const state = workload('deployments');
+    state.containers[0]!.livenessProbe = {
+      ...probe(),
+      enabled: true,
+      path: '/healthz',
+      port: 8080,
+    };
+    const container = buildWorkloadObject(state, 'apps', 'v1').spec.template
+      .spec.containers[0];
+    expect(container.livenessProbe).toEqual({
+      failureThreshold: 3,
+      httpGet: { path: '/healthz', port: 8080 },
+      initialDelaySeconds: 0,
+      periodSeconds: 10,
+      successThreshold: 1,
+      timeoutSeconds: 1,
+    });
+  });
+
+  it('端口名为空但容器端口越界时报错', () => {
+    const state = workload('deployments');
+    state.containers[0]!.ports = [
+      { containerPort: 70_000, hostPort: undefined, name: '', protocol: 'TCP' },
+    ];
+    expect(validateWorkload(state)).toContain('1-65535');
+  });
+
+  it('探针端口缺失时报错', () => {
+    const state = workload('deployments');
+    state.containers[0]!.readinessProbe = {
+      ...probe(),
+      enabled: true,
+      port: undefined,
+      type: 'tcpSocket',
+    };
+    expect(validateWorkload(state)).toContain('端口');
   });
 });
