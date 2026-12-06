@@ -287,6 +287,17 @@ function itemsOf(response: any): any[] {
 }
 
 /* ---------------- 容器组模板 ---------------- */
+/** 容器编辑器的分区展开状态（原版默认只展开「容器镜像」）。 */
+const sections = ref({
+  command: false,
+  env: false,
+  health: false,
+  image: true,
+  lifecycle: false,
+  ports: false,
+  resources: false,
+  security: false,
+});
 interface ContainerRow extends ContainerInput {
   key: number;
 }
@@ -297,6 +308,26 @@ function defaultResources(): ContainerInput['resources'] {
     limitsMemory: '',
     requestsCpu: '',
     requestsMemory: '',
+  };
+}
+
+function defaultHook(): ContainerInput['lifecycle']['postStart'] {
+  return {
+    command: '',
+    enabled: false,
+    path: '/',
+    port: undefined,
+    type: 'exec',
+  };
+}
+
+function defaultSecurityContext(): ContainerInput['securityContext'] {
+  return {
+    allowPrivilegeEscalation: true,
+    privileged: false,
+    readOnlyRootFilesystem: false,
+    runAsGroup: undefined,
+    runAsUser: undefined,
   };
 }
 
@@ -337,11 +368,13 @@ function addContainer(kind: 'init' | 'work') {
     imagePullSecret: '',
     key: seq,
     kind,
+    lifecycle: { postStart: defaultHook(), preStop: defaultHook() },
     livenessProbe: defaultProbe(),
     name: '',
     ports: [],
     readinessProbe: defaultProbe(),
     resources: defaultResources(),
+    securityContext: defaultSecurityContext(),
     startupProbe: defaultProbe(),
     volumeMounts: [],
     workingDir: '',
@@ -421,11 +454,16 @@ function formState(): WorkloadState {
       imagePullPolicy: c.imagePullPolicy,
       imagePullSecret: c.imagePullSecret,
       kind: c.kind,
+      lifecycle: {
+        postStart: { ...c.lifecycle.postStart },
+        preStop: { ...c.lifecycle.preStop },
+      },
       livenessProbe: { ...c.livenessProbe },
       name: c.name,
       ports: c.ports.map((port) => ({ ...port })),
       readinessProbe: { ...c.readinessProbe },
       resources: { ...c.resources },
+      securityContext: { ...c.securityContext },
       startupProbe: { ...c.startupProbe },
       volumeMounts: c.volumeMounts.map((mount) => ({ ...mount })),
       workingDir: c.workingDir,
@@ -1507,334 +1545,512 @@ loadVolumeOptions();
                 请先选择一个容器
               </div>
               <div v-else class="wcf-container">
-                <div class="wcf-form-item">
-                  <div class="wcf-form-item__label is-required">名称</div>
-                  <div class="wcf-form-item__content">
-                    <el-input
-                      v-model="activeContainer.name"
-                      placeholder="请输入名称"
-                    />
+                <div class="wcf-row">
+                  <div class="wcf-row__label">
+                    <el-checkbox v-model="sections.image">
+                      <span class="wcf-row__title">容器镜像</span>
+                    </el-checkbox>
                   </div>
-                </div>
-                <div class="wcf-form-item">
-                  <div class="wcf-form-item__label is-required">镜像标签</div>
-                  <div class="wcf-form-item__content">
-                    <el-input
-                      v-model="activeContainer.image"
-                      placeholder="示例：busybox 或 nginx:1.25.4 或 my.registry.com/myrepo/myimage:v1.0.0"
-                    />
-                  </div>
-                </div>
-                <div class="wcf-form-item">
-                  <div class="wcf-form-item__label">镜像仓库密文</div>
-                  <div class="wcf-form-item__content">
-                    <el-select
-                      v-model="activeContainer.imagePullSecret"
-                      clearable
-                      placeholder="如果对应镜像仓库为私有仓库，请选择对应的密文"
-                    >
-                      <el-option
-                        v-for="s in pullSecrets"
-                        :key="s"
-                        :label="s"
-                        :value="s"
-                      />
-                    </el-select>
-                  </div>
-                </div>
-                <div class="wcf-form-item">
-                  <div class="wcf-form-item__label">镜像拉取策略</div>
-                  <div class="wcf-form-item__content">
-                    <el-radio-group v-model="activeContainer.imagePullPolicy">
-                      <el-radio value="Always">
-                        始终拉取新镜像（Always）
-                      </el-radio>
-                      <el-radio value="IfNotPresent">
-                        本地不存在时拉取镜像（IfNotPresent）
-                      </el-radio>
-                      <el-radio value="Never">从不拉取镜像（Never）</el-radio>
-                    </el-radio-group>
-                  </div>
-                </div>
-
-                <div class="wcf-form-item">
-                  <div class="wcf-form-item__label">命令/参数</div>
-                  <div class="wcf-form-item__content">
-                    <div class="wcf-sub-label">工作目录</div>
-                    <el-input
-                      v-model="activeContainer.workingDir"
-                      class="wcf-mono-input"
-                      placeholder="容器内的工作路径，通常不填写（由镜像 WORKDIR 指定）"
-                    />
-                    <div class="wcf-sub-label">
-                      命令（每行一个；填写后替代镜像 ENTRYPOINT/CMD）
+                  <div class="wcf-row__content">
+                    <div class="wcf-desc">指定容器镜像及拉取镜像的方式。</div>
+                    <div v-if="sections.image" class="wcf-row__body">
+                      <div class="wcf-form-item">
+                        <div class="wcf-form-item__label is-required">名称</div>
+                        <div class="wcf-form-item__content">
+                          <el-input
+                            v-model="activeContainer.name"
+                            placeholder="请输入名称"
+                          />
+                        </div>
+                      </div>
+                      <div class="wcf-form-item">
+                        <div class="wcf-form-item__label is-required">
+                          镜像标签
+                        </div>
+                        <div class="wcf-form-item__content">
+                          <el-input
+                            v-model="activeContainer.image"
+                            placeholder="示例：busybox 或 nginx:1.25.4 或 my.registry.com/myrepo/myimage:v1.0.0"
+                          />
+                        </div>
+                      </div>
+                      <div class="wcf-form-item">
+                        <div class="wcf-form-item__label">镜像仓库密文</div>
+                        <div class="wcf-form-item__content">
+                          <el-select
+                            v-model="activeContainer.imagePullSecret"
+                            clearable
+                            placeholder="如果对应镜像仓库为私有仓库，请选择对应的密文"
+                          >
+                            <el-option
+                              v-for="secret in pullSecrets"
+                              :key="secret"
+                              :label="secret"
+                              :value="secret"
+                            />
+                          </el-select>
+                        </div>
+                      </div>
+                      <div class="wcf-form-item">
+                        <div class="wcf-form-item__label">镜像拉取策略</div>
+                        <div class="wcf-form-item__content">
+                          <el-radio-group
+                            v-model="activeContainer.imagePullPolicy"
+                          >
+                            <el-radio value="Always">
+                              始终拉取新镜像（Always）
+                            </el-radio>
+                            <el-radio value="IfNotPresent">
+                              本地不存在时拉取镜像（IfNotPresent）
+                            </el-radio>
+                            <el-radio value="Never">
+                              从不拉取镜像（Never）
+                            </el-radio>
+                          </el-radio-group>
+                        </div>
+                      </div>
                     </div>
-                    <el-input
-                      v-model="activeContainer.command"
-                      :rows="2"
-                      class="wcf-mono-input"
-                      type="textarea"
-                    />
-                    <div class="wcf-sub-label">参数（每行一个）</div>
-                    <el-input
-                      v-model="activeContainer.args"
-                      :rows="2"
-                      class="wcf-mono-input"
-                      type="textarea"
-                    />
                   </div>
                 </div>
 
-                <div class="wcf-form-item">
-                  <div class="wcf-form-item__label">环境变量</div>
-                  <div class="wcf-form-item__content">
-                    <div
-                      v-for="(envVar, ei) in activeContainer.env"
-                      :key="`env${ei}`"
-                      class="wcf-env__row"
-                    >
-                      <el-input v-model="envVar.name" placeholder="变量名" />
-                      <el-select v-model="envVar.source">
-                        <el-option label="值" value="value" />
-                        <el-option label="字段引用" value="fieldRef" />
-                        <el-option label="ConfigMap" value="configMapKeyRef" />
-                        <el-option label="Secret" value="secretKeyRef" />
-                      </el-select>
+                <div class="wcf-row">
+                  <div class="wcf-row__label">
+                    <el-checkbox v-model="sections.command">
+                      <span class="wcf-row__title">命令/参数</span>
+                    </el-checkbox>
+                  </div>
+                  <div class="wcf-row__content">
+                    <div class="wcf-desc">指定容器的命令/参数/工作路径。</div>
+                    <div v-if="sections.command" class="wcf-row__body">
+                      <div class="wcf-sub-label">工作目录</div>
                       <el-input
-                        v-if="envVar.source === 'value'"
-                        v-model="envVar.value"
+                        v-model="activeContainer.workingDir"
                         class="wcf-mono-input"
-                        placeholder="值"
+                        placeholder="容器内的工作路径，通常不填写（由镜像 WORKDIR 指定）"
                       />
-                      <el-select
-                        v-else-if="envVar.source === 'fieldRef'"
-                        v-model="envVar.refKey"
-                        placeholder="字段路径"
+                      <div class="wcf-sub-label">
+                        命令（每行一个；填写后替代镜像 ENTRYPOINT/CMD）
+                      </div>
+                      <el-input
+                        v-model="activeContainer.command"
+                        :rows="2"
+                        class="wcf-mono-input"
+                        type="textarea"
+                      />
+                      <div class="wcf-sub-label">参数（每行一个）</div>
+                      <el-input
+                        v-model="activeContainer.args"
+                        :rows="2"
+                        class="wcf-mono-input"
+                        type="textarea"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div class="wcf-row">
+                  <div class="wcf-row__label">
+                    <el-checkbox v-model="sections.env">
+                      <span class="wcf-row__title">环境变量</span>
+                    </el-checkbox>
+                  </div>
+                  <div class="wcf-row__content">
+                    <div class="wcf-desc">设置容器的环境变量</div>
+                    <div v-if="sections.env" class="wcf-row__body">
+                      <div
+                        v-for="(envVar, ei) in activeContainer.env"
+                        :key="`env${ei}`"
+                        class="wcf-env__row"
                       >
-                        <el-option
-                          label="metadata.name"
-                          value="metadata.name"
+                        <el-input v-model="envVar.name" placeholder="变量名" />
+                        <el-select v-model="envVar.source">
+                          <el-option label="值" value="value" />
+                          <el-option label="字段引用" value="fieldRef" />
+                          <el-option
+                            label="ConfigMap"
+                            value="configMapKeyRef"
+                          />
+                          <el-option label="Secret" value="secretKeyRef" />
+                        </el-select>
+                        <el-input
+                          v-if="envVar.source === 'value'"
+                          v-model="envVar.value"
+                          class="wcf-mono-input"
+                          placeholder="值"
                         />
-                        <el-option
-                          label="metadata.namespace"
-                          value="metadata.namespace"
-                        />
-                        <el-option
-                          label="spec.nodeName"
-                          value="spec.nodeName"
-                        />
-                        <el-option
-                          label="spec.serviceAccountName"
-                          value="spec.serviceAccountName"
-                        />
-                        <el-option
-                          label="status.hostIP"
-                          value="status.hostIP"
-                        />
-                        <el-option label="status.podIP" value="status.podIP" />
-                      </el-select>
-                      <template v-else>
                         <el-select
-                          v-model="envVar.refName"
-                          filterable
-                          placeholder="选择对象"
+                          v-else-if="envVar.source === 'fieldRef'"
+                          v-model="envVar.refKey"
+                          placeholder="字段路径"
                         >
                           <el-option
-                            v-for="option in envVar.source === 'secretKeyRef'
-                              ? secretNames
-                              : configMapNames"
-                            :key="option"
-                            :label="option"
-                            :value="option"
+                            label="metadata.name"
+                            value="metadata.name"
+                          />
+                          <el-option
+                            label="metadata.namespace"
+                            value="metadata.namespace"
+                          />
+                          <el-option
+                            label="spec.nodeName"
+                            value="spec.nodeName"
+                          />
+                          <el-option
+                            label="spec.serviceAccountName"
+                            value="spec.serviceAccountName"
+                          />
+                          <el-option
+                            label="status.hostIP"
+                            value="status.hostIP"
+                          />
+                          <el-option
+                            label="status.podIP"
+                            value="status.podIP"
                           />
                         </el-select>
-                        <el-input v-model="envVar.refKey" placeholder="key" />
-                      </template>
-                      <el-button
-                        text
-                        @click="activeContainer.env.splice(ei, 1)"
-                      >
-                        删除
-                      </el-button>
-                    </div>
-                    <el-button text @click="addEnv(activeContainer)">
-                      添加名值对
-                    </el-button>
-                  </div>
-                </div>
-
-                <div class="wcf-form-item">
-                  <div class="wcf-form-item__label">资源请求/限制</div>
-                  <div class="wcf-form-item__content">
-                    <div class="wcf-res__grid">
-                      <label>
-                        <span>CPU资源请求</span>
-                        <el-input
-                          v-model="activeContainer.resources.requestsCpu"
-                          placeholder="100m 或者 0.1"
-                        />
-                      </label>
-                      <label>
-                        <span>CPU资源限制</span>
-                        <el-input
-                          v-model="activeContainer.resources.limitsCpu"
-                          placeholder="1000m 或者 1"
-                        />
-                      </label>
-                      <label>
-                        <span>内存资源请求</span>
-                        <el-input
-                          v-model="activeContainer.resources.requestsMemory"
-                          placeholder="128Mi"
-                        />
-                      </label>
-                      <label>
-                        <span>内存资源限制</span>
-                        <el-input
-                          v-model="activeContainer.resources.limitsMemory"
-                          placeholder="256Mi"
-                        />
-                      </label>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="wcf-form-item">
-                  <div class="wcf-form-item__label">容器端口</div>
-                  <div class="wcf-form-item__content">
-                    <div
-                      v-for="(port, pi) in activeContainer.ports"
-                      :key="`port${pi}`"
-                      class="wcf-port-row"
-                    >
-                      <el-input v-model="port.name" placeholder="端口名称" />
-                      <el-select
-                        v-model="port.protocol"
-                        placeholder="TCP（默认）"
-                      >
-                        <el-option label="TCP（默认）" value="TCP" />
-                        <el-option label="UDP" value="UDP" />
-                        <el-option label="SCTP" value="SCTP" />
-                      </el-select>
-                      <el-input-number
-                        v-model="port.containerPort"
-                        :max="65535"
-                        :min="1"
-                        placeholder="容器端口"
-                      />
-                      <el-input-number
-                        v-model="port.hostPort"
-                        :max="65535"
-                        :min="1"
-                        placeholder="宿主机端口"
-                      />
-                      <el-button
-                        text
-                        @click="activeContainer.ports.splice(pi, 1)"
-                      >
-                        删除
-                      </el-button>
-                    </div>
-                    <el-button text @click="addContainerPort(activeContainer)">
-                      添加端口
-                    </el-button>
-                  </div>
-                </div>
-
-                <div class="wcf-form-item">
-                  <div class="wcf-form-item__label">健康检查</div>
-                  <div class="wcf-form-item__content">
-                    <div
-                      v-for="entry in probesOf(activeContainer)"
-                      :key="entry.label"
-                      class="wcf-probe"
-                    >
-                      <div class="wcf-probe__head">
-                        <span>{{ entry.label }}</span>
-                        <el-switch v-model="entry.probe.enabled" />
+                        <template v-else>
+                          <el-select
+                            v-model="envVar.refName"
+                            filterable
+                            placeholder="选择对象"
+                          >
+                            <el-option
+                              v-for="option in envVar.source === 'secretKeyRef'
+                                ? secretNames
+                                : configMapNames"
+                              :key="option"
+                              :label="option"
+                              :value="option"
+                            />
+                          </el-select>
+                          <el-input v-model="envVar.refKey" placeholder="key" />
+                        </template>
+                        <el-button
+                          text
+                          @click="activeContainer.env.splice(ei, 1)"
+                        >
+                          删除
+                        </el-button>
                       </div>
-                      <template v-if="entry.probe.enabled">
-                        <el-radio-group v-model="entry.probe.type">
-                          <el-radio value="httpGet">HTTP 请求</el-radio>
-                          <el-radio value="exec">执行命令</el-radio>
-                          <el-radio value="tcpSocket">TCP 端口</el-radio>
-                        </el-radio-group>
-                        <div
-                          v-if="entry.probe.type === 'httpGet'"
-                          class="wcf-probe__grid"
+                      <el-button text @click="addEnv(activeContainer)">
+                        添加名值对
+                      </el-button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="wcf-row">
+                  <div class="wcf-row__label">
+                    <el-checkbox v-model="sections.resources">
+                      <span class="wcf-row__title">资源请求/限制</span>
+                    </el-checkbox>
+                  </div>
+                  <div class="wcf-row__content">
+                    <div class="wcf-desc">设置容器的资源需求</div>
+                    <div v-if="sections.resources" class="wcf-row__body">
+                      <div class="wcf-res__grid">
+                        <label>
+                          <span>CPU资源请求</span>
+                          <el-input
+                            v-model="activeContainer.resources.requestsCpu"
+                            placeholder="100m 或者 0.1"
+                          />
+                        </label>
+                        <label>
+                          <span>CPU资源限制</span>
+                          <el-input
+                            v-model="activeContainer.resources.limitsCpu"
+                            placeholder="1000m 或者 1"
+                          />
+                        </label>
+                        <label>
+                          <span>内存资源请求</span>
+                          <el-input
+                            v-model="activeContainer.resources.requestsMemory"
+                            placeholder="128Mi"
+                          />
+                        </label>
+                        <label>
+                          <span>内存资源限制</span>
+                          <el-input
+                            v-model="activeContainer.resources.limitsMemory"
+                            placeholder="256Mi"
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="wcf-row">
+                  <div class="wcf-row__label">
+                    <el-checkbox v-model="sections.ports">
+                      <span class="wcf-row__title">容器端口</span>
+                    </el-checkbox>
+                  </div>
+                  <div class="wcf-row__content">
+                    <div class="wcf-desc">设置容器的端口</div>
+                    <div v-if="sections.ports" class="wcf-row__body">
+                      <div
+                        v-for="(port, pi) in activeContainer.ports"
+                        :key="`port${pi}`"
+                        class="wcf-port-row"
+                      >
+                        <el-input v-model="port.name" placeholder="端口名称" />
+                        <el-select
+                          v-model="port.protocol"
+                          placeholder="TCP（默认）"
                         >
-                          <label>
-                            <span>路径</span>
-                            <el-input v-model="entry.probe.path" />
-                          </label>
-                          <label>
-                            <span>端口</span>
-                            <el-input-number
-                              v-model="entry.probe.port"
-                              :max="65535"
-                              :min="1"
-                            />
-                          </label>
-                        </div>
-                        <div
-                          v-else-if="entry.probe.type === 'tcpSocket'"
-                          class="wcf-probe__grid"
-                        >
-                          <label>
-                            <span>端口</span>
-                            <el-input-number
-                              v-model="entry.probe.port"
-                              :max="65535"
-                              :min="1"
-                            />
-                          </label>
-                        </div>
-                        <el-input
-                          v-else
-                          v-model="entry.probe.command"
-                          :rows="2"
-                          class="wcf-mono-input"
-                          placeholder="执行命令，每行一个参数"
-                          type="textarea"
+                          <el-option label="TCP（默认）" value="TCP" />
+                          <el-option label="UDP" value="UDP" />
+                          <el-option label="SCTP" value="SCTP" />
+                        </el-select>
+                        <el-input-number
+                          v-model="port.containerPort"
+                          :max="65535"
+                          :min="1"
+                          placeholder="容器端口"
                         />
-                        <div class="wcf-probe__grid">
-                          <label>
-                            <span>初始延迟（秒）</span>
-                            <el-input-number
-                              v-model="entry.probe.initialDelaySeconds"
-                              :min="0"
-                            />
-                          </label>
-                          <label>
-                            <span>检查间隔（秒）</span>
-                            <el-input-number
-                              v-model="entry.probe.periodSeconds"
-                              :min="1"
-                            />
-                          </label>
-                          <label>
-                            <span>超时（秒）</span>
-                            <el-input-number
-                              v-model="entry.probe.timeoutSeconds"
-                              :min="1"
-                            />
-                          </label>
-                          <label>
-                            <span>失败阈值</span>
-                            <el-input-number
-                              v-model="entry.probe.failureThreshold"
-                              :min="1"
-                            />
-                          </label>
-                          <label>
-                            <span>成功阈值</span>
-                            <el-input-number
-                              v-model="entry.probe.successThreshold"
-                              :min="1"
-                            />
-                          </label>
+                        <el-input-number
+                          v-model="port.hostPort"
+                          :max="65535"
+                          :min="1"
+                          placeholder="宿主机端口"
+                        />
+                        <el-button
+                          text
+                          @click="activeContainer.ports.splice(pi, 1)"
+                        >
+                          删除
+                        </el-button>
+                      </div>
+                      <el-button
+                        text
+                        @click="addContainerPort(activeContainer)"
+                      >
+                        添加端口
+                      </el-button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="wcf-row">
+                  <div class="wcf-row__label">
+                    <el-checkbox v-model="sections.health">
+                      <span class="wcf-row__title">健康检查</span>
+                    </el-checkbox>
+                  </div>
+                  <div class="wcf-row__content">
+                    <div class="wcf-desc">定时检查容器健康状况</div>
+                    <div v-if="sections.health" class="wcf-row__body">
+                      <div
+                        v-for="entry in probesOf(activeContainer)"
+                        :key="entry.label"
+                        class="wcf-probe"
+                      >
+                        <div class="wcf-probe__head">
+                          <span>{{ entry.label }}</span>
+                          <el-switch v-model="entry.probe.enabled" />
                         </div>
-                      </template>
+                        <template v-if="entry.probe.enabled">
+                          <el-radio-group v-model="entry.probe.type">
+                            <el-radio value="httpGet">HTTP 请求</el-radio>
+                            <el-radio value="exec">执行命令</el-radio>
+                            <el-radio value="tcpSocket">TCP 端口</el-radio>
+                          </el-radio-group>
+                          <div
+                            v-if="entry.probe.type === 'httpGet'"
+                            class="wcf-probe__grid"
+                          >
+                            <label>
+                              <span>路径</span>
+                              <el-input v-model="entry.probe.path" />
+                            </label>
+                            <label>
+                              <span>端口</span>
+                              <el-input-number
+                                v-model="entry.probe.port"
+                                :max="65535"
+                                :min="1"
+                              />
+                            </label>
+                          </div>
+                          <div
+                            v-else-if="entry.probe.type === 'tcpSocket'"
+                            class="wcf-probe__grid"
+                          >
+                            <label>
+                              <span>端口</span>
+                              <el-input-number
+                                v-model="entry.probe.port"
+                                :max="65535"
+                                :min="1"
+                              />
+                            </label>
+                          </div>
+                          <el-input
+                            v-else
+                            v-model="entry.probe.command"
+                            :rows="2"
+                            class="wcf-mono-input"
+                            placeholder="执行命令，每行一个参数"
+                            type="textarea"
+                          />
+                          <div class="wcf-probe__grid">
+                            <label>
+                              <span>初始延迟（秒）</span>
+                              <el-input-number
+                                v-model="entry.probe.initialDelaySeconds"
+                                :min="0"
+                              />
+                            </label>
+                            <label>
+                              <span>检查间隔（秒）</span>
+                              <el-input-number
+                                v-model="entry.probe.periodSeconds"
+                                :min="1"
+                              />
+                            </label>
+                            <label>
+                              <span>超时（秒）</span>
+                              <el-input-number
+                                v-model="entry.probe.timeoutSeconds"
+                                :min="1"
+                              />
+                            </label>
+                            <label>
+                              <span>失败阈值</span>
+                              <el-input-number
+                                v-model="entry.probe.failureThreshold"
+                                :min="1"
+                              />
+                            </label>
+                            <label>
+                              <span>成功阈值</span>
+                              <el-input-number
+                                v-model="entry.probe.successThreshold"
+                                :min="1"
+                              />
+                            </label>
+                          </div>
+                        </template>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="wcf-row">
+                  <div class="wcf-row__label">
+                    <el-checkbox v-model="sections.lifecycle">
+                      <span class="wcf-row__title">生命周期回调</span>
+                    </el-checkbox>
+                  </div>
+                  <div class="wcf-row__content">
+                    <div class="wcf-desc">容器的生命周期回调</div>
+                    <div v-if="sections.lifecycle" class="wcf-row__body">
+                      <div
+                        v-for="hookEntry in [
+                          {
+                            label: '启动后（postStart）',
+                            hook: activeContainer.lifecycle.postStart,
+                          },
+                          {
+                            label: '停止前（preStop）',
+                            hook: activeContainer.lifecycle.preStop,
+                          },
+                        ]"
+                        :key="hookEntry.label"
+                        class="wcf-probe"
+                      >
+                        <div class="wcf-probe__head">
+                          <span>{{ hookEntry.label }}</span>
+                          <el-switch v-model="hookEntry.hook.enabled" />
+                        </div>
+                        <template v-if="hookEntry.hook.enabled">
+                          <el-radio-group v-model="hookEntry.hook.type">
+                            <el-radio value="exec">执行命令</el-radio>
+                            <el-radio value="httpGet">HTTP 请求</el-radio>
+                          </el-radio-group>
+                          <el-input
+                            v-if="hookEntry.hook.type === 'exec'"
+                            v-model="hookEntry.hook.command"
+                            :rows="2"
+                            class="wcf-mono-input"
+                            placeholder="执行命令，每行一个参数"
+                            type="textarea"
+                          />
+                          <div v-else class="wcf-probe__grid">
+                            <label>
+                              <span>路径</span>
+                              <el-input v-model="hookEntry.hook.path" />
+                            </label>
+                            <label>
+                              <span>端口</span>
+                              <el-input-number
+                                v-model="hookEntry.hook.port"
+                                :max="65535"
+                                :min="1"
+                              />
+                            </label>
+                          </div>
+                        </template>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="wcf-row">
+                  <div class="wcf-row__label">
+                    <el-checkbox v-model="sections.security">
+                      <span class="wcf-row__title">容器安全上下文</span>
+                    </el-checkbox>
+                  </div>
+                  <div class="wcf-row__content">
+                    <div class="wcf-desc">
+                      安全上下文（Security
+                      Context）可以限制不可信容器的行为，保护系统和其他容器不受其影响。
+                    </div>
+                    <div v-if="sections.security" class="wcf-row__body">
+                      <div class="wcf-probe__grid">
+                        <label class="wcf-vol__check">
+                          <span>特权模式（privileged）</span>
+                          <el-switch
+                            v-model="activeContainer.securityContext.privileged"
+                          />
+                        </label>
+                        <label class="wcf-vol__check">
+                          <span>只读根文件系统</span>
+                          <el-switch
+                            v-model="
+                              activeContainer.securityContext
+                                .readOnlyRootFilesystem
+                            "
+                          />
+                        </label>
+                        <label class="wcf-vol__check">
+                          <span>允许提权（allowPrivilegeEscalation）</span>
+                          <el-switch
+                            v-model="
+                              activeContainer.securityContext
+                                .allowPrivilegeEscalation
+                            "
+                          />
+                        </label>
+                        <label>
+                          <span>运行用户（runAsUser）</span>
+                          <el-input-number
+                            v-model="activeContainer.securityContext.runAsUser"
+                            :min="0"
+                          />
+                        </label>
+                        <label>
+                          <span>运行用户组（runAsGroup）</span>
+                          <el-input-number
+                            v-model="activeContainer.securityContext.runAsGroup"
+                            :min="0"
+                          />
+                        </label>
+                      </div>
                     </div>
                   </div>
                 </div>

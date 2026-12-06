@@ -72,6 +72,28 @@ export interface ResourceInput {
   requestsMemory: string;
 }
 
+export interface LifecycleHookInput {
+  /** 多行文本，每行一个参数（exec）。 */
+  command: string;
+  enabled: boolean;
+  path: string;
+  port: number | undefined;
+  type: 'exec' | 'httpGet';
+}
+
+export interface LifecycleInput {
+  postStart: LifecycleHookInput;
+  preStop: LifecycleHookInput;
+}
+
+export interface SecurityContextInput {
+  allowPrivilegeEscalation: boolean;
+  privileged: boolean;
+  readOnlyRootFilesystem: boolean;
+  runAsGroup: number | undefined;
+  runAsUser: number | undefined;
+}
+
 export interface ContainerInput {
   args: string;
   command: string;
@@ -80,11 +102,13 @@ export interface ContainerInput {
   imagePullPolicy: 'Always' | 'IfNotPresent' | 'Never';
   imagePullSecret: string;
   kind: 'init' | 'work';
+  lifecycle: LifecycleInput;
   livenessProbe: ProbeInput;
   name: string;
   ports: ContainerPortInput[];
   readinessProbe: ProbeInput;
   resources: ResourceInput;
+  securityContext: SecurityContextInput;
   startupProbe: ProbeInput;
   volumeMounts: VolumeMountInput[];
   workingDir: string;
@@ -341,6 +365,49 @@ function probeSpec(probe: ProbeInput): null | Record<string, any> {
   return out;
 }
 
+function hookSpec(hook: LifecycleHookInput): null | Record<string, any> {
+  if (!hook.enabled) return null;
+  if (hook.type === 'exec') {
+    return { exec: { command: linesOf(hook.command) } };
+  }
+  return {
+    httpGet: {
+      path: (hook.path ?? '').trim() || '/',
+      port: Number(hook.port),
+    },
+  };
+}
+
+function lifecycleSpec(lifecycle: LifecycleInput): null | Record<string, any> {
+  const postStart = hookSpec(lifecycle.postStart);
+  const preStop = hookSpec(lifecycle.preStop);
+  if (!postStart && !preStop) return null;
+  return {
+    ...(postStart ? { postStart } : {}),
+    ...(preStop ? { preStop } : {}),
+  };
+}
+
+function securityContextSpec(
+  securityContext: SecurityContextInput,
+): null | Record<string, any> {
+  const out: Record<string, any> = {};
+  if (securityContext.allowPrivilegeEscalation === false) {
+    out.allowPrivilegeEscalation = false;
+  }
+  if (securityContext.privileged) out.privileged = true;
+  if (securityContext.readOnlyRootFilesystem) {
+    out.readOnlyRootFilesystem = true;
+  }
+  if (securityContext.runAsGroup !== undefined) {
+    out.runAsGroup = securityContext.runAsGroup;
+  }
+  if (securityContext.runAsUser !== undefined) {
+    out.runAsUser = securityContext.runAsUser;
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
 function containerSpec(container: ContainerInput) {
   const volumeMounts = (container.volumeMounts ?? [])
     .filter(
@@ -371,6 +438,25 @@ function containerSpec(container: ContainerInput) {
       requestsMemory: '',
     },
   );
+  const lifecycle = lifecycleSpec(
+    container.lifecycle ?? {
+      postStart: {
+        command: '',
+        enabled: false,
+        path: '/',
+        port: undefined,
+        type: 'exec',
+      },
+      preStop: {
+        command: '',
+        enabled: false,
+        path: '/',
+        port: undefined,
+        type: 'exec',
+      },
+    },
+  );
+  const securityContext = securityContextSpec(container.securityContext);
   const livenessProbe = probeSpec(container.livenessProbe);
   const readinessProbe = probeSpec(container.readinessProbe);
   const startupProbe = probeSpec(container.startupProbe);
@@ -381,11 +467,13 @@ function containerSpec(container: ContainerInput) {
     ...(env.length > 0 ? { env } : {}),
     image: container.image.trim(),
     imagePullPolicy: container.imagePullPolicy,
+    ...(lifecycle ? { lifecycle } : {}),
     ...(livenessProbe ? { livenessProbe } : {}),
     name: container.name.trim(),
     ...(ports.length > 0 ? { ports } : {}),
     ...(readinessProbe ? { readinessProbe } : {}),
     ...(resources ? { resources } : {}),
+    ...(securityContext ? { securityContext } : {}),
     ...(startupProbe ? { startupProbe } : {}),
     ...(volumeMounts.length > 0 ? { volumeMounts } : {}),
     ...((container.workingDir ?? '').trim()
@@ -746,6 +834,22 @@ export function validateWorkload(state: WorkloadState): null | string {
         ) {
           return `容器 ${containerName} 的环境变量 ${envVar.name} 缺少引用对象`;
         }
+      }
+    }
+
+    for (const [hookName, hook] of Object.entries({
+      postStart: container.lifecycle?.postStart,
+      preStop: container.lifecycle?.preStop,
+    })) {
+      if (!hook?.enabled) continue;
+      if (hook.type === 'exec' && linesOf(hook.command).length === 0) {
+        return `容器 ${containerName} 的 ${hookName} 需要填写执行命令`;
+      }
+      if (
+        hook.type === 'httpGet' &&
+        (hook.port === undefined || hook.port < 1 || hook.port > 65_535)
+      ) {
+        return `容器 ${containerName} 的 ${hookName} 需要填写 1-65535 的端口`;
       }
     }
 
