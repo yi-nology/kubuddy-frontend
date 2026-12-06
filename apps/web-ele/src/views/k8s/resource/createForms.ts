@@ -33,6 +33,9 @@ export interface VolumeMountInput {
   name: string;
   readOnly: boolean;
   subPath: string;
+  subPathExpr: string;
+  /** true ⇒ 使用 subPathExpr（与原版「固定路径/表达式」开关一致）。 */
+  useSubPathExpr: boolean;
 }
 
 export interface EnvVarInput {
@@ -128,22 +131,49 @@ export type VolumeType =
   | 'hostPath'
   | 'nfs'
   | 'persistentVolumeClaim'
+  | 'projected'
   | 'secret';
+
+export interface VolumeItemInput {
+  key: string;
+  /** 八进制权限（如 420 = 0644）；undefined 表示跟随 defaultMode。 */
+  mode: number | undefined;
+  path: string;
+}
+
+export interface ProjectedSourceInput {
+  /** serviceAccountToken 的 audience。 */
+  audience: string;
+  /** serviceAccountToken 的过期秒数。 */
+  expirationSeconds: number | undefined;
+  /** downwardAPI 的字段路径。 */
+  fieldPath: string;
+  /** configMap / secret 的条目（可选）。 */
+  items: VolumeItemInput[];
+  /** configMap / secret 的对象名。 */
+  name: string;
+  optional: boolean;
+  /** serviceAccountToken / downwardAPI 的挂载路径。 */
+  path: string;
+  type: 'configMap' | 'downwardAPI' | 'secret' | 'serviceAccountToken';
+}
 
 /** Pod 级数据卷（spec.template.spec.volumes[i]）。 */
 export interface VolumeInput {
-  /** configMap / secret 的条目（key → path）。 */
-  configMapItems: KvRow[];
   configMapName: string;
   configMapOptional: boolean;
   defaultMode: number;
   hostPathPath: string;
   hostPathType: string;
+  /** configMap / secret 的条目（key → path + mode）。 */
+  items: VolumeItemInput[];
   name: string;
   nfsPath: string;
   nfsReadOnly: boolean;
   nfsServer: string;
   pvcName: string;
+  /** projected 卷的投影源。 */
+  projectedSources: ProjectedSourceInput[];
   secretName: string;
   secretOptional: boolean;
   type: VolumeType;
@@ -416,6 +446,13 @@ function securityContextSpec(
   return Object.keys(out).length > 0 ? out : null;
 }
 
+function mountSubPathSpec(mount: VolumeMountInput): Record<string, any> {
+  if (mount.useSubPathExpr) {
+    return { subPathExpr: (mount.subPathExpr ?? '').trim() };
+  }
+  return mount.subPath?.trim() ? { subPath: mount.subPath.trim() } : {};
+}
+
 function containerSpec(container: ContainerInput) {
   const volumeMounts = (container.volumeMounts ?? [])
     .filter(
@@ -425,7 +462,7 @@ function containerSpec(container: ContainerInput) {
       mountPath: mount.mountPath.trim(),
       name: mount.name.trim(),
       ...(mount.readOnly ? { readOnly: true } : {}),
-      ...(mount.subPath?.trim() ? { subPath: mount.subPath.trim() } : {}),
+      ...mountSubPathSpec(mount),
       ...(mount.mountPropagation
         ? { mountPropagation: mount.mountPropagation }
         : {}),
@@ -499,17 +536,78 @@ function containerSpec(container: ContainerInput) {
   };
 }
 
+function itemsSpec(items: VolumeItemInput[]): Record<string, any>[] {
+  return items
+    .filter((item) => (item.key ?? '').trim())
+    .map((item) => ({
+      key: item.key.trim(),
+      ...(item.mode === undefined ? {} : { mode: item.mode }),
+      path: (item.path ?? '').trim() || item.key.trim(),
+    }));
+}
+
+function projectedSourcesSpec(
+  sources: ProjectedSourceInput[],
+): Record<string, any>[] {
+  return sources.map((source) => {
+    switch (source.type) {
+      case 'configMap': {
+        return {
+          configMap: {
+            name: source.name.trim(),
+            ...(source.optional ? { optional: true } : {}),
+            ...(source.items.length > 0
+              ? { items: itemsSpec(source.items) }
+              : {}),
+          },
+        };
+      }
+      case 'downwardAPI': {
+        return {
+          downwardAPI: {
+            items: [
+              {
+                fieldRef: { fieldPath: source.fieldPath.trim() },
+                path: source.path.trim(),
+              },
+            ],
+          },
+        };
+      }
+      case 'secret': {
+        return {
+          secret: {
+            name: source.name.trim(),
+            ...(source.optional ? { optional: true } : {}),
+            ...(source.items.length > 0
+              ? { items: itemsSpec(source.items) }
+              : {}),
+          },
+        };
+      }
+      default: {
+        return {
+          serviceAccountToken: {
+            path: source.path.trim(),
+            ...(source.audience.trim()
+              ? { audience: source.audience.trim() }
+              : {}),
+            ...(source.expirationSeconds === undefined
+              ? {}
+              : { expirationSeconds: source.expirationSeconds }),
+          },
+        };
+      }
+    }
+  });
+}
+
 /** 单个 Pod 数据卷（按类型展开）。 */
 function volumeSpec(volume: VolumeInput): Record<string, any> {
   const name = volume.name.trim();
   switch (volume.type) {
     case 'configMap': {
-      const items = volume.configMapItems
-        .filter((item) => (item.key ?? '').trim())
-        .map((item) => ({
-          key: item.key.trim(),
-          path: (item.value ?? '').trim() || item.key.trim(),
-        }));
+      const items = itemsSpec(volume.items);
       return {
         configMap: {
           name: volume.configMapName.trim(),
@@ -550,13 +648,19 @@ function volumeSpec(volume: VolumeInput): Record<string, any> {
         persistentVolumeClaim: { claimName: volume.pvcName.trim() },
       };
     }
+    case 'projected': {
+      return {
+        name,
+        projected: {
+          ...(volume.defaultMode === 420
+            ? {}
+            : { defaultMode: volume.defaultMode }),
+          sources: projectedSourcesSpec(volume.projectedSources),
+        },
+      };
+    }
     default: {
-      const items = volume.configMapItems
-        .filter((item) => (item.key ?? '').trim())
-        .map((item) => ({
-          key: item.key.trim(),
-          path: (item.value ?? '').trim() || item.key.trim(),
-        }));
+      const items = itemsSpec(volume.items);
       return {
         name,
         secret: {
@@ -921,6 +1025,36 @@ export function validateWorkload(state: WorkloadState): null | string {
     if (volume.type === 'secret' && !volume.secretName.trim()) {
       return `数据卷 ${volumeName} 需要选择密文`;
     }
+    for (const item of volume.items ?? []) {
+      if (!(item.key ?? '').trim()) continue;
+      const itemPath = (item.path ?? '').trim();
+      if (itemPath.startsWith('/') || itemPath.startsWith('..')) {
+        return `数据卷 ${volumeName} 的条目路径不能以 / 或 .. 开头`;
+      }
+    }
+    if (volume.type === 'projected') {
+      if (volume.projectedSources.length === 0) {
+        return `投影卷 ${volumeName} 至少需要一个投影源`;
+      }
+      for (const source of volume.projectedSources) {
+        if (
+          (source.type === 'configMap' || source.type === 'secret') &&
+          !source.name.trim()
+        ) {
+          return `数据卷 ${volumeName} 的投影源需要选择对象`;
+        }
+        if (
+          (source.type === 'serviceAccountToken' ||
+            source.type === 'downwardAPI') &&
+          !source.path.trim()
+        ) {
+          return `数据卷 ${volumeName} 的投影源需要填写挂载路径`;
+        }
+        if (source.type === 'downwardAPI' && !source.fieldPath.trim()) {
+          return `数据卷 ${volumeName} 的下行接口投影源需要填写字段路径`;
+        }
+      }
+    }
   }
 
   const vctNames = new Set<string>();
@@ -962,6 +1096,9 @@ export function validateWorkload(state: WorkloadState): null | string {
       }
       if (!mountPath) {
         return `容器 ${container.name} 的挂载需要填写挂载路径`;
+      }
+      if (mount.useSubPathExpr && !(mount.subPathExpr ?? '').trim()) {
+        return `容器 ${container.name} 的 subPathExpr 不能为空`;
       }
     }
   }

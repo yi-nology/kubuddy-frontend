@@ -415,3 +415,24 @@
   font-size: 14px;
   color: rgb(75 85 99);
 }
+
+.wcf-proj {
+  padding: 10px;
+  margin-bottom: 10px;
+  border: 1px dashed rgb(220 223 230);
+  border-radius: 8px;
+}
+
+.wcf-proj__row {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr auto 1fr 1fr auto;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.wcf-mount__sub {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}

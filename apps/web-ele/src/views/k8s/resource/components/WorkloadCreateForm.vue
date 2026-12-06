@@ -205,17 +205,18 @@ const storageClasses = ref<string[]>([]);
 
 function emptyVolume(): VolumeInput {
   return {
-    configMapItems: [],
     configMapName: '',
     configMapOptional: false,
     defaultMode: 420,
     hostPathPath: '',
     hostPathType: '',
+    items: [],
     name: '',
     nfsPath: '',
     nfsReadOnly: false,
     nfsServer: '',
     pvcName: '',
+    projectedSources: [],
     secretName: '',
     secretOptional: false,
     type: 'persistentVolumeClaim',
@@ -255,6 +256,8 @@ function addMount(container: ContainerRow) {
     name: '',
     readOnly: false,
     subPath: '',
+    subPathExpr: '',
+    useSubPathExpr: false,
   });
 }
 
@@ -262,12 +265,31 @@ function removeMount(container: ContainerRow, index: number) {
   container.volumeMounts.splice(index, 1);
 }
 
-function addVolumeItem(volume: VolumeInput) {
-  volume.configMapItems.push({ key: '', value: '' });
+function addVolumeItem(items: VolumeInput['items']) {
+  items.push({ key: '', mode: undefined, path: '' });
 }
 
-function removeVolumeItem(volume: VolumeInput, index: number) {
-  volume.configMapItems.splice(index, 1);
+function removeVolumeItem(items: VolumeInput['items'], index: number) {
+  items.splice(index, 1);
+}
+
+function addProjectedSource(volume: VolumeInput) {
+  volume.projectedSources.push({
+    audience: '',
+    expirationSeconds: undefined,
+    fieldPath: '',
+    items: [],
+    name: '',
+    optional: false,
+    path: '',
+    type: 'configMap',
+  });
+}
+
+function addProjectedSourceItem(
+  source: VolumeInput['projectedSources'][number],
+) {
+  source.items.push({ key: '', mode: undefined, path: '' });
 }
 
 /** 挂载下拉的候选：Pod 数据卷 + 存储卷声明模板名称（原版同口径）。 */
@@ -2228,6 +2250,7 @@ loadVolumeOptions();
                       <el-option label="NFS" value="nfs" />
                       <el-option label="配置字典" value="configMap" />
                       <el-option label="密文" value="secret" />
+                      <el-option label="投影" value="projected" />
                     </el-select>
                     <el-button text @click="removeVolume(vi)">删除</el-button>
                   </div>
@@ -2332,17 +2355,26 @@ loadVolumeOptions();
                     </label>
                     <div class="wcf-vol__items">
                       <div
-                        v-for="(item, ii) in volume.configMapItems"
+                        v-for="(item, ii) in volume.items"
                         :key="ii"
                         class="wcf-kv__row"
                       >
                         <el-input v-model="item.key" placeholder="key" />
-                        <el-input v-model="item.value" placeholder="path" />
-                        <el-button text @click="removeVolumeItem(volume, ii)">
+                        <el-input v-model="item.path" placeholder="path" />
+                        <el-input-number
+                          v-model="item.mode"
+                          :max="511"
+                          :min="0"
+                          placeholder="权限 420"
+                        />
+                        <el-button
+                          text
+                          @click="removeVolumeItem(volume.items, ii)"
+                        >
                           删除
                         </el-button>
                       </div>
-                      <el-button text @click="addVolumeItem(volume)">
+                      <el-button text @click="addVolumeItem(volume.items)">
                         添加条目
                       </el-button>
                     </div>
@@ -2377,18 +2409,144 @@ loadVolumeOptions();
                     </label>
                     <div class="wcf-vol__items">
                       <div
-                        v-for="(item, ii) in volume.configMapItems"
+                        v-for="(item, ii) in volume.items"
                         :key="ii"
                         class="wcf-kv__row"
                       >
                         <el-input v-model="item.key" placeholder="key" />
-                        <el-input v-model="item.value" placeholder="path" />
-                        <el-button text @click="removeVolumeItem(volume, ii)">
+                        <el-input v-model="item.path" placeholder="path" />
+                        <el-input-number
+                          v-model="item.mode"
+                          :max="511"
+                          :min="0"
+                          placeholder="权限 420"
+                        />
+                        <el-button
+                          text
+                          @click="removeVolumeItem(volume.items, ii)"
+                        >
                           删除
                         </el-button>
                       </div>
-                      <el-button text @click="addVolumeItem(volume)">
+                      <el-button text @click="addVolumeItem(volume.items)">
                         添加条目
+                      </el-button>
+                    </div>
+                  </div>
+                  <div
+                    v-else-if="volume.type === 'projected'"
+                    class="wcf-vol__grid"
+                  >
+                    <div class="wcf-vol__items">
+                      <div
+                        v-for="(source, si) in volume.projectedSources"
+                        :key="si"
+                        class="wcf-proj"
+                      >
+                        <div class="wcf-proj__row">
+                          <el-select v-model="source.type">
+                            <el-option label="配置字典" value="configMap" />
+                            <el-option label="密文" value="secret" />
+                            <el-option
+                              label="服务账号令牌"
+                              value="serviceAccountToken"
+                            />
+                            <el-option label="下行接口" value="downwardAPI" />
+                          </el-select>
+                          <template
+                            v-if="
+                              source.type === 'configMap' ||
+                              source.type === 'secret'
+                            "
+                          >
+                            <el-select
+                              v-model="source.name"
+                              filterable
+                              placeholder="选择对象"
+                            >
+                              <el-option
+                                v-for="option in source.type === 'secret'
+                                  ? secretNames
+                                  : configMapNames"
+                                :key="option"
+                                :label="option"
+                                :value="option"
+                              />
+                            </el-select>
+                            <el-switch
+                              v-model="source.optional"
+                              active-text="optional"
+                              inline-prompt
+                            />
+                          </template>
+                          <template
+                            v-else-if="source.type === 'serviceAccountToken'"
+                          >
+                            <el-input
+                              v-model="source.path"
+                              placeholder="挂载路径"
+                            />
+                            <el-input
+                              v-model="source.audience"
+                              placeholder="audience（选填）"
+                            />
+                            <el-input-number
+                              v-model="source.expirationSeconds"
+                              :min="0"
+                              placeholder="过期秒数"
+                            />
+                          </template>
+                          <template v-else>
+                            <el-input
+                              v-model="source.path"
+                              placeholder="挂载路径"
+                            />
+                            <el-input
+                              v-model="source.fieldPath"
+                              placeholder="字段路径，如 metadata.name"
+                            />
+                          </template>
+                          <el-button
+                            text
+                            @click="volume.projectedSources.splice(si, 1)"
+                          >
+                            删除
+                          </el-button>
+                        </div>
+                        <div
+                          v-if="
+                            source.type === 'configMap' ||
+                            source.type === 'secret'
+                          "
+                          class="wcf-vol__items"
+                        >
+                          <div
+                            v-for="(item, ii) in source.items"
+                            :key="ii"
+                            class="wcf-kv__row"
+                          >
+                            <el-input v-model="item.key" placeholder="key" />
+                            <el-input v-model="item.path" placeholder="path" />
+                            <el-input-number
+                              v-model="item.mode"
+                              :max="511"
+                              :min="0"
+                              placeholder="权限 420"
+                            />
+                            <el-button text @click="source.items.splice(ii, 1)">
+                              删除
+                            </el-button>
+                          </div>
+                          <el-button
+                            text
+                            @click="addProjectedSourceItem(source)"
+                          >
+                            添加条目
+                          </el-button>
+                        </div>
+                      </div>
+                      <el-button text @click="addProjectedSource(volume)">
+                        添加投影源
                       </el-button>
                     </div>
                   </div>
@@ -2461,10 +2619,24 @@ loadVolumeOptions();
                       />
                       <el-option label="Bidirectional" value="Bidirectional" />
                     </el-select>
-                    <el-input
-                      v-model="mount.subPath"
-                      placeholder="（选填）subPath"
-                    />
+                    <div class="wcf-mount__sub">
+                      <el-switch
+                        v-model="mount.useSubPathExpr"
+                        active-text="表达式"
+                        inactive-text="固定路径"
+                        inline-prompt
+                      />
+                      <el-input
+                        v-if="!mount.useSubPathExpr"
+                        v-model="mount.subPath"
+                        placeholder="（选填）subPath"
+                      />
+                      <el-input
+                        v-else
+                        v-model="mount.subPathExpr"
+                        placeholder="（选填）subPathExpr，$(VAR_NAME) 将被替换"
+                      />
+                    </div>
                     <el-button text @click="removeMount(container, mi)">
                       删除
                     </el-button>

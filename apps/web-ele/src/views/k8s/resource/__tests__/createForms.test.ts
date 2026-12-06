@@ -392,17 +392,18 @@ describe('数据卷与存储卷声明模板', () => {
     const state = workload('deployments');
     state.volumes = [
       {
-        configMapItems: [{ key: 'app.conf', value: '' }],
         configMapName: 'probe-config',
         configMapOptional: false,
         defaultMode: 420,
         hostPathPath: '',
         hostPathType: '',
+        items: [{ key: 'app.conf', mode: undefined, path: '' }],
         name: 'config',
         nfsPath: '',
         nfsReadOnly: false,
         nfsServer: '',
         pvcName: '',
+        projectedSources: [],
         secretName: '',
         secretOptional: false,
         type: 'configMap',
@@ -415,6 +416,8 @@ describe('数据卷与存储卷声明模板', () => {
         name: 'config',
         readOnly: true,
         subPath: '',
+        subPathExpr: '',
+        useSubPathExpr: false,
       },
     ];
     const obj = buildWorkloadObject(state, 'apps', 'v1');
@@ -450,6 +453,8 @@ describe('数据卷与存储卷声明模板', () => {
         name: 'data',
         readOnly: false,
         subPath: '',
+        subPathExpr: '',
+        useSubPathExpr: false,
       },
     ];
     const obj = buildWorkloadObject(state, 'apps', 'v1');
@@ -484,6 +489,8 @@ describe('数据卷与存储卷声明模板', () => {
         name: 'missing',
         readOnly: false,
         subPath: '',
+        subPathExpr: '',
+        useSubPathExpr: false,
       },
     ];
     expect(validateWorkload(state)).toContain('不存在的数据卷');
@@ -697,5 +704,153 @@ describe('环境变量导入（envFrom）', () => {
     if (!container) throw new Error('missing container');
     container.envFrom = [{ name: '', prefix: '', type: 'configMapRef' }];
     expect(validateWorkload(state)).toContain('导入项');
+  });
+});
+
+describe('数据卷 items mode、subPathExpr 与 projected', () => {
+  it('条目 mode 写入 items', () => {
+    const state = workload('deployments');
+    state.volumes = [
+      {
+        configMapName: 'probe-config',
+        configMapOptional: false,
+        defaultMode: 420,
+        hostPathPath: '',
+        hostPathType: '',
+        items: [
+          { key: 'app.conf', mode: 256, path: 'app.conf' },
+          { key: 'other.conf', mode: undefined, path: 'other' },
+        ],
+        name: 'config',
+        nfsPath: '',
+        nfsReadOnly: false,
+        nfsServer: '',
+        pvcName: '',
+        projectedSources: [],
+        secretName: '',
+        secretOptional: false,
+        type: 'configMap',
+      },
+    ];
+    const volume = buildWorkloadObject(state, 'apps', 'v1').spec.template.spec
+      .volumes[0];
+    expect(volume.configMap.items).toEqual([
+      { key: 'app.conf', mode: 256, path: 'app.conf' },
+      { key: 'other.conf', path: 'other' },
+    ]);
+  });
+
+  it('subPathExpr 与 subPath 互斥', () => {
+    const state = workload('deployments');
+    must(state.containers[0], 'containers[0]').volumeMounts = [
+      {
+        mountPath: '/data',
+        mountPropagation: '',
+        name: 'data',
+        readOnly: false,
+        subPath: 'ignored',
+        subPathExpr: '$(POD_NAME)',
+        useSubPathExpr: true,
+      },
+    ];
+    state.volumeClaimTemplates = [];
+    const mount = buildWorkloadObject(state, 'apps', 'v1').spec.template.spec
+      .containers[0].volumeMounts[0];
+    expect(mount).toEqual({
+      mountPath: '/data',
+      name: 'data',
+      subPathExpr: '$(POD_NAME)',
+    });
+  });
+
+  it('projected 卷写入投影源', () => {
+    const state = workload('deployments');
+    state.volumes = [
+      {
+        configMapName: '',
+        configMapOptional: false,
+        defaultMode: 420,
+        hostPathPath: '',
+        hostPathType: '',
+        items: [],
+        name: 'projected',
+        nfsPath: '',
+        nfsReadOnly: false,
+        nfsServer: '',
+        pvcName: '',
+        projectedSources: [
+          {
+            audience: '',
+            expirationSeconds: undefined,
+            fieldPath: '',
+            items: [],
+            name: 'probe-config',
+            optional: false,
+            path: '',
+            type: 'configMap',
+          },
+          {
+            audience: 'api',
+            expirationSeconds: 3600,
+            fieldPath: '',
+            items: [],
+            name: '',
+            optional: false,
+            path: 'token',
+            type: 'serviceAccountToken',
+          },
+        ],
+        secretName: '',
+        secretOptional: false,
+        type: 'projected',
+      },
+    ];
+    const volume = buildWorkloadObject(state, 'apps', 'v1').spec.template.spec
+      .volumes[0];
+    expect(volume.projected.sources).toEqual([
+      { configMap: { name: 'probe-config' } },
+      {
+        serviceAccountToken: {
+          audience: 'api',
+          expirationSeconds: 3600,
+          path: 'token',
+        },
+      },
+    ]);
+  });
+
+  it('投影源缺路径时报错', () => {
+    const state = workload('deployments');
+    state.volumes = [
+      {
+        configMapName: '',
+        configMapOptional: false,
+        defaultMode: 420,
+        hostPathPath: '',
+        hostPathType: '',
+        items: [],
+        name: 'projected',
+        nfsPath: '',
+        nfsReadOnly: false,
+        nfsServer: '',
+        pvcName: '',
+        projectedSources: [
+          {
+            audience: '',
+            expirationSeconds: undefined,
+            fieldPath: 'metadata.name',
+            items: [],
+            name: '',
+            optional: false,
+            path: '',
+            type: 'downwardAPI',
+          },
+        ],
+        secretName: '',
+        secretOptional: false,
+        type: 'projected',
+      },
+    ];
+    expect(validateWorkload(state)).toContain('挂载路径');
   });
 });
