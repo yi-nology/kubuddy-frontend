@@ -16,6 +16,13 @@ import { ElMessage, ElMessageBox } from '#/adapter/element-plus';
 import { deleteUserGroups, listUserGroups } from '#/api/core/auth';
 import AuthListPage from '#/components/AuthListPage.vue';
 
+import {
+  AUTH_PAGE_SIZE_DEFAULT,
+  buildAuthTimeRange,
+  clampAuthPage,
+  compactParams,
+  resolveAuthTotal,
+} from '../query';
 import { formatAuthTime } from '../time';
 
 defineOptions({ name: 'AuthGroups' });
@@ -28,6 +35,9 @@ const createRange = ref<any>([]);
 const rows = ref<any[]>([]);
 const total = ref(0);
 const loading = ref(false);
+/** 服务端分页：页码与每页条数由本页持有。 */
+const pageNum = ref(1);
+const pageSize = ref(AUTH_PAGE_SIZE_DEFAULT);
 
 const columns: AuthColumn[] = [
   { field: 'uid', title: '编号', width: 150 },
@@ -65,14 +75,30 @@ function toRow(g: KubuddyUserGroup) {
 async function load() {
   loading.value = true;
   try {
-    const res: any = await listUserGroups({
-      name: name.value || undefined,
-      pageNum: 1,
-      pageSize: 100,
-    });
+    // status / startTime / endTime 后端 listGroup 都认（biz/service/auth.go:2203+），
+    // 之前只发了 name ⇒ 页面上的「状态」与「创建时间」筛选是空转的。
+    const res: any = await listUserGroups(
+      compactParams({
+        name: name.value,
+        pageNum: pageNum.value,
+        pageSize: pageSize.value,
+        status: status.value,
+        ...buildAuthTimeRange(createRange.value),
+      }),
+    );
     const list = (res?.list ?? []) as KubuddyUserGroup[];
     rows.value = list.map((g) => toRow(g));
-    total.value = Number(res?.total ?? list.length);
+    total.value = resolveAuthTotal(
+      res?.total,
+      pageNum.value,
+      pageSize.value,
+      list.length,
+    );
+    const fixed = clampAuthPage(pageNum.value, pageSize.value, total.value);
+    if (fixed !== pageNum.value) {
+      pageNum.value = fixed;
+      await load();
+    }
   } catch {
     rows.value = [];
     total.value = 0;
@@ -81,10 +107,28 @@ async function load() {
   }
 }
 
+/** 「查询」：筛选条件变了 ⇒ 回第 1 页。 */
+function onQuery() {
+  pageNum.value = 1;
+  load();
+}
+
+function onPageChange(next: number) {
+  pageNum.value = Number(next) || 1;
+  load();
+}
+
+function onPageSizeChange(size: number) {
+  pageSize.value = Number(size) || AUTH_PAGE_SIZE_DEFAULT;
+  pageNum.value = 1;
+  load();
+}
+
 function onReset() {
   name.value = '';
   status.value = '';
   createRange.value = [];
+  pageNum.value = 1;
   load();
 }
 
@@ -131,12 +175,16 @@ onMounted(load);
     :data="rows"
     detail-title="组信息"
     :loading="loading"
+    :page-num="pageNum"
+    :page-size="pageSize"
     :total="total"
     @add="ElMessage.info('新增用户组表单待接入')"
     @batch-delete="onBatchDelete"
     @delete="onDelete"
     @edit="(row: any) => router.push(`/auth/groups/${row.uid}`)"
-    @refresh="load"
+    @page-change="onPageChange"
+    @page-size-change="onPageSizeChange"
+    @refresh="onQuery"
     @reset="onReset"
   >
     <template #filters>

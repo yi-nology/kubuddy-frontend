@@ -27,6 +27,13 @@ import { getLoginConfig } from '#/api/core/oidc';
 import AuthListPage from '#/components/AuthListPage.vue';
 import { OIDC_PREBIND_BUTTON } from '#/constants/oidc';
 
+import {
+  AUTH_PAGE_SIZE_DEFAULT,
+  buildAuthTimeRange,
+  clampAuthPage,
+  compactParams,
+  resolveAuthTotal,
+} from '../query';
 import { formatAuthTime } from '../time';
 import PrebindOidcUserDialog from './components/PrebindOidcUserDialog.vue';
 import UserFormDrawer from './components/UserFormDrawer.vue';
@@ -44,6 +51,9 @@ const createRange = ref<any>([]);
 const rows = ref<any[]>([]);
 const total = ref(0);
 const loading = ref(false);
+/** 服务端分页：页码与每页条数由本页持有（记录数 > 100 时客户端切片会出现空页）。 */
+const pageNum = ref(1);
+const pageSize = ref(AUTH_PAGE_SIZE_DEFAULT);
 
 /** 「+ 预创建 OIDC 用户」入口是否可用（OIDC 已启用才有意义）。 */
 const oidcEnabled = ref(false);
@@ -112,17 +122,31 @@ function toRow(u: KubuddyUser) {
 async function load() {
   loading.value = true;
   try {
-    const res: any = await listUsers({
-      name: username.value || undefined,
-      pageNum: 1,
-      pageSize: 100,
-      source: source.value || undefined,
-      status: status.value || undefined,
-      uid: uid.value || undefined,
-    });
+    const res: any = await listUsers(
+      compactParams({
+        name: username.value,
+        pageNum: pageNum.value,
+        pageSize: pageSize.value,
+        source: source.value,
+        status: status.value,
+        uid: uid.value,
+        ...buildAuthTimeRange(createRange.value),
+      }),
+    );
     const list = (res?.list ?? []) as KubuddyUser[];
     rows.value = list.map((u) => toRow(u));
-    total.value = Number(res?.total ?? list.length);
+    total.value = resolveAuthTotal(
+      res?.total,
+      pageNum.value,
+      pageSize.value,
+      list.length,
+    );
+    // 删掉最后一页的最后一行后当前页会越界 ⇒ 回到最后一页重取。
+    const fixed = clampAuthPage(pageNum.value, pageSize.value, total.value);
+    if (fixed !== pageNum.value) {
+      pageNum.value = fixed;
+      await load();
+    }
   } catch {
     rows.value = [];
     total.value = 0;
@@ -131,12 +155,30 @@ async function load() {
   }
 }
 
+/** 「查询」：筛选条件变了 ⇒ 回第 1 页。 */
+function onQuery() {
+  pageNum.value = 1;
+  load();
+}
+
+function onPageChange(next: number) {
+  pageNum.value = Number(next) || 1;
+  load();
+}
+
+function onPageSizeChange(size: number) {
+  pageSize.value = Number(size) || AUTH_PAGE_SIZE_DEFAULT;
+  pageNum.value = 1;
+  load();
+}
+
 function onReset() {
   source.value = 'dao';
   uid.value = '';
   username.value = '';
   status.value = '';
   createRange.value = [];
+  pageNum.value = 1;
   load();
 }
 
@@ -245,12 +287,16 @@ onMounted(async () => {
     :data="rows"
     detail-title="用户详情"
     :loading="loading"
+    :page-num="pageNum"
+    :page-size="pageSize"
     :total="total"
     @add="openCreate"
     @batch-delete="onBatchDelete"
     @delete="onDelete"
     @edit="openEdit"
-    @refresh="load"
+    @page-change="onPageChange"
+    @page-size-change="onPageSizeChange"
+    @refresh="onQuery"
     @reset="onReset"
   >
     <template #toolbar-extra>
@@ -287,6 +333,11 @@ onMounted(async () => {
         size="small"
       />
       <span class="fl">用户状态 :</span>
+      <!--
+        只保留后端认的枚举（authParseEnumParam 允许 enabled / disabled）。
+        「未登录」（userNeverLoggedInLabel）在原版是**渲染标签**（OIDC 占位行），
+        拿它当筛选值会被后端按非法枚举拒成 400 —— 之前的 not_login 选项就是这样。
+      -->
       <el-select
         v-model="status"
         class="w-180"
@@ -295,22 +346,10 @@ onMounted(async () => {
       >
         <el-option label="已启用" value="enabled" />
         <el-option label="已禁用" value="disabled" />
-        <el-option label="未登录" value="not_login" />
       </el-select>
     </template>
 
     <template #filters-extra>
-      <span class="fl">用户状态 :</span>
-      <el-select
-        v-model="status"
-        class="w-180"
-        placeholder="请选择用户状态"
-        size="small"
-      >
-        <el-option label="已启用" value="enabled" />
-        <el-option label="已禁用" value="disabled" />
-        <el-option label="未登录" value="not_login" />
-      </el-select>
       <span class="fl">创建时间 :</span>
       <el-date-picker
         v-model="createRange"

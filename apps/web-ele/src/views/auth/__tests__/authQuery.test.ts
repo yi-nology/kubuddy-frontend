@@ -1,0 +1,135 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import {
+  buildAuthTimeRange,
+  clampAuthPage,
+  compactParams,
+  resolveAuthTotal,
+  toAuthTimeParam,
+} from '../query';
+
+/**
+ * auth 三页的服务端分页 / 筛选口径（2026-12-08）。
+ *
+ * 修掉的两个真实缺陷：
+ *   1. 分页是「一次拉 100 条再客户端切片」——记录数 > 100 时第 6 页之后是空页
+ *      （页数却由服务端 total 算出来）。原版是服务端分页。
+ *   2. 「创建时间」「用户组状态」「角色作用域类型」三个筛选只改了页面状态，
+ *      没进请求参数 ⇒ 用户填了筛选仍拿到未筛选的列表。
+ */
+
+function src(rel: string): string {
+  let dir = process.cwd();
+  for (let i = 0; i < 6; i++) {
+    const hit = join(dir, rel);
+    if (existsSync(hit)) return readFileSync(hit, 'utf8');
+    const parent = resolve(dir, '..');
+    if (parent === dir) break;
+    dir = parent;
+  }
+  throw new Error(`找不到 ${rel}`);
+}
+
+describe('auth 查询参数', () => {
+  it('时间参数用后端 authDateLayout 可解析的 ISO（毫秒 + Z）', () => {
+    expect(toAuthTimeParam(new Date('2026-12-07T16:14:20.319+08:00'))).toBe(
+      '2026-12-07T08:14:20.319Z',
+    );
+    expect(toAuthTimeParam('2026-12-07T16:14:20.319+08:00')).toBe(
+      '2026-12-07T08:14:20.319Z',
+    );
+    expect(toAuthTimeParam('')).toBeUndefined();
+    expect(toAuthTimeParam(null)).toBeUndefined();
+    expect(toAuthTimeParam(undefined)).toBeUndefined();
+    // 非法日期绝不能变成 "Invalid Date" 发出去（后端会 400）
+    expect(toAuthTimeParam('not-a-date')).toBeUndefined();
+  });
+
+  it('创建时间范围只发填了的那一端', () => {
+    const start = new Date('2026-12-01T00:00:00.000+08:00');
+    const end = new Date('2026-12-07T23:59:59.000+08:00');
+    expect(buildAuthTimeRange([start, end])).toEqual({
+      endTime: '2026-12-07T15:59:59.000Z',
+      startTime: '2026-11-30T16:00:00.000Z',
+    });
+    expect(buildAuthTimeRange([])).toEqual({});
+    expect(buildAuthTimeRange(undefined)).toEqual({});
+    expect(buildAuthTimeRange([null, end])).toEqual({
+      endTime: '2026-12-07T15:59:59.000Z',
+    });
+  });
+
+  it('空参数不发（后端按「参数是否存在」判分支）', () => {
+    expect(
+      compactParams({ name: '', pageNum: 1, pageSize: 20, status: undefined }),
+    ).toEqual({ pageNum: 1, pageSize: 20 });
+    expect(compactParams({ name: 'admin', uid: null })).toEqual({
+      name: 'admin',
+    });
+  });
+
+  it('页码越界收敛到最后一页', () => {
+    expect(clampAuthPage(6, 20, 100)).toBe(5);
+    expect(clampAuthPage(9, 20, 41)).toBe(3);
+    expect(clampAuthPage(3, 20, 41)).toBe(3);
+    expect(clampAuthPage(1, 20, 0)).toBe(1);
+    expect(clampAuthPage(0, 20, 41)).toBe(1);
+  });
+
+  it('服务端没给 total 时按「起始偏移 + 本页行数」兜底', () => {
+    expect(resolveAuthTotal(198, 1, 20, 20)).toBe(198);
+    expect(resolveAuthTotal(0, 1, 20, 0)).toBe(0);
+    expect(resolveAuthTotal(undefined, 3, 20, 1)).toBe(41);
+    expect(resolveAuthTotal(null, 1, 20, 7)).toBe(7);
+  });
+});
+
+describe('三个列表页的接线', () => {
+  const pages = [
+    ['apps/web-ele/src/views/auth/users/index.vue', 'pageNum: pageNum.value'],
+    ['apps/web-ele/src/views/auth/groups/index.vue', 'pageNum: pageNum.value'],
+    ['apps/web-ele/src/views/auth/roles/index.vue', 'pageNum: pageNum.value'],
+  ] as const;
+
+  it('都走服务端分页（不再写死 pageNum:1 / pageSize:100）', () => {
+    for (const [file] of pages) {
+      const code = src(file);
+      expect(code).toContain('pageSize: pageSize.value');
+      expect(code).not.toContain('pageNum: 1');
+      expect(code).not.toContain('pageSize: 100');
+      expect(code).toContain('clampAuthPage(pageNum.value');
+    }
+  });
+
+  it('创建时间范围都进了请求参数', () => {
+    for (const [file] of pages) {
+      expect(src(file)).toContain('...buildAuthTimeRange(createRange.value)');
+    }
+  });
+
+  it('用户组状态 / 角色作用域类型不再空转', () => {
+    expect(src('apps/web-ele/src/views/auth/groups/index.vue')).toContain(
+      'status: status.value',
+    );
+    expect(src('apps/web-ele/src/views/auth/roles/index.vue')).toContain(
+      'scopeType: scopeType.value',
+    );
+  });
+
+  it('用户状态筛选只给后端认的枚举（not_login 会被 400）', () => {
+    const users = src('apps/web-ele/src/views/auth/users/index.vue');
+    expect(users).not.toContain('value="not_login"');
+    expect(users).toContain('value="enabled"');
+    expect(users).toContain('value="disabled"');
+  });
+
+  it('共用壳不再做客户端切片', () => {
+    const listPage = src('apps/web-ele/src/components/AuthListPage.vue');
+    expect(listPage).not.toContain('pagedRows');
+    expect(listPage).not.toContain('.slice(start');
+    expect(listPage).toContain("emit('pageChange'");
+  });
+});

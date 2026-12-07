@@ -20,6 +20,13 @@ import { ElMessage, ElMessageBox } from '#/adapter/element-plus';
 import { deleteRoles, listRoles } from '#/api/core/auth';
 import AuthListPage from '#/components/AuthListPage.vue';
 
+import {
+  AUTH_PAGE_SIZE_DEFAULT,
+  buildAuthTimeRange,
+  clampAuthPage,
+  compactParams,
+  resolveAuthTotal,
+} from '../query';
 import { formatAuthTime } from '../time';
 
 defineOptions({ name: 'AuthRoles' });
@@ -32,6 +39,9 @@ const createRange = ref<any>([]);
 const rows = ref<any[]>([]);
 const total = ref(0);
 const loading = ref(false);
+/** 服务端分页：页码与每页条数由本页持有。 */
+const pageNum = ref(1);
+const pageSize = ref(AUTH_PAGE_SIZE_DEFAULT);
 
 const columns: AuthColumn[] = [
   { field: 'uid', title: '编号', width: 150 },
@@ -79,14 +89,30 @@ function toRow(r: KubuddyRole) {
 async function load() {
   loading.value = true;
   try {
-    const res: any = await listRoles({
-      name: name.value || undefined,
-      pageNum: 1,
-      pageSize: 100,
-    });
+    // scopeType / startTime / endTime 后端 listRole 都认（biz/service/auth.go:2511+），
+    // 之前只发了 name ⇒ 页面上的「作用域类型」与「创建时间」筛选是空转的。
+    const res: any = await listRoles(
+      compactParams({
+        name: name.value,
+        pageNum: pageNum.value,
+        pageSize: pageSize.value,
+        scopeType: scopeType.value,
+        ...buildAuthTimeRange(createRange.value),
+      }),
+    );
     const list = (res?.list ?? []) as KubuddyRole[];
     rows.value = list.map((r) => toRow(r));
-    total.value = Number(res?.total ?? list.length);
+    total.value = resolveAuthTotal(
+      res?.total,
+      pageNum.value,
+      pageSize.value,
+      list.length,
+    );
+    const fixed = clampAuthPage(pageNum.value, pageSize.value, total.value);
+    if (fixed !== pageNum.value) {
+      pageNum.value = fixed;
+      await load();
+    }
   } catch {
     rows.value = [];
     total.value = 0;
@@ -95,10 +121,28 @@ async function load() {
   }
 }
 
+/** 「查询」：筛选条件变了 ⇒ 回第 1 页。 */
+function onQuery() {
+  pageNum.value = 1;
+  load();
+}
+
+function onPageChange(next: number) {
+  pageNum.value = Number(next) || 1;
+  load();
+}
+
+function onPageSizeChange(size: number) {
+  pageSize.value = Number(size) || AUTH_PAGE_SIZE_DEFAULT;
+  pageNum.value = 1;
+  load();
+}
+
 function onReset() {
   name.value = '';
   scopeType.value = '';
   createRange.value = [];
+  pageNum.value = 1;
   load();
 }
 
@@ -145,12 +189,16 @@ onMounted(load);
     :data="rows"
     detail-title="概览"
     :loading="loading"
+    :page-num="pageNum"
+    :page-size="pageSize"
     :total="total"
     @add="ElMessage.info('新增角色表单待接入')"
     @batch-delete="onBatchDelete"
     @delete="onDelete"
     @edit="(row: any) => router.push(`/auth/roles/${row.uid}`)"
-    @refresh="load"
+    @page-change="onPageChange"
+    @page-size-change="onPageSizeChange"
+    @refresh="onQuery"
     @reset="onReset"
   >
     <template #filters>

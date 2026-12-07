@@ -16,6 +16,7 @@ import type { AuthColumn } from './auth-column';
 import { computed, onMounted, ref, watch } from 'vue';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
+import { AUTH_PAGE_SIZE_DEFAULT, AUTH_PAGE_SIZES } from '#/views/auth/query';
 
 const props = defineProps<{
   /** 「新增」按钮文案。 */
@@ -29,6 +30,10 @@ const props = defineProps<{
   /** 详情面板标题（不传则不渲染详情面板）。 */
   detailTitle?: string;
   loading?: boolean;
+  /** 当前页（服务端分页，由页面持有）。 */
+  pageNum?: number;
+  /** 每页条数（服务端分页，由页面持有）。 */
+  pageSize?: number;
   /** 记录总数。 */
   total?: number;
 }>();
@@ -38,6 +43,8 @@ const emit = defineEmits([
   'batchDelete',
   'delete',
   'edit',
+  'pageChange',
+  'pageSizeChange',
   'refresh',
   'reset',
   'select',
@@ -77,36 +84,16 @@ function gridColumns() {
 }
 
 /**
- * 分页 —— 对齐原版的 `el-pagination`。
+ * 分页 —— 对齐原版的 `el-pagination`，但**页码与取数由页面持有**。
  *
  * 取证（原版活体 :30895，/auth/roles）：分页器是 `div.card.table-main > div.el-pagination.is-background`，
  * 文案形如「共 6 条 20条/页 1 前往 页」；vxe 自带分页器的 DOM 与文案都对不上
  * （复刻此前显示的是「共 6 条记录 1」）⇒ 关掉 vxe 分页器，模板里自渲染 el-pagination。
  *
- * 数据是一次性拉全的（pageSize=100），切页在客户端切片 —— 与原版「服务端分页」的效果
- * 在总量 ≤ 单页时一致；总量更大时页数由 total 决定（total 来自服务端）。
+ * ⚠️ 这里是**服务端分页**：本组件只渲染服务端返回的这一页，翻页只发事件、由页面
+ * 重新取数。此前是「一次拉 pageSize=100 再客户端切片」——记录数 > 100 时第 6 页
+ * 之后全是空页（页数却按服务端 total 算出来）。
  */
-const pageNum = ref(1);
-const pageSize = ref(20);
-/** 分页档位（与原版 el-pagination 的下拉一致）。 */
-const AUTH_PAGE_SIZES = [10, 20, 50, 100];
-
-/** 当前页的行。 */
-const pagedRows = computed(() => {
-  const list = props.data ?? [];
-  const start = (pageNum.value - 1) * pageSize.value;
-  return list.slice(start, start + pageSize.value);
-});
-
-function onPageChange(next: number) {
-  pageNum.value = Number(next) || 1;
-}
-
-function onPageSizeChange(size: number) {
-  pageSize.value = Number(size) || 20;
-  pageNum.value = 1;
-}
-
 const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
   gridOptions: {
     columns: gridColumns(),
@@ -120,22 +107,13 @@ const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
   },
 });
 
+// 表格只承载「服务端返回的这一页」；页码越界由页面用 clampAuthPage 收敛。
 watch(
-  pagedRows,
+  () => props.data,
   (rows) => {
     gridApi.setGridOptions({ data: rows ?? [] });
   },
   { immediate: true },
-);
-
-// 数据变少时把页码收回有效范围（删完最后一页的最后一行）。
-watch(
-  () => props.data,
-  (rows) => {
-    const list = rows ?? [];
-    const maxPage = Math.max(1, Math.ceil(list.length / pageSize.value));
-    if (pageNum.value > maxPage) pageNum.value = maxPage;
-  },
 );
 
 watch(visibleColumns, () => {
@@ -208,14 +186,14 @@ function onBatchDelete() {
         <!-- 分页器：原版是表格下方的 el-pagination，文案「共 N 条 N条/页 … 前往 页」 -->
         <div class="table-pager">
           <el-pagination
-            :current-page="pageNum"
-            :page-size="pageSize"
-            :page-sizes="AUTH_PAGE_SIZES"
+            :current-page="pageNum ?? 1"
+            :page-size="pageSize ?? AUTH_PAGE_SIZE_DEFAULT"
+            :page-sizes="[...AUTH_PAGE_SIZES]"
             :total="total ?? 0"
             background
             layout="total, sizes, prev, pager, next, jumper"
-            @current-change="onPageChange"
-            @size-change="onPageSizeChange"
+            @current-change="(next: number) => emit('pageChange', next)"
+            @size-change="(size: number) => emit('pageSizeChange', size)"
           />
         </div>
       </div>
