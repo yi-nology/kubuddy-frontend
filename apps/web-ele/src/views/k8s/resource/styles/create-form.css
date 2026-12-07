@@ -331,12 +331,15 @@
   margin-top: 7px;
 }
 
-.wcf-row--sec .wcf-desc {
+.wcf-row--sec .wcf-desc:not(.wcf-desc--pill) {
   display: block;
   height: 28px;
   padding: 0 10px;
   line-height: 28px;
   color: rgb(107 114 128);
+}
+
+.wcf-row--sec .wcf-desc {
   cursor: pointer;
   user-select: none;
 }
