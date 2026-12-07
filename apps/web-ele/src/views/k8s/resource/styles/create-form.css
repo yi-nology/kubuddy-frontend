@@ -272,7 +272,7 @@
 }
 
 .wcf-kv {
-  padding-right: 20px;
+  padding-right: 33px;
   margin: 0;
 }
 
@@ -311,7 +311,7 @@
 
 /* Service 的卡片在原版整块内缩（247/179，内容 268/200）。 */
 .wcf-card--inset {
-  margin: 15px 0 0 15px;
+  margin: 15px 16px 0;
 }
 
 /* 原版空键值区：按钮距顶 4px、距底 18px（整块 46px，外层不再叠 margin）。 */
@@ -491,7 +491,7 @@
 .wcf-cm-item--kv .wcf-kv {
   box-sizing: border-box;
   height: 48px;
-  padding: 4px 20px 20px 0;
+  padding: 4px 33px 20px 0;
 }
 
 /* StatefulSet 分区里的两行式内嵌表单（原版 更新分区 行：label 192 + 控件 + 说明）。 */
