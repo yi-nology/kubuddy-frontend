@@ -937,10 +937,7 @@ loadVolumeOptions();
                 >
                   <span>版本更新时，替换已有容器组的策略</span>
                 </div>
-                <div
-                  v-if="strategyOn && secIsOpen('更新策略')"
-                  class="wcf-row__body"
-                >
+                <div v-if="secIsOpen('更新策略')" class="wcf-row__body">
                   <el-radio-group v-model="strategyType">
                     <el-radio value="RollingUpdate">滚动更新</el-radio>
                     <el-radio value="Recreate">重新创建</el-radio>
@@ -976,10 +973,7 @@ loadVolumeOptions();
                     >保留历史 ReplicaSets 的数量，可用于回滚，默认为 10。</span
                   >
                 </div>
-                <div
-                  v-if="revisionHistoryOn && secIsOpen('历史版本数')"
-                  class="wcf-row__body"
-                >
+                <div v-if="secIsOpen('历史版本数')" class="wcf-row__body">
                   <el-input-number v-model="revisionHistoryLimit" :min="0" />
                 </div>
                 <div v-else class="wcf-row__empty"></div>
@@ -1003,10 +997,7 @@ loadVolumeOptions();
                     0。</span
                   >
                 </div>
-                <div
-                  v-if="minReadyOn && secIsOpen('最小就绪时间')"
-                  class="wcf-row__body"
-                >
+                <div v-if="secIsOpen('最小就绪时间')" class="wcf-row__body">
                   <el-input-number v-model="minReadySeconds" :min="0" />
                   <span class="wcf-suffix">秒</span>
                 </div>
@@ -1031,10 +1022,7 @@ loadVolumeOptions();
                     600。</span
                   >
                 </div>
-                <div
-                  v-if="deadlineOn && secIsOpen('截止时间')"
-                  class="wcf-row__body"
-                >
+                <div v-if="secIsOpen('截止时间')" class="wcf-row__body">
                   <el-input-number v-model="progressDeadlineSeconds" :min="1" />
                   <span class="wcf-suffix">秒</span>
                 </div>
@@ -1059,7 +1047,7 @@ loadVolumeOptions();
                     常用于「先改配置、确认无误后再放量」的场景。</span
                   >
                 </div>
-                <div v-if="paused && secIsOpen('暂停')" class="wcf-row__body">
+                <div v-if="secIsOpen('暂停')" class="wcf-row__body">
                   <el-switch v-model="paused" />
                 </div>
                 <div v-else class="wcf-row__empty"></div>
