@@ -174,7 +174,7 @@ async function submit() {
       </div>
     </div>
 
-    <el-tabs v-model="tab" class="wcf-tabs">
+    <el-tabs v-model="tab" class="wcf-tabs" type="card">
       <el-tab-pane label="基本信息" name="metadata">
         <div class="wcf-card">
           <div class="wcf-row">

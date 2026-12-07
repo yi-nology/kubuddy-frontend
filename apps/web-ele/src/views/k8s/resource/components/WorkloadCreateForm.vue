@@ -717,7 +717,7 @@ loadVolumeOptions();
       </div>
     </div>
 
-    <el-tabs v-model="topTab" class="wcf-tabs">
+    <el-tabs v-model="topTab" class="wcf-tabs" type="card">
       <!-- ============ 基本信息 ============ -->
       <el-tab-pane label="基本信息" name="metadata">
         <div class="wcf-card">
@@ -1531,7 +1531,7 @@ loadVolumeOptions();
               添加工作容器
             </el-button>
           </div>
-          <el-tabs v-model="innerTab" class="wcf-tabs-inner">
+          <el-tabs v-model="innerTab" class="wcf-tabs-inner" type="card">
             <el-tab-pane label="基本信息" name="basic">
               <div class="wcf-row">
                 <div class="wcf-row__label">
@@ -1612,9 +1612,9 @@ loadVolumeOptions();
               </div>
               <div v-else class="wcf-container">
                 <div class="wcf-container__head">
-                  <span class="wcf-mono">{{
-                    activeContainer.name || '（未命名）'
-                  }}</span>
+                  <span v-if="activeContainer.name" class="wcf-mono">
+                    {{ activeContainer.name }}
+                  </span>
                   <el-tag>
                     {{
                       activeContainer.kind === 'init'

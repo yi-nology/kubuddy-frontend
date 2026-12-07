@@ -5,20 +5,23 @@
 
 /* 几何与配色均取自原版实测值（见文件头注释）。 */
 .wcf {
-  padding: 0 0 24px;
+  padding: 0 0 24px 7px;
 }
 
 .wcf-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 20px;
+  padding: 0 20px;
+  margin-top: -8px;
 }
 
 .wcf-head__title {
+  margin-left: 8px;
   font-size: 20px;
   font-weight: 600;
-  color: rgb(31 35 41);
+  line-height: 25px;
+  color: rgb(57 90 143);
 }
 
 .wcf-head__right {
@@ -29,7 +32,8 @@
 
 .wcf-link {
   font-size: 14px;
-  color: rgb(57 90 143);
+  font-weight: 500;
+  color: rgb(144 147 153);
   text-decoration: none;
 }
 
@@ -38,10 +42,14 @@
 }
 
 .wcf-btn-l {
+  width: 80px;
   border-radius: 8px 0 0 8px;
 }
 
 .wcf-btn-r {
+  width: 80px;
+  background: rgb(57 90 143);
+  border-color: rgb(57 90 143);
   border-radius: 0 8px 8px 0;
 }
 
@@ -64,6 +72,13 @@
   color: rgb(57 90 143);
 }
 
+.wcf-tabs.el-tabs--card > .el-tabs__header .el-tabs__item,
+.wcf-tabs-inner.el-tabs--card > .el-tabs__header .el-tabs__item {
+  height: 40px;
+  line-height: 40px;
+  background: #fff;
+}
+
 .wcf-tabs-inner .el-tabs__item {
   height: 34px;
   padding: 0 16px;
@@ -78,7 +93,7 @@
 
 .wcf-row {
   display: flex;
-  margin-bottom: 12px;
+  margin-bottom: 22px;
 }
 
 .wcf-row__label {
@@ -98,14 +113,15 @@
 }
 
 .wcf-desc {
-  display: flex;
-  align-items: center;
-  height: 28px;
-  padding: 0 10px;
+  display: inline-block;
+  width: auto;
+  height: auto;
+  padding: 0;
   font-size: 13px;
-  font-weight: 700;
-  color: #fff;
-  background: rgb(57 90 143);
+  font-weight: 400;
+  line-height: 15px;
+  color: rgb(140 146 158);
+  background: transparent;
 }
 
 .wcf-row__body {
@@ -161,7 +177,11 @@
 }
 
 .wcf-add {
-  border: 1px dashed rgb(220 223 230);
+  width: auto;
+  padding: 0 4px;
+  font-size: 12px;
+  color: rgb(75 85 99);
+  border: none;
 }
 
 .wcf-sub {
