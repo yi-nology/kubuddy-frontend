@@ -315,6 +315,30 @@
   margin-left: 0;
 }
 
+/* 原版把 108×32 的「新增条目」居中放进 Element 的 22×22 new-tab 槽位里
+   （槽位 291,194，按钮向两侧溢出 43px ⇒ 248,189）。 */
+.wcf-tabbar {
+  display: flex;
+  align-items: center;
+  height: 22px;
+  margin: 10px 0 0 39px;
+}
+
+.wcf-tabbar__add {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+}
+
+.wcf-tabbar__add .wcf-add--sm {
+  flex: none;
+  width: 108px;
+  margin-left: 0;
+}
+
 /* Service 的卡片在原版整块内缩（247/179，内容 268/200）。 */
 .wcf-card--inset {
   margin: 15px 16px 0;

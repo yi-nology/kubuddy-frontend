@@ -251,13 +251,13 @@ async function submit() {
 
       <el-tab-pane label="标签页模式" name="tabs">
         <div class="wcf-card">
-          <el-button
-            class="wcf-add wcf-add--sm wcf-add--flush"
-            text
-            @click="addEntry"
-          >
-            新增条目
-          </el-button>
+          <div class="wcf-tabbar">
+            <span class="wcf-tabbar__add">
+              <el-button class="wcf-add--sm" text @click="addEntry">
+                新增条目
+              </el-button>
+            </span>
+          </div>
           <el-tabs v-if="tabEntries.length > 0" v-model="activeKey" type="card">
             <el-tab-pane
               v-for="entry in tabEntries"
