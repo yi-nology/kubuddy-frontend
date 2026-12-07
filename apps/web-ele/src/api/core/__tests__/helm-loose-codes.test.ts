@@ -2,6 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { KubuddyApiError } from '#/api/request';
 
+import {
+  getChartInfo,
+  getChartReadme,
+  getChartValues,
+  listChartVersions,
+} from '../helm';
+
 /**
  * 回归：Chart 详情四个接口必须容忍 `code:0` 的成功信封。
  *
@@ -13,7 +20,8 @@ import { KubuddyApiError } from '#/api/request';
 const getMock = vi.fn();
 
 vi.mock('#/api/request', async () => {
-  const actual = await vi.importActual<typeof import('#/api/request')>('#/api/request');
+  const actual =
+    await vi.importActual<typeof import('#/api/request')>('#/api/request');
   return {
     ...actual,
     requestClient: {
@@ -22,14 +30,7 @@ vi.mock('#/api/request', async () => {
   };
 });
 
-import {
-  getChartInfo,
-  getChartReadme,
-  getChartValues,
-  listChartVersions,
-} from '../helm';
-
-describe('Chart 详情接口容忍 code:0', () => {
+describe('chart 详情接口容忍 code:0', () => {
   beforeEach(() => {
     getMock.mockReset();
   });
@@ -45,13 +46,23 @@ describe('Chart 详情接口容忍 code:0', () => {
   });
 
   it('readme / values / versions 同样容忍 code:0', async () => {
-    getMock.mockRejectedValueOnce(new KubuddyApiError(0, '请求失败', '# kbtest'));
-    await expect(getChartReadme('kb-internal', 'kbtest')).resolves.toBe('# kbtest');
+    getMock.mockRejectedValueOnce(
+      new KubuddyApiError(0, '请求失败', '# kbtest'),
+    );
+    await expect(getChartReadme('kb-internal', 'kbtest')).resolves.toBe(
+      '# kbtest',
+    );
 
-    getMock.mockRejectedValueOnce(new KubuddyApiError(0, '请求失败', 'replicaCount: 1'));
-    await expect(getChartValues('kb-internal', 'kbtest')).resolves.toBe('replicaCount: 1');
+    getMock.mockRejectedValueOnce(
+      new KubuddyApiError(0, '请求失败', 'replicaCount: 1'),
+    );
+    await expect(getChartValues('kb-internal', 'kbtest')).resolves.toBe(
+      'replicaCount: 1',
+    );
 
-    getMock.mockRejectedValueOnce(new KubuddyApiError(0, '请求失败', [{ version: '0.1.0' }]));
+    getMock.mockRejectedValueOnce(
+      new KubuddyApiError(0, '请求失败', [{ version: '0.1.0' }]),
+    );
     await expect(listChartVersions('kb-internal', 'kbtest')).resolves.toEqual([
       { version: '0.1.0' },
     ]);
