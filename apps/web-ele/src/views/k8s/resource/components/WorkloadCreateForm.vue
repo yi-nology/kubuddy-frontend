@@ -1099,6 +1099,10 @@ loadVolumeOptions();
                       :value="s"
                     />
                   </el-select>
+                  <div class="wcf-line-hint">
+                    治理此有状态副本集的服务名称。该服务必须是无头服务（clusterIP
+                    为 None），用于为每个容器组提供稳定域名。创建后不可修改。
+                  </div>
                 </div>
               </div>
             </div>
@@ -1187,18 +1191,26 @@ loadVolumeOptions();
                   >
                 </div>
                 <div v-if="secIsOpen('更新策略')" class="wcf-row__body">
-                  <el-radio-group v-model="updateType">
-                    <el-radio value="RollingUpdate">滚动更新</el-radio>
-                    <el-radio value="OnDelete">删除更新</el-radio>
-                  </el-radio-group>
-                  <div v-if="updateType === 'RollingUpdate'" class="wcf-kv">
-                    <div class="wcf-kv__row">
-                      <span class="wcf-sub">更新分区</span>
-                      <el-input-number v-model="partition" :min="0" />
-                      <span class="wcf-suffix">
-                        仅序号大于或等于该值的容器组会被更新。
-                      </span>
-                    </div>
+                  <div class="wcf-sts-row">
+                    <span class="wcf-sub wcf-sub--192">策略类型</span>
+                    <el-radio-group v-model="updateType">
+                      <el-radio value="RollingUpdate">滚动更新</el-radio>
+                      <el-radio value="OnDelete">删除更新</el-radio>
+                    </el-radio-group>
+                  </div>
+                  <div
+                    v-if="updateType === 'RollingUpdate'"
+                    class="wcf-sts-row"
+                  >
+                    <span class="wcf-sub wcf-sub--192">更新分区</span>
+                    <el-input-number
+                      v-model="partition"
+                      :min="0"
+                      style="width: 108px"
+                    />
+                    <span class="wcf-line-hint wcf-line-hint--inline">
+                      仅序号大于或等于该值的容器组会被更新。
+                    </span>
                   </div>
                 </div>
               </div>

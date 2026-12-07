@@ -390,6 +390,34 @@
   content: none;
 }
 
+/* StatefulSet 分区里的两行式内嵌表单（原版 更新分区 行：label 192 + 控件 + 说明）。 */
+.wcf-sts-row {
+  display: flex;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.wcf-sts-row:last-child {
+  margin-bottom: 0;
+}
+
+.wcf-sub--192 {
+  flex: none;
+  width: 192px;
+}
+
+.wcf-line-hint {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 18px;
+  color: rgb(107 114 128);
+}
+
+.wcf-line-hint--inline {
+  margin-top: 0;
+  margin-left: 10px;
+}
+
 /* 容器组模板：左列（按钮组 + 容器列表）+ 右侧编辑器卡片，取自原版实测。 */
 .wcf-tmpl {
   display: flex;
