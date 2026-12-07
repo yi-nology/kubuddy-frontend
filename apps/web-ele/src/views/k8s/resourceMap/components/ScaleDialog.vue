@@ -58,13 +58,22 @@ const target = computed(() => {
 /** 校验错误文案（null = 合法）。 */
 const invalid = computed(() => validateReplicas(replicas.value));
 
-/** 打开时把输入框填成当前副本数（对齐原版 open 钩子）。 */
+/**
+ * 打开时把输入框填成当前副本数（对齐原版 open 钩子）。
+ *
+ * ⚠️ 必须 immediate：父组件用 `v-if="scaleTarget"` + `v-model="scaleVisible"`
+ * 挂载本组件，而 `scaleVisible` 的 getter 就是 `scaleTarget !== null` ——
+ * 点「伸缩」时两个条件在**同一个 tick** 变真，组件挂载时 `modelValue` 已经是
+ * `true`，watch 若不 immediate 就**永远不会**在首次打开时触发 ⇒ 输入框停在
+ * `ref(1)` 的默认值。用户对一个 10 副本的对象只点「确认」就会被缩到 1。
+ */
 watch(
   () => props.modelValue,
   (open) => {
     if (!open) return;
     replicas.value = currentReplicas(props.node?.kubeObject);
   },
+  { immediate: true },
 );
 
 /** 拼对象路径（apps/v1 ⇒ /apis/apps/v1；v1 ⇒ /api/v1）。 */
