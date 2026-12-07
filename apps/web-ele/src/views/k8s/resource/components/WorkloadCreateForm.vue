@@ -1208,6 +1208,7 @@ loadVolumeOptions();
                       :min="0"
                       style="width: 108px"
                     />
+                    <span class="wcf-suffix">秒</span>
                     <span class="wcf-line-hint wcf-line-hint--inline">
                       仅序号大于或等于该值的容器组会被更新。
                     </span>
