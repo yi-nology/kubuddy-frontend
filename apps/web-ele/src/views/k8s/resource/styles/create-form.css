@@ -165,6 +165,13 @@
  * 展开中的分区在原版是蓝底说明条（.commandDescription.active.primary 实测）：
  * 28px 高、左右 10px、白字 13px/700，条首有一个 13px 的折叠箭头。
  */
+.wcf-desc span {
+  display: inline-block;
+  height: 15px;
+  font-size: 13px;
+  line-height: 15px;
+}
+
 .wcf-desc--pill,
 .wcf-cinfo .wcf-row:has(.wcf-row__body) .wcf-desc {
   display: block;
@@ -244,6 +251,11 @@
   flex: 1;
   min-width: 0;
   padding-right: 20px;
+}
+
+/* 原版单选按钮占满 32px 行高（实测 421/453 两行相距 32px）。 */
+.wcf-form-item__content .el-radio {
+  height: 32px;
 }
 
 .wcf-mono {
