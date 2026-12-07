@@ -177,95 +177,59 @@ async function submit() {
     <el-tabs v-model="tab" class="wcf-tabs" type="card">
       <el-tab-pane label="基本信息" name="metadata">
         <div class="wcf-card">
-          <div class="wcf-row">
-            <div class="wcf-row__label">
-              <el-checkbox :model-value="true" disabled>
-                <span class="wcf-row__title">名称</span>
-              </el-checkbox>
+          <div class="wcf-cm-item">
+            <div class="wcf-cm-item__label is-required">名称空间</div>
+            <div class="wcf-cm-item__content">
+              <span class="wcf-mono">{{ info.namespace || '（集群级）' }}</span>
             </div>
-            <div class="wcf-row__content">
-              <div class="wcf-desc"><span>名称空间内不能重名</span></div>
-              <div class="wcf-row__body">
-                <div class="wcf-form-item">
-                  <div class="wcf-form-item__label is-required">名称空间</div>
-                  <div class="wcf-form-item__content">
-                    <span class="wcf-mono">{{
-                      info.namespace || '（集群级）'
-                    }}</span>
-                  </div>
+          </div>
+          <div class="wcf-cm-item">
+            <div class="wcf-cm-item__label is-required">名称</div>
+            <div class="wcf-cm-item__content">
+              <el-input
+                v-model="name"
+                class="wcf-mono-input"
+                placeholder="配置字典名称"
+              />
+            </div>
+          </div>
+
+          <div class="wcf-cm-item wcf-cm-item--kv">
+            <div class="wcf-cm-item__label">注解</div>
+            <div class="wcf-cm-item__content">
+              <div class="wcf-kv">
+                <div
+                  v-for="(row, i) in annotationRows"
+                  :key="i"
+                  class="wcf-kv__row"
+                >
+                  <el-input v-model="row.key" />
+                  <el-input v-model="row.value" />
+                  <el-button text @click="dropRow(annotationRows, i)">
+                    删除
+                  </el-button>
                 </div>
-                <div class="wcf-form-item">
-                  <div class="wcf-form-item__label is-required">名称</div>
-                  <div class="wcf-form-item__content">
-                    <el-input
-                      v-model="name"
-                      class="wcf-mono-input"
-                      placeholder="配置字典名称"
-                    />
-                  </div>
-                </div>
+                <el-button class="wcf-add" text @click="addRow(annotationRows)">
+                  新增
+                </el-button>
               </div>
             </div>
           </div>
 
-          <div class="wcf-row">
-            <div class="wcf-row__label">
-              <el-checkbox :model-value="true" disabled>
-                <span class="wcf-row__title">注解</span>
-              </el-checkbox>
-            </div>
-            <div class="wcf-row__content">
-              <div class="wcf-desc"><span>注解</span></div>
-              <div class="wcf-row__body">
-                <div class="wcf-kv">
-                  <div
-                    v-for="(row, i) in annotationRows"
-                    :key="i"
-                    class="wcf-kv__row"
-                  >
-                    <el-input v-model="row.key" />
-                    <el-input v-model="row.value" />
-                    <el-button text @click="dropRow(annotationRows, i)">
-                      删除
-                    </el-button>
-                  </div>
-                  <el-button
-                    class="wcf-add"
-                    text
-                    @click="addRow(annotationRows)"
-                  >
-                    新增
+          <div class="wcf-cm-item wcf-cm-item--kv">
+            <div class="wcf-cm-item__label">标签</div>
+            <div class="wcf-cm-item__content">
+              <div class="wcf-kv">
+                <div v-for="(row, i) in labelRows" :key="i" class="wcf-kv__row">
+                  <el-input v-model="row.key" />
+                  <el-input v-model="row.value" />
+                  <el-button text @click="dropRow(labelRows, i)">
+                    删除
                   </el-button>
                 </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="wcf-row">
-            <div class="wcf-row__label">
-              <el-checkbox :model-value="true" disabled>
-                <span class="wcf-row__title">标签</span>
-              </el-checkbox>
-            </div>
-            <div class="wcf-row__content">
-              <div class="wcf-desc"><span>标签</span></div>
-              <div class="wcf-row__body">
-                <div class="wcf-kv">
-                  <div
-                    v-for="(row, i) in labelRows"
-                    :key="i"
-                    class="wcf-kv__row"
-                  >
-                    <el-input v-model="row.key" />
-                    <el-input v-model="row.value" />
-                    <el-button text @click="dropRow(labelRows, i)">
-                      删除
-                    </el-button>
-                  </div>
-                  <el-button class="wcf-add" text @click="addRow(labelRows)">
-                    新增
-                  </el-button>
-                </div>
+                <el-button class="wcf-add" text @click="addRow(labelRows)">
+                  新增
+                </el-button>
               </div>
             </div>
           </div>

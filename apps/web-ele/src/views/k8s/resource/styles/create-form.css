@@ -273,7 +273,7 @@
 
 .wcf-kv {
   padding-right: 20px;
-  margin: 0 0 32px;
+  margin: 0;
 }
 
 .wcf-kv__row {
@@ -454,6 +454,44 @@
 
 .wcf-spec:not(.wcf-spec--sections) .wcf-desc--pill::before {
   content: none;
+}
+
+/* ConfigMap 基本信息：原版是平铺表单项（名称空间/名称 32px，注解/标签 56px、行距 72）。 */
+.wcf-cm-item {
+  display: flex;
+  align-items: flex-start;
+  margin-bottom: 16px;
+}
+
+.wcf-cm-item__label {
+  flex: none;
+  width: 120px;
+  padding-right: 12px;
+  font-size: 14px;
+  line-height: 32px;
+  color: rgb(75 85 99);
+}
+
+.wcf-cm-item__label.is-required::before {
+  margin-right: 4px;
+  color: rgb(245 108 108);
+  content: '*';
+}
+
+.wcf-cm-item__content {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 键值行整块 48px（“新增”距顶 4px），加 8px 收尾 ⇒ 56px，行距 72。 */
+.wcf-cm-item--kv {
+  padding-bottom: 8px;
+}
+
+.wcf-cm-item--kv .wcf-kv {
+  box-sizing: border-box;
+  height: 48px;
+  padding: 4px 20px 20px 0;
 }
 
 /* StatefulSet 分区里的两行式内嵌表单（原版 更新分区 行：label 192 + 控件 + 说明）。 */
