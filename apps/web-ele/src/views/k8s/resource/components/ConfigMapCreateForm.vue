@@ -283,15 +283,16 @@ async function submit() {
               <el-input v-model="entry.value" placeholder="值" />
               <el-button text @click="removeEntry(i)">删除</el-button>
             </div>
-            <el-button class="wcf-add" text @click="addEntry">
-              新增条目
-            </el-button>
+            <el-button class="wcf-add" text @click="addEntry"> 新增 </el-button>
           </div>
         </div>
       </el-tab-pane>
 
       <el-tab-pane label="标签页模式" name="tabs">
         <div class="wcf-card">
+          <el-button class="wcf-add wcf-add--sm" text @click="addEntry">
+            新增条目
+          </el-button>
           <el-tabs v-if="tabEntries.length > 0" v-model="activeKey" type="card">
             <el-tab-pane
               v-for="entry in tabEntries"

@@ -14,7 +14,7 @@
  */
 import type { PortRow, ServiceState, ServiceType } from '../createForms';
 
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { ElMessage } from '#/adapter/element-plus';
@@ -44,6 +44,13 @@ const props = defineProps<{ info: FormInfo }>();
 const router = useRouter();
 
 const tab = ref('metadata');
+
+// 原版「基本信息」三行都是折叠分区，且默认全部展开（实测 content 134/98/98）。
+const metaState = reactive<Record<string, boolean>>({});
+const metaIsOpen = (key: string) => metaState[key] !== false;
+const metaToggle = (key: string) => {
+  metaState[key] = !metaIsOpen(key);
+};
 const name = ref('');
 const labelRows = ref<KvRow[]>([]);
 const annotationRows = ref<KvRow[]>([]);
@@ -249,16 +256,22 @@ onMounted(loadPods);
 
     <el-tabs v-model="tab" class="wcf-tabs" type="card">
       <el-tab-pane label="基本信息" name="metadata">
-        <div class="wcf-card">
-          <div class="wcf-row">
+        <div class="wcf-card wcf-secs">
+          <div class="wcf-row wcf-row--sec">
             <div class="wcf-row__label">
               <el-checkbox :model-value="true" disabled>
                 <span class="wcf-row__title">名称</span>
               </el-checkbox>
             </div>
             <div class="wcf-row__content">
-              <div class="wcf-desc"><span>名称空间内不能重名</span></div>
-              <div class="wcf-row__body">
+              <div
+                class="wcf-desc"
+                :class="{ 'wcf-desc--pill': metaIsOpen('名称') }"
+                @click="metaToggle('名称')"
+              >
+                <span>名称空间内不能重名</span>
+              </div>
+              <div v-if="metaIsOpen('名称')" class="wcf-row__body">
                 <div class="wcf-form-item">
                   <div class="wcf-form-item__label is-required">名称空间</div>
                   <div class="wcf-form-item__content">
@@ -281,15 +294,21 @@ onMounted(loadPods);
             </div>
           </div>
 
-          <div class="wcf-row">
+          <div class="wcf-row wcf-row--sec">
             <div class="wcf-row__label">
               <el-checkbox :model-value="true" disabled>
                 <span class="wcf-row__title">标签</span>
               </el-checkbox>
             </div>
             <div class="wcf-row__content">
-              <div class="wcf-desc"><span>标签</span></div>
-              <div class="wcf-row__body">
+              <div
+                class="wcf-desc"
+                :class="{ 'wcf-desc--pill': metaIsOpen('标签') }"
+                @click="metaToggle('标签')"
+              >
+                <span>标签</span>
+              </div>
+              <div v-if="metaIsOpen('标签')" class="wcf-row__body">
                 <div class="wcf-kv">
                   <div
                     v-for="(row, i) in labelRows"
@@ -310,15 +329,21 @@ onMounted(loadPods);
             </div>
           </div>
 
-          <div class="wcf-row">
+          <div class="wcf-row wcf-row--sec">
             <div class="wcf-row__label">
               <el-checkbox :model-value="true" disabled>
                 <span class="wcf-row__title">注解</span>
               </el-checkbox>
             </div>
             <div class="wcf-row__content">
-              <div class="wcf-desc"><span>注解</span></div>
-              <div class="wcf-row__body">
+              <div
+                class="wcf-desc"
+                :class="{ 'wcf-desc--pill': metaIsOpen('注解') }"
+                @click="metaToggle('注解')"
+              >
+                <span>注解</span>
+              </div>
+              <div v-if="metaIsOpen('注解')" class="wcf-row__body">
                 <div class="wcf-kv">
                   <div
                     v-for="(row, i) in annotationRows"
@@ -376,7 +401,11 @@ onMounted(loadPods);
                       删除
                     </el-button>
                   </div>
-                  <el-button class="wcf-add" text @click="addRow(selectorRows)">
+                  <el-button
+                    class="wcf-add wcf-add--sm"
+                    text
+                    @click="addRow(selectorRows)"
+                  >
                     添加标签
                   </el-button>
                   <div class="wcf-kv__row">

@@ -169,6 +169,13 @@ const toggleSec = (key: string) => {
   secState[key] = !secIsOpen(key);
 };
 
+// 基本信息页：原版三行都是折叠分区，只有「注解」默认收起（实测 content 仅 28px）。
+const metaState = reactive<Record<string, boolean>>({ 注解: false });
+const metaIsOpen = (key: string) => metaState[key] !== false;
+const metaToggle = (key: string) => {
+  metaState[key] = !metaIsOpen(key);
+};
+
 const selectorKeepMeta = ref(true);
 const selectorSyncTemplate = ref(true);
 
@@ -751,8 +758,8 @@ loadVolumeOptions();
     <el-tabs v-model="topTab" class="wcf-tabs" type="card">
       <!-- ============ 基本信息 ============ -->
       <el-tab-pane label="基本信息" name="metadata">
-        <div class="wcf-card">
-          <div class="wcf-row">
+        <div class="wcf-card wcf-secs">
+          <div class="wcf-row wcf-row--sec">
             <div class="wcf-row__label">
               <el-checkbox :model-value="true" disabled>
                 <span class="wcf-row__title">名称</span>
@@ -762,7 +769,7 @@ loadVolumeOptions();
               <div class="wcf-desc wcf-desc--pill">
                 <span>名称空间内不能重名</span>
               </div>
-              <div class="wcf-row__body">
+              <div v-if="metaIsOpen('名称')" class="wcf-row__body">
                 <div class="wcf-form-item">
                   <div class="wcf-form-item__label is-required">名称空间</div>
                   <div class="wcf-form-item__content">
@@ -785,7 +792,7 @@ loadVolumeOptions();
             </div>
           </div>
 
-          <div class="wcf-row">
+          <div class="wcf-row wcf-row--sec">
             <div class="wcf-row__label">
               <el-checkbox :model-value="true" disabled>
                 <span class="wcf-row__title">标签</span>
@@ -795,7 +802,7 @@ loadVolumeOptions();
               <div class="wcf-desc wcf-desc--pill">
                 <span>其他组件可以使用此标签检索当前控制器</span>
               </div>
-              <div class="wcf-row__body">
+              <div v-if="metaIsOpen('标签')" class="wcf-row__body">
                 <el-checkbox
                   v-if="kindCfg.selectorSync"
                   v-model="syncSpecSelector"
@@ -822,15 +829,21 @@ loadVolumeOptions();
             </div>
           </div>
 
-          <div class="wcf-row">
+          <div class="wcf-row wcf-row--sec">
             <div class="wcf-row__label">
               <el-checkbox :model-value="true" disabled>
                 <span class="wcf-row__title">注解</span>
               </el-checkbox>
             </div>
             <div class="wcf-row__content">
-              <div class="wcf-desc"><span>注解</span></div>
-              <div class="wcf-row__body">
+              <div
+                class="wcf-desc"
+                :class="{ 'wcf-desc--pill': metaIsOpen('注解') }"
+                @click="metaToggle('注解')"
+              >
+                <span>注解</span>
+              </div>
+              <div v-if="metaIsOpen('注解')" class="wcf-row__body">
                 <div class="wcf-kv">
                   <div
                     v-for="(row, i) in annotationRows"
@@ -861,7 +874,10 @@ loadVolumeOptions();
       <el-tab-pane :label="kindCfg.specTab" name="strategy">
         <div
           class="wcf-card wcf-spec"
-          :class="{ 'wcf-spec--sections': specSections }"
+          :class="{
+            'wcf-secs': specSections,
+            'wcf-spec--sections': specSections,
+          }"
         >
           <div v-if="kindCfg.selector" class="wcf-row wcf-row--sec">
             <div class="wcf-row__label">
@@ -1619,7 +1635,10 @@ loadVolumeOptions();
                 >
                   <span>保留的成功 / 失败任务数量。</span>
                 </div>
-                <div v-if="secIsOpen('历史记录数')" class="wcf-row__body">
+                <div
+                  v-if="secIsOpen('历史记录数')"
+                  class="wcf-row__body wcf-row__body--block"
+                >
                   <div class="wcf-kv">
                     <div class="wcf-kv__row">
                       <span class="wcf-sub">最大成功历史记录数</span>
@@ -1656,7 +1675,10 @@ loadVolumeOptions();
                 >
                   <span>任务的标签与 Job 模板参数。</span>
                 </div>
-                <div v-if="secIsOpen('任务基本信息')" class="wcf-row__body">
+                <div
+                  v-if="secIsOpen('任务基本信息')"
+                  class="wcf-row__body wcf-row__body--block"
+                >
                   <div class="wcf-kv">
                     <div
                       v-for="(row, i) in jobLabelRows"

@@ -295,6 +295,16 @@
   border: none;
 }
 
+/* 原版：有些“添加/新增”是小按钮（108×32），不是整行宽。 */
+.wcf-add--sm {
+  width: 108px;
+  height: 32px;
+  padding: 0;
+  margin-left: 39px;
+  font-size: 14px;
+  line-height: 14px;
+}
+
 .wcf-sub {
   width: 100px;
   font-size: 14px;
@@ -323,15 +333,15 @@
  * 部署策略：每个字段是一个可折叠分区（原版 .kb-form-item-collapse 实测）——
  * 分区头 28px；展开态是蓝条，收起态是 28px 灰字行，点击蓝条/灰字切换。
  */
-.wcf-spec--sections .wcf-row--sec {
+.wcf-secs .wcf-row--sec {
   min-height: 28px;
 }
 
-.wcf-spec--sections .wcf-row--sec .wcf-row__label {
+.wcf-secs .wcf-row--sec .wcf-row__label {
   margin-top: 7px;
 }
 
-.wcf-spec--sections .wcf-row--sec .wcf-desc:not(.wcf-desc--pill) {
+.wcf-secs .wcf-row--sec .wcf-desc:not(.wcf-desc--pill) {
   display: block;
   height: 28px;
   padding: 0 10px;
@@ -339,7 +349,7 @@
   color: rgb(107 114 128);
 }
 
-.wcf-spec--sections .wcf-row--sec .wcf-desc {
+.wcf-secs .wcf-row--sec .wcf-desc {
   cursor: pointer;
   user-select: none;
 }
@@ -366,6 +376,12 @@
 
 .wcf-spec:not(.wcf-spec--sections) .wcf-row__body {
   margin: 0;
+}
+
+/* 正文是整块内容（键值区/多行表单项）时，让它占满剩余宽度（原版 1085px）。 */
+.wcf-spec:not(.wcf-spec--sections) .wcf-row__body--block {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 /* 原版 Job 行里控件宽 220px（completions 输入框 402→622，说明文字从 642 起）。 */
