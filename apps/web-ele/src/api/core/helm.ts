@@ -441,34 +441,50 @@ export function listCharts(params?: { keyword?: string; repoName?: string }) {
   });
 }
 
-/** Chart 元信息。 */
+/**
+ * Chart 元信息。
+ *
+ * ⚠️ 必须包 `loose()`：后端这个端点的成功信封是 **`code:0`**（不是 200），
+ * 而客户端信封只认 200 ⇒ 不包会被当成失败抛出，`Promise.all` 里连带
+ * README / values 一起作废，Chart 详情抽屉表现为「字段全空 + 暂无 README」。
+ * （2026-12-07 在 43 环境实测复现：四个接口都 200，控制台报
+ *  `请求失败 GET .../chart-info` 与 `加载 Chart 详情失败`。）
+ */
 export function getChartInfo(repo: string, name: string, version?: string) {
-  return requestClient.get<HelmChartInfo>(
-    `${HELM_BASE}/charts/${encodeURIComponent(repo)}/${encodeURIComponent(name)}/chart-info`,
-    { params: version ? { version } : undefined },
+  return loose(() =>
+    requestClient.get<HelmChartInfo>(
+      `${HELM_BASE}/charts/${encodeURIComponent(repo)}/${encodeURIComponent(name)}/chart-info`,
+      { params: version ? { version } : undefined },
+    ),
   );
 }
 
-/** Chart README（Markdown 文本）。 */
+/** Chart README（Markdown 文本）。同样包 loose()：与 chart-info 保持同一容错口径。 */
 export function getChartReadme(repo: string, name: string, version?: string) {
-  return requestClient.get<string>(
-    `${HELM_BASE}/charts/${encodeURIComponent(repo)}/${encodeURIComponent(name)}/readme`,
-    { params: version ? { version } : undefined },
+  return loose(() =>
+    requestClient.get<string>(
+      `${HELM_BASE}/charts/${encodeURIComponent(repo)}/${encodeURIComponent(name)}/readme`,
+      { params: version ? { version } : undefined },
+    ),
   );
 }
 
-/** Chart 默认 values（YAML 文本）。 */
+/** Chart 默认 values（YAML 文本）。同样包 loose()。 */
 export function getChartValues(repo: string, name: string, version?: string) {
-  return requestClient.get<string>(
-    `${HELM_BASE}/charts/${encodeURIComponent(repo)}/${encodeURIComponent(name)}/values`,
-    { params: version ? { version } : undefined },
+  return loose(() =>
+    requestClient.get<string>(
+      `${HELM_BASE}/charts/${encodeURIComponent(repo)}/${encodeURIComponent(name)}/values`,
+      { params: version ? { version } : undefined },
+    ),
   );
 }
 
-/** Chart 可用版本列表。 */
+/** Chart 可用版本列表。同样包 loose()。 */
 export function listChartVersions(repo: string, name: string) {
-  return requestClient.get<HelmChartVersion[]>(
-    `${HELM_BASE}/charts/${encodeURIComponent(repo)}/${encodeURIComponent(name)}/versions`,
+  return loose(() =>
+    requestClient.get<HelmChartVersion[]>(
+      `${HELM_BASE}/charts/${encodeURIComponent(repo)}/${encodeURIComponent(name)}/versions`,
+    ),
   );
 }
 
