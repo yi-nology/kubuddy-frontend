@@ -256,7 +256,7 @@ onMounted(loadPods);
 
     <el-tabs v-model="tab" class="wcf-tabs" type="card">
       <el-tab-pane label="基本信息" name="metadata">
-        <div class="wcf-card wcf-secs">
+        <div class="wcf-card wcf-secs wcf-card--inset">
           <div class="wcf-row wcf-row--sec">
             <div class="wcf-row__label">
               <el-checkbox :model-value="true" disabled>
@@ -371,7 +371,7 @@ onMounted(loadPods);
       </el-tab-pane>
 
       <el-tab-pane label="基本配置" name="spec">
-        <div class="wcf-card">
+        <div class="wcf-card wcf-card--inset">
           <div class="wcf-row">
             <div class="wcf-row__label">
               <el-checkbox :model-value="true" disabled>
@@ -573,7 +573,7 @@ onMounted(loadPods);
       </el-tab-pane>
 
       <el-tab-pane label="高级配置" name="advanced">
-        <div class="wcf-card">
+        <div class="wcf-card wcf-card--inset">
           <div v-if="showExternalTraffic" class="wcf-row">
             <div class="wcf-row__label">
               <el-checkbox :model-value="true" disabled>

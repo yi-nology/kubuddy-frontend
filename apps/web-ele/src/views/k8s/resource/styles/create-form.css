@@ -305,6 +305,26 @@
   line-height: 14px;
 }
 
+.wcf-add--flush {
+  margin-left: 0;
+}
+
+/* Service 的卡片在原版整块内缩（247/179，内容 268/200）。 */
+.wcf-card--inset {
+  margin: 15px 0 0 15px;
+}
+
+/* 原版空键值区：按钮距顶 4px、距底 18px（整块 46px，外层不再叠 margin）。 */
+.wcf-kv:not(:has(.wcf-kv__row)) {
+  padding-top: 4px;
+  padding-bottom: 18px;
+  margin-bottom: 0;
+}
+
+.wcf-secs .wcf-kv {
+  margin-bottom: 0;
+}
+
 .wcf-sub {
   width: 100px;
   font-size: 14px;
@@ -382,6 +402,36 @@
 .wcf-spec:not(.wcf-spec--sections) .wcf-row__body--block {
   flex: 1 1 auto;
   min-width: 0;
+}
+
+/* 整块正文的分区：说明独占一行，正文在下一行整体铺满并左缩 32px（原版 433/1085）。 */
+.wcf-spec:not(.wcf-spec--sections)
+  .wcf-row:has(.wcf-row__body--block)
+  .wcf-row__content {
+  flex-wrap: wrap;
+}
+
+.wcf-spec:not(.wcf-spec--sections)
+  .wcf-row:has(.wcf-row__body--block)
+  .wcf-desc {
+  order: 0;
+  width: 100%;
+  margin-left: 0;
+}
+
+.wcf-spec:not(.wcf-spec--sections)
+  .wcf-row:has(.wcf-row__body--block)
+  .wcf-row__body {
+  box-sizing: border-box;
+  flex: 1 1 100%;
+  order: 1;
+  padding-left: 32px;
+  margin-top: 4px;
+}
+
+/* 整块正文里的“新增”与块左缘对齐（原版 434）。 */
+.wcf-spec:not(.wcf-spec--sections) .wcf-row__body--block .wcf-add {
+  margin-left: 0;
 }
 
 /* 原版 Job 行里控件宽 220px（completions 输入框 402→622，说明文字从 642 起）。 */

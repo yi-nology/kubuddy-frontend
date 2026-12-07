@@ -274,9 +274,6 @@ async function submit() {
 
       <el-tab-pane label="条目模式" name="entries">
         <div class="wcf-card">
-          <div class="wcf-desc">
-            <span>键值对条目，保存后写入 ConfigMap 的 data 字段。</span>
-          </div>
           <div class="wcf-kv">
             <div v-for="(entry, i) in entries" :key="i" class="wcf-kv__row">
               <el-input v-model="entry.key" placeholder="键" />
@@ -290,7 +287,11 @@ async function submit() {
 
       <el-tab-pane label="标签页模式" name="tabs">
         <div class="wcf-card">
-          <el-button class="wcf-add wcf-add--sm" text @click="addEntry">
+          <el-button
+            class="wcf-add wcf-add--sm wcf-add--flush"
+            text
+            @click="addEntry"
+          >
             新增条目
           </el-button>
           <el-tabs v-if="tabEntries.length > 0" v-model="activeKey" type="card">
