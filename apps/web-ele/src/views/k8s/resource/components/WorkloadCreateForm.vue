@@ -150,15 +150,22 @@ const syncSpecSelector = ref(true);
 
 /* ---------------- 部署策略 ---------------- */
 const selectorRows = ref<Array<{ key: string; value: string }>>([]);
-// 部署策略各分区默认展开；原版实测这三项默认收起（content 仅 28px）。
-const secDefaults: Record<string, boolean> = {
-  更新策略: false,
-  历史版本数: false,
-  截止时间: false,
-};
-const secState = reactive<Record<string, boolean>>({ ...secDefaults });
-const secIsOpen = (key: string) => secState[key] !== false;
+// 原版实测：只有 Deployment / StatefulSet / DaemonSet 用折叠分区；
+// Job / CronJob 是普通行（32px、48 间距、无蓝条）。
+const specSections = computed(() =>
+  ['daemonsets', 'deployments', 'statefulsets'].includes(props.info.resource),
+);
+// 原版实测：只有 Deployment 默认收起「更新策略 / 历史版本数 / 截止时间」，
+// StatefulSet 与 DaemonSet 的三项都是展开的。
+const secState = reactive<Record<string, boolean>>(
+  props.info.resource === 'deployments'
+    ? { 更新策略: false, 历史版本数: false, 截止时间: false }
+    : {},
+);
+const secIsOpen = (key: string) =>
+  specSections.value ? secState[key] !== false : true;
 const toggleSec = (key: string) => {
+  if (!specSections.value) return;
   secState[key] = !secIsOpen(key);
 };
 
@@ -852,7 +859,10 @@ loadVolumeOptions();
 
       <!-- ============ 部署策略 ============ -->
       <el-tab-pane :label="kindCfg.specTab" name="strategy">
-        <div class="wcf-card">
+        <div
+          class="wcf-card wcf-spec"
+          :class="{ 'wcf-spec--sections': specSections }"
+        >
           <div v-if="kindCfg.selector" class="wcf-row wcf-row--sec">
             <div class="wcf-row__label">
               <el-checkbox :model-value="true" disabled>

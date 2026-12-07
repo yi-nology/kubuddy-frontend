@@ -323,15 +323,15 @@
  * 部署策略：每个字段是一个可折叠分区（原版 .kb-form-item-collapse 实测）——
  * 分区头 28px；展开态是蓝条，收起态是 28px 灰字行，点击蓝条/灰字切换。
  */
-.wcf-row--sec {
+.wcf-spec--sections .wcf-row--sec {
   min-height: 28px;
 }
 
-.wcf-row--sec .wcf-row__label {
+.wcf-spec--sections .wcf-row--sec .wcf-row__label {
   margin-top: 7px;
 }
 
-.wcf-row--sec .wcf-desc:not(.wcf-desc--pill) {
+.wcf-spec--sections .wcf-row--sec .wcf-desc:not(.wcf-desc--pill) {
   display: block;
   height: 28px;
   padding: 0 10px;
@@ -339,9 +339,48 @@
   color: rgb(107 114 128);
 }
 
-.wcf-row--sec .wcf-desc {
+.wcf-spec--sections .wcf-row--sec .wcf-desc {
   cursor: pointer;
   user-select: none;
+}
+
+/*
+ * Job / CronJob 原版不是折叠分区，而是「label(150) | 控件 | descText」同一行的
+ * 32px 行、48px 行距（.el-form-item 实测 252→402、descText x642）。
+ */
+.wcf-spec:not(.wcf-spec--sections) .wcf-row {
+  min-height: 32px;
+  margin-bottom: 16px;
+}
+
+.wcf-spec:not(.wcf-spec--sections) .wcf-row__label {
+  width: 149px;
+  margin-top: 0;
+}
+
+.wcf-spec:not(.wcf-spec--sections) .wcf-row__content {
+  display: flex;
+  align-items: center;
+  margin-left: 0;
+}
+
+.wcf-spec:not(.wcf-spec--sections) .wcf-row__body {
+  margin: 0;
+}
+
+.wcf-spec:not(.wcf-spec--sections) .wcf-desc--pill {
+  display: inline-block;
+  order: 2;
+  height: 32px;
+  padding: 0 0 0 20px;
+  font-weight: 400;
+  line-height: 32px;
+  color: rgb(107 114 128);
+  background: transparent;
+}
+
+.wcf-spec:not(.wcf-spec--sections) .wcf-desc--pill::before {
+  content: none;
 }
 
 /* 容器组模板：左列（按钮组 + 容器列表）+ 右侧编辑器卡片，取自原版实测。 */
