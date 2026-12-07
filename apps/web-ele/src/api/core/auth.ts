@@ -180,13 +180,13 @@ export interface AccessRule {
  * （实测：`?username=admin` 返回未筛选列表，`?name=admin` 才真的只剩 1 条）。
  */
 export function listUsers(params: {
-  /** 创建时间下界（后端 `authDateLayout` 形态，见 views/auth/query.ts）。 */
+  /** 创建时间上界（后端 `authDateLayout` 形态，见 views/auth/query.ts）。 */
   endTime?: string;
   name?: string;
   pageNum?: number;
   pageSize?: number;
   source?: string;
-  /** 创建时间上界。 */
+  /** 创建时间下界。 */
   startTime?: string;
   status?: string;
   uid?: string;
@@ -202,13 +202,13 @@ export function listUserGroups(params: {
    * 排除已绑定到该角色的用户组（后端 `auth.go:2197` 的 excludeRole）。
    * 上游 `KbSelectGroup` 的 `exclude-role` 对应它。
    */
-  /** 创建时间下界。 */
+  /** 创建时间上界。 */
   endTime?: string;
   excludeRole?: string;
   name?: string;
   pageNum?: number;
   pageSize?: number;
-  /** 创建时间上界。 */
+  /** 创建时间下界。 */
   startTime?: string;
   /** 用户组状态（enabled / disabled）。 */
   status?: string;
@@ -225,7 +225,7 @@ export function listRoles(params: {
    * 排除已绑定到该用户组的角色（后端 `auth.go:2490` 的 excludeGroup）。
    * 上游 `KbSelectRole` 的 `exclude-group` 对应它。
    */
-  /** 创建时间下界。 */
+  /** 创建时间上界。 */
   endTime?: string;
   excludeGroup?: string;
   name?: string;
@@ -233,7 +233,7 @@ export function listRoles(params: {
   pageSize?: number;
   /** 按作用域类型过滤（后端 `auth.go:2487`；上游 `KbSelectRole` 的 `scope-type`）。 */
   scopeType?: string;
-  /** 创建时间上界。 */
+  /** 创建时间下界。 */
   startTime?: string;
 }) {
   return requestClient.get<Page<KubuddyRole>>('/api/auth.kubuddy.cn/v4/role', {

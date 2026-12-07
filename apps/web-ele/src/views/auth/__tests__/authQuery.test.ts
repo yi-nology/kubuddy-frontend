@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import {
+  buildAuthQuery,
   buildAuthTimeRange,
   clampAuthPage,
   compactParams,
@@ -69,6 +70,21 @@ describe('auth 查询参数', () => {
     expect(compactParams({ name: 'admin', uid: null })).toEqual({
       name: 'admin',
     });
+  });
+
+  it('翻页参数真的发出去（不是写死第 1 页）', () => {
+    expect(
+      buildAuthQuery(
+        { name: '', status: 'enabled' },
+        { pageNum: 2, pageSize: 50 },
+      ),
+    ).toEqual({ status: 'enabled', pageNum: 2, pageSize: 50 });
+    expect(
+      buildAuthQuery(
+        { name: 'admin', ...buildAuthTimeRange([]) },
+        { pageNum: 1, pageSize: 20 },
+      ),
+    ).toEqual({ name: 'admin', pageNum: 1, pageSize: 20 });
   });
 
   it('页码越界收敛到最后一页', () => {

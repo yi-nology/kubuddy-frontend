@@ -29,9 +29,9 @@ import { OIDC_PREBIND_BUTTON } from '#/constants/oidc';
 
 import {
   AUTH_PAGE_SIZE_DEFAULT,
+  buildAuthQuery,
   buildAuthTimeRange,
   clampAuthPage,
-  compactParams,
   resolveAuthTotal,
 } from '../query';
 import { formatAuthTime } from '../time';
@@ -123,15 +123,16 @@ async function load() {
   loading.value = true;
   try {
     const res: any = await listUsers(
-      compactParams({
-        name: username.value,
-        pageNum: pageNum.value,
-        pageSize: pageSize.value,
-        source: source.value,
-        status: status.value,
-        uid: uid.value,
-        ...buildAuthTimeRange(createRange.value),
-      }),
+      buildAuthQuery(
+        {
+          name: username.value,
+          source: source.value,
+          status: status.value,
+          uid: uid.value,
+          ...buildAuthTimeRange(createRange.value),
+        },
+        { pageNum: pageNum.value, pageSize: pageSize.value },
+      ),
     );
     const list = (res?.list ?? []) as KubuddyUser[];
     rows.value = list.map((u) => toRow(u));

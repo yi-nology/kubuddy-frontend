@@ -22,9 +22,9 @@ import AuthListPage from '#/components/AuthListPage.vue';
 
 import {
   AUTH_PAGE_SIZE_DEFAULT,
+  buildAuthQuery,
   buildAuthTimeRange,
   clampAuthPage,
-  compactParams,
   resolveAuthTotal,
 } from '../query';
 import { formatAuthTime } from '../time';
@@ -92,13 +92,14 @@ async function load() {
     // scopeType / startTime / endTime 后端 listRole 都认（biz/service/auth.go:2511+），
     // 之前只发了 name ⇒ 页面上的「作用域类型」与「创建时间」筛选是空转的。
     const res: any = await listRoles(
-      compactParams({
-        name: name.value,
-        pageNum: pageNum.value,
-        pageSize: pageSize.value,
-        scopeType: scopeType.value,
-        ...buildAuthTimeRange(createRange.value),
-      }),
+      buildAuthQuery(
+        {
+          name: name.value,
+          scopeType: scopeType.value,
+          ...buildAuthTimeRange(createRange.value),
+        },
+        { pageNum: pageNum.value, pageSize: pageSize.value },
+      ),
     );
     const list = (res?.list ?? []) as KubuddyRole[];
     rows.value = list.map((r) => toRow(r));

@@ -72,6 +72,23 @@ export function compactParams<T extends Record<string, unknown>>(
 }
 
 /**
+ * 组装列表请求：筛选条件 + 分页，空值一律不发。
+ *
+ * 抽成函数是为了让「翻页 / 筛选 → 请求参数」这条链可被单测覆盖：
+ * 传 `pageNum: 2` 就必须真的发出 `pageNum: 2`（此前写死 1 ⇒ 永远拿第 1 页）。
+ */
+export function buildAuthQuery<T extends Record<string, unknown>>(
+  filters: T,
+  paging: AuthPaging,
+): Partial<AuthPaging & T> {
+  return compactParams({
+    ...filters,
+    pageNum: paging.pageNum,
+    pageSize: paging.pageSize,
+  });
+}
+
+/**
  * 页码收敛：删除 / 过滤后当前页可能已越界。
  *
  * 例：第 6 页只有 1 行，删掉后 total 变 100、pageSize 20 ⇒ 只有 5 页，
