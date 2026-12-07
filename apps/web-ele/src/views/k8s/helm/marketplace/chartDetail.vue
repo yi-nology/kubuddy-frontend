@@ -34,6 +34,7 @@ import {
   listChartVersions,
 } from '#/api/core/helm';
 import { createLogger } from '#/utils/logger';
+import { renderMarkdown } from '#/utils/markdown-lite';
 
 defineOptions({ name: 'HelmMarketplaceView' });
 
@@ -78,111 +79,6 @@ function repoNames(): { chartName: string; repoName: string } {
     props.chart?.repository || (idx === -1 ? '' : full.slice(0, idx));
   const chartName = idx === -1 ? full : full.slice(idx + 1);
   return { chartName, repoName };
-}
-
-function escapeHtml(s: string): string {
-  return s
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;');
-}
-
-function safeUrl(url: string): string {
-  return /^(?:https?:|mailto:|ftp:|tel:)/i.test(url) ? url : '#';
-}
-
-/**
- * 极简 Markdown → HTML（只覆盖 README 常见语法）。
- *
- * ⚠️ 原版用 markdown-it + DOMPurify；本项目没有这两个依赖。这里**先转义 HTML**
- *    再生成标签，等价于「白名单渲染」：不可能注入用户 HTML，代价是表格/脚注等
- *    少数语法退化为纯文本。已知差异，记录在对比报告里。
- */
-function renderMarkdown(md: string): string {
-  if (!md) return '';
-  const blocks: string[] = [];
-  let src = escapeHtml(md).replaceAll('\r\n', '\n');
-
-  // 围栏代码块先抽出来占位，避免内部被当作 markdown
-  src = src.replaceAll(
-    /```([a-zA-Z0-9]*)\n([\s\S]*?)```/g,
-    (_m, _lang, code) => {
-      blocks.push(`<pre><code>${code.replace(/\n$/, '')}</code></pre>`);
-      return `\u0000BLOCK${blocks.length - 1}\u0000`;
-    },
-  );
-
-  const inline = (t: string): string =>
-    t
-      .replaceAll(
-        /!\[([^\]]*)\]\(([^)\s]+)\)/g,
-        (_m, alt, url) => `<img alt="${alt}" src="${safeUrl(url)}" />`,
-      )
-      .replaceAll(
-        /\[([^\]]+)\]\(([^)\s]+)\)/g,
-        (_m, text, url) =>
-          `<a href="${safeUrl(url)}" target="_blank" rel="noopener noreferrer">${text}</a>`,
-      )
-      .replaceAll(/`([^`]+)`/g, '<code>$1</code>')
-      .replaceAll(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-      .replaceAll(/\*([^*]+)\*/g, '<em>$1</em>');
-
-  const lines = src.split('\n');
-  const out: string[] = [];
-  let listType: '' | 'ol' | 'ul' = '';
-  const closeList = () => {
-    if (listType) {
-      out.push(`</${listType}>`);
-      listType = '';
-    }
-  };
-
-  for (const raw of lines) {
-    const line = raw.trimEnd();
-    const heading = /^(#{1,6})\s+(.*)$/.exec(line);
-    const ordered = /^\s*\d+\.\s+(.*)$/.exec(line);
-    const bullet = /^\s*[-*+]\s+(.*)$/.exec(line);
-    if (heading) {
-      closeList();
-      const level = (heading[1] ?? '1').length;
-      out.push(`<h${level}>${inline(heading[2] ?? '')}</h${level}>`);
-    } else if (ordered) {
-      if (listType !== 'ol') {
-        closeList();
-        out.push('<ol>');
-        listType = 'ol';
-      }
-      out.push(`<li>${inline(ordered[1] ?? '')}</li>`);
-    } else if (bullet) {
-      if (listType !== 'ul') {
-        closeList();
-        out.push('<ul>');
-        listType = 'ul';
-      }
-      out.push(`<li>${inline(bullet[1] ?? '')}</li>`);
-    } else if (/^\s*(---|\*\*\*)\s*$/.test(line)) {
-      closeList();
-      out.push('<hr />');
-    } else if (/^\s*>\s?(.*)$/.test(line)) {
-      closeList();
-      out.push(
-        `<blockquote>${inline(line.replace(/^\s*>\s?/, ''))}</blockquote>`,
-      );
-    } else if (line.trim() === '') {
-      closeList();
-    } else {
-      closeList();
-      out.push(`<p>${inline(line)}</p>`);
-    }
-  }
-  closeList();
-
-  const html = out.join('\n');
-  return html.replaceAll(
-    // eslint-disable-next-line no-control-regex -- 哨兵用 \u0000 是刻意选的控制字符（与下方写入点同一约定）
-    /\u0000BLOCK(\d+)\u0000/g,
-    (_m, i) => blocks[Number(i)] ?? '',
-  );
 }
 
 const readmeHtml = computed(() => renderMarkdown(readme.value));
@@ -419,13 +315,15 @@ watch(
       </div>
 
       <div class="section-title">README</div>
-      <!-- eslint-disable-next-line vue/no-v-html -- 内容由 renderMarkdown 白名单生成（先转义再生成标签） -->
+      <!-- renderMarkdown 先全量转义（含引号）再只生成白名单标签，无可注入的用户 HTML -->
+      <!-- eslint-disable vue/no-v-html -->
       <div
         v-if="readme"
         class="readme-content markdown-body"
         data-testid="readme-content"
         v-html="readmeHtml"
       ></div>
+      <!-- eslint-enable vue/no-v-html -->
       <el-empty v-else description="暂无 README" />
 
       <div class="section-title">默认 Values</div>

@@ -1,4 +1,4 @@
-/* eslint-disable no-console -- 本模块是应用唯一的 console 出口：集中在此才能统一分级 / 脱敏 / 取现场。 */
+/* oxlint-disable no-console -- 本模块是应用唯一的 console 出口：集中在此才能统一分级 / 脱敏 / 取现场。 */
 
 /**
  * 统一日志（KuBuddy 应用层唯一的 console 出口）。
