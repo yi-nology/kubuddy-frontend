@@ -36,7 +36,7 @@ import type {
   WorkloadState,
 } from '../createForms';
 
-import { computed, ref } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { ElMessage } from '#/adapter/element-plus';
@@ -150,8 +150,30 @@ const syncSpecSelector = ref(true);
 
 /* ---------------- 部署策略 ---------------- */
 const selectorRows = ref<Array<{ key: string; value: string }>>([]);
+// 部署策略各分区默认展开；原版实测这三项默认收起（content 仅 28px）。
+const secDefaults: Record<string, boolean> = {
+  更新策略: false,
+  历史版本数: false,
+  截止时间: false,
+};
+const secState = reactive<Record<string, boolean>>({ ...secDefaults });
+const secIsOpen = (key: string) => secState[key] !== false;
+const toggleSec = (key: string) => {
+  secState[key] = !secIsOpen(key);
+};
+
 const selectorKeepMeta = ref(true);
 const selectorSyncTemplate = ref(true);
+
+// 键值区始终可见（原版如此）：与 .metadata.labels 保持一致时镜像一份，直接编辑即接管。
+watch(
+  labelRows,
+  (rows) => {
+    if (!selectorKeepMeta.value) return;
+    selectorRows.value = rows.map((row) => ({ ...row }));
+  },
+  { deep: true, immediate: true },
+);
 const replicas = ref(1);
 const strategyOn = ref(false);
 const strategyType = ref<'Recreate' | 'RollingUpdate'>('RollingUpdate');
@@ -831,33 +853,43 @@ loadVolumeOptions();
       <!-- ============ 部署策略 ============ -->
       <el-tab-pane :label="kindCfg.specTab" name="strategy">
         <div class="wcf-card">
-          <div v-if="kindCfg.selector" class="wcf-row">
+          <div v-if="kindCfg.selector" class="wcf-row wcf-row--sec">
             <div class="wcf-row__label">
               <el-checkbox :model-value="true" disabled>
                 <span class="wcf-row__title">标签选择器</span>
               </el-checkbox>
             </div>
             <div class="wcf-row__content">
-              <div class="wcf-desc">
+              <div
+                class="wcf-desc"
+                :class="{ 'wcf-desc--pill': secIsOpen('标签选择器') }"
+                @click="toggleSec('标签选择器')"
+              >
                 <span
                   >匹配此标签选择器的容器组都将被认为是此控制器管理的容器组。</span
                 >
               </div>
-              <div class="wcf-row__body">
+              <div v-if="secIsOpen('标签选择器')" class="wcf-row__body">
                 <el-checkbox v-model="selectorKeepMeta">
                   始终与 .metadata.labels 保持一致
                 </el-checkbox>
                 <el-checkbox v-model="selectorSyncTemplate">
                   同步修改 .spec.template.metadata.labels
                 </el-checkbox>
-                <div v-if="!selectorKeepMeta" class="wcf-kv">
+                <div class="wcf-kv">
                   <div
                     v-for="(row, i) in selectorRows"
                     :key="i"
                     class="wcf-kv__row"
                   >
-                    <el-input v-model="row.key" />
-                    <el-input v-model="row.value" />
+                    <el-input
+                      v-model="row.key"
+                      @input="selectorKeepMeta = false"
+                    />
+                    <el-input
+                      v-model="row.value"
+                      @input="selectorKeepMeta = false"
+                    />
                     <el-button text @click="dropRow(selectorRows, i)">
                       删除
                     </el-button>
@@ -871,31 +903,44 @@ loadVolumeOptions();
           </div>
 
           <template v-if="isDeployment">
-            <div class="wcf-row">
+            <div class="wcf-row wcf-row--sec">
               <div class="wcf-row__label">
                 <el-checkbox :model-value="true" disabled>
                   <span class="wcf-row__title">副本数</span>
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc"><span>此部署期望的副本数。</span></div>
-                <div class="wcf-row__body">
+                <div
+                  class="wcf-desc"
+                  :class="{ 'wcf-desc--pill': secIsOpen('副本数') }"
+                  @click="toggleSec('副本数')"
+                >
+                  <span>此部署期望的副本数。</span>
+                </div>
+                <div v-if="secIsOpen('副本数')" class="wcf-row__body">
                   <el-input-number v-model="replicas" :min="0" />
                 </div>
               </div>
             </div>
 
-            <div class="wcf-row">
+            <div class="wcf-row wcf-row--sec">
               <div class="wcf-row__label">
                 <el-checkbox v-model="strategyOn">
                   <span class="wcf-row__title">更新策略</span>
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">
+                <div
+                  class="wcf-desc"
+                  :class="{ 'wcf-desc--pill': secIsOpen('更新策略') }"
+                  @click="toggleSec('更新策略')"
+                >
                   <span>版本更新时，替换已有容器组的策略</span>
                 </div>
-                <div v-if="strategyOn" class="wcf-row__body">
+                <div
+                  v-if="strategyOn && secIsOpen('更新策略')"
+                  class="wcf-row__body"
+                >
                   <el-radio-group v-model="strategyType">
                     <el-radio value="RollingUpdate">滚动更新</el-radio>
                     <el-radio value="Recreate">重新创建</el-radio>
@@ -915,39 +960,53 @@ loadVolumeOptions();
               </div>
             </div>
 
-            <div class="wcf-row">
+            <div class="wcf-row wcf-row--sec">
               <div class="wcf-row__label">
                 <el-checkbox v-model="revisionHistoryOn">
                   <span class="wcf-row__title">历史版本数</span>
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">
+                <div
+                  class="wcf-desc"
+                  :class="{ 'wcf-desc--pill': secIsOpen('历史版本数') }"
+                  @click="toggleSec('历史版本数')"
+                >
                   <span
                     >保留历史 ReplicaSets 的数量，可用于回滚，默认为 10。</span
                   >
                 </div>
-                <div v-if="revisionHistoryOn" class="wcf-row__body">
+                <div
+                  v-if="revisionHistoryOn && secIsOpen('历史版本数')"
+                  class="wcf-row__body"
+                >
                   <el-input-number v-model="revisionHistoryLimit" :min="0" />
                 </div>
                 <div v-else class="wcf-row__empty"></div>
               </div>
             </div>
 
-            <div class="wcf-row">
+            <div class="wcf-row wcf-row--sec">
               <div class="wcf-row__label">
                 <el-checkbox v-model="minReadyOn">
                   <span class="wcf-row__title">最小就绪时间</span>
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">
+                <div
+                  class="wcf-desc"
+                  :class="{ 'wcf-desc--pill': secIsOpen('最小就绪时间') }"
+                  @click="toggleSec('最小就绪时间')"
+                >
                   <span
                     >新建容器组就绪后在此指定时间内未出现故障，则将其视为可用，默认为
                     0。</span
                   >
                 </div>
-                <div v-if="minReadyOn" class="wcf-row__body">
+                <div
+                  v-if="minReadyOn && secIsOpen('最小就绪时间')"
+                  class="wcf-row__body"
+                >
                   <el-input-number v-model="minReadySeconds" :min="0" />
                   <span class="wcf-suffix">秒</span>
                 </div>
@@ -955,20 +1014,27 @@ loadVolumeOptions();
               </div>
             </div>
 
-            <div class="wcf-row">
+            <div class="wcf-row wcf-row--sec">
               <div class="wcf-row__label">
                 <el-checkbox v-model="deadlineOn">
                   <span class="wcf-row__title">截止时间</span>
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">
+                <div
+                  class="wcf-desc"
+                  :class="{ 'wcf-desc--pill': secIsOpen('截止时间') }"
+                  @click="toggleSec('截止时间')"
+                >
                   <span
                     >如果在此指定时间内，未能完成所有容器组的处理，则被认为处理失败，默认为
                     600。</span
                   >
                 </div>
-                <div v-if="deadlineOn" class="wcf-row__body">
+                <div
+                  v-if="deadlineOn && secIsOpen('截止时间')"
+                  class="wcf-row__body"
+                >
                   <el-input-number v-model="progressDeadlineSeconds" :min="1" />
                   <span class="wcf-suffix">秒</span>
                 </div>
@@ -976,20 +1042,24 @@ loadVolumeOptions();
               </div>
             </div>
 
-            <div class="wcf-row">
+            <div class="wcf-row wcf-row--sec">
               <div class="wcf-row__label">
                 <el-checkbox v-model="paused">
                   <span class="wcf-row__title">暂停</span>
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">
+                <div
+                  class="wcf-desc"
+                  :class="{ 'wcf-desc--pill': secIsOpen('暂停') }"
+                  @click="toggleSec('暂停')"
+                >
                   <span
                     >暂停后，对容器组模板的修改不会触发滚动更新；取消暂停时，累积的修改会一次性发布。
                     常用于「先改配置、确认无误后再放量」的场景。</span
                   >
                 </div>
-                <div v-if="paused" class="wcf-row__body">
+                <div v-if="paused && secIsOpen('暂停')" class="wcf-row__body">
                   <el-switch v-model="paused" />
                 </div>
                 <div v-else class="wcf-row__empty"></div>
@@ -998,21 +1068,25 @@ loadVolumeOptions();
           </template>
 
           <template v-else-if="isStatefulSet">
-            <div class="wcf-row">
+            <div class="wcf-row wcf-row--sec">
               <div class="wcf-row__label">
                 <el-checkbox :model-value="true" disabled>
                   <span class="wcf-row__title">服务名</span>
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">
+                <div
+                  class="wcf-desc"
+                  :class="{ 'wcf-desc--pill': secIsOpen('服务名') }"
+                  @click="toggleSec('服务名')"
+                >
                   <span
                     >治理此有状态副本集的服务名称。该服务必须是无头服务（clusterIP
                     为
                     None），用于为每个容器组提供稳定域名。创建后不可修改。</span
                   >
                 </div>
-                <div class="wcf-row__body">
+                <div v-if="secIsOpen('服务名')" class="wcf-row__body">
                   <el-select
                     v-model="serviceName"
                     clearable
@@ -1031,21 +1105,25 @@ loadVolumeOptions();
               </div>
             </div>
 
-            <div class="wcf-row">
+            <div class="wcf-row wcf-row--sec">
               <div class="wcf-row__label">
                 <el-checkbox :model-value="true" disabled>
                   <span class="wcf-row__title">容器组管理策略</span>
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">
+                <div
+                  class="wcf-desc"
+                  :class="{ 'wcf-desc--pill': secIsOpen('容器组管理策略') }"
+                  @click="toggleSec('容器组管理策略')"
+                >
                   <span
                     >OrderedReady
                     表示按序号顺序创建容器组，前一个就绪后才创建下一个；Parallel
                     表示并行创建。创建后不可修改。</span
                   >
                 </div>
-                <div class="wcf-row__body">
+                <div v-if="secIsOpen('容器组管理策略')" class="wcf-row__body">
                   <el-radio-group v-model="podManagementPolicy">
                     <el-radio value="OrderedReady">顺序就绪</el-radio>
                     <el-radio value="Parallel">并行</el-radio>
@@ -1054,51 +1132,63 @@ loadVolumeOptions();
               </div>
             </div>
 
-            <div class="wcf-row">
+            <div class="wcf-row wcf-row--sec">
               <div class="wcf-row__label">
                 <el-checkbox :model-value="true" disabled>
                   <span class="wcf-row__title">历史版本数</span>
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">
+                <div
+                  class="wcf-desc"
+                  :class="{ 'wcf-desc--pill': secIsOpen('历史版本数') }"
+                  @click="toggleSec('历史版本数')"
+                >
                   <span>保留的历史版本数。创建后不可修改。</span>
                 </div>
-                <div class="wcf-row__body">
+                <div v-if="secIsOpen('历史版本数')" class="wcf-row__body">
                   <el-input-number v-model="revisionHistoryLimit" :min="0" />
                 </div>
               </div>
             </div>
 
-            <div class="wcf-row">
+            <div class="wcf-row wcf-row--sec">
               <div class="wcf-row__label">
                 <el-checkbox :model-value="true" disabled>
                   <span class="wcf-row__title">副本数</span>
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">
+                <div
+                  class="wcf-desc"
+                  :class="{ 'wcf-desc--pill': secIsOpen('副本数') }"
+                  @click="toggleSec('副本数')"
+                >
                   <span>此有状态副本集期望的副本数。</span>
                 </div>
-                <div class="wcf-row__body">
+                <div v-if="secIsOpen('副本数')" class="wcf-row__body">
                   <el-input-number v-model="replicas" :min="0" />
                 </div>
               </div>
             </div>
 
-            <div class="wcf-row">
+            <div class="wcf-row wcf-row--sec">
               <div class="wcf-row__label">
                 <el-checkbox :model-value="true" disabled>
                   <span class="wcf-row__title">更新策略</span>
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">
+                <div
+                  class="wcf-desc"
+                  :class="{ 'wcf-desc--pill': secIsOpen('更新策略') }"
+                  @click="toggleSec('更新策略')"
+                >
                   <span
                     >更新容器组时的策略。滚动更新会按序号从大到小依次替换；删除更新则需手动删除旧容器组。</span
                   >
                 </div>
-                <div class="wcf-row__body">
+                <div v-if="secIsOpen('更新策略')" class="wcf-row__body">
                   <el-radio-group v-model="updateType">
                     <el-radio value="RollingUpdate">滚动更新</el-radio>
                     <el-radio value="OnDelete">删除更新</el-radio>
@@ -1116,19 +1206,23 @@ loadVolumeOptions();
               </div>
             </div>
 
-            <div class="wcf-row">
+            <div class="wcf-row wcf-row--sec">
               <div class="wcf-row__label">
                 <el-checkbox :model-value="true" disabled>
                   <span class="wcf-row__title">最小就绪时间</span>
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">
+                <div
+                  class="wcf-desc"
+                  :class="{ 'wcf-desc--pill': secIsOpen('最小就绪时间') }"
+                  @click="toggleSec('最小就绪时间')"
+                >
                   <span
                     >新建容器组需保持就绪且无故障的最短时间，超过该时间才视为可用。</span
                   >
                 </div>
-                <div class="wcf-row__body">
+                <div v-if="secIsOpen('最小就绪时间')" class="wcf-row__body">
                   <el-input-number
                     v-model="minReadySeconds"
                     :min="0"
@@ -1146,19 +1240,23 @@ loadVolumeOptions();
           </template>
 
           <template v-else-if="isDaemonSet">
-            <div class="wcf-row">
+            <div class="wcf-row wcf-row--sec">
               <div class="wcf-row__label">
                 <el-checkbox :model-value="true" disabled>
                   <span class="wcf-row__title">更新策略</span>
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">
+                <div
+                  class="wcf-desc"
+                  :class="{ 'wcf-desc--pill': secIsOpen('更新策略') }"
+                  @click="toggleSec('更新策略')"
+                >
                   <span
                     >更新容器组时的策略。滚动更新会逐个替换旧容器组；删除更新则需手动删除旧容器组。</span
                   >
                 </div>
-                <div class="wcf-row__body">
+                <div v-if="secIsOpen('更新策略')" class="wcf-row__body">
                   <el-radio-group v-model="updateType">
                     <el-radio value="RollingUpdate">滚动更新</el-radio>
                     <el-radio value="OnDelete">删除更新</el-radio>
@@ -1176,39 +1274,47 @@ loadVolumeOptions();
               </div>
             </div>
 
-            <div class="wcf-row">
+            <div class="wcf-row wcf-row--sec">
               <div class="wcf-row__label">
                 <el-checkbox :model-value="true" disabled>
                   <span class="wcf-row__title">历史版本数</span>
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">
+                <div
+                  class="wcf-desc"
+                  :class="{ 'wcf-desc--pill': secIsOpen('历史版本数') }"
+                  @click="toggleSec('历史版本数')"
+                >
                   <span
                     >保留的历史版本（ControllerRevision）数量，可用于回滚，默认为
                     10。</span
                   >
                 </div>
-                <div class="wcf-row__body">
+                <div v-if="secIsOpen('历史版本数')" class="wcf-row__body">
                   <el-input-number v-model="revisionHistoryLimit" :min="0" />
                 </div>
               </div>
             </div>
 
-            <div class="wcf-row">
+            <div class="wcf-row wcf-row--sec">
               <div class="wcf-row__label">
                 <el-checkbox :model-value="true" disabled>
                   <span class="wcf-row__title">最短就绪时间</span>
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">
+                <div
+                  class="wcf-desc"
+                  :class="{ 'wcf-desc--pill': secIsOpen('最短就绪时间') }"
+                  @click="toggleSec('最短就绪时间')"
+                >
                   <span
                     >新建容器组就绪后，在此指定时间内未出现故障，才将其视为可用，默认为
                     0。</span
                   >
                 </div>
-                <div class="wcf-row__body">
+                <div v-if="secIsOpen('最短就绪时间')" class="wcf-row__body">
                   <el-input-number
                     v-model="minReadySeconds"
                     :min="0"
@@ -1221,31 +1327,41 @@ loadVolumeOptions();
           </template>
 
           <template v-else-if="isJob">
-            <div class="wcf-row">
+            <div class="wcf-row wcf-row--sec">
               <div class="wcf-row__label">
                 <el-checkbox :model-value="true" disabled>
                   <span class="wcf-row__title">completions</span>
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc"><span>期望的成功的容器组数。</span></div>
-                <div class="wcf-row__body">
+                <div
+                  class="wcf-desc"
+                  :class="{ 'wcf-desc--pill': secIsOpen('completions') }"
+                  @click="toggleSec('completions')"
+                >
+                  <span>期望的成功的容器组数。</span>
+                </div>
+                <div v-if="secIsOpen('completions')" class="wcf-row__body">
                   <el-input-number v-model="completions" :min="1" />
                 </div>
               </div>
             </div>
 
-            <div class="wcf-row">
+            <div class="wcf-row wcf-row--sec">
               <div class="wcf-row__label">
                 <el-checkbox :model-value="true" disabled>
                   <span class="wcf-row__title">并发容器组数</span>
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">
+                <div
+                  class="wcf-desc"
+                  :class="{ 'wcf-desc--pill': secIsOpen('并发容器组数') }"
+                  @click="toggleSec('并发容器组数')"
+                >
                   <span>同时执行的容器组最大数量。</span>
                 </div>
-                <div class="wcf-row__body">
+                <div v-if="secIsOpen('并发容器组数')" class="wcf-row__body">
                   <el-input-number
                     v-model="parallelism"
                     :min="1"
@@ -1255,17 +1371,21 @@ loadVolumeOptions();
               </div>
             </div>
 
-            <div class="wcf-row">
+            <div class="wcf-row wcf-row--sec">
               <div class="wcf-row__label">
                 <el-checkbox :model-value="true" disabled>
                   <span class="wcf-row__title">容器组重启策略</span>
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">
+                <div
+                  class="wcf-desc"
+                  :class="{ 'wcf-desc--pill': secIsOpen('容器组重启策略') }"
+                  @click="toggleSec('容器组重启策略')"
+                >
                   <span>失败后重试，或直接标记为失败。</span>
                 </div>
-                <div class="wcf-row__body">
+                <div v-if="secIsOpen('容器组重启策略')" class="wcf-row__body">
                   <el-radio-group v-model="jobRestartPolicy">
                     <el-radio value="OnFailure">失败后重试</el-radio>
                     <el-radio value="Never">不重试</el-radio>
@@ -1274,17 +1394,21 @@ loadVolumeOptions();
               </div>
             </div>
 
-            <div class="wcf-row">
+            <div class="wcf-row wcf-row--sec">
               <div class="wcf-row__label">
                 <el-checkbox :model-value="true" disabled>
                   <span class="wcf-row__title">最大重试次数</span>
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">
+                <div
+                  class="wcf-desc"
+                  :class="{ 'wcf-desc--pill': secIsOpen('最大重试次数') }"
+                  @click="toggleSec('最大重试次数')"
+                >
                   <span>重试指定次数后，将任务标识成失败。</span>
                 </div>
-                <div class="wcf-row__body">
+                <div v-if="secIsOpen('最大重试次数')" class="wcf-row__body">
                   <el-input-number
                     v-model="backoffLimit"
                     :min="0"
@@ -1294,19 +1418,23 @@ loadVolumeOptions();
               </div>
             </div>
 
-            <div class="wcf-row">
+            <div class="wcf-row wcf-row--sec">
               <div class="wcf-row__label">
                 <el-checkbox :model-value="true" disabled>
                   <span class="wcf-row__title">最大运行时长</span>
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">
+                <div
+                  class="wcf-desc"
+                  :class="{ 'wcf-desc--pill': secIsOpen('最大运行时长') }"
+                  @click="toggleSec('最大运行时长')"
+                >
                   <span
                     >任务可以运行的最大时长，超过此时长，将自动被终止。</span
                   >
                 </div>
-                <div class="wcf-row__body">
+                <div v-if="secIsOpen('最大运行时长')" class="wcf-row__body">
                   <el-input-number
                     v-model="activeDeadlineSeconds"
                     :min="0"
@@ -1316,20 +1444,24 @@ loadVolumeOptions();
               </div>
             </div>
 
-            <div class="wcf-row">
+            <div class="wcf-row wcf-row--sec">
               <div class="wcf-row__label">
                 <el-checkbox :model-value="true" disabled>
                   <span class="wcf-row__title">完成后存活时间</span>
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">
+                <div
+                  class="wcf-desc"
+                  :class="{ 'wcf-desc--pill': secIsOpen('完成后存活时间') }"
+                  @click="toggleSec('完成后存活时间')"
+                >
                   <span
                     >任务完成或失败后，保留该任务的时长。如果为
                     0，则完成或失败后，可立刻自动删除任务。</span
                   >
                 </div>
-                <div class="wcf-row__body">
+                <div v-if="secIsOpen('完成后存活时间')" class="wcf-row__body">
                   <el-input-number
                     v-model="ttlSecondsAfterFinished"
                     :min="0"
@@ -1340,19 +1472,23 @@ loadVolumeOptions();
               </div>
             </div>
 
-            <div class="wcf-row">
+            <div class="wcf-row wcf-row--sec">
               <div class="wcf-row__label">
                 <el-checkbox :model-value="true" disabled>
                   <span class="wcf-row__title">完成模式</span>
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">
+                <div
+                  class="wcf-desc"
+                  :class="{ 'wcf-desc--pill': secIsOpen('完成模式') }"
+                  @click="toggleSec('完成模式')"
+                >
                   <span
                     >索引模式下每个容器组带有一个索引号（batch.kubernetes.io/job-completion-index）。</span
                   >
                 </div>
-                <div class="wcf-row__body">
+                <div v-if="secIsOpen('完成模式')" class="wcf-row__body">
                   <el-radio-group v-model="completionMode">
                     <el-radio value="NonIndexed">非索引（NonIndexed）</el-radio>
                     <el-radio value="Indexed">索引（Indexed）</el-radio>
@@ -1363,17 +1499,21 @@ loadVolumeOptions();
           </template>
 
           <template v-else-if="isCronJob">
-            <div class="wcf-row">
+            <div class="wcf-row wcf-row--sec">
               <div class="wcf-row__label">
                 <el-checkbox :model-value="true" disabled>
                   <span class="wcf-row__title">是否挂起</span>
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">
+                <div
+                  class="wcf-desc"
+                  :class="{ 'wcf-desc--pill': secIsOpen('是否挂起') }"
+                  @click="toggleSec('是否挂起')"
+                >
                   <span>挂起期间不会创建新任务。</span>
                 </div>
-                <div class="wcf-row__body">
+                <div v-if="secIsOpen('是否挂起')" class="wcf-row__body">
                   <el-switch
                     v-model="suspend"
                     active-text="挂起"
@@ -1383,35 +1523,43 @@ loadVolumeOptions();
               </div>
             </div>
 
-            <div class="wcf-row">
+            <div class="wcf-row wcf-row--sec">
               <div class="wcf-row__label">
                 <el-checkbox :model-value="true" disabled>
                   <span class="wcf-row__title">Cron 表达式</span>
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">
+                <div
+                  class="wcf-desc"
+                  :class="{ 'wcf-desc--pill': secIsOpen('Cron 表达式') }"
+                  @click="toggleSec('Cron 表达式')"
+                >
                   <span>分 时 日 月 周，例如 * * * * *。</span>
                 </div>
-                <div class="wcf-row__body">
+                <div v-if="secIsOpen('Cron 表达式')" class="wcf-row__body">
                   <el-input v-model="schedule" class="wcf-mono-input" />
                 </div>
               </div>
             </div>
 
-            <div class="wcf-row">
+            <div class="wcf-row wcf-row--sec">
               <div class="wcf-row__label">
                 <el-checkbox :model-value="true" disabled>
                   <span class="wcf-row__title">最大延迟启动时间</span>
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">
+                <div
+                  class="wcf-desc"
+                  :class="{ 'wcf-desc--pill': secIsOpen('最大延迟启动时间') }"
+                  @click="toggleSec('最大延迟启动时间')"
+                >
                   <span
                     >实际执行中，可能有多种情况导致调度器错过调度的时刻（例如，挂起后恢复运行），如果当前离已错过的调度时刻不超过指定的秒数，则仍然启动该任务。</span
                   >
                 </div>
-                <div class="wcf-row__body">
+                <div v-if="secIsOpen('最大延迟启动时间')" class="wcf-row__body">
                   <el-input-number
                     v-model="startingDeadlineSeconds"
                     :min="0"
@@ -1422,17 +1570,21 @@ loadVolumeOptions();
               </div>
             </div>
 
-            <div class="wcf-row">
+            <div class="wcf-row wcf-row--sec">
               <div class="wcf-row__label">
                 <el-checkbox :model-value="true" disabled>
                   <span class="wcf-row__title">并发策略</span>
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">
+                <div
+                  class="wcf-desc"
+                  :class="{ 'wcf-desc--pill': secIsOpen('并发策略') }"
+                  @click="toggleSec('并发策略')"
+                >
                   <span>默认为允许并发（Allow）。</span>
                 </div>
-                <div class="wcf-row__body">
+                <div v-if="secIsOpen('并发策略')" class="wcf-row__body">
                   <el-radio-group v-model="concurrencyPolicy">
                     <el-radio value="Allow">允许并发（Allow）</el-radio>
                     <el-radio value="Forbid">禁止并发（Forbid）</el-radio>
@@ -1442,17 +1594,21 @@ loadVolumeOptions();
               </div>
             </div>
 
-            <div class="wcf-row">
+            <div class="wcf-row wcf-row--sec">
               <div class="wcf-row__label">
                 <el-checkbox :model-value="true" disabled>
                   <span class="wcf-row__title">历史记录数</span>
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">
+                <div
+                  class="wcf-desc"
+                  :class="{ 'wcf-desc--pill': secIsOpen('历史记录数') }"
+                  @click="toggleSec('历史记录数')"
+                >
                   <span>保留的成功 / 失败任务数量。</span>
                 </div>
-                <div class="wcf-row__body">
+                <div v-if="secIsOpen('历史记录数')" class="wcf-row__body">
                   <div class="wcf-kv">
                     <div class="wcf-kv__row">
                       <span class="wcf-sub">最大成功历史记录数</span>
@@ -1475,17 +1631,21 @@ loadVolumeOptions();
               </div>
             </div>
 
-            <div class="wcf-row">
+            <div class="wcf-row wcf-row--sec">
               <div class="wcf-row__label">
                 <el-checkbox :model-value="true" disabled>
                   <span class="wcf-row__title">任务基本信息</span>
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">
+                <div
+                  class="wcf-desc"
+                  :class="{ 'wcf-desc--pill': secIsOpen('任务基本信息') }"
+                  @click="toggleSec('任务基本信息')"
+                >
                   <span>任务的标签与 Job 模板参数。</span>
                 </div>
-                <div class="wcf-row__body">
+                <div v-if="secIsOpen('任务基本信息')" class="wcf-row__body">
                   <div class="wcf-kv">
                     <div
                       v-for="(row, i) in jobLabelRows"

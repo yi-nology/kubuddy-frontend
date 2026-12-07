@@ -319,6 +319,28 @@
   color: rgb(75 85 99);
 }
 
+/*
+ * 部署策略：每个字段是一个可折叠分区（原版 .kb-form-item-collapse 实测）——
+ * 分区头 28px；展开态是蓝条，收起态是 28px 灰字行，点击蓝条/灰字切换。
+ */
+.wcf-row--sec {
+  min-height: 28px;
+}
+
+.wcf-row--sec .wcf-row__label {
+  margin-top: 7px;
+}
+
+.wcf-row--sec .wcf-desc {
+  display: block;
+  height: 28px;
+  padding: 0 10px;
+  line-height: 28px;
+  color: rgb(107 114 128);
+  cursor: pointer;
+  user-select: none;
+}
+
 /* 容器组模板：左列（按钮组 + 容器列表）+ 右侧编辑器卡片，取自原版实测。 */
 .wcf-tmpl {
   display: flex;
