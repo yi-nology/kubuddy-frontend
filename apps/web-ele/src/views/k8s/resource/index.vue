@@ -90,6 +90,8 @@ import {
 } from './helpers';
 import { createInflightGate } from './inflight';
 import { isDirectListPage } from './listFamily';
+import { LIST_PAGE_SIZE, LIST_PAGE_SIZES } from './listPageSize';
+import { resolvePageCluster } from './pageCluster';
 import {
   buildPrinterColumns,
   fillPrinterCells,
@@ -124,24 +126,13 @@ const allRows = ref<Record<string, any>[]>([]);
 const loading = ref(false);
 
 /**
- * 服务端分页状态（每页条数 = 原版默认 10）。
- *
- * 2026-12-06 用**真实登录态**对原版（v4.3.7.1）实测，三条判据互相印证：
- *   · 列表请求：`cluster-cache?pageNum=1&pageSize=10&apiGroup=&resource=pods&namespaced=true&orderBy=name&abnormalWorkloadFirst=true`
- *   · 分页器文案：「Total 178 10/page 1 … 18」——178 条 ÷ 10 ⇒ 18 页
- *   · 表体可见数据行 10（DOM 11 行，含 1 行占位）
- * 总数 pods 178 / deployments 94 / services 111（与 `kubectl get -A` 逐项相等
- * ⇒ 范围口径一致，同为全部命名空间）。
- *
- * ⚠️ 本常量当天曾被误改为 20（依据是一次看错的取证，把 events 的 pageSize=50 或旧读数
- *    当成了列表口径）：改完同页渲染 21 行、分页器「20条/页 / 9 页」，两条判据都与原版
- *    对不上。现已按上面三条实测回退为 10 —— 判据以「原版请求参数 + 分页器文案」为准。
+ * 服务端分页状态（每页条数 = 原版默认 20；取证与踩坑见 ./listPageSize 的注释）。
  *
  * 此前一次拉 1000 条：密文这类「单对象很大」的资源单次载荷 8.78 MB
  * （69 个 Secret 全量 data），请求在慢链路上被丢弃 ⇒ 页面落到「已加载 0 条」
  * 且等 120 秒仍是空。改服务端分页后同样一页降到 1.7 MB 以内（2026-12-04 实测）。
  */
-const PAGE_SIZE = 10;
+const PAGE_SIZE = LIST_PAGE_SIZE;
 const pageNum = ref(1);
 const pageSize = ref(PAGE_SIZE);
 /** 服务端返回的总条数（分页器据此渲染页数）。 */
@@ -535,9 +526,8 @@ const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
       // vxe 自带分页的 DOM 与文案都对不上 ⇒ 关掉，模板里自渲染。
       enabled: false,
       pageSize: PAGE_SIZE,
-      // 不再提供 100 条/页：密文这类「单对象很大」的资源 100 条一页约 12 MB，
-      // 正是本次要修掉的「一次拉太多」形态（原版服务端分页默认每页 10 条）。
-      pageSizes: [10, 20, 50],
+      // 档位与原版 el-pagination 的下拉逐项一致：10 / 20 / 50 / 100 条每页。
+      pageSizes: LIST_PAGE_SIZES,
     },
   },
 });
@@ -711,11 +701,24 @@ function onLabelChange(selector: string) {
  *
  * @param force 增删改之后的强制重取（跳过在飞去重）。
  */
+/**
+ * 本页所属集群（所有集群级查询与列表取数共用的唯一来源）。
+ *
+ * ⚠️ 别退回 `ctx.clusterId || clusterStore.currentId`：CR 路由
+ * `/k8s/cr/{group}/{resource}` 没有集群段 ⇒ 会落到「当前集群」，而列表取数用的是作用域
+ * ⇒ 两条路径分叉，表现是 CR 页的 `crd-printer-columns` 打到另一台集群、额外列整组消失。
+ * 详见 ./pageCluster.ts 的取证注释。
+ */
+const pageClusterId = computed(() =>
+  resolvePageCluster({
+    scopeClusterId: firstScopeOf(scopes.value, namespaced.value).clusterId,
+    storeClusterId: clusterStore.currentId,
+    urlClusterId: ctx.value.clusterId,
+  }),
+);
+
 async function loadItems(force = false) {
-  const id =
-    ctx.value.clusterId ||
-    clusterStore.currentId ||
-    (await clusterStore.ensureClusterId());
+  const id = pageClusterId.value || (await clusterStore.ensureClusterId());
   // 取数上下文变了 ⇒ 回第 1 页，避免「第 3 页 + 新筛选」这种页码与请求不一致
   if (queryKey.value !== lastQueryKey) {
     lastQueryKey = queryKey.value;
@@ -2373,6 +2376,19 @@ onMounted(async () => {
             <template #cluster="{ row }">
               {{ row.clusterName }}
             </template>
+            <!-- 角色：原版每个 node-role 一个 el-tag（primary / dark），innerText 以空格分隔 -->
+            <template #roleTags="{ row }">
+              <span class="role-tags">
+                <el-tag
+                  v-for="r in row.roleTags ?? []"
+                  :key="r"
+                  effect="dark"
+                  size="small"
+                  type="primary"
+                  >{{ r }}</el-tag
+                >
+              </span>
+            </template>
             <template #latestUpdate="{ row }">
               {{ formatTime(row.latestUpdate) }}
             </template>
@@ -2397,7 +2413,7 @@ onMounted(async () => {
                 :width="260"
               >
                 <template #reference>
-                  <a class="row-action" @click.stop>访问</a>
+                  <a class="row-action row-action--success" @click.stop>访问</a>
                 </template>
                 <div class="svc-proxy-port-list">
                   <div
@@ -2418,7 +2434,7 @@ onMounted(async () => {
               </el-popover>
               <a
                 v-if="LOGGABLE_RESOURCES.has(ctx.resource)"
-                class="row-action"
+                class="row-action row-action--success"
                 @click.stop="openLogs(row)"
                 >日志/终端</a
               >
@@ -2436,18 +2452,20 @@ onMounted(async () => {
               >
               <a class="row-action" @click.stop="openYaml(row)">YAML</a>
               <a
-                class="row-action"
+                class="row-action row-action--danger"
                 :class="{ disabled: deleting === String(row?.name ?? '') }"
                 @click.stop="removeRow(row)"
                 >删除</a
               >
             </template>
           </Grid>
-          <!-- 直连族沿用原版 accumulate 口径：只显示「已加载 N 条」，还有游标就给「加载更多」 -->
-          <div
-            v-if="totalRows > 0 && directList"
-            class="table-pager table-pager--direct"
-          >
+          <!--
+            直连族沿用原版 accumulate 口径：只显示「已加载 N 条」，还有游标就给「加载更多」。
+            ⚠️ 条件不能加 `totalRows > 0`：原版在 **0 行**时也渲染「已加载 0 条」
+              （2026-12-07 实测 /k8s/cr/application.kubesphere.io/applications 等 CR 页），
+              而缓存族 0 行时渲染的是「共 0 条 20条/页」的 el-pagination —— 两族的空态文案不同。
+          -->
+          <div v-if="directList" class="table-pager table-pager--direct">
             <span class="table-pager__loaded">已加载 {{ totalRows }} 条</span>
             <el-button
               v-if="directToken"
@@ -2463,7 +2481,7 @@ onMounted(async () => {
             <el-pagination
               :current-page="pageNum"
               :page-size="pageSize"
-              :page-sizes="[10, 20, 50]"
+              :page-sizes="LIST_PAGE_SIZES"
               :total="totalRows"
               background
               layout="total, sizes, prev, pager, next, jumper"
@@ -2595,6 +2613,29 @@ onMounted(async () => {
   margin-right: 10px;
   color: var(--el-color-primary);
   cursor: pointer;
+}
+
+/**
+ * 行内动作的语义配色 —— 对齐原版（2026-12-07 活体实测，把原版 170 个资源页的
+ * 「动作标签 → el-button 类型」全量抽了一遍，规则只有三条）：
+ *   · 删除            → el-button--danger（红）
+ *   · 日志/终端 / 访问 → el-button--success（绿）
+ *   · 其余（YAML / 编辑 / 创建副本 / 定制资源列表）→ el-button--primary（蓝）
+ * 复刻此前把所有行内动作都渲染成主色蓝 ⇒ 删除也是蓝的，与原版不符。
+ */
+.row-action--success {
+  color: var(--el-color-success);
+}
+
+.row-action--danger {
+  color: var(--el-color-danger);
+}
+
+/* 角色徽章组（原版：多个 el-tag 横向排列，标签之间留 4px） */
+.role-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 
 .empty {

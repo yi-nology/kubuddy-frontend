@@ -7,8 +7,11 @@ import type { AuthColumn } from '#/components/auth-column';
  *
  * 原版版式：过滤卡（名称 / 作用域类型 / 创建时间）+ 查询 / 重置 / 展开；
  * 工具栏：新增角色 / 批量删除角色；表格列：编号 | 名称 | 描述 | 作用域类型 | 状态 |
- * 规则数 | 创建时间 | 更新时间 | 操作（编辑 / 删除）；常驻详情面板：概览 + 更新时间 +
- * 权限规则。
+ * 规则数 | 创建时间 | 操作（编辑 / 删除）；常驻详情面板：概览 + 更新时间 + 权限规则。
+ *
+ * ⚠️ 列集合按 **2026-12-05 重建后的活体原版**（v4.3.7.1）校准：原版角色列表**没有**
+ *    「更新时间」列（用户组列表有、角色列表没有）⇒ 复刻这边同步去掉。
+ *    取证：原版 /auth/roles 表头 = 编号|名称|描述|作用域类型|状态|规则数|创建时间|操作。
  */
 import { onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
@@ -16,6 +19,8 @@ import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from '#/adapter/element-plus';
 import { deleteRoles, listRoles } from '#/api/core/auth';
 import AuthListPage from '#/components/AuthListPage.vue';
+
+import { formatAuthTime } from '../time';
 
 defineOptions({ name: 'AuthRoles' });
 
@@ -36,7 +41,6 @@ const columns: AuthColumn[] = [
   { field: 'status', title: '状态', width: 110 },
   { field: 'ruleCount', title: '规则数', width: 100 },
   { field: 'createdAt', title: '创建时间', width: 180 },
-  { field: 'updatedAt', title: '更新时间', width: 180 },
 ];
 
 function dash(v: any): string {
@@ -61,14 +65,14 @@ function toRow(r: KubuddyRole) {
   const spec = r?.spec ?? {};
   return {
     __raw: r,
-    createdAt: dash(meta.createTime),
+    createdAt: formatAuthTime(meta.createTime),
     description: dash(spec.description),
     name: dash(meta.name),
     ruleCount: String((spec?.rules ?? []).length),
     scopeType: scopeText(spec?.scopeType),
     status: statusText(r?.status?.status),
     uid: dash(meta.uid),
-    updatedAt: dash(meta.updateTime),
+    updatedAt: formatAuthTime(meta.updateTime),
   };
 }
 

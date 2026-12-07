@@ -1,0 +1,65 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import { formatAuthTime } from '../time';
+
+/**
+ * auth 三页（用户 / 用户组 / 角色）对齐 2026-12-05 重建后的活体原版（v4.3.7.1）。
+ *
+ * 取证（2026-12-07，原版 :30895）：
+ *   · /auth/roles  表头：编号|名称|描述|作用域类型|状态|规则数|创建时间|操作（**没有**「更新时间」）
+ *   · /auth/groups 表头：编号|名称|描述|状态|创建时间|**更新时间**|操作
+ *   · /auth/users  表头：来源|编号|用户名|姓名|邮箱|用户状态|MFA|创建时间|操作
+ *   · 分页器：div.el-pagination.is-background，文案「共 6 条 20条/页 1 前往 页」
+ *   · 时间戳渲染：「2026-12-07 16:14:20+08:00」（两侧 API 都返回 ISO-8601 带毫秒 ⇒ 差在前端）
+ */
+
+function src(rel: string): string {
+  let dir = process.cwd();
+  for (let i = 0; i < 6; i++) {
+    const hit = join(dir, rel);
+    if (existsSync(hit)) return readFileSync(hit, 'utf8');
+    const parent = resolve(dir, '..');
+    if (parent === dir) break;
+    dir = parent;
+  }
+  throw new Error(`找不到 ${rel}`);
+}
+
+const rolesVue = src('apps/web-ele/src/views/auth/roles/index.vue');
+const groupsVue = src('apps/web-ele/src/views/auth/groups/index.vue');
+const listPage = src('apps/web-ele/src/components/AuthListPage.vue');
+
+describe('auth 列表页的活体原版口径', () => {
+  it('时间戳按原版格式渲染（空格分隔、秒精度、无毫秒）', () => {
+    expect(formatAuthTime('2026-12-07T16:14:20.319+08:00')).toBe(
+      '2026-12-07 16:14:20+08:00',
+    );
+    expect(formatAuthTime('')).toBe('--');
+    expect(formatAuthTime(null)).toBe('--');
+    expect(formatAuthTime(undefined)).toBe('--');
+  });
+
+  it('角色列表没有「更新时间」列（用户组有）', () => {
+    expect(rolesVue).not.toContain("title: '更新时间'");
+    expect(groupsVue).toContain("title: '更新时间'");
+  });
+
+  it('三个列表页都用格式化后的时间戳（不再直接显示原始 ISO 串）', () => {
+    for (const code of [rolesVue, groupsVue]) {
+      expect(code).toContain('formatAuthTime(meta.createTime)');
+      expect(code).not.toContain('createdAt: dash(meta.createTime)');
+    }
+  });
+
+  it('分页器是 el-pagination（与原版同一组件与文案）', () => {
+    expect(listPage).toContain('<el-pagination');
+    expect(listPage).toContain(
+      'layout="total, sizes, prev, pager, next, jumper"',
+    );
+    expect(listPage).toContain('enabled: false');
+    expect(listPage).not.toContain('共 {{ total ?? 0 }} 条');
+  });
+});

@@ -202,7 +202,13 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
   ],
   nodes: [
     { field: 'name', title: '名称', width: 200 },
-    { field: 'rolesText', title: '角色', width: 160 },
+    // 角色：原版每个 node-role 渲染成一个 el-tag 徽章（不是逗号拼接的纯文本）
+    {
+      field: 'roleTags',
+      slots: { default: 'roleTags' },
+      title: '角色',
+      width: 160,
+    },
     { field: 'phase', title: '状态', width: 120 },
     { field: 'unschedulable', title: '调度', width: 100 },
     { field: 'kubeletVersion', title: '版本', width: 140 },
@@ -658,9 +664,15 @@ export function toRow(obj: any, clusterName: string): Record<string, any> {
     holderIdentity: spec.holderIdentity ?? '',
     leaseDuration: spec.leaseDurationSeconds ?? '',
     hostnames: (obj?.hostnames ?? []).join(', '),
-    internalIP: arrLen(status.addresses)
-      ? (status.addresses ?? []).map((a: any) => a?.address ?? '').join('')
-      : internalIP,
+    /**
+     * 内部 IP —— 只取 InternalIP。
+     *
+     * ⚠️ 这里曾经是「把所有 status.addresses 的 address 用空串 join」⇒ 节点同时有
+     *    `InternalIP=10.60.226.43` 与 `Hostname=ubuntu-2404-k3s-master01` 时，
+     *    渲染成 `10.60.226.43ubuntu-2404-k3s-master01`（2026-12-07 在 43 上实测到）。
+     *    原版该列只显示 InternalIP 一个地址 ⇒ 直接用它，别再拼接。
+     */
+    internalIP,
     involvedObject: [involved.kind, involved.name].filter(Boolean).join(' / '),
     isDefault:
       meta.annotations?.['ingressclass.kubernetes.io/is-default-class'] ===
@@ -780,6 +792,10 @@ export function toRow(obj: any, clusterName: string): Record<string, any> {
       : '',
     ingressRules: arrLen(spec.ingress),
     egressRules: arrLen(spec.egress),
+    /** 角色数组（模板里逐个渲染 el-tag；原版是徽章而不是逗号文本）。 */
+    roleTags: Object.keys(labels)
+      .filter((k) => k.startsWith('node-role.kubernetes.io/'))
+      .map((k) => k.replace('node-role.kubernetes.io/', '')),
     rolesText: Object.keys(labels)
       .filter((k) => k.startsWith('node-role.kubernetes.io/'))
       .map((k) => k.replace('node-role.kubernetes.io/', ''))

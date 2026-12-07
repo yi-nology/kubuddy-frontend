@@ -1,0 +1,443 @@
+#!/usr/bin/env node
+/**
+ * KuBuddy —— 原版 ↔ 复刻「逐页语义指纹」采集器（43 集群 A/B 对拍用）。
+ *
+ * v4 口径（2026-12-07 改）：上一版把「整页 innerText」当指纹，两侧 UI 框架不同
+ * （Element UI / Element Plus + vben 布局）⇒ 大量**采集噪声**：
+ *   · tabs 选择器 '[class*="tab-item"]' 在复刻侧命中侧边栏菜单（且随访问页数单调增长）；
+ *   · labels 选择器 '[class*="label"]' 命中表格单元格取值；
+ *   · empty 选择器命中组件内部占位；
+ *   · 行操作取整格 innerText ⇒ 「日志/终端 YAML 删除」vs「日志/终端YAML删除」纯属拼接差异。
+ * 这一版只取**可比语义**：
+ *   · 列（表头按位置保留，含复选框空列）、每行单元格（按位置）；
+ *   · 行内动作：**逐个元素**取标签（不是整格文本）；
+ *   · 分页：总数 / 每页条数 / 档位（数值化，不比文案）；
+ *   · 工具栏按钮（排除分页器内部按钮）、页签（仅 .el-tabs__item）、表单标签、空态文案。
+ *
+ * 作用域对齐：--cluster-id 会拼成 ?clusterId=<id>。
+ *   · 复刻：?clusterId=a1nexfdjki68 ⇒ 请求带 clusterIdNamespaces=a1nexfdjki68%2F%2A；
+ *   · 原版：它的 clusterId 语义不同（传了会 0 行），故**不传**（它库里只有 k3s43）。
+ *   两侧对齐后 pods 总数同为 167。
+ *
+ * 用法:
+ *   node tools/kb_ab_capture.mjs --base http://10.60.226.43:30895 \
+ *     --side orig --user admin --pass 'xxx' --out /tmp/orig.json [--paths a,b]
+ */
+import { writeFileSync } from 'node:fs';
+
+import { chromium } from 'playwright';
+
+function arg(name, def) {
+  const i = process.argv.indexOf('--' + name);
+  return i >= 0 ? process.argv[i + 1] : def;
+}
+
+const BASE = (arg('base', 'http://127.0.0.43:30893') || '').replace(/\/$/, '');
+const SIDE = arg('side', 'mine');
+const USER = arg('user', 'admin');
+const PASS = arg('pass', process.env.KB_PASS || '');
+const OUT = arg('out', '');
+const PATHS_ARG = arg('paths', '');
+const LIMIT = Number(arg('limit', '0'));
+/** 集群作用域（钉到某个集群，避免两侧范围不同导致行数不可比）。 */
+const CLUSTER_ID = arg('cluster-id', '');
+/** 免鉴权页（登录页等），不登录。 */
+const NO_LOGIN = process.argv.includes('--no-login');
+/** 单页落定等待上限（ms）。 */
+const SETTLE_MS = Number(arg('settle', '7000'));
+/** 每页导航后的基础等待（ms）。复刻端 vxe-table 异步渲染，600ms 不够 ⇒ ≥2000ms。 */
+const NAV_WAIT = Number(arg('navwait', '2000'));
+/** 每页最多采几行单元格。 */
+const MAX_ROWS = Number(arg('maxrows', '10'));
+/**
+ * 不点开分页下拉读档位（默认点）。
+ *
+ * ⚠️ 全量跑必须开：归档时 202 页 ×「点下拉 + 等 700ms」把原版侧一轮推到 3600s 超时被杀，
+ *    一个文件都没落。开了之后档位从**已渲染的分页器文案**推断（见 pagerNumbers）。
+ */
+const NO_PAGER_OPTS = process.argv.includes('--no-pageropts');
+
+const browser = await chromium.launch({ headless: true });
+const ctx = await browser.newContext({
+  viewport: { width: 1440, height: 900 },
+  locale: 'zh-CN',
+  extraHTTPHeaders: { 'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8' },
+});
+const page = await ctx.newPage();
+
+const consoleErrors = [];
+page.on('console', (m) => {
+  if (m.type() === 'error') consoleErrors.push(m.text().slice(0, 200));
+});
+
+const norm = (s) => (s || '').replace(/\s+/g, ' ').trim();
+
+async function setLangZh() {
+  await page
+    .evaluate(() => {
+      try {
+        localStorage.setItem('kuboard-global.language', 'zh');
+      } catch {}
+    })
+    .catch(() => {});
+}
+
+async function login() {
+  await page
+    .goto(BASE + '/login', { waitUntil: 'domcontentloaded' })
+    .catch(() => {});
+  await page
+    .evaluate(() => {
+      try {
+        localStorage.clear();
+        sessionStorage.clear();
+      } catch {}
+    })
+    .catch(() => {});
+  await page.goto(BASE + '/login', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(800);
+  await setLangZh();
+  await page.reload({ waitUntil: 'domcontentloaded' }).catch(() => {});
+  await page.waitForTimeout(1200);
+
+  await page
+    .locator('input[type="text"], input:not([type])')
+    .first()
+    .fill(USER, { timeout: 20000 });
+  await page
+    .locator('input[type="password"]')
+    .first()
+    .fill(PASS, { timeout: 20000 });
+  await page
+    .locator(
+      'button[type="submit"], button:has-text("登录"), button:has-text("Login")',
+    )
+    .first()
+    .click({ timeout: 20000 });
+  await page.waitForTimeout(2500);
+  if (/\/login/.test(page.url())) throw new Error('登录失败，仍停在 /login');
+}
+
+/** 取运行时路由表（vue-router），root 元素 id 两边不同 ⇒ 扫描 __vue_app__。 */
+async function runtimeRoutes() {
+  return await page.evaluate(() => {
+    const roots = [...document.querySelectorAll('*')].filter(
+      (el) => el.__vue_app__ && el.__vue_app__.config,
+    );
+    const set = new Set();
+    for (const el of roots) {
+      const r = el.__vue_app__.config.globalProperties.$router;
+      if (!r) continue;
+      for (const rt of r.getRoutes()) {
+        const p = rt.path;
+        if (!p || p.includes(':')) continue;
+        if (p.includes('*')) continue;
+        set.add(p);
+      }
+    }
+    return [...set].sort();
+  });
+}
+
+/** 客户端路由跳转（不重下 JS/CSS）+ 落定判定。 */
+async function nav(path) {
+  const ok = await page.evaluate((p) => {
+    const el = [...document.querySelectorAll('*')].find(
+      (x) => x.__vue_app__ && x.__vue_app__.config,
+    );
+    const r = el && el.__vue_app__.config.globalProperties.$router;
+    if (!r) return false;
+    r.push(p).catch(() => {});
+    return true;
+  }, path);
+  if (!ok)
+    await page
+      .goto(BASE + path, { waitUntil: 'domcontentloaded' })
+      .catch(() => {});
+  await page.waitForTimeout(NAV_WAIT);
+  await settlePage();
+  // 软导航在复刻端有时不触发目标页渲染 ⇒ 采到空壳页 ⇒ 退回硬导航重采一次。
+  const rendered = await page.evaluate(
+    () => document.querySelectorAll('th').length > 0,
+  );
+  if (!rendered) {
+    await page
+      .goto(BASE + path, { waitUntil: 'domcontentloaded' })
+      .catch(() => {});
+    await page.waitForTimeout(NAV_WAIT);
+    await settlePage();
+  }
+  const want = path.replace(/\/$/, '') || '/';
+  for (let i = 0; i < 40; i++) {
+    const cur = await page.evaluate(() => location.pathname);
+    if (cur.replace(/\/$/, '') === want) break;
+    await page.waitForTimeout(100);
+  }
+}
+
+/** 落定判定：等表格出现且正文文本连续两次采样不再变化（最多 maxWait ms）。 */
+async function settlePage(maxWait = 6000) {
+  const deadline = Date.now() + maxWait;
+  let last = -1;
+  let stable = 0;
+  while (Date.now() < deadline) {
+    const st = await page.evaluate(() => {
+      const vis = (el) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      };
+      const th = [...document.querySelectorAll('th')].filter(vis).length;
+      return { th, len: (document.body.innerText || '').length };
+    });
+    if (st.th > 0 && st.len === last) {
+      stable += 1;
+      if (stable >= 2) return true;
+    } else {
+      stable = 0;
+    }
+    last = st.len;
+    await page.waitForTimeout(300);
+  }
+  return false;
+}
+
+/** 采一页语义指纹（两侧同一套选择器 ⇒ 可比）。 */
+async function snapshot() {
+  return await page.evaluate((maxRows) => {
+    const T = (el) =>
+      (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+    const vis = (el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    };
+    const inPager = (el) =>
+      !!el.closest('.el-pagination, .vxe-pager, [class*="pagination"]');
+
+    // 表头：保留空列（复选框列），按位置对齐
+    const headerRaw = [...document.querySelectorAll('th')].filter(vis).map(T);
+
+    // 数据行：排除 Element UI 固定列（fixed-right 是另一张表，会整份重复）
+    const rowEls = [
+      ...document.querySelectorAll(
+        '.vxe-body--row, .el-table__body-wrapper .el-table__row, .el-table__row',
+      ),
+    ]
+      .filter(vis)
+      .filter(
+        (el) =>
+          !el.closest(
+            '.el-table__fixed, .el-table__fixed-right, .el-table__fixed-left',
+          ),
+      );
+
+    const rows = rowEls
+      .slice(0, maxRows)
+      .map((r) => [...r.querySelectorAll('td')].map(T));
+    const rowCount = rowEls.length;
+
+    // 行内动作：只取动作格里的**单个可点元素**（逐个标签），不取整格文本
+    const rowActions = rowEls.slice(0, maxRows).map((r) => {
+      const tds = r.querySelectorAll('td');
+      const cell = tds[tds.length - 1];
+      if (!cell) return [];
+      return [...cell.querySelectorAll('a, button, [role="button"]')]
+        .filter(vis)
+        .map(T)
+        .filter(Boolean);
+    });
+
+    const pagerText = [
+      ...document.querySelectorAll(
+        '.el-pagination, .vxe-pager, [class*="pagination"]',
+      ),
+    ]
+      .filter(vis)
+      .map(T)
+      .filter(Boolean)
+      .join(' | ');
+
+    // 工具栏按钮：排除分页器内部的按钮（两侧分页器 DOM 不同）
+    const toolbar = [
+      ...document.querySelectorAll('button, a.el-button, .el-button'),
+    ]
+      .filter(vis)
+      .filter((el) => !inPager(el))
+      .map(T)
+      .filter(Boolean);
+
+    const tabs = [...document.querySelectorAll('.el-tabs__item')]
+      .filter(vis)
+      .map(T)
+      .filter(Boolean);
+    const formLabels = [...document.querySelectorAll('.el-form-item__label')]
+      .filter(vis)
+      .map(T)
+      .filter(Boolean);
+    const emptyState = [...document.querySelectorAll('.el-empty__description')]
+      .filter(vis)
+      .map(T)
+      .filter(Boolean);
+
+    return {
+      headerRaw,
+      headers: headerRaw.filter(Boolean),
+      rowCount,
+      rows,
+      rowActions,
+      pagerText,
+      toolbar,
+      tabs,
+      formLabels,
+      emptyState,
+      url: location.pathname + location.search,
+      title: document.title,
+      textLen: (document.body.innerText || '').length,
+    };
+  }, MAX_ROWS);
+}
+
+/** 分页数值化：总数 / 每页条数 / 档位（只比数值，不比文案）。 */
+async function pagerNumbers() {
+  const text = await page
+    .evaluate(() => {
+      const el = document.querySelector(
+        '.el-pagination, .vxe-pager, [class*="pagination"]',
+      );
+      return el
+        ? (el.innerText || el.textContent || '').replace(/\s+/g, ' ')
+        : '';
+    })
+    .catch(() => '');
+  const total = Number(
+    (text.match(/共\s*([\d,]+)\s*条/) || [])[1]?.replace(/,/g, '') ?? -1,
+  );
+  const size = Number((text.match(/([\d]+)\s*条\s*\/\s*页/) || [])[1] ?? -1);
+  let options = [];
+  if (NO_PAGER_OPTS) {
+    // 从文案推断档位：原版/复刻的分页器都会把「N条/页」渲染出来 ⇒ 至少能拿到当前档位。
+    // 完整档位列表需要点开下拉，全量跑时不值这个代价（子集跑时再开）。
+    return {
+      total,
+      pageSize: size,
+      pageSizeOptions: size > 0 ? [size] : [],
+    };
+  }
+  try {
+    const sel = page
+      .locator('.el-pagination .el-select, .el-pagination [class*="size"]')
+      .first();
+    if (await sel.count()) {
+      await sel.click({ timeout: 5000 });
+      await page.waitForTimeout(700);
+      options = await page.evaluate(() =>
+        [
+          ...document.querySelectorAll(
+            '.el-select-dropdown__item, li[role="option"]',
+          ),
+        ]
+          .filter((e) => e.getBoundingClientRect().width > 0)
+          .map((e) => (e.innerText || '').replace(/\s+/g, ' ').trim())
+          .map((s) => Number((s.match(/([\d]+)/) || [])[1] ?? -1))
+          .filter((n) => n > 0),
+      );
+    }
+  } catch {
+    options = [];
+  }
+  return {
+    total,
+    pageSize: size,
+    pageSizeOptions: [...new Set(options)].sort((a, b) => a - b),
+  };
+}
+
+/** 等页面落定：两次采样一致即认为稳定。 */
+async function settled() {
+  const deadline = Date.now() + SETTLE_MS;
+  let prev = null;
+  let cur = null;
+  while (Date.now() < deadline) {
+    cur = await snapshot();
+    const sig = JSON.stringify([
+      cur.headerRaw,
+      cur.rowCount,
+      cur.toolbar,
+      cur.tabs,
+      cur.textLen,
+    ]);
+    if (prev === sig) break;
+    prev = sig;
+    await page.waitForTimeout(250);
+  }
+  cur = cur || (await snapshot());
+  cur.pager = await pagerNumbers();
+  return cur;
+}
+
+const result = {
+  side: SIDE,
+  base: BASE,
+  capturedAt: new Date().toISOString(),
+  routes: [],
+  pages: {},
+};
+
+try {
+  let routes = [];
+  if (NO_LOGIN) {
+    await page
+      .goto(BASE + '/login', { waitUntil: 'domcontentloaded' })
+      .catch(() => {});
+    await setLangZh();
+    await page.reload({ waitUntil: 'domcontentloaded' }).catch(() => {});
+    await page.waitForTimeout(1200);
+    console.error('[' + SIDE + '] 免登录模式');
+  } else {
+    const after = await login();
+    console.error('[' + SIDE + '] 登录成功 → ' + after);
+    routes = await runtimeRoutes();
+    console.error('[' + SIDE + '] 运行时路由 ' + routes.length + ' 条');
+  }
+
+  let paths = PATHS_ARG
+    ? PATHS_ARG.split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : NO_LOGIN
+      ? []
+      : routes;
+  if (LIMIT) paths = paths.slice(0, LIMIT);
+  result.routes = routes;
+
+  let i = 0;
+  for (const p of paths) {
+    i++;
+    consoleErrors.length = 0;
+    try {
+      const target = CLUSTER_ID
+        ? p + '?clusterId=' + encodeURIComponent(CLUSTER_ID)
+        : p;
+      await nav(target);
+      const snap = await settled();
+      snap.errors = consoleErrors.slice(0, 3);
+      result.pages[p] = snap;
+    } catch (e) {
+      result.pages[p] = { error: String(e).slice(0, 200) };
+    }
+    // 逐页落盘：全量跑会被后台任务超时杀掉，只在结尾写一次 ⇒ 一个文件都不剩（已踩过）。
+    // 每 10 页写一次，代价可忽略，被杀后还能拿到大部分结果。
+    if (OUT && i % 10 === 0) {
+      writeFileSync(OUT, JSON.stringify(result, null, 1));
+    }
+    if (i % 20 === 0) console.error('[' + SIDE + '] ' + i + '/' + paths.length);
+  }
+  if (OUT) {
+    writeFileSync(OUT, JSON.stringify(result, null, 1));
+    console.error('[' + SIDE + '] 已写出 ' + OUT);
+  }
+} catch (e) {
+  console.error('[' + SIDE + '] 失败：' + String(e).slice(0, 300));
+  process.exitCode = 1;
+} finally {
+  await browser.close();
+}

@@ -13,7 +13,7 @@ import type { ClusterRow } from './helpers';
  *   - 操作列只有「编辑」「查看」（实测原版 /cluster/clusters 首行操作单元格 = `编辑|查看`；
  *     复刻曾多一个「证书」入口，已删除 —— 上游该版本的集群列表行没有该动作）
  */
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
@@ -54,12 +54,9 @@ const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
         title: '描述',
       },
       { field: 'k8sVersion', sortable: true, title: '集群版本', width: 160 },
-      {
-        field: 'importType',
-        slots: { default: 'importType' },
-        title: '导入方式',
-        width: 180,
-      },
+      // ⚠️ 「导入方式」不作为**列表列**：活体原版（v4.3.7.1，2026-12-07 实测 :30895）的
+      //    /cluster/clusters 表头是 编号|集群名称|描述|集群版本|导入状态|集群状态|创建时间|操作，
+      //    没有「导入方式」。该字段仍保留在详情面板与创建/编辑表单里（原版那两处有）。
       {
         field: 'importStatus',
         slots: { default: 'importStatus' },
@@ -91,10 +88,38 @@ const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
     data: [],
     expandConfig: { padding: true },
     height: 'auto',
-    pagerConfig: { pageSize: 20, pageSizes: [10, 20, 50, 100] },
+    // 分页器换成 el-pagination（原版是 el-pagination：共 N 条 / N条/页 / 前往页；
+    // vxe 自带分页的文案是「共 N 条记录 1」，与原版对不上）⇒ 关掉自渲染。
+    pagerConfig: { enabled: false },
     rowConfig: { isHover: true, keyField: 'uid' },
   },
 });
+
+/** 过滤后的全量行（客户端分页切片用）。 */
+const filteredRows = ref<any[]>([]);
+
+/** 分页（原版是 el-pagination：共 N 条 / 20条/页 / 前往页）。 */
+const pageNum = ref(1);
+const pageSize = ref(20);
+const PAGE_SIZES = [10, 20, 50, 100];
+/** 过滤后的总条数（分页器据此渲染页数）。 */
+const total = ref(0);
+
+const pagedRows = computed(() => {
+  const start = (pageNum.value - 1) * pageSize.value;
+  return filteredRows.value.slice(start, start + pageSize.value);
+});
+
+function onPageChange(next: number) {
+  pageNum.value = Number(next) || 1;
+  gridApi.setGridOptions({ data: pagedRows.value });
+}
+
+function onPageSizeChange(size: number) {
+  pageSize.value = Number(size) || 20;
+  pageNum.value = 1;
+  gridApi.setGridOptions({ data: pagedRows.value });
+}
 
 async function load() {
   loading.value = true;
@@ -106,8 +131,14 @@ async function load() {
     let filtered = rows;
     if (uid) filtered = filtered.filter((r: any) => r.uid.includes(uid));
     if (kw) filtered = filtered.filter((r: any) => r.name.includes(kw));
-    gridApi.setGridOptions({ data: filtered });
+    filteredRows.value = filtered;
+    total.value = filtered.length;
+    const maxPage = Math.max(1, Math.ceil(filtered.length / pageSize.value));
+    if (pageNum.value > maxPage) pageNum.value = maxPage;
+    gridApi.setGridOptions({ data: pagedRows.value });
   } catch {
+    filteredRows.value = [];
+    total.value = 0;
     gridApi.setGridOptions({ data: [] });
   } finally {
     loading.value = false;
@@ -266,12 +297,31 @@ onMounted(load);
         </div>
       </template>
     </Grid>
+    <!-- 分页器：原版在表格下方，el-pagination，文案「共 N 条 N条/页 … 前往 页」 -->
+    <div class="table-pager">
+      <el-pagination
+        :current-page="pageNum"
+        :page-size="pageSize"
+        :page-sizes="PAGE_SIZES"
+        :total="total"
+        background
+        layout="total, sizes, prev, pager, next, jumper"
+        @current-change="onPageChange"
+        @size-change="onPageSizeChange"
+      />
+    </div>
   </div>
 </template>
 
 <style scoped>
 .page {
   padding: 12px;
+}
+
+.table-pager {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 12px;
 }
 
 .toolbar {

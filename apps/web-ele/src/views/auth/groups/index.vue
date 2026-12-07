@@ -16,6 +16,8 @@ import { ElMessage, ElMessageBox } from '#/adapter/element-plus';
 import { deleteUserGroups, listUserGroups } from '#/api/core/auth';
 import AuthListPage from '#/components/AuthListPage.vue';
 
+import { formatAuthTime } from '../time';
+
 defineOptions({ name: 'AuthGroups' });
 
 const router = useRouter();
@@ -51,12 +53,12 @@ function toRow(g: KubuddyUserGroup) {
   const spec = g?.spec ?? {};
   return {
     __raw: g,
-    createdAt: dash(meta.createTime),
+    createdAt: formatAuthTime(meta.createTime),
     description: dash(spec.description),
     name: dash(meta.name),
     status: statusText(g?.status?.status),
     uid: dash(meta.uid),
-    updatedAt: dash(meta.updateTime),
+    updatedAt: formatAuthTime(meta.updateTime),
   };
 }
 

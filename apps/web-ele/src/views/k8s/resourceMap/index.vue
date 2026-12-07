@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { CapabilityResult } from './capability';
+import type { FetchError } from './dataErrors';
 import type {
   DataSource,
   DataSourceGroup,
@@ -24,13 +26,22 @@ import type { ObjStatus } from './status';
  * 与原版的差异：原版把分组画在 vue-flow 画布上（组节点包住对象节点）；
  * 本实现保留「左树 + 右图」的可读布局，分组语义、控件与文案与原版一致。
  */
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { refDebounced } from '@vueuse/core';
 
+import { ElMessage } from '#/adapter/element-plus';
 import {
   getClusterNamespaceTree,
+  listCachedResources,
   listClusterCache,
   listK8sObjectDirectly,
   selectCluster,
@@ -38,7 +49,19 @@ import {
 } from '#/api/core/cluster';
 import { createLogger } from '#/utils/logger';
 import DetailPanel from '#/views/_shared/DetailPanel.vue';
+import DebugContainerDialog from '#/views/k8s/resource/components/DebugContainerDialog.vue';
+import RestartWorkloadDialog from '#/views/k8s/resource/components/RestartWorkloadDialog.vue';
+import { objectDetailPath, podExecPath } from '#/views/k8s/resource/helpers';
 
+import { isUnavailable, probeCapabilities } from './capability';
+import NodeContextMenu from './components/NodeContextMenu.vue';
+import ScaleDialog from './components/ScaleDialog.vue';
+import {
+  dedupeErrors,
+  errorStatus,
+  notCachedHint,
+  toFetchError,
+} from './dataErrors';
 import {
   buildEdges,
   collectExpandedByDefault,
@@ -62,7 +85,10 @@ import {
   RELATION_CATEGORIES,
   RELATION_RULES,
 } from './relations';
+import { canScale } from './scale';
+import { buildCachedSet, sourceKey } from './sourceMeta';
 import { objectStatus, worstStatus } from './status';
+import { GENERIC_HINT, statusDetails } from './statusDetails';
 
 defineOptions({ name: 'KubernetesResourceMap' });
 
@@ -158,6 +184,170 @@ const clusterId = ref('');
 const selectedSources = ref<string[]>(defaultSourceIds());
 const enabledCategories = ref<string[]>([...DEFAULT_RELATION_CATEGORIES]);
 const namespaces = ref<string[]>([]);
+
+/**
+ * 数据源元信息：对象计数 + 「是否已缓存」。
+ *
+ * 原版数据源弹层里每一项都带对象数量（容器组 165 / ConfigMap 158 …），并把
+ * 集群没同步的资源直接标「未缓存」（取也只会拿到空）。复刻此前只有名称与
+ * 勾选态，用户看不出「这个源为什么是空的」。
+ *
+ * 两份元信息来自两个接口，任一失败都降级为「不显示数字 / 一律按已缓存」，
+ * 不能用失败结果把整张表染成未缓存。
+ */
+const cachedSourceKeys = ref<Set<string>>(new Set());
+
+/**
+ * 只取「未缓存清单」。
+ *
+ * ⚠️ 计数**不**走服务端（原版也不调 cache-data-count，见 RESOURCEMAP-DESIGN §7）：
+ * 服务端计数是集群级的，不随命名空间筛选变化，会和画布上的节点数对不上。
+ * 原版口径 = 该源已加载的节点数，这里照做。
+ */
+async function loadSourceMeta(cid: string) {
+  if (!cid) {
+    cachedSourceKeys.value = new Set();
+    return;
+  }
+  const cached = await listCachedResources().catch(() => []);
+  cachedSourceKeys.value = buildCachedSet((cached ?? []) as any);
+}
+
+/**
+ * 「源 → 已加载对象数」（原版 count 口径）。
+ *
+ * 预聚合一次，避免弹层里每个源、每次渲染都过滤一遍 rawNodes
+ * （图大时那是 O(源数 × 节点数)）。
+ */
+const loadedCounts = computed(() => {
+  const map = new Map<string, number>();
+  for (const n of rawNodes.value) {
+    map.set(n.sourceId, (map.get(n.sourceId) ?? 0) + 1);
+  }
+  return map;
+});
+
+/** 弹层里单个源的元信息（已加载数 + 未缓存）。 */
+function metaOf(s: DataSource) {
+  const cached =
+    cachedSourceKeys.value.size === 0
+      ? true
+      : cachedSourceKeys.value.has(sourceKey(s.apiGroup, s.resource));
+  return { cached, count: loadedCounts.value.get(s.resource) ?? 0 };
+}
+
+/** 集群能力（Gateway API / JobSet），null = 还没探测。 */
+const capabilities = ref<CapabilityResult | null>(null);
+/** 能力结果按集群缓存，切集群才重探。 */
+const capabilityCache = new Map<string, CapabilityResult>();
+
+/**
+ * 探测集群能力（对齐原版：缓存 → 直连 → 只认 404）。
+ *
+ * 只取 1 条（pageSize: 1）—— 只关心「能不能取到」，不拉数据。
+ */
+async function loadCapabilities(cid: string) {
+  if (!cid) {
+    capabilities.value = null;
+    return;
+  }
+  const hit = capabilityCache.get(cid);
+  if (hit) {
+    capabilities.value = hit;
+    return;
+  }
+  const caps = await probeCapabilities({
+    cached: (apiGroup, resource, namespaced) =>
+      listClusterCache({
+        apiGroup,
+        clusterId: cid,
+        namespaced: namespaced ? 'true' : 'false',
+        pageNum: 1,
+        pageSize: 1,
+        resource,
+      }).then((res: any) => unwrapList(res)),
+    direct: (apiGroup, resource, _namespaced, namespace) =>
+      listK8sObjectDirectly({
+        apiVersion: apiGroup ? `${apiGroup}/v1` : 'v1',
+        clusterId: cid,
+        namespace,
+        resource,
+      }),
+  }).catch(() => null);
+  if (caps) capabilityCache.set(cid, caps);
+  capabilities.value = caps;
+}
+
+/** 取数失败（403 / 其它），工具条横幅用。 */
+const fetchErrors = ref<FetchError[]>([]);
+
+/** 当前被勾选、但集群没缓存的源（「未缓存」提示用）。 */
+const uncachedSelected = computed(() =>
+  allSources.value
+    .filter(
+      (s) =>
+        selectedSources.value.includes(s.resource) &&
+        metaOf(s).cached === false,
+    )
+    .map((s) => s.resource),
+);
+
+/** 无权限的取数失败。 */
+const permissionErrors = computed(() =>
+  fetchErrors.value.filter((e) => e.kind === 'forbidden'),
+);
+
+/** 其它取数失败。 */
+const otherErrors = computed(() =>
+  fetchErrors.value.filter((e) => e.kind !== 'forbidden'),
+);
+
+/** 横幅是否显示。 */
+const bannerVisible = computed(
+  () =>
+    uncachedSelected.value.length > 0 ||
+    permissionErrors.value.length > 0 ||
+    otherErrors.value.length > 0 ||
+    !!errorMsg.value,
+);
+
+/** 横幅标题（对齐原版：一眼看出「哪一类」没加载出来）。 */
+const bannerSummary = computed(() => {
+  const parts: string[] = [];
+  const perm = permissionErrors.value.length;
+  const other = otherErrors.value.length;
+  const uncached = uncachedSelected.value.length;
+  if (perm > 0) parts.push(`${perm} 项无权限`);
+  if (other > 0) parts.push(`${other} 项加载失败`);
+  if (uncached > 0) parts.push(`${uncached} 项未缓存`);
+  return parts.join(' / ') || '部分数据未加载';
+});
+
+/** 某个源是否因无权限而禁用（原版 SourcePicker 的 disabled 口径）。 */
+function isSourceForbidden(s: DataSource): boolean {
+  return permissionErrors.value.some((e) => e.resource === s.resource);
+}
+
+/** 横幅明细（tooltip 里按行展开）。 */
+const bannerDetail = computed(() =>
+  [
+    ...(errorMsg.value ? [errorMsg.value] : []),
+    notCachedHint(uncachedSelected.value),
+    ...permissionErrors.value.map((e) => e.message),
+    ...otherErrors.value.map((e) => e.message),
+  ]
+    .filter(Boolean)
+    .join('\n'),
+);
+
+/** 组内是否「部分勾选」（原版组标题的 indeterminate 半选态）。 */
+function groupIndeterminate(g: DataSourceGroup): boolean {
+  if (g.sources.length === 0) return false;
+  const hit = g.sources.filter((s) =>
+    selectedSources.value.includes(s.resource),
+  ).length;
+  return hit > 0 && hit < g.sources.length;
+}
 const keyword = ref('');
 /** 去抖后的名称过滤（避免大图上每敲一个字符就重建整棵树）。 */
 const keywordDebounced = refDebounced(keyword, 250);
@@ -171,11 +361,29 @@ const sourceKeyword = ref('');
 /** 「自定义资源」组的源：运行时由集群里的 CRD 生成（原版同）。 */
 const crdSourceList = ref<DataSource[]>([]);
 
-/** 数据源分组（8 组；最后一组由 CRD 动态填充）。 */
+/**
+ * 数据源分组（8 组；最后一组由 CRD 动态填充）。
+ *
+ * 能力过滤对齐原版：集群没装 Gateway API ⇒ 整个 Gateway (Beta) 组不展示；
+ * 没装 JobSet CRD ⇒ 工作负载组里那一项不展示。探测结果为空（还没探完）
+ * 时一律按「有」处理，避免首帧闪一下再出现。
+ */
 const sourceGroups = computed(() =>
   DATA_SOURCE_GROUPS.map((g) =>
     g.id === 'customresource' ? { ...g, sources: crdSourceList.value } : g,
-  ),
+  )
+    .filter(
+      (g) =>
+        !(
+          g.id === 'gateway-beta' &&
+          isUnavailable(capabilities.value, 'gateway')
+        ),
+    )
+    .map((g) =>
+      g.id === 'workloads' && isUnavailable(capabilities.value, 'jobset')
+        ? { ...g, sources: g.sources.filter((s) => s.resource !== 'jobsets') }
+        : g,
+    ),
 );
 
 /** 全部数据源（静态 48 项 + CRD 动态项）。 */
@@ -300,6 +508,35 @@ async function fetchFromCache(src: DataSource, cid: string): Promise<any[]> {
   return out;
 }
 
+/**
+ * 直连失败时可回退的 apiVersion（对齐原版：只回退网络组）。
+ *
+ * 老集群（≤1.21）的 Ingress 还在 v1beta1，只查 v1 会让整组空白；别的组不做
+ * 回退，避免把 404 变成一串无效请求。
+ */
+const DIRECT_FALLBACK: Record<string, string> = {
+  'networking.k8s.io/v1': 'networking.k8s.io/v1beta1',
+};
+
+/**
+ * 直连取数 + 版本回退。
+ *
+ * 403 **不回退**：没权限换版本还是没权限，回退只会把权限问题掩盖成「资源为空」。
+ */
+async function fetchDirectWithFallback(
+  src: DataSource,
+  cid: string,
+): Promise<any[]> {
+  try {
+    return await fetchDirect(src, cid);
+  } catch (error) {
+    const alt = DIRECT_FALLBACK[src.apiVersion];
+    if (!alt || errorStatus(error) === 403) throw error;
+    log.warn(`直连降级 ${src.resource}: ${src.apiVersion} → ${alt}`);
+    return await fetchDirect({ ...src, apiVersion: alt }, cid);
+  }
+}
+
 /** 直连 apiserver 兜底（namespace='*' 表示全部命名空间）。 */
 async function fetchDirect(src: DataSource, cid: string): Promise<any[]> {
   const res: any = await listK8sObjectDirectly({
@@ -357,16 +594,23 @@ async function load() {
     const sources = allSources.value.filter((s) =>
       selectedSources.value.includes(s.resource),
     );
+    // 取数失败要**分类**而不是吞掉：「没权限 / 加载失败」和「本来就没有」对
+    // 用户意味着完全不同的动作（见 dataErrors.ts 的说明）。
+    const failures: FetchError[] = [];
     const results = await Promise.all(
       sources.map(async (src) => {
-        const cached = await fetchFromCache(src, cid).catch(() => []);
-        const items =
-          cached.length > 0
-            ? cached
-            : await fetchDirect(src, cid).catch(() => []);
-        return { items, src };
+        try {
+          const cached = await fetchFromCache(src, cid);
+          if (cached.length > 0) return { items: cached, src };
+          const items = await fetchDirectWithFallback(src, cid);
+          return { items, src };
+        } catch (error) {
+          failures.push(toFetchError(error, src.resource));
+          return { items: [] as any[], src };
+        }
       }),
     );
+    if (seq === loadSeq) fetchErrors.value = dedupeErrors(failures);
 
     const nodes: GraphNode[] = [];
     const nsSet = new Set<string>();
@@ -838,101 +1082,20 @@ const selectedYaml = computed(() =>
   selectedNode.value ? toYaml(selectedNode.value.kubeObject) : '',
 );
 
-/** 状态 tab 的 Kind 专属信息。 */
+/**
+ * 状态 tab 的 Kind 专属信息。
+ *
+ * 口径对齐原版 \`components/status/*\`（16 个小组件）：每个 Kind 只挑几个能直接
+ * 判断健康的读数，纯展示、零请求。具体字段在 \`statusDetails.ts\` 里实现并单测。
+ */
 const kindDetails = computed<Array<{ label: string; value: string }>>(() => {
   const n = selectedNode.value;
   if (!n) return [];
-  const obj = n.kubeObject ?? {};
-  switch (n.kind) {
-    case 'ConfigMap': {
-      const keys = Object.keys(obj?.data ?? {});
-      const binary = Object.keys(obj?.binaryData ?? {});
-      return [
-        {
-          label: '数据项',
-          value: keys.length > 0 ? keys.join('\n') : '（无）',
-        },
-        ...(binary.length > 0
-          ? [{ label: '二进制项', value: binary.join('\n') }]
-          : []),
-      ];
-    }
-    case 'DaemonSet': {
-      return [
-        {
-          label: '就绪',
-          value: `${String(obj?.status?.numberReady ?? 0)} / ${String(
-            obj?.status?.desiredNumberScheduled ?? 0,
-          )}`,
-        },
-      ];
-    }
-    case 'Deployment':
-    case 'ReplicaSet':
-    case 'StatefulSet': {
-      const desired = obj?.spec?.replicas ?? 1;
-      return [
-        {
-          label: '副本',
-          value: `${String(obj?.status?.readyReplicas ?? 0)} / ${String(desired)}`,
-        },
-        {
-          label: '镜像',
-          value:
-            (obj?.spec?.template?.spec?.containers ?? [])
-              .map((c: any) => c?.image)
-              .filter(Boolean)
-              .join('\n') || '（无）',
-        },
-      ];
-    }
-    case 'Ingress': {
-      const hosts = (obj?.spec?.rules ?? [])
-        .map((r: any) => r?.host)
-        .filter(Boolean);
-      return [{ label: '主机', value: hosts.join('\n') || '（无）' }];
-    }
-    case 'Pod': {
-      const cs = (obj?.spec?.containers ?? []).map(
-        (c: any) => `${c?.name ?? ''}  ${c?.image ?? ''}`,
-      );
-      return [
-        { label: '阶段', value: String(obj?.status?.phase ?? '') },
-        { label: '节点', value: String(obj?.spec?.nodeName ?? '（未调度）') },
-        { label: '容器', value: cs.join('\n') || '（无）' },
-      ];
-    }
-    case 'Secret': {
-      const keys = Object.keys(obj?.data ?? {});
-      return [
-        {
-          label: '数据项',
-          value: keys.length > 0 ? keys.join('\n') : '（无）',
-        },
-      ];
-    }
-    case 'Service': {
-      return [
-        { label: '类型', value: String(obj?.spec?.type ?? 'ClusterIP') },
-        { label: 'ClusterIP', value: String(obj?.spec?.clusterIP ?? '') },
-        {
-          label: '端口',
-          value: (obj?.spec?.ports ?? [])
-            .map(
-              (p: any) =>
-                `${String(p?.port ?? '')}/${String(
-                  p?.protocol ?? 'TCP',
-                )} → ${String(p?.targetPort ?? '')}`,
-            )
-            .join('\n'),
-        },
-      ];
-    }
-    default: {
-      return [];
-    }
-  }
+  return statusDetails(n.kind, n.kubeObject);
 });
+
+/** 该 Kind 是否有专属摘要（没有则显示 Generic 提示，对齐原版 GenericStatus）。 */
+const hasKindDetails = computed(() => kindDetails.value.length > 0);
 
 /* ------------------------------------------------------------------ */
 /* 交互                                                                */
@@ -970,6 +1133,209 @@ function focusNode(id: string) {
 function onCanvasClick(node: GraphNode) {
   if (dragMoved) return;
   selectNode(node.id);
+}
+
+/* --- 节点右键菜单（对齐原版 NodeContextMenu） --- */
+
+/** 右键菜单锚点与目标节点。 */
+const ctxMenu = ref<{
+  node: GraphNode | null;
+  visible: boolean;
+  x: number;
+  y: number;
+}>({ node: null, visible: false, x: 0, y: 0 });
+
+/** 工作负载类 Kind：原版给它们额外的「重启」动作。 */
+const WORKLOAD_KINDS = new Set(['DaemonSet', 'Deployment', 'StatefulSet']);
+
+/**
+ * 当前节点可用的菜单项（按 Kind 区分）。
+ *
+ * 对齐原版 NodeContextMenu 的菜单构造：ConfigMap / Secret = 查看详情·编辑 YAML·
+ * 复制 YAML；Pod 追加 查看日志·进入终端·Debug Container；工作负载追加 重启与
+ * 伸缩（原版对 DaemonSet 也给伸缩，1:1 保留）。
+ */
+const ctxMenuItems = computed(() => {
+  const node = ctxMenu.value.node;
+  if (!node) return [];
+  const items = [
+    { key: 'detail', label: '查看详情' },
+    { key: 'edit', label: '编辑 YAML' },
+    { key: 'copy', label: '复制 YAML' },
+  ];
+  if (node.kind === 'Pod') {
+    items.push(
+      { key: 'logs', label: '查看日志' },
+      { key: 'exec', label: '进入终端' },
+      { key: 'debug', label: 'Debug Container' },
+    );
+  }
+  if (WORKLOAD_KINDS.has(node.kind)) {
+    items.push({ key: 'restart', label: '重启' });
+    if (canScale(node.kind)) items.push({ key: 'scale', label: '伸缩' });
+  }
+  items.push({ key: 'refresh', label: '刷新数据' });
+  return items;
+});
+
+/** 在画布节点上右键（只定位菜单，不改变选中，免得点菜单时抽屉跟着跳）。 */
+function openCtxMenu(ev: MouseEvent, node: GraphNode) {
+  // 用**视口坐标**：菜单自己 fixed 定位并在内部做边界收敛（对齐原版
+  // teleport 到 body + 越界时往回收的做法），这样贴边右键不会被裁掉。
+  ctxMenu.value = { node, visible: true, x: ev.clientX, y: ev.clientY };
+}
+
+/** 关菜单。 */
+function closeCtxMenu() {
+  if (!ctxMenu.value.visible) return;
+  ctxMenu.value = { ...ctxMenu.value, visible: false };
+}
+
+/**
+ * 菜单开着时，页面上任意一次按下都先关菜单。
+ *
+ * ⚠️ 早期实现用一层 `inset: 0` 的透明遮罩「点外部关闭」，但它会**盖住画布的
+ * 缩放 / 锁定控件**（实测 elementFromPoint 命中的是遮罩）⇒ 用户点「+」只会把
+ * 菜单关掉、按钮不响应。改成 window 捕获阶段监听：只关闭菜单，不拦截事件，
+ * 一份点击既关菜单又照常作用到下面的控件。
+ */
+function onDocPointerDown(ev: PointerEvent) {
+  if (!ctxMenu.value.visible) return;
+  const target = ev.target as HTMLElement | null;
+  // 点菜单自身不关（菜单项的 click 要照常派发）。
+  if (target?.closest('.rm-node-menu')) return;
+  closeCtxMenu();
+}
+
+/** 对象定位（详情 / 编辑 / 日志 / 终端共用）。 */
+function nodeLocation(node: GraphNode) {
+  return {
+    apiVersion: (node.kubeObject as any)?.apiVersion,
+    clusterId: node.clusterId || clusterId.value,
+    name: node.label,
+    namespace: node.namespace,
+    resource: node.sourceId,
+  };
+}
+
+/** 对象详情页路径（推不出来 ⇒ null）。 */
+function detailPathOf(node: GraphNode): null | string {
+  return objectDetailPath(nodeLocation(node));
+}
+
+/** 编辑页路径：详情路径 + /edit（后端菜单注册的同一 pattern）。 */
+function editPathOf(node: GraphNode): null | string {
+  const d = detailPathOf(node);
+  return d ? `${d}/edit` : null;
+}
+
+/** Pod 日志页路径。 */
+function logPathOf(node: GraphNode): null | string {
+  const cid = node.clusterId || clusterId.value;
+  if (!cid || !node.namespace || !node.label) return null;
+  return `/k8s/${encodeURIComponent(cid)}/api/v1/namespaces/${encodeURIComponent(node.namespace)}/pods/${encodeURIComponent(node.label)}/log`;
+}
+
+/** 复制对象 YAML。 */
+async function copyNodeYaml(node: GraphNode) {
+  try {
+    await navigator.clipboard.writeText(toYaml(node.kubeObject ?? {}));
+    ElMessage.success('YAML 已复制到剪贴板');
+  } catch {
+    ElMessage.error('复制失败，请手动选择文本');
+  }
+}
+
+/** 重启对话框目标（null = 关闭）。 */
+const restartTarget = ref<GraphNode | null>(null);
+
+/** 重启对话框显隐（v-model；关掉时清空目标）。 */
+const restartVisible = computed({
+  get: () => restartTarget.value !== null,
+  set: (v: boolean) => {
+    if (!v) restartTarget.value = null;
+  },
+});
+
+/** 伸缩对话框目标。 */
+const scaleTarget = ref<GraphNode | null>(null);
+
+/** 伸缩对话框显隐。 */
+const scaleVisible = computed({
+  get: () => scaleTarget.value !== null,
+  set: (v: boolean) => {
+    if (!v) scaleTarget.value = null;
+  },
+});
+
+/** 调试容器对话框目标（仅 Pod）。 */
+const debugTarget = ref<GraphNode | null>(null);
+
+/** 调试容器对话框显隐。 */
+const debugVisible = computed({
+  get: () => debugTarget.value !== null,
+  set: (v: boolean) => {
+    if (!v) debugTarget.value = null;
+  },
+});
+
+/** 菜单项派发。 */
+async function onCtxMenuSelect(key: string) {
+  const node = ctxMenu.value.node;
+  closeCtxMenu();
+  if (!node) return;
+  if (key === 'detail') {
+    const p = detailPathOf(node);
+    if (p) router.push(p);
+    else ElMessage.warning('该资源没有详情页');
+    return;
+  }
+  if (key === 'edit') {
+    const p = editPathOf(node);
+    if (p) router.push(p);
+    else ElMessage.warning('该资源没有编辑页');
+    return;
+  }
+  if (key === 'copy') {
+    await copyNodeYaml(node);
+    return;
+  }
+  if (key === 'logs') {
+    const p = logPathOf(node);
+    if (p) router.push(p);
+    else ElMessage.warning('该资源不支持查看日志');
+    return;
+  }
+  if (key === 'exec') {
+    const cid = node.clusterId || clusterId.value;
+    if (cid && node.namespace) {
+      router.push(
+        podExecPath({
+          clusterId: cid,
+          namespace: node.namespace,
+          podName: node.label,
+        }),
+      );
+    } else {
+      ElMessage.warning('该资源不支持进入终端');
+    }
+    return;
+  }
+  if (key === 'restart') {
+    restartTarget.value = node;
+    return;
+  }
+  if (key === 'scale') {
+    scaleTarget.value = node;
+    return;
+  }
+  if (key === 'debug') {
+    debugTarget.value = node;
+    return;
+  }
+  if (key === 'refresh') {
+    load();
+  }
 }
 
 /** 边是否与选中对象相关。 */
@@ -1058,7 +1424,7 @@ function onFitToScreenClick() {
  * 走 nextTick 等画布拿到最终尺寸再算，不引入定时器。
  */
 function autoFitIfNeeded() {
-  if (autoFitDone || viewTouched.value) return;
+  if (viewLocked.value || autoFitDone || viewTouched.value) return;
   if (layout.value.nodes.length === 0 && layout.value.groups.length === 0) {
     return;
   }
@@ -1071,6 +1437,40 @@ function zoom100() {
   viewTouched.value = true;
   zoom.value = 1;
   pan.value = { x: 0, y: 0 };
+}
+
+/** 缩放上限（原版画布同为 3 倍；滚轮与按钮共用）。 */
+const MAX_ZOOM = 3;
+
+/**
+ * 画布「锁定视角」（原版左下角的锁图标）。
+ *
+ * 锁定后：滚轮缩放、拖拽平移、首帧/重排后的自动「适应屏幕」都不生效 ——
+ * 用来在排查时钉住当前视角，避免刷新数据把视野带走。
+ */
+const viewLocked = ref(false);
+
+/** 切换锁定（切入锁定时顺手标记视图已被动过，免得后续自动适应抢视角）。 */
+function toggleViewLock() {
+  viewLocked.value = !viewLocked.value;
+  if (viewLocked.value) viewTouched.value = true;
+}
+
+/** 以画布中心为锚按倍数缩放（原版左下角的 ± 图标）。 */
+function zoomBy(factor: number) {
+  const el = svgRef.value;
+  if (!el) return;
+  viewTouched.value = true;
+  const rect = el.getBoundingClientRect();
+  const cx = (rect.width || 800) / 2;
+  const cy = (rect.height || 600) / 2;
+  const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom.value * factor));
+  const k = next / zoom.value;
+  pan.value = {
+    x: cx - (cx - pan.value.x) * k,
+    y: cy - (cy - pan.value.y) * k,
+  };
+  zoom.value = next;
 }
 
 /** 居中到搜索结果。 */
@@ -1088,6 +1488,7 @@ function toggleExpandAll() {
 
 /** 滚轮缩放。 */
 function onWheel(ev: WheelEvent) {
+  if (viewLocked.value) return;
   const el = svgRef.value;
   if (!el) return;
   const rect = el.getBoundingClientRect();
@@ -1110,6 +1511,8 @@ let dragStart: null | { x: number; y: number } = null;
 let dragMoved = false;
 
 function onPointerDown(ev: PointerEvent) {
+  // 锁定视角时不许拖拽平移（否则「锁定」只锁缩放，等于没锁）。
+  if (viewLocked.value) return;
   viewTouched.value = true;
   dragStart = { x: ev.clientX, y: ev.clientY };
   dragMoved = false;
@@ -1427,15 +1830,24 @@ watch(linkSignatureDebounced, () => {
 watch(clusterId, async (cid) => {
   namespaceFilter.value = [];
   await loadNamespaces(cid);
-  // 原版 Toolbar：可访问集群恰好 1 个时，选中集群的同时全选该集群命名空间。
-  if (cid && clusters.value.length === 1) {
-    namespaceFilter.value = [...namespaces.value];
-  }
+  // 能力探测要先于源表渲染：没装 Gateway API 的集群不该看到那个空组。
+  await loadCapabilities(cid);
   // 「自定义资源」组要靠当前集群的 CRD 生成 ⇒ 先把源表补齐再取数。
   await loadCRDSources(cid);
   // 深链的命名空间 / 数据源要用上面两份列表校验，校验完才真正取数。
   const sourcesBefore = selectedSources.value;
   applyDeepLink();
+  // 深链没带 namespaces（或带的值全不可见）⇒ 默认**全选**该集群命名空间。
+  //
+  // 原版口径实测（30895）：选中集群后 Toolbar 会把命名空间全部勾上，URL 里
+  // 因此恒有 namespaces=<全量>。复刻此前留空 ⇒ 深链少一个键、分享链接还原
+  // 度不同（RESOURCEMAP-2026-12-07 §9）。留空在筛选语义上等价于「不过滤」，
+  // 所以这里改成显式全选，只影响 URL 与勾选态，不改变图的内容。
+  if (cid && namespaceFilter.value.length === 0) {
+    namespaceFilter.value = [...namespaces.value];
+  }
+  // 数据源弹层的计数 / 未缓存角标（失败降级，不影响取数）。
+  await loadSourceMeta(cid);
   // 深链改了数据源时由 watch(selectedSources) 触发取数，避免重复请求。
   if (selectedSources.value === sourcesBefore) load();
 });
@@ -1456,6 +1868,7 @@ watch(
 );
 
 onMounted(async () => {
+  window.addEventListener('pointerdown', onDocPointerDown, true);
   pendingDeepLink.value = parseDeepLink();
   const wanted = pendingDeepLink.value.clusterId;
   await loadClusters();
@@ -1471,10 +1884,36 @@ onMounted(async () => {
     deepLinkReady.value = true;
   }
 });
+
+onBeforeUnmount(() => {
+  window.removeEventListener('pointerdown', onDocPointerDown, true);
+});
 </script>
 
 <template>
   <div class="resource-map">
+    <!-- 取数状态横幅（对齐原版 toolbar-banners）：未缓存=warning，无权限/失败=error -->
+    <el-popover
+      v-if="bannerVisible"
+      :content="bannerDetail"
+      placement="bottom-start"
+      :width="420"
+    >
+      <template #reference>
+        <el-alert
+          class="rm-banner"
+          :closable="false"
+          :title="bannerSummary"
+          :type="
+            permissionErrors.length > 0 || otherErrors.length > 0 || !!errorMsg
+              ? 'error'
+              : 'warning'
+          "
+          show-icon
+        />
+      </template>
+    </el-popover>
+
     <!-- 工具条（顺序对齐原版：数据源 / 集群 / 命名空间 / 分组方式 / 状态 / 关系类别 / 搜索 / 刷新） -->
     <div class="rm-toolbar">
       <el-popover placement="bottom-start" :width="320" trigger="click">
@@ -1507,19 +1946,58 @@ onMounted(async () => {
               class="picker-group"
             >
               <el-checkbox
+                :indeterminate="groupIndeterminate(g)"
                 :model-value="groupAllChecked(g)"
                 class="picker-group-title"
                 @change="(v: any) => toggleGroup(g, v)"
               >
                 {{ g.label }}
+                <el-tag
+                  v-if="
+                    g.sources.length > 0 &&
+                    g.sources.every((s) => metaOf(s).cached === false)
+                  "
+                  class="source-uncached"
+                  effect="plain"
+                  size="small"
+                  type="info"
+                >
+                  未缓存
+                </el-tag>
               </el-checkbox>
               <el-checkbox-group v-model="selectedSources">
                 <el-checkbox
                   v-for="s in g.sources"
                   :key="`${g.id}:${s.resource}`"
+                  :disabled="isSourceForbidden(s)"
                   :label="s.resource"
+                  :title="
+                    isSourceForbidden(s)
+                      ? `无权限访问 ${s.resource}`
+                      : undefined
+                  "
                 >
-                  {{ s.label }}
+                  <span class="source-item">
+                    <span class="source-item-label">{{ s.label }}</span>
+                    <el-tag
+                      v-if="metaOf(s).count !== undefined"
+                      class="source-count"
+                      effect="plain"
+                      size="small"
+                      type="info"
+                    >
+                      {{ metaOf(s).count }}
+                    </el-tag>
+                    <el-tag
+                      v-if="metaOf(s).cached === false"
+                      class="source-uncached"
+                      effect="plain"
+                      size="small"
+                      type="info"
+                    >
+                      未缓存
+                    </el-tag>
+                  </span>
                 </el-checkbox>
               </el-checkbox-group>
             </div>
@@ -1754,6 +2232,7 @@ onMounted(async () => {
                 },
               ]"
               @click.stop="onCanvasClick(n.node)"
+              @contextmenu.prevent.stop="openCtxMenu($event, n.node)"
             >
               <title>{{ n.node.kind }} / {{ n.node.label }}</title>
               <rect
@@ -1773,6 +2252,15 @@ onMounted(async () => {
             </g>
           </g>
         </svg>
+
+        <!-- 节点右键菜单（对齐原版 NodeContextMenu） -->
+        <NodeContextMenu
+          :items="ctxMenuItems"
+          :visible="ctxMenu.visible"
+          :x="ctxMenu.x"
+          :y="ctxMenu.y"
+          @select="onCtxMenuSelect"
+        />
 
         <div v-if="layoutPending && !loading" class="rm-layouting">布局中…</div>
 
@@ -1814,6 +2302,12 @@ onMounted(async () => {
         </svg>
 
         <div class="rm-controls">
+          <el-button size="small" title="缩小" @click="zoomBy(1 / 1.2)">
+            −
+          </el-button>
+          <el-button size="small" title="放大" @click="zoomBy(1.2)">
+            +
+          </el-button>
           <el-button size="small" title="适应屏幕" @click="onFitToScreenClick">
             适应屏幕
           </el-button>
@@ -1828,7 +2322,20 @@ onMounted(async () => {
           >
             居中
           </el-button>
+          <el-button
+            size="small"
+            :title="viewLocked ? '解锁视角' : '锁定视角'"
+            :type="viewLocked ? 'primary' : ''"
+            @click="toggleViewLock"
+          >
+            {{ viewLocked ? '已锁定' : '锁定' }}
+          </el-button>
           <span class="zoom-value">{{ Math.round(zoom * 100) }}%</span>
+        </div>
+
+        <!-- 图规模（对齐原版 graph-size：「当前 N 节点 M 条关系」） -->
+        <div v-if="graphSize > 0" class="rm-graph-size">
+          当前 {{ visibleNodes.length }} 节点 {{ visibleEdges.length }} 条关系
         </div>
 
         <div
@@ -1855,6 +2362,57 @@ onMounted(async () => {
           </div>
           <div v-if="selectedNode" class="drawer-sub">
             {{ selectedNode.namespace || '集群级' }} · {{ selectedNode.kind }}
+          </div>
+          <!-- 对象操作入口（对齐原版抽屉头部的「查看详情 / 编辑」） -->
+          <div v-if="selectedNode" class="drawer-actions">
+            <el-button
+              size="small"
+              :disabled="!detailPathOf(selectedNode)"
+              @click="
+                () => {
+                  const p = detailPathOf(selectedNode!);
+                  if (p) router.push(p);
+                }
+              "
+            >
+              查看详情
+            </el-button>
+            <el-button
+              size="small"
+              :disabled="!editPathOf(selectedNode)"
+              @click="
+                () => {
+                  const p = editPathOf(selectedNode!);
+                  if (p) router.push(p);
+                }
+              "
+            >
+              编辑
+            </el-button>
+            <el-button
+              v-if="WORKLOAD_KINDS.has(selectedNode.kind)"
+              size="small"
+              @click="restartTarget = selectedNode"
+            >
+              重启
+            </el-button>
+            <el-button
+              v-if="canScale(selectedNode.kind)"
+              size="small"
+              @click="scaleTarget = selectedNode"
+            >
+              伸缩
+            </el-button>
+            <el-button
+              v-if="selectedNode.kind === 'Pod'"
+              size="small"
+              @click="debugTarget = selectedNode"
+            >
+              调试容器
+            </el-button>
+            <el-button size="small" @click="copyNodeYaml(selectedNode!)">
+              复制 YAML
+            </el-button>
           </div>
         </div>
       </template>
@@ -1892,10 +2450,11 @@ onMounted(async () => {
             </li>
           </ul>
 
-          <template v-if="kindDetails.length > 0">
+          <template v-if="hasKindDetails">
             <div class="sec-title">对象信息</div>
             <DetailPanel :rows="kindDetails" />
           </template>
+          <div v-else class="rel-empty generic-hint">{{ GENERIC_HINT }}</div>
         </el-tab-pane>
 
         <el-tab-pane label="YAML" name="yaml">
@@ -1950,6 +2509,35 @@ onMounted(async () => {
         </el-tab-pane>
       </el-tabs>
     </el-drawer>
+
+    <!-- 重启工作负载（复用资源页的现成对话框） -->
+    <RestartWorkloadDialog
+      v-if="restartTarget"
+      v-model="restartVisible"
+      :api-version="(restartTarget.kubeObject as any)?.apiVersion"
+      :cluster="restartTarget.clusterId || clusterId"
+      :kind="restartTarget.sourceId"
+      :name="restartTarget.label"
+      :namespace="restartTarget.namespace"
+      :object-kind="restartTarget.kind"
+    />
+
+    <!-- 伸缩（读-改-写整个对象，对齐原版 ScaleDialog） -->
+    <ScaleDialog
+      v-if="scaleTarget"
+      v-model="scaleVisible"
+      :node="scaleTarget"
+      @confirm="load()"
+    />
+
+    <!-- 调试容器（ephemeral container，仅 Pod） -->
+    <DebugContainerDialog
+      v-if="debugTarget"
+      v-model="debugVisible"
+      :cluster-id="debugTarget.clusterId || clusterId"
+      :namespace="debugTarget.namespace"
+      :pod-name="debugTarget.label"
+    />
   </div>
 </template>
 
@@ -2552,5 +3140,51 @@ onMounted(async () => {
   white-space: pre-wrap;
   background: var(--el-fill-color-lighter);
   border-radius: 6px;
+}
+
+/* --- 取数状态横幅（对齐原版 toolbar-banners） --- */
+.rm-banner {
+  margin: 0 0 6px;
+}
+
+/* --- 数据源弹层：计数 / 未缓存角标 --- */
+.source-item {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.source-count {
+  min-width: 20px;
+  padding: 0 4px;
+  font-size: 11px;
+  text-align: center;
+}
+
+.source-uncached {
+  margin-left: 4px;
+  font-size: 11px;
+}
+
+/* --- 图规模（原版 graph-size） --- */
+.rm-graph-size {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  padding: 2px 10px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary, #909399);
+  pointer-events: none;
+  background: rgb(255 255 255 / 82%);
+  border-radius: 10px;
+  transform: translateX(-50%);
+}
+
+/* --- 抽屉头部操作入口 --- */
+.drawer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
 }
 </style>

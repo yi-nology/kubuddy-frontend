@@ -76,6 +76,37 @@ function gridColumns() {
   return cols;
 }
 
+/**
+ * 分页 —— 对齐原版的 `el-pagination`。
+ *
+ * 取证（原版活体 :30895，/auth/roles）：分页器是 `div.card.table-main > div.el-pagination.is-background`，
+ * 文案形如「共 6 条 20条/页 1 前往 页」；vxe 自带分页器的 DOM 与文案都对不上
+ * （复刻此前显示的是「共 6 条记录 1」）⇒ 关掉 vxe 分页器，模板里自渲染 el-pagination。
+ *
+ * 数据是一次性拉全的（pageSize=100），切页在客户端切片 —— 与原版「服务端分页」的效果
+ * 在总量 ≤ 单页时一致；总量更大时页数由 total 决定（total 来自服务端）。
+ */
+const pageNum = ref(1);
+const pageSize = ref(20);
+/** 分页档位（与原版 el-pagination 的下拉一致）。 */
+const AUTH_PAGE_SIZES = [10, 20, 50, 100];
+
+/** 当前页的行。 */
+const pagedRows = computed(() => {
+  const list = props.data ?? [];
+  const start = (pageNum.value - 1) * pageSize.value;
+  return list.slice(start, start + pageSize.value);
+});
+
+function onPageChange(next: number) {
+  pageNum.value = Number(next) || 1;
+}
+
+function onPageSizeChange(size: number) {
+  pageSize.value = Number(size) || 20;
+  pageNum.value = 1;
+}
+
 const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
   gridOptions: {
     columns: gridColumns(),
@@ -83,18 +114,28 @@ const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
     height: 'auto',
     keepSource: true,
     pagerConfig: {
-      pageSize: 20,
-      pageSizes: [10, 20, 50, 100],
+      // 分页器换成 el-pagination（原版就是 el-pagination）⇒ 关掉 vxe 自带分页。
+      enabled: false,
     },
   },
 });
 
 watch(
-  () => props.data,
+  pagedRows,
   (rows) => {
     gridApi.setGridOptions({ data: rows ?? [] });
   },
   { immediate: true },
+);
+
+// 数据变少时把页码收回有效范围（删完最后一页的最后一行）。
+watch(
+  () => props.data,
+  (rows) => {
+    const list = rows ?? [];
+    const maxPage = Math.max(1, Math.ceil(list.length / pageSize.value));
+    if (pageNum.value > maxPage) pageNum.value = maxPage;
+  },
 );
 
 watch(visibleColumns, () => {
@@ -155,7 +196,6 @@ function onBatchDelete() {
       <!-- 额外动作插槽（如「+ 预创建 OIDC 用户」）：紧跟新增/批量删除之后 -->
       <slot name="toolbar-extra"></slot>
       <el-button size="small" @click="drawerOpen = true">列设置</el-button>
-      <span class="hint">共 {{ total ?? 0 }} 条</span>
     </div>
 
     <div class="content">
@@ -165,6 +205,19 @@ function onBatchDelete() {
             <slot name="action" :row="row"></slot>
           </template>
         </Grid>
+        <!-- 分页器：原版是表格下方的 el-pagination，文案「共 N 条 N条/页 … 前往 页」 -->
+        <div class="table-pager">
+          <el-pagination
+            :current-page="pageNum"
+            :page-size="pageSize"
+            :page-sizes="AUTH_PAGE_SIZES"
+            :total="total ?? 0"
+            background
+            layout="total, sizes, prev, pager, next, jumper"
+            @current-change="onPageChange"
+            @size-change="onPageSizeChange"
+          />
+        </div>
       </div>
       <aside v-if="detailTitle" class="detail-side">
         <div class="detail-title">{{ detailTitle }}</div>
@@ -227,6 +280,13 @@ function onBatchDelete() {
   margin-left: auto;
   font-size: 13px;
   color: var(--el-text-color-secondary);
+}
+
+/* 分页器：与 k8s 列表页同一口径（靠右、上留白）。 */
+.table-pager {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 12px;
 }
 
 .content {

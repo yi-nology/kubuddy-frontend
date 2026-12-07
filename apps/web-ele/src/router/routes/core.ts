@@ -218,6 +218,24 @@ const coreRoutes: RouteRecordRaw[] = [
     redirect: (to) => ({ path: '/home/index', query: to.query }),
   },
   {
+    /**
+     * 显式 `/404` —— 活体原版（v4.3.7.1）的路由表里有这一条
+     * （全量对拍里表现为「仅原版有 /404」）。
+     *
+     * 复刻此前只有通配兜底 `/:path(.*)*`，行为等价但**路由表少一条**，
+     * 对拍与「按路由遍历」的工具都会看到这条差。这里补成显式路由。
+     */
+    component: () => import('#/views/_core/fallback/not-found.vue'),
+    meta: {
+      hideInBreadcrumb: true,
+      hideInMenu: true,
+      hideInTab: true,
+      title: '404',
+    },
+    name: 'NotFound',
+    path: '/404',
+  },
+  {
     component: () => import('#/views/_core/fallback/internal-error.vue'),
     meta: {
       hideInMenu: true,

@@ -27,6 +27,7 @@ import { getLoginConfig } from '#/api/core/oidc';
 import AuthListPage from '#/components/AuthListPage.vue';
 import { OIDC_PREBIND_BUTTON } from '#/constants/oidc';
 
+import { formatAuthTime } from '../time';
 import PrebindOidcUserDialog from './components/PrebindOidcUserDialog.vue';
 import UserFormDrawer from './components/UserFormDrawer.vue';
 import UserMfaActions from './components/UserMfaActions.vue';
@@ -92,16 +93,16 @@ function toRow(u: KubuddyUser) {
   return {
     __raw: u,
     accountLocked: st.accountLocked === true,
-    createdAt: dash(meta.createTime),
+    createdAt: formatAuthTime(meta.createTime),
     email: dash(spec.email),
     expiryDate: dash(spec.userExpiryDate),
     fullName: dash(spec.fullName),
-    lastLoginTime: dash(st.lastLoginTime),
+    lastLoginTime: formatAuthTime(st.lastLoginTime),
     mfa: st.mfaEnabled ? '已绑定' : 'N/A',
     name: dash(meta.name),
-    passwordExpiryDate: dash(st.passwordExpiryDate),
+    passwordExpiryDate: formatAuthTime(st.passwordExpiryDate),
     passwordTryCount: dash(st.passwordTryCount),
-    passwordTryTime: dash(st.passwordTryTime),
+    passwordTryTime: formatAuthTime(st.passwordTryTime),
     source: sourceText(spec.source),
     status: statusText(st.status),
     uid: dash(meta.uid),
