@@ -113,6 +113,7 @@
 
 .wcf-card {
   padding: 20px;
+  margin-top: -1px;
   background: #fff;
   border: 1px solid rgb(238 240 243);
   border-radius: 0 0 12px 12px;
@@ -284,7 +285,12 @@
 }
 
 /* 原版实测：键值区的“新增”是整行宽、24px 高的无边框文字按钮（左缩进 21px）。 */
+
+/* 用 flex 而不是内联盒：避免基线在键值区里带来 +3px 的行盒偏移。 */
 .wcf-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: calc(100% - 21px);
   height: 24px;
   padding: 0;
@@ -314,10 +320,10 @@
   margin: 15px 16px 0;
 }
 
-/* 原版空键值区：按钮距顶 4px、距底 18px（整块 46px，外层不再叠 margin）。 */
+/* 原版空键值区：按钮距顶 4px、距底 16px（整块 44px，外层不再叠 margin）。 */
 .wcf-kv:not(:has(.wcf-kv__row)) {
   padding-top: 4px;
-  padding-bottom: 18px;
+  padding-bottom: 16px;
   margin-bottom: 0;
 }
 
