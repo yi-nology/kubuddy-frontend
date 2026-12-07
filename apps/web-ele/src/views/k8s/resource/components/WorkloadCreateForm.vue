@@ -689,20 +689,22 @@ loadVolumeOptions();
     <div class="wcf-head">
       <span class="wcf-head__title">{{ kindCfg.title }}</span>
       <div class="wcf-head__right">
-        <a
-          class="wcf-link"
-          :href="kindCfg.docUrl"
-          rel="noreferrer"
-          target="_blank"
-          >官方文档</a
-        >
-        <a
-          class="wcf-link"
-          :href="kindCfg.apiUrl"
-          rel="noreferrer"
-          target="_blank"
-          >API 参考</a
-        >
+        <span class="wcf-links">
+          <a
+            class="wcf-link"
+            :href="kindCfg.docUrl"
+            rel="noreferrer"
+            target="_blank"
+            >官方文档</a
+          >
+          <a
+            class="wcf-link"
+            :href="kindCfg.apiUrl"
+            rel="noreferrer"
+            target="_blank"
+            >API 参考</a
+          >
+        </span>
         <div class="wcf-btns">
           <el-button class="wcf-btn-l" @click="cancel">取消</el-button>
           <el-button
@@ -728,7 +730,9 @@ loadVolumeOptions();
               </el-checkbox>
             </div>
             <div class="wcf-row__content">
-              <div class="wcf-desc">名称空间内不能重名</div>
+              <div class="wcf-desc wcf-desc--pill">
+                <span>名称空间内不能重名</span>
+              </div>
               <div class="wcf-row__body">
                 <div class="wcf-form-item">
                   <div class="wcf-form-item__label is-required">名称空间</div>
@@ -759,7 +763,9 @@ loadVolumeOptions();
               </el-checkbox>
             </div>
             <div class="wcf-row__content">
-              <div class="wcf-desc">其他组件可以使用此标签检索当前控制器</div>
+              <div class="wcf-desc wcf-desc--pill">
+                <span>其他组件可以使用此标签检索当前控制器</span>
+              </div>
               <div class="wcf-row__body">
                 <el-checkbox
                   v-if="kindCfg.selectorSync"
@@ -794,7 +800,7 @@ loadVolumeOptions();
               </el-checkbox>
             </div>
             <div class="wcf-row__content">
-              <div class="wcf-desc">注解</div>
+              <div class="wcf-desc"><span>注解</span></div>
               <div class="wcf-row__body">
                 <div class="wcf-kv">
                   <div
@@ -833,7 +839,9 @@ loadVolumeOptions();
             </div>
             <div class="wcf-row__content">
               <div class="wcf-desc">
-                匹配此标签选择器的容器组都将被认为是此控制器管理的容器组。
+                <span
+                  >匹配此标签选择器的容器组都将被认为是此控制器管理的容器组。</span
+                >
               </div>
               <div class="wcf-row__body">
                 <el-checkbox v-model="selectorKeepMeta">
@@ -870,7 +878,7 @@ loadVolumeOptions();
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">此部署期望的副本数。</div>
+                <div class="wcf-desc"><span>此部署期望的副本数。</span></div>
                 <div class="wcf-row__body">
                   <el-input-number v-model="replicas" :min="0" />
                 </div>
@@ -884,7 +892,9 @@ loadVolumeOptions();
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">版本更新时，替换已有容器组的策略</div>
+                <div class="wcf-desc">
+                  <span>版本更新时，替换已有容器组的策略</span>
+                </div>
                 <div v-if="strategyOn" class="wcf-row__body">
                   <el-radio-group v-model="strategyType">
                     <el-radio value="RollingUpdate">滚动更新</el-radio>
@@ -913,7 +923,9 @@ loadVolumeOptions();
               </div>
               <div class="wcf-row__content">
                 <div class="wcf-desc">
-                  保留历史 ReplicaSets 的数量，可用于回滚，默认为 10。
+                  <span
+                    >保留历史 ReplicaSets 的数量，可用于回滚，默认为 10。</span
+                  >
                 </div>
                 <div v-if="revisionHistoryOn" class="wcf-row__body">
                   <el-input-number v-model="revisionHistoryLimit" :min="0" />
@@ -930,8 +942,10 @@ loadVolumeOptions();
               </div>
               <div class="wcf-row__content">
                 <div class="wcf-desc">
-                  新建容器组就绪后在此指定时间内未出现故障，则将其视为可用，默认为
-                  0。
+                  <span
+                    >新建容器组就绪后在此指定时间内未出现故障，则将其视为可用，默认为
+                    0。</span
+                  >
                 </div>
                 <div v-if="minReadyOn" class="wcf-row__body">
                   <el-input-number v-model="minReadySeconds" :min="0" />
@@ -949,8 +963,10 @@ loadVolumeOptions();
               </div>
               <div class="wcf-row__content">
                 <div class="wcf-desc">
-                  如果在此指定时间内，未能完成所有容器组的处理，则被认为处理失败，默认为
-                  600。
+                  <span
+                    >如果在此指定时间内，未能完成所有容器组的处理，则被认为处理失败，默认为
+                    600。</span
+                  >
                 </div>
                 <div v-if="deadlineOn" class="wcf-row__body">
                   <el-input-number v-model="progressDeadlineSeconds" :min="1" />
@@ -968,8 +984,10 @@ loadVolumeOptions();
               </div>
               <div class="wcf-row__content">
                 <div class="wcf-desc">
-                  暂停后，对容器组模板的修改不会触发滚动更新；取消暂停时，累积的修改会一次性发布。
-                  常用于「先改配置、确认无误后再放量」的场景。
+                  <span
+                    >暂停后，对容器组模板的修改不会触发滚动更新；取消暂停时，累积的修改会一次性发布。
+                    常用于「先改配置、确认无误后再放量」的场景。</span
+                  >
                 </div>
                 <div v-if="paused" class="wcf-row__body">
                   <el-switch v-model="paused" />
@@ -988,8 +1006,11 @@ loadVolumeOptions();
               </div>
               <div class="wcf-row__content">
                 <div class="wcf-desc">
-                  治理此有状态副本集的服务名称。该服务必须是无头服务（clusterIP
-                  为 None），用于为每个容器组提供稳定域名。创建后不可修改。
+                  <span
+                    >治理此有状态副本集的服务名称。该服务必须是无头服务（clusterIP
+                    为
+                    None），用于为每个容器组提供稳定域名。创建后不可修改。</span
+                  >
                 </div>
                 <div class="wcf-row__body">
                   <el-select
@@ -1018,9 +1039,11 @@ loadVolumeOptions();
               </div>
               <div class="wcf-row__content">
                 <div class="wcf-desc">
-                  OrderedReady
-                  表示按序号顺序创建容器组，前一个就绪后才创建下一个；Parallel
-                  表示并行创建。创建后不可修改。
+                  <span
+                    >OrderedReady
+                    表示按序号顺序创建容器组，前一个就绪后才创建下一个；Parallel
+                    表示并行创建。创建后不可修改。</span
+                  >
                 </div>
                 <div class="wcf-row__body">
                   <el-radio-group v-model="podManagementPolicy">
@@ -1038,7 +1061,9 @@ loadVolumeOptions();
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">保留的历史版本数。创建后不可修改。</div>
+                <div class="wcf-desc">
+                  <span>保留的历史版本数。创建后不可修改。</span>
+                </div>
                 <div class="wcf-row__body">
                   <el-input-number v-model="revisionHistoryLimit" :min="0" />
                 </div>
@@ -1052,7 +1077,9 @@ loadVolumeOptions();
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">此有状态副本集期望的副本数。</div>
+                <div class="wcf-desc">
+                  <span>此有状态副本集期望的副本数。</span>
+                </div>
                 <div class="wcf-row__body">
                   <el-input-number v-model="replicas" :min="0" />
                 </div>
@@ -1067,7 +1094,9 @@ loadVolumeOptions();
               </div>
               <div class="wcf-row__content">
                 <div class="wcf-desc">
-                  更新容器组时的策略。滚动更新会按序号从大到小依次替换；删除更新则需手动删除旧容器组。
+                  <span
+                    >更新容器组时的策略。滚动更新会按序号从大到小依次替换；删除更新则需手动删除旧容器组。</span
+                  >
                 </div>
                 <div class="wcf-row__body">
                   <el-radio-group v-model="updateType">
@@ -1095,7 +1124,9 @@ loadVolumeOptions();
               </div>
               <div class="wcf-row__content">
                 <div class="wcf-desc">
-                  新建容器组需保持就绪且无故障的最短时间，超过该时间才视为可用。
+                  <span
+                    >新建容器组需保持就绪且无故障的最短时间，超过该时间才视为可用。</span
+                  >
                 </div>
                 <div class="wcf-row__body">
                   <el-input-number
@@ -1123,7 +1154,9 @@ loadVolumeOptions();
               </div>
               <div class="wcf-row__content">
                 <div class="wcf-desc">
-                  更新容器组时的策略。滚动更新会逐个替换旧容器组；删除更新则需手动删除旧容器组。
+                  <span
+                    >更新容器组时的策略。滚动更新会逐个替换旧容器组；删除更新则需手动删除旧容器组。</span
+                  >
                 </div>
                 <div class="wcf-row__body">
                   <el-radio-group v-model="updateType">
@@ -1151,8 +1184,10 @@ loadVolumeOptions();
               </div>
               <div class="wcf-row__content">
                 <div class="wcf-desc">
-                  保留的历史版本（ControllerRevision）数量，可用于回滚，默认为
-                  10。
+                  <span
+                    >保留的历史版本（ControllerRevision）数量，可用于回滚，默认为
+                    10。</span
+                  >
                 </div>
                 <div class="wcf-row__body">
                   <el-input-number v-model="revisionHistoryLimit" :min="0" />
@@ -1168,8 +1203,10 @@ loadVolumeOptions();
               </div>
               <div class="wcf-row__content">
                 <div class="wcf-desc">
-                  新建容器组就绪后，在此指定时间内未出现故障，才将其视为可用，默认为
-                  0。
+                  <span
+                    >新建容器组就绪后，在此指定时间内未出现故障，才将其视为可用，默认为
+                    0。</span
+                  >
                 </div>
                 <div class="wcf-row__body">
                   <el-input-number
@@ -1191,7 +1228,7 @@ loadVolumeOptions();
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">期望的成功的容器组数。</div>
+                <div class="wcf-desc"><span>期望的成功的容器组数。</span></div>
                 <div class="wcf-row__body">
                   <el-input-number v-model="completions" :min="1" />
                 </div>
@@ -1205,7 +1242,9 @@ loadVolumeOptions();
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">同时执行的容器组最大数量。</div>
+                <div class="wcf-desc">
+                  <span>同时执行的容器组最大数量。</span>
+                </div>
                 <div class="wcf-row__body">
                   <el-input-number
                     v-model="parallelism"
@@ -1223,7 +1262,9 @@ loadVolumeOptions();
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">失败后重试，或直接标记为失败。</div>
+                <div class="wcf-desc">
+                  <span>失败后重试，或直接标记为失败。</span>
+                </div>
                 <div class="wcf-row__body">
                   <el-radio-group v-model="jobRestartPolicy">
                     <el-radio value="OnFailure">失败后重试</el-radio>
@@ -1240,7 +1281,9 @@ loadVolumeOptions();
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">重试指定次数后，将任务标识成失败。</div>
+                <div class="wcf-desc">
+                  <span>重试指定次数后，将任务标识成失败。</span>
+                </div>
                 <div class="wcf-row__body">
                   <el-input-number
                     v-model="backoffLimit"
@@ -1259,7 +1302,9 @@ loadVolumeOptions();
               </div>
               <div class="wcf-row__content">
                 <div class="wcf-desc">
-                  任务可以运行的最大时长，超过此时长，将自动被终止。
+                  <span
+                    >任务可以运行的最大时长，超过此时长，将自动被终止。</span
+                  >
                 </div>
                 <div class="wcf-row__body">
                   <el-input-number
@@ -1279,8 +1324,10 @@ loadVolumeOptions();
               </div>
               <div class="wcf-row__content">
                 <div class="wcf-desc">
-                  任务完成或失败后，保留该任务的时长。如果为
-                  0，则完成或失败后，可立刻自动删除任务。
+                  <span
+                    >任务完成或失败后，保留该任务的时长。如果为
+                    0，则完成或失败后，可立刻自动删除任务。</span
+                  >
                 </div>
                 <div class="wcf-row__body">
                   <el-input-number
@@ -1301,7 +1348,9 @@ loadVolumeOptions();
               </div>
               <div class="wcf-row__content">
                 <div class="wcf-desc">
-                  索引模式下每个容器组带有一个索引号（batch.kubernetes.io/job-completion-index）。
+                  <span
+                    >索引模式下每个容器组带有一个索引号（batch.kubernetes.io/job-completion-index）。</span
+                  >
                 </div>
                 <div class="wcf-row__body">
                   <el-radio-group v-model="completionMode">
@@ -1321,7 +1370,9 @@ loadVolumeOptions();
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">挂起期间不会创建新任务。</div>
+                <div class="wcf-desc">
+                  <span>挂起期间不会创建新任务。</span>
+                </div>
                 <div class="wcf-row__body">
                   <el-switch
                     v-model="suspend"
@@ -1339,7 +1390,9 @@ loadVolumeOptions();
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">分 时 日 月 周，例如 * * * * *。</div>
+                <div class="wcf-desc">
+                  <span>分 时 日 月 周，例如 * * * * *。</span>
+                </div>
                 <div class="wcf-row__body">
                   <el-input v-model="schedule" class="wcf-mono-input" />
                 </div>
@@ -1354,7 +1407,9 @@ loadVolumeOptions();
               </div>
               <div class="wcf-row__content">
                 <div class="wcf-desc">
-                  实际执行中，可能有多种情况导致调度器错过调度的时刻（例如，挂起后恢复运行），如果当前离已错过的调度时刻不超过指定的秒数，则仍然启动该任务。
+                  <span
+                    >实际执行中，可能有多种情况导致调度器错过调度的时刻（例如，挂起后恢复运行），如果当前离已错过的调度时刻不超过指定的秒数，则仍然启动该任务。</span
+                  >
                 </div>
                 <div class="wcf-row__body">
                   <el-input-number
@@ -1374,7 +1429,9 @@ loadVolumeOptions();
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">默认为允许并发（Allow）。</div>
+                <div class="wcf-desc">
+                  <span>默认为允许并发（Allow）。</span>
+                </div>
                 <div class="wcf-row__body">
                   <el-radio-group v-model="concurrencyPolicy">
                     <el-radio value="Allow">允许并发（Allow）</el-radio>
@@ -1392,7 +1449,9 @@ loadVolumeOptions();
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">保留的成功 / 失败任务数量。</div>
+                <div class="wcf-desc">
+                  <span>保留的成功 / 失败任务数量。</span>
+                </div>
                 <div class="wcf-row__body">
                   <div class="wcf-kv">
                     <div class="wcf-kv__row">
@@ -1423,7 +1482,9 @@ loadVolumeOptions();
                 </el-checkbox>
               </div>
               <div class="wcf-row__content">
-                <div class="wcf-desc">任务的标签与 Job 模板参数。</div>
+                <div class="wcf-desc">
+                  <span>任务的标签与 Job 模板参数。</span>
+                </div>
                 <div class="wcf-row__body">
                   <div class="wcf-kv">
                     <div
@@ -1522,16 +1583,13 @@ loadVolumeOptions();
       <!-- ============ 容器组模板 ============ -->
       <el-tab-pane label="容器组模板" name="template">
         <div class="wcf-card">
-          <!-- 原版：这两个按钮在外层「容器组模板」页签内、内层页签之上，始终可见 -->
-          <div class="wcf-toolbar">
-            <el-button text @click="addContainer('init')">
-              添加初始化容器
-            </el-button>
-            <el-button text @click="addContainer('work')">
-              添加工作容器
-            </el-button>
-          </div>
-          <el-tabs v-model="innerTab" class="wcf-tabs-inner" type="card">
+          <!-- 原版实测：内层页签在左侧竖排；两个“添加容器”按钮是容器列表列顶部的按钮组 -->
+          <el-tabs
+            v-model="innerTab"
+            class="wcf-tabs-inner"
+            tab-position="left"
+            type="card"
+          >
             <el-tab-pane label="基本信息" name="basic">
               <div class="wcf-row">
                 <div class="wcf-row__label">
@@ -1541,7 +1599,7 @@ loadVolumeOptions();
                 </div>
                 <div class="wcf-row__content">
                   <div class="wcf-desc">
-                    容器组的标签（.spec.template.metadata.labels）
+                    <span>容器组的标签（.spec.template.metadata.labels）</span>
                   </div>
                   <div class="wcf-row__body">
                     <div v-if="selectorSyncTemplate" class="wcf-mono">
@@ -1578,7 +1636,9 @@ loadVolumeOptions();
                 </div>
                 <div class="wcf-row__content">
                   <div class="wcf-desc">
-                    容器组的注解（.spec.template.metadata.annotations）
+                    <span
+                      >容器组的注解（.spec.template.metadata.annotations）</span
+                    >
                   </div>
                   <div class="wcf-row__body">
                     <div class="wcf-kv">
@@ -1606,22 +1666,73 @@ loadVolumeOptions();
               </div>
             </el-tab-pane>
 
-            <el-tab-pane label="容器信息" name="container">
+            <el-tab-pane class="wcf-cinfo" label="容器信息" name="container">
+              <div class="wcf-tmpl__left">
+                <el-button-group class="wcf-btngroup">
+                  <el-button
+                    class="wcf-btngroup__init"
+                    @click="addContainer('init')"
+                  >
+                    添加初始化容器
+                  </el-button>
+                  <el-button
+                    class="wcf-btngroup__work"
+                    @click="addContainer('work')"
+                  >
+                    添加工作容器
+                  </el-button>
+                </el-button-group>
+                <div class="wcf-clist">
+                  <div
+                    v-for="c in containers"
+                    :key="c.key"
+                    class="wcf-clist__item"
+                    :class="{ 'is-active': c.key === activeKey }"
+                    @click="activeKey = c.key"
+                  >
+                    <div class="wcf-clist__head">
+                      <el-tag>
+                        {{ c.kind === 'init' ? '初始化容器' : '工作容器' }}
+                      </el-tag>
+                      <el-button
+                        circle
+                        plain
+                        size="small"
+                        type="danger"
+                        @click.stop="removeContainer(c.key)"
+                      >
+                        ×
+                      </el-button>
+                    </div>
+                    <div class="wcf-clist__name">{{ c.name }}</div>
+                    <div class="wcf-clist__img">{{ c.image }}</div>
+                  </div>
+                </div>
+              </div>
               <div v-if="!activeContainer" class="wcf-empty">
                 请先选择一个容器
               </div>
               <div v-else class="wcf-container">
                 <div class="wcf-container__head">
-                  <span v-if="activeContainer.name" class="wcf-mono">
-                    {{ activeContainer.name }}
-                  </span>
-                  <el-tag>
+                  <el-tag effect="dark">
                     {{
                       activeContainer.kind === 'init'
                         ? '初始化容器'
                         : '工作容器'
                     }}
                   </el-tag>
+                  <span v-if="activeContainer.name" class="wcf-mono">
+                    {{ activeContainer.name }}
+                  </span>
+                </div>
+                <div class="wcf-form-item wcf-editor__name">
+                  <div class="wcf-form-item__label is-required">名称</div>
+                  <div class="wcf-form-item__content">
+                    <el-input
+                      v-model="activeContainer.name"
+                      placeholder="请输入名称"
+                    />
+                  </div>
                 </div>
                 <div class="wcf-row">
                   <div class="wcf-row__label">
@@ -1630,17 +1741,10 @@ loadVolumeOptions();
                     </el-checkbox>
                   </div>
                   <div class="wcf-row__content">
-                    <div class="wcf-desc">指定容器镜像及拉取镜像的方式。</div>
+                    <div class="wcf-desc">
+                      <span>指定容器镜像及拉取镜像的方式。</span>
+                    </div>
                     <div v-if="sections.image" class="wcf-row__body">
-                      <div class="wcf-form-item">
-                        <div class="wcf-form-item__label is-required">名称</div>
-                        <div class="wcf-form-item__content">
-                          <el-input
-                            v-model="activeContainer.name"
-                            placeholder="请输入名称"
-                          />
-                        </div>
-                      </div>
                       <div class="wcf-form-item">
                         <div class="wcf-form-item__label is-required">
                           镜像标签
@@ -1667,7 +1771,11 @@ loadVolumeOptions();
                               :value="secret"
                             />
                           </el-select>
-                          <el-button text @click="quickSecretOpen = true">
+                          <el-button
+                            class="wcf-secret-add"
+                            type="primary"
+                            @click="quickSecretOpen = true"
+                          >
                             新增
                           </el-button>
                         </div>
@@ -1701,7 +1809,9 @@ loadVolumeOptions();
                     </el-checkbox>
                   </div>
                   <div class="wcf-row__content">
-                    <div class="wcf-desc">指定容器的命令/参数/工作路径。</div>
+                    <div class="wcf-desc">
+                      <span>指定容器的命令/参数/工作路径。</span>
+                    </div>
                     <div v-if="sections.command" class="wcf-row__body">
                       <div class="wcf-sub-label">工作目录</div>
                       <el-input
@@ -1736,7 +1846,7 @@ loadVolumeOptions();
                     </el-checkbox>
                   </div>
                   <div class="wcf-row__content">
-                    <div class="wcf-desc">设置容器的环境变量</div>
+                    <div class="wcf-desc"><span>设置容器的环境变量</span></div>
                     <div v-if="sections.env" class="wcf-row__body">
                       <div
                         v-for="(envVar, ei) in activeContainer.env"
@@ -1897,7 +2007,7 @@ loadVolumeOptions();
                     </el-checkbox>
                   </div>
                   <div class="wcf-row__content">
-                    <div class="wcf-desc">设置容器的资源需求</div>
+                    <div class="wcf-desc"><span>设置容器的资源需求</span></div>
                     <div v-if="sections.resources" class="wcf-row__body">
                       <div class="wcf-res__grid">
                         <label>
@@ -1955,7 +2065,7 @@ loadVolumeOptions();
                     </el-checkbox>
                   </div>
                   <div class="wcf-row__content">
-                    <div class="wcf-desc">设置容器的端口</div>
+                    <div class="wcf-desc"><span>设置容器的端口</span></div>
                     <div v-if="sections.ports" class="wcf-row__body">
                       <div
                         v-for="(port, pi) in activeContainer.ports"
@@ -2007,7 +2117,9 @@ loadVolumeOptions();
                     </el-checkbox>
                   </div>
                   <div class="wcf-row__content">
-                    <div class="wcf-desc">定时检查容器健康状况</div>
+                    <div class="wcf-desc">
+                      <span>定时检查容器健康状况</span>
+                    </div>
                     <div v-if="sections.health" class="wcf-row__body">
                       <div
                         v-for="entry in probesOf(activeContainer)"
@@ -2112,7 +2224,7 @@ loadVolumeOptions();
                     </el-checkbox>
                   </div>
                   <div class="wcf-row__content">
-                    <div class="wcf-desc">容器的生命周期回调</div>
+                    <div class="wcf-desc"><span>容器的生命周期回调</span></div>
                     <div v-if="sections.lifecycle" class="wcf-row__body">
                       <div
                         v-for="hookEntry in [
@@ -2173,8 +2285,10 @@ loadVolumeOptions();
                   </div>
                   <div class="wcf-row__content">
                     <div class="wcf-desc">
-                      安全上下文（Security
-                      Context）可以限制不可信容器的行为，保护系统和其他容器不受其影响。
+                      <span
+                        >安全上下文（Security
+                        Context）可以限制不可信容器的行为，保护系统和其他容器不受其影响。</span
+                      >
                     </div>
                     <div v-if="sections.security" class="wcf-row__body">
                       <div class="wcf-probe__grid">

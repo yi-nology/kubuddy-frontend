@@ -184,7 +184,7 @@ async function submit() {
               </el-checkbox>
             </div>
             <div class="wcf-row__content">
-              <div class="wcf-desc">名称空间内不能重名</div>
+              <div class="wcf-desc"><span>名称空间内不能重名</span></div>
               <div class="wcf-row__body">
                 <div class="wcf-form-item">
                   <div class="wcf-form-item__label is-required">名称空间</div>
@@ -215,7 +215,7 @@ async function submit() {
               </el-checkbox>
             </div>
             <div class="wcf-row__content">
-              <div class="wcf-desc">注解</div>
+              <div class="wcf-desc"><span>注解</span></div>
               <div class="wcf-row__body">
                 <div class="wcf-kv">
                   <div
@@ -248,7 +248,7 @@ async function submit() {
               </el-checkbox>
             </div>
             <div class="wcf-row__content">
-              <div class="wcf-desc">标签</div>
+              <div class="wcf-desc"><span>标签</span></div>
               <div class="wcf-row__body">
                 <div class="wcf-kv">
                   <div
@@ -275,7 +275,7 @@ async function submit() {
       <el-tab-pane label="条目模式" name="entries">
         <div class="wcf-card">
           <div class="wcf-desc">
-            键值对条目，保存后写入 ConfigMap 的 data 字段。
+            <span>键值对条目，保存后写入 ConfigMap 的 data 字段。</span>
           </div>
           <div class="wcf-kv">
             <div v-for="(entry, i) in entries" :key="i" class="wcf-kv__row">

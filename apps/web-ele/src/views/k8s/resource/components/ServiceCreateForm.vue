@@ -257,7 +257,7 @@ onMounted(loadPods);
               </el-checkbox>
             </div>
             <div class="wcf-row__content">
-              <div class="wcf-desc">名称空间内不能重名</div>
+              <div class="wcf-desc"><span>名称空间内不能重名</span></div>
               <div class="wcf-row__body">
                 <div class="wcf-form-item">
                   <div class="wcf-form-item__label is-required">名称空间</div>
@@ -288,7 +288,7 @@ onMounted(loadPods);
               </el-checkbox>
             </div>
             <div class="wcf-row__content">
-              <div class="wcf-desc">标签</div>
+              <div class="wcf-desc"><span>标签</span></div>
               <div class="wcf-row__body">
                 <div class="wcf-kv">
                   <div
@@ -317,7 +317,7 @@ onMounted(loadPods);
               </el-checkbox>
             </div>
             <div class="wcf-row__content">
-              <div class="wcf-desc">注解</div>
+              <div class="wcf-desc"><span>注解</span></div>
               <div class="wcf-row__body">
                 <div class="wcf-kv">
                   <div
@@ -355,8 +355,10 @@ onMounted(loadPods);
             </div>
             <div class="wcf-row__content">
               <div class="wcf-desc">
-                选择此服务路由流量到的容器组。容器组上的标签必须匹配选择器中的所有键值对。留空表示无选择器的服务（需自行管理
-                Endpoints）。
+                <span
+                  >选择此服务路由流量到的容器组。容器组上的标签必须匹配选择器中的所有键值对。留空表示无选择器的服务（需自行管理
+                  Endpoints）。</span
+                >
               </div>
               <div class="wcf-row__body">
                 <div class="wcf-kv">
@@ -411,9 +413,11 @@ onMounted(loadPods);
             </div>
             <div class="wcf-row__content">
               <div class="wcf-desc">
-                ClusterIP（默认）仅集群内暴露；NodePort
-                在每个节点固定端口暴露；LoadBalancer
-                创建云负载均衡；ExternalName 映射到外部 DNS 名称。
+                <span
+                  >ClusterIP（默认）仅集群内暴露；NodePort
+                  在每个节点固定端口暴露；LoadBalancer
+                  创建云负载均衡；ExternalName 映射到外部 DNS 名称。</span
+                >
               </div>
               <div class="wcf-row__body">
                 <el-select v-model="type" style="width: 100%">
@@ -434,7 +438,7 @@ onMounted(loadPods);
             </div>
             <div class="wcf-row__content">
               <div class="wcf-desc">
-                此服务映射到的 DNS 名称（例如 example.com）。
+                <span>此服务映射到的 DNS 名称（例如 example.com）。</span>
               </div>
               <div class="wcf-row__body">
                 <el-input
@@ -453,7 +457,9 @@ onMounted(loadPods);
               </el-checkbox>
             </div>
             <div class="wcf-row__content">
-              <div class="wcf-desc">由 apiserver 分配，创建后不可修改。</div>
+              <div class="wcf-desc">
+                <span>由 apiserver 分配，创建后不可修改。</span>
+              </div>
               <div class="wcf-row__body">
                 <div class="wcf-kv__row">
                   <span class="wcf-mono">{{ clusterIPText }}</span>
@@ -471,7 +477,9 @@ onMounted(loadPods);
             </div>
             <div class="wcf-row__content">
               <div class="wcf-desc">
-                定义此服务暴露的端口。每个端口可以有名称、协议、端口号、目标端口，以及可选的节点端口。
+                <span
+                  >定义此服务暴露的端口。每个端口可以有名称、协议、端口号、目标端口，以及可选的节点端口。</span
+                >
               </div>
               <div class="wcf-row__body">
                 <div v-for="(port, i) in ports" :key="i" class="wcf-port">
@@ -545,8 +553,10 @@ onMounted(loadPods);
             </div>
             <div class="wcf-row__content">
               <div class="wcf-desc">
-                Cluster 将流量路由到所有端点。Local 保留客户端源 IP
-                并避免第二跳，但可能导致流量分布不均匀。
+                <span
+                  >Cluster 将流量路由到所有端点。Local 保留客户端源 IP
+                  并避免第二跳，但可能导致流量分布不均匀。</span
+                >
               </div>
               <div class="wcf-row__body">
                 <el-select
@@ -570,8 +580,10 @@ onMounted(loadPods);
             </div>
             <div class="wcf-row__content">
               <div class="wcf-desc">
-                Cluster 将流量路由到所有端点。Local 保留客户端源 IP
-                并避免第二跳，但可能导致流量分布不均匀。
+                <span
+                  >Cluster 将流量路由到所有端点。Local 保留客户端源 IP
+                  并避免第二跳，但可能导致流量分布不均匀。</span
+                >
               </div>
               <div class="wcf-row__body">
                 <el-select
@@ -595,7 +607,9 @@ onMounted(loadPods);
             </div>
             <div class="wcf-row__content">
               <div class="wcf-desc">
-                如果启用，未就绪的端点也将被发布。这允许您实现自定义的健康检查逻辑。
+                <span
+                  >如果启用，未就绪的端点也将被发布。这允许您实现自定义的健康检查逻辑。</span
+                >
               </div>
               <div class="wcf-row__body">
                 <el-switch v-model="publishNotReadyAddresses" />
@@ -611,7 +625,7 @@ onMounted(loadPods);
             </div>
             <div class="wcf-row__content">
               <div class="wcf-desc">
-                额外接受此 Service 流量的 IP 地址，每行一个。
+                <span>额外接受此 Service 流量的 IP 地址，每行一个。</span>
               </div>
               <div class="wcf-row__body">
                 <el-input v-model="externalIPs" :rows="3" type="textarea" />
@@ -627,8 +641,10 @@ onMounted(loadPods);
             </div>
             <div class="wcf-row__content">
               <div class="wcf-desc">
-                SingleStack 使用单一 IP 族；PreferDualStack
-                在集群支持时优先双栈；RequireDualStack 要求双栈。
+                <span
+                  >SingleStack 使用单一 IP 族；PreferDualStack
+                  在集群支持时优先双栈；RequireDualStack 要求双栈。</span
+                >
               </div>
               <div class="wcf-row__body">
                 <el-select
@@ -659,7 +675,7 @@ onMounted(loadPods);
             </div>
             <div class="wcf-row__content">
               <div class="wcf-desc">
-                向 kube-proxy 提示应如何在端点之间分发流量。
+                <span>向 kube-proxy 提示应如何在端点之间分发流量。</span>
               </div>
               <div class="wcf-row__body">
                 <el-select
@@ -690,8 +706,11 @@ onMounted(loadPods);
             </div>
             <div class="wcf-row__content">
               <div class="wcf-desc">
-                None（默认）表示没有会话亲和性，请求可能发送到任意 Pod。ClientIP
-                将来自同一客户端 IP 的所有请求发送到同一个 Pod。
+                <span
+                  >None（默认）表示没有会话亲和性，请求可能发送到任意
+                  Pod。ClientIP 将来自同一客户端 IP 的所有请求发送到同一个
+                  Pod。</span
+                >
               </div>
               <div class="wcf-row__body">
                 <el-select v-model="sessionAffinity" style="width: 100%">
@@ -724,7 +743,10 @@ onMounted(loadPods);
               </div>
               <div class="wcf-row__content">
                 <div class="wcf-desc">
-                  请求负载均衡器的特定静态 IP。如果未指定，将分配临时 IP。
+                  <span
+                    >请求负载均衡器的特定静态 IP。如果未指定，将分配临时
+                    IP。</span
+                  >
                 </div>
                 <div class="wcf-row__body">
                   <el-input v-model="loadBalancerIP" placeholder="0.0.0.0" />
@@ -740,8 +762,10 @@ onMounted(loadPods);
               </div>
               <div class="wcf-row__content">
                 <div class="wcf-desc">
-                  限制哪些客户端 IP 可以访问负载均衡器。指定 CIDR 范围，如
-                  192.168.1.0/24，每行一个。
+                  <span
+                    >限制哪些客户端 IP 可以访问负载均衡器。指定 CIDR 范围，如
+                    192.168.1.0/24，每行一个。</span
+                  >
                 </div>
                 <div class="wcf-row__body">
                   <el-input
@@ -761,8 +785,10 @@ onMounted(loadPods);
               </div>
               <div class="wcf-row__content">
                 <div class="wcf-desc">
-                  关闭后，负载均衡器类型的 Service 不再分配
-                  NodePort，只能通过负载均衡器地址访问。
+                  <span
+                    >关闭后，负载均衡器类型的 Service 不再分配
+                    NodePort，只能通过负载均衡器地址访问。</span
+                  >
                 </div>
                 <div class="wcf-row__body">
                   <el-switch v-model="allocateLoadBalancerNodePorts" />
@@ -778,8 +804,10 @@ onMounted(loadPods);
               </div>
               <div class="wcf-row__content">
                 <div class="wcf-desc">
-                  负载均衡器实现类的名称，例如
-                  service.k8s.io/nop-lb。留空则使用云厂商默认实现。
+                  <span
+                    >负载均衡器实现类的名称，例如
+                    service.k8s.io/nop-lb。留空则使用云厂商默认实现。</span
+                  >
                 </div>
                 <div class="wcf-row__body">
                   <el-input v-model="loadBalancerClass" />
@@ -795,8 +823,10 @@ onMounted(loadPods);
               </div>
               <div class="wcf-row__content">
                 <div class="wcf-desc">
-                  接收负载均衡器健康检查的节点端口。外部流量策略为 Local
-                  时必须配置。
+                  <span
+                    >接收负载均衡器健康检查的节点端口。外部流量策略为 Local
+                    时必须配置。</span
+                  >
                 </div>
                 <div class="wcf-row__body">
                   <el-input-number

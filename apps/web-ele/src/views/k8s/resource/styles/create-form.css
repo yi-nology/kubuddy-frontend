@@ -13,7 +13,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 0 20px;
-  margin-top: -8px;
+  margin: -8px 0 12px;
 }
 
 .wcf-head__title {
@@ -26,7 +26,14 @@
 
 .wcf-head__right {
   display: flex;
-  gap: 12px;
+  gap: 24px;
+  align-items: center;
+}
+
+/* 原版实测：两个文档链接间距 39px。 */
+.wcf-links {
+  display: flex;
+  gap: 39px;
   align-items: center;
 }
 
@@ -41,8 +48,14 @@
   display: flex;
 }
 
+/* 原版实测：取消/保存两个按钮紧邻（1421+80=1501 → 保存 1500）。 */
+.wcf-btns .el-button + .el-button {
+  margin-left: 0;
+}
+
 .wcf-btn-l {
   width: 80px;
+  color: rgb(75 85 99);
   border-radius: 8px 0 0 8px;
 }
 
@@ -72,16 +85,30 @@
   color: rgb(57 90 143);
 }
 
+/* 原版实测：卡片页签只有 active 是白底，其余透明。 */
 .wcf-tabs.el-tabs--card > .el-tabs__header .el-tabs__item,
 .wcf-tabs-inner.el-tabs--card > .el-tabs__header .el-tabs__item {
   height: 40px;
   line-height: 40px;
+  background: transparent;
+}
+
+.wcf-tabs.el-tabs--card > .el-tabs__header .el-tabs__item.is-active,
+.wcf-tabs-inner.el-tabs--card > .el-tabs__header .el-tabs__item.is-active {
   background: #fff;
 }
 
+/* 内层页签在原版是左侧竖排：表头列 96px、内容区右侧留 9px 间隙。 */
+.wcf-tabs-inner.el-tabs--left > .el-tabs__header {
+  width: 96px;
+  margin-right: 9px;
+}
+
 .wcf-tabs-inner .el-tabs__item {
-  height: 34px;
-  padding: 0 16px;
+  width: 96px;
+  height: 40px;
+  padding: 0 20px;
+  line-height: 40px;
 }
 
 .wcf-card {
@@ -93,7 +120,7 @@
 
 .wcf-row {
   display: flex;
-  margin-bottom: 22px;
+  margin-bottom: 12px;
 }
 
 .wcf-row__label {
@@ -104,7 +131,18 @@
 }
 
 .wcf-row__title {
+  display: block;
+  width: 90px;
+  height: 14px;
   font-weight: 500;
+  line-height: 14px;
+}
+
+/* 原版没有复选框，行标题要压在行顶（14px 行高）而不是元素 32px 的居中盒子里。 */
+.wcf-row__label .el-checkbox,
+.wcf-row__label .el-checkbox__label {
+  height: 14px;
+  line-height: 14px;
 }
 
 .wcf-row__content {
@@ -114,18 +152,65 @@
 
 .wcf-desc {
   display: inline-block;
-  width: auto;
-  height: auto;
-  padding: 0;
+  height: 15px;
+  padding-left: 10px;
   font-size: 13px;
   font-weight: 400;
   line-height: 15px;
-  color: rgb(140 146 158);
+  color: rgb(107 114 128);
   background: transparent;
 }
 
+/*
+ * 展开中的分区在原版是蓝底说明条（.commandDescription.active.primary 实测）：
+ * 28px 高、左右 10px、白字 13px/700，条首有一个 13px 的折叠箭头。
+ */
+.wcf-desc--pill,
+.wcf-cinfo .wcf-row:has(.wcf-row__body) .wcf-desc {
+  display: block;
+  height: 28px;
+  padding: 0 10px;
+  font-weight: 700;
+  line-height: 28px;
+  color: #fff;
+  background: rgb(57 90 143);
+}
+
+.wcf-desc--pill::before,
+.wcf-cinfo .wcf-row:has(.wcf-row__body) .wcf-desc::before {
+  display: inline-block;
+  width: 13px;
+  margin-right: 10px;
+  font-size: 12px;
+  content: '▾';
+}
+
+/* 说明条一侧的行标题在原版是垂直居中（28px 条内的 14px 文字 +7px）。 */
+.wcf-row:has(.wcf-desc--pill) .wcf-row__label,
+.wcf-cinfo .wcf-row:has(.wcf-row__body) .wcf-row__label {
+  margin-top: 7px;
+}
+
 .wcf-row__body {
-  margin-top: 10px;
+  margin: 10px 0 16px;
+}
+
+/* 原版实测：编辑器里的分区行固定 28px 高（折叠时 40px 一行距）。 */
+.wcf-cinfo .wcf-row {
+  min-height: 28px;
+}
+
+.wcf-cinfo .wcf-row__label {
+  margin-top: 7px;
+}
+
+/* 折叠态说明文字在原版垂直居中（28px 行内 15px 文字 ⇒ +6px）。 */
+.wcf-cinfo .wcf-row__content:not(:has(.wcf-row__body)) > .wcf-desc {
+  margin-top: 6px;
+}
+
+.wcf-cinfo .wcf-row__body {
+  margin-bottom: 0;
 }
 
 .wcf-row__empty {
@@ -135,7 +220,10 @@
 .wcf-form-item {
   display: flex;
   align-items: flex-start;
-  margin-top: 10px;
+}
+
+.wcf-form-item + .wcf-form-item {
+  margin-top: 16px;
 }
 
 .wcf-form-item__label {
@@ -155,10 +243,16 @@
 .wcf-form-item__content {
   flex: 1;
   min-width: 0;
+  padding-right: 20px;
 }
 
 .wcf-mono {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 14px;
+}
+
+.wcf-form-item__content > .wcf-mono {
+  line-height: 32px;
 }
 
 .wcf-mono-input input {
@@ -166,7 +260,8 @@
 }
 
 .wcf-kv {
-  margin-top: 8px;
+  padding-right: 20px;
+  margin: 0 0 32px;
 }
 
 .wcf-kv__row {
@@ -176,10 +271,14 @@
   margin-bottom: 8px;
 }
 
+/* 原版实测：键值区的“新增”是整行宽、24px 高的无边框文字按钮（左缩进 21px）。 */
 .wcf-add {
-  width: auto;
-  padding: 0 4px;
+  width: calc(100% - 21px);
+  height: 24px;
+  padding: 0;
+  margin-left: 21px;
   font-size: 12px;
+  line-height: 12px;
   color: rgb(75 85 99);
   border: none;
 }
@@ -208,10 +307,120 @@
   color: rgb(75 85 99);
 }
 
-.wcf-toolbar {
+/* 容器组模板：左列（按钮组 + 容器列表）+ 右侧编辑器卡片，取自原版实测。 */
+.wcf-tmpl {
   display: flex;
-  gap: 8px;
-  margin-bottom: 12px;
+  align-items: flex-start;
+}
+
+.wcf-tmpl__left {
+  flex: 0 0 250px;
+  width: 250px;
+}
+
+.wcf-btngroup {
+  display: flex;
+  width: 250px;
+  margin-bottom: 10px;
+}
+
+.wcf-btngroup .el-button {
+  border-radius: 0;
+}
+
+.wcf-btngroup__init {
+  width: 130px;
+  color: #fff;
+  background: rgb(15 190 143);
+  border-color: rgb(15 190 143);
+}
+
+.wcf-btngroup__work {
+  width: 116px;
+  color: #fff;
+  background: rgb(57 90 143);
+  border-color: rgb(57 90 143);
+}
+
+.wcf-clist__item {
+  box-sizing: border-box;
+  width: 242px;
+  min-height: 68px;
+  padding: 5px 10px;
+  margin-bottom: 8px;
+  font-size: 14px;
+  color: rgb(75 85 99);
+  cursor: pointer;
+  background: #fff;
+  border: 1px solid rgb(229 231 235);
+  border-radius: 8px;
+}
+
+.wcf-clist__item.is-active {
+  color: rgb(235 239 244);
+  background: rgb(57 90 143);
+}
+
+.wcf-clist__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.wcf-clist__name,
+.wcf-clist__img {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wcf-clist__name {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+}
+
+.wcf-clist__img {
+  font-size: 12px;
+}
+
+.wcf-clist__item .el-tag {
+  --el-tag-bg-color: rgb(235 239 244);
+  --el-tag-text-color: rgb(57 90 143);
+  --el-tag-border-color: rgb(235 239 244);
+}
+
+/* 容器信息页签在原版是 [容器列表 250px][编辑器卡片] 的两栏结构。 */
+.wcf-cinfo {
+  display: flex;
+  align-items: flex-start;
+}
+
+.wcf-cinfo > .wcf-container,
+.wcf-cinfo > .wcf-empty {
+  flex: 1;
+  min-width: 0;
+  padding: 20px;
+  margin-left: 12px;
+  background: #fff;
+  border: 1px solid rgb(238 240 243);
+  border-radius: 12px;
+}
+
+.wcf-cinfo > .wcf-container .el-tag {
+  --el-tag-bg-color: rgb(57 90 143);
+  --el-tag-text-color: #fff;
+  --el-tag-border-color: rgb(57 90 143);
+}
+
+/* 原版实测：镜像仓库密文旁的“新增”是 80px 宽的主按钮。 */
+.wcf-secret-add {
+  width: 80px;
+}
+
+/* 容器名称在原版位于所有分区之上（x640 无缩进）。 */
+.wcf-editor__name + .wcf-row {
+  margin-top: 16px;
 }
 
 .wcf-empty {
@@ -261,7 +470,7 @@
 }
 
 .wcf-container {
-  padding-top: 4px;
+  padding-top: 0;
 }
 
 .wcf-hint {
@@ -431,7 +640,7 @@
   display: flex;
   gap: 8px;
   align-items: center;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
   font-size: 14px;
   color: rgb(75 85 99);
 }
