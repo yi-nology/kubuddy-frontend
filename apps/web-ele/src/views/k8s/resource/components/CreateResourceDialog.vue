@@ -43,7 +43,7 @@ import { checkResourceAvailable } from '#/api/core/cluster-cache-ext';
 import { k8sNamespaces } from '#/api/core/k8s';
 import { useClusterStore } from '#/store/cluster';
 
-import { fullApiVersion, resolveKindInfo } from '../helpers';
+import { createFormPath, fullApiVersion, resolveKindInfo } from '../helpers';
 import { kindLabel } from '../kindNames';
 import { isCopyable } from '../objectCopy';
 import DuplicateObjectDialog from './DuplicateObjectDialog.vue';
@@ -269,12 +269,25 @@ function openYaml(info: ClusterKindInfo) {
  */
 function openForm(info: ClusterKindInfo) {
   visible.value = false;
+  const apiVersion = request.apiGroup ? (info.apiVersion ?? 'v1') : 'v1';
+  const target = createFormPath({
+    apiGroup: request.apiGroup,
+    apiVersion,
+    clusterId: form.clusterId,
+    namespace: request.namespaced ? form.namespace : '',
+    resource: info.resource || request.resource,
+  });
+  if (target) {
+    router.push(target).catch(() => undefined);
+    return;
+  }
+  // 上下文不完整时回退到隐藏创建页（保持旧行为）。
   router
     .push({
       path: '/k8s/resource/create',
       query: {
         apiGroup: request.apiGroup,
-        apiVersion: request.apiGroup ? (info.apiVersion ?? 'v1') : 'v1',
+        apiVersion,
         clusterId: form.clusterId,
         namespace: request.namespaced ? form.namespace : '',
         resource: info.resource || request.resource,

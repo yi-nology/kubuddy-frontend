@@ -298,6 +298,14 @@ function addProjectedSource(volume: VolumeInput) {
   });
 }
 
+function onProjectedSourceTypeChange(
+  source: VolumeInput['projectedSources'][number],
+) {
+  if (source.type === 'downwardAPI' && source.items.length === 0) {
+    addProjectedSourceItem(source);
+  }
+}
+
 function addProjectedSourceItem(
   source: VolumeInput['projectedSources'][number],
 ) {
@@ -2527,7 +2535,10 @@ loadVolumeOptions();
                         class="wcf-proj"
                       >
                         <div class="wcf-proj__row">
-                          <el-select v-model="source.type">
+                          <el-select
+                            v-model="source.type"
+                            @change="onProjectedSourceTypeChange(source)"
+                          >
                             <el-option label="配置字典" value="configMap" />
                             <el-option label="密文" value="secret" />
                             <el-option
@@ -2580,20 +2591,46 @@ loadVolumeOptions();
                             />
                           </template>
                           <template v-else>
-                            <el-input
-                              v-model="source.path"
-                              placeholder="挂载路径"
-                            />
-                            <el-input
-                              v-model="source.fieldPath"
-                              placeholder="字段路径，如 metadata.name"
-                            />
+                            <span class="wcf-hint">
+                              下行接口：字段路径 → 挂载路径
+                            </span>
                           </template>
                           <el-button
                             text
                             @click="volume.projectedSources.splice(si, 1)"
                           >
                             删除
+                          </el-button>
+                        </div>
+                        <div
+                          v-if="source.type === 'downwardAPI'"
+                          class="wcf-vol__items"
+                        >
+                          <div
+                            v-for="(item, ii) in source.items"
+                            :key="ii"
+                            class="wcf-kv__row"
+                          >
+                            <el-input
+                              v-model="item.key"
+                              placeholder="字段路径，如 metadata.name"
+                            />
+                            <el-input v-model="item.path" placeholder="path" />
+                            <el-input-number
+                              v-model="item.mode"
+                              :max="511"
+                              :min="0"
+                              placeholder="权限 420"
+                            />
+                            <el-button text @click="source.items.splice(ii, 1)">
+                              删除
+                            </el-button>
+                          </div>
+                          <el-button
+                            text
+                            @click="addProjectedSourceItem(source)"
+                          >
+                            添加条目
                           </el-button>
                         </div>
                         <div

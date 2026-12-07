@@ -322,3 +322,32 @@ export function objectDetailPath(params: {
   const ns = namespace ? `/namespaces/${namespace}` : '';
   return `/k8s/${clusterId}/${group}/${version}${ns}/${resource}/${name}`;
 }
+
+/**
+ * 创建页的原地 URL（对齐原版）：
+ *   /k8s/{clusterId}/{apiGroup|api}/{version}[/namespaces/{ns}]/{resource}
+ *
+ * 原版「从表单创建」就落在列表路由原地，而不是独立创建页；这里把同一形态
+ * 交给 create.vue 解析（resolveResourceContext 已覆盖族 B）。资源/集群缺失时
+ * 返回 null，调用方回退到隐藏创建页。
+ */
+export function createFormPath(params: {
+  apiGroup?: string;
+  apiVersion?: string;
+  clusterId?: string;
+  namespace?: string;
+  resource?: string;
+}): null | string {
+  const {
+    apiGroup = '',
+    apiVersion = 'v1',
+    clusterId,
+    namespace,
+    resource,
+  } = params;
+  if (!clusterId || !resource) return null;
+  const version = versionOnly(apiVersion || 'v1') || 'v1';
+  const group = apiGroup || 'api';
+  const ns = namespace ? `/namespaces/${namespace}` : '';
+  return `/k8s/${clusterId}/${group}/${version}${ns}/${resource}`;
+}

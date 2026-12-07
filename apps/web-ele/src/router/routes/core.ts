@@ -23,6 +23,51 @@ const fallbackNotFoundRoute: RouteRecordRaw = {
 };
 
 /**
+ * 「从表单创建」的原地 URL（对齐原版）：
+ *   /k8s/{clusterId}/{apiGroup|api}/{version}/namespaces/{namespace}/{resource}
+ *
+ * 原版每种资源一个专用表单页，URL 就是列表路由原地；本仓复用同一套通用创建页，
+ * 为已支持表单的资源显式登记这些路径（参数由 create.vue 的
+ * resolveResourceContext 解析）。未登记的资源仍走 /k8s/resource/create?<ctx>。
+ */
+const CREATE_PAGE_RESOURCES: { group: string; resource: string }[] = [
+  { group: 'apps', resource: 'daemonsets' },
+  { group: 'apps', resource: 'deployments' },
+  { group: 'apps', resource: 'statefulsets' },
+  { group: 'batch', resource: 'cronjobs' },
+  { group: 'batch', resource: 'jobs' },
+  { group: 'api', resource: 'configmaps' },
+  { group: 'api', resource: 'services' },
+];
+
+const resourceCreateRoutes: RouteRecordRaw[] = CREATE_PAGE_RESOURCES.map(
+  ({ group, resource }) => ({
+    component: BasicLayout,
+    meta: {
+      hideInBreadcrumb: true,
+      hideInMenu: true,
+      hideInTab: true,
+      title: '新增对象',
+    },
+    name: `KubuddyCreate-${group}-${resource}`,
+    path: `/k8s/:clusterId/${group}/:version/namespaces/:namespace/${resource}`,
+    children: [
+      {
+        component: () => import('#/views/k8s/resource/create.vue'),
+        meta: {
+          hideInBreadcrumb: true,
+          hideInMenu: true,
+          hideInTab: true,
+          title: '新增对象',
+        },
+        name: `KubuddyCreatePage-${group}-${resource}`,
+        path: '',
+      },
+    ],
+  }),
+);
+
+/**
  * 基本路由：必须存在的那些。
  *
  * KuBuddy 与 vben 的差异：登录页路径是 /login（原版与后端一致），
@@ -145,6 +190,7 @@ const coreRoutes: RouteRecordRaw[] = [
       },
     ],
   },
+  ...resourceCreateRoutes,
   {
     component: () => import('#/views/_core/fallback/forbidden.vue'),
     meta: {

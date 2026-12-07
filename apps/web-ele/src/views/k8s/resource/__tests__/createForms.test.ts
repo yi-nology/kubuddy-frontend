@@ -19,6 +19,7 @@ import {
   validateService,
   validateWorkload,
 } from '../createForms';
+import { createFormPath } from '../helpers';
 
 /**
  * 取不到就抛错 —— 替掉非空断言 `!`。
@@ -869,7 +870,7 @@ describe('数据卷 items mode、subPathExpr 与 projected', () => {
         type: 'projected',
       },
     ];
-    expect(validateWorkload(state)).toContain('挂载路径');
+    expect(validateWorkload(state)).toContain('路径');
   });
 });
 
@@ -961,6 +962,7 @@ describe('资源字段引用、GPU 与 PVC 快捷创建', () => {
       memory: '1Gi',
       'nvidia.com/gpu': '2',
     });
+    expect(resources.requests['nvidia.com/gpu']).toBe('2');
   });
 
   it('构建并校验 PVC', () => {
@@ -991,5 +993,88 @@ describe('资源字段引用、GPU 与 PVC 快捷创建', () => {
         storageClassName: '',
       }),
     ).toContain('需求容量');
+    expect(
+      validatePvc({
+        accessModes: ['ReadWriteOnce'],
+        name: 'probe-pvc',
+        storage: '1GB!',
+        storageClassName: '',
+      }),
+    ).toContain('格式');
+  });
+});
+
+describe('下行接口多条目与原地 URL', () => {
+  it('downwardAPI 多条目写入 items', () => {
+    const state = workload('deployments');
+    state.volumes = [
+      {
+        configMapName: '',
+        configMapOptional: false,
+        defaultMode: 420,
+        hostPathPath: '',
+        hostPathType: '',
+        items: [],
+        name: 'down',
+        nfsPath: '',
+        nfsReadOnly: false,
+        nfsServer: '',
+        pvcName: '',
+        projectedSources: [
+          {
+            audience: '',
+            expirationSeconds: undefined,
+            fieldPath: '',
+            items: [
+              { key: 'metadata.name', mode: undefined, path: 'name' },
+              { key: 'metadata.namespace', mode: 256, path: 'ns' },
+            ],
+            name: '',
+            optional: false,
+            path: '',
+            type: 'downwardAPI',
+          },
+        ],
+        secretName: '',
+        secretOptional: false,
+        type: 'projected',
+      },
+    ];
+    const volume = buildWorkloadObject(state, 'apps', 'v1').spec.template.spec
+      .volumes[0];
+    expect(volume.projected.sources[0]).toEqual({
+      downwardAPI: {
+        items: [
+          { fieldRef: { fieldPath: 'metadata.name' }, path: 'name' },
+          {
+            fieldRef: { fieldPath: 'metadata.namespace' },
+            mode: 256,
+            path: 'ns',
+          },
+        ],
+      },
+    });
+  });
+
+  it('createFormPath 生成原地 URL', () => {
+    expect(
+      createFormPath({
+        apiGroup: 'apps',
+        apiVersion: 'apps/v1',
+        clusterId: 'c1',
+        namespace: 'ns1',
+        resource: 'deployments',
+      }),
+    ).toBe('/k8s/c1/apps/v1/namespaces/ns1/deployments');
+    expect(
+      createFormPath({
+        apiGroup: '',
+        apiVersion: 'v1',
+        clusterId: 'c1',
+        namespace: 'ns1',
+        resource: 'services',
+      }),
+    ).toBe('/k8s/c1/api/v1/namespaces/ns1/services');
+    expect(createFormPath({ clusterId: '', resource: 'pods' })).toBeNull();
   });
 });

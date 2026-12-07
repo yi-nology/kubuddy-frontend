@@ -399,6 +399,7 @@ function resourcesSpec(resources: ResourceInput): null | Record<string, any> {
     resources.gpuCount > 0
   ) {
     limits[resources.gpu] = String(resources.gpuCount);
+    requests[resources.gpu] = String(resources.gpuCount);
   }
   const out: Record<string, any> = {};
   if (Object.keys(limits).length > 0) out.limits = limits;
@@ -594,16 +595,20 @@ function projectedSourcesSpec(
         };
       }
       case 'downwardAPI': {
-        return {
-          downwardAPI: {
-            items: [
-              {
-                fieldRef: { fieldPath: source.fieldPath.trim() },
-                path: source.path.trim(),
-              },
-            ],
-          },
-        };
+        const items = source.items
+          .filter((item) => (item.key ?? '').trim())
+          .map((item) => ({
+            fieldRef: { fieldPath: item.key.trim() },
+            ...(item.mode === undefined ? {} : { mode: item.mode }),
+            path: (item.path ?? '').trim() || item.key.trim(),
+          }));
+        if (items.length === 0) {
+          items.push({
+            fieldRef: { fieldPath: source.fieldPath.trim() },
+            path: source.path.trim(),
+          });
+        }
+        return { downwardAPI: { items } };
       }
       case 'secret': {
         return {
@@ -1082,13 +1087,26 @@ export function validateWorkload(state: WorkloadState): null | string {
         }
         if (
           (source.type === 'serviceAccountToken' ||
-            source.type === 'downwardAPI') &&
+            (source.type === 'downwardAPI' && source.items.length === 0)) &&
           !source.path.trim()
         ) {
           return `数据卷 ${volumeName} 的投影源需要填写挂载路径`;
         }
-        if (source.type === 'downwardAPI' && !source.fieldPath.trim()) {
-          return `数据卷 ${volumeName} 的下行接口投影源需要填写字段路径`;
+        if (source.type === 'downwardAPI') {
+          const items = source.items.filter((item) => (item.key ?? '').trim());
+          if (items.length > 0) {
+            for (const item of items) {
+              const itemPath = (item.path ?? '').trim();
+              if (!itemPath) {
+                return `数据卷 ${volumeName} 的下行接口条目需要填写路径`;
+              }
+              if (itemPath.startsWith('/') || itemPath.startsWith('..')) {
+                return `数据卷 ${volumeName} 的下行接口路径不能以 / 或 .. 开头`;
+              }
+            }
+          } else if (!source.fieldPath.trim() || !source.path.trim()) {
+            return `数据卷 ${volumeName} 的下行接口投影源需要填写字段路径与路径`;
+          }
         }
       }
     }
@@ -1491,6 +1509,13 @@ export function buildPvcObject(
   };
 }
 
+/** K8s 资源数量（1Gi、500Mi、2G、1000m 等）。 */
+export function isK8sQuantity(value: string): boolean {
+  return /^[+-]?\d+(\.\d+)?(m|k|M|G|T|P|E|Ki|Mi|Gi|Ti|Pi|Ei)?$/.test(
+    (value ?? '').trim(),
+  );
+}
+
 export function validatePvc(state: PvcInput): null | string {
   const name = state.name.trim();
   if (!name) return '请填写名称';
@@ -1499,5 +1524,8 @@ export function validatePvc(state: PvcInput): null | string {
   }
   if (state.accessModes.length === 0) return '请选择访问模式';
   if (!state.storage.trim()) return '请填写需求容量';
+  if (!isK8sQuantity(state.storage)) {
+    return '需求容量格式不正确，例如 1Gi、500Mi、2G';
+  }
   return null;
 }
