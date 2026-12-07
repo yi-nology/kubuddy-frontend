@@ -368,6 +368,13 @@
   margin: 0;
 }
 
+/* 原版 Job 行里控件宽 220px（completions 输入框 402→622，说明文字从 642 起）。 */
+.wcf-spec:not(.wcf-spec--sections) .wcf-row__body .el-input,
+.wcf-spec:not(.wcf-spec--sections) .wcf-row__body .el-input-number,
+.wcf-spec:not(.wcf-spec--sections) .wcf-row__body .el-select {
+  width: 220px;
+}
+
 .wcf-spec:not(.wcf-spec--sections) .wcf-desc--pill {
   display: inline-block;
   order: 2;
