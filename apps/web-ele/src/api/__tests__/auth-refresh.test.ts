@@ -25,7 +25,7 @@ vi.mock('@kubuddy/request', () => {
       // 故意抛**裸响应体**而不是 Error：这正是真实链路的行为
       // （RequestClient.request 在 axios reject 时 throw error.response.data）。
 
-      // eslint-disable-next-line no-throw-literal
+      // oxlint-disable-next-line no-throw-literal -- 故意抛裸响应体，这正是真实链路形态
       throw { code: 401, message: 'token expired', timestamp: '2026-01-01' };
     }
   }
@@ -76,7 +76,6 @@ describe('maybeRefreshToken 续期失败', () => {
   it('续期得到 401 裸响应体时，触发统一登出（端到端）', async () => {
     setActivePinia(createPinia());
 
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
     const { useAccessStore } = await import('@kubuddy/stores');
     useAccessStore().setAccessToken('token-abc');
 
@@ -94,7 +93,7 @@ describe('maybeRefreshToken 续期失败', () => {
 
   it('跳过名单里的端点不触发续期', async () => {
     setActivePinia(createPinia());
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+
     const { useAccessStore } = await import('@kubuddy/stores');
     useAccessStore().setAccessToken('token-abc');
 
