@@ -127,6 +127,18 @@ const EVENT_LIMIT = 10;
  */
 const MIN_ZOOM = 0.02;
 
+/**
+ * 自动「适应屏幕」的可读性下限。
+ *
+ * 实测（43 · 7 个命名空间 · 257 节点 · 画布 850×693）：内容包围盒 **4074×4563**，
+ * 数学 fit = **14%** ⇒ 节点 190×46 只剩 26×6 px、12px 名称降成 1.7px，
+ * 整张图糊成一团「文字互相压盖」的噪点。上游的画布是「适应屏幕」按钮 ＋ 手动画布，
+ * 没有「小到看不清也硬塞进一屏」这种默认值。
+ * ⇒ 自动适应**只到 80%**（名称 9.6px、节点 152×37，可读），先给人一个能认的视角，
+ * 再靠滚轮/拖拽下钻；用户主动点「适应屏幕」时仍按数学 fit（那是明确要看全貌）。
+ */
+const AUTO_FIT_MIN_ZOOM = 0.8;
+
 /** 集群选项（标识用 metadata.uid）。 */
 interface ClusterOpt {
   /** 集群 uid。 */
@@ -1371,6 +1383,9 @@ const zoom = ref(0.8);
 const pan = ref({ x: 0, y: 0 });
 /** 视图是否已被用户动过（动过就不再自动「适应屏幕」，避免抢走用户视角）。 */
 const viewTouched = ref(false);
+
+/** 自动适配被可读下限夹住（提示「已按 N% 显示，可缩放/平移」）。 */
+const autoFitClamped = ref(false);
 /** 是否已经做过首帧自动「适应屏幕」（只做一次）。 */
 let autoFitDone = false;
 /** 画布变换。 */
@@ -1384,12 +1399,12 @@ const canvasTransform = computed(
  * 包围盒优先用 ELK 根图宽高（含分组 padding，比节点极值更贴真实内容）；
  * 手写回落布局没有根图宽高时，才退回节点/分组极值。
  */
-function fitToScreen() {
+function fitToScreen(minZoom: number = MIN_ZOOM): boolean {
   const nodes = layout.value.nodes;
   const el = svgRef.value;
-  if (!el) return;
+  if (!el) return false;
   // 只剩折叠组框时也要能适应屏幕（否则框会留在视野外）。
-  if (nodes.length === 0 && layout.value.groups.length === 0) return;
+  if (nodes.length === 0 && layout.value.groups.length === 0) return false;
   const rect = el.getBoundingClientRect();
   const w = rect.width || 800;
   const h = rect.height || 600;
@@ -1402,12 +1417,17 @@ function fitToScreen() {
   const maxY = Math.max(...boxes.map((b) => b.y + b.h), 1);
   const contentW = layout.value.width > 0 ? layout.value.width : maxX;
   const contentH = layout.value.height > 0 ? layout.value.height : maxY;
-  const next = Math.min(
-    2,
-    Math.max(MIN_ZOOM, Math.min((w - 48) / contentW, (h - 48) / contentH)),
-  );
+  const fit = Math.min((w - 48) / contentW, (h - 48) / contentH);
+  const next = Math.min(2, Math.max(minZoom, fit));
   zoom.value = next;
-  pan.value = { x: (w - contentW * next) / 2, y: (h - contentH * next) / 2 };
+  // 内容比画布大时不再居中（居中会把左上角推到视口外），改为贴左上角起步、留 24px 边。
+  const scaledW = contentW * next;
+  const scaledH = contentH * next;
+  pan.value = {
+    x: scaledW <= w ? (w - scaledW) / 2 : 24,
+    y: scaledH <= h ? (h - scaledH) / 2 : 24,
+  };
+  return fit < minZoom - 1e-9;
 }
 
 /** 工具条「适应屏幕」按钮（用户主动操作 ⇒ 之后不再自动适应）。 */
@@ -1429,7 +1449,9 @@ function autoFitIfNeeded() {
     return;
   }
   autoFitDone = true;
-  void nextTick(() => fitToScreen());
+  void nextTick(() => {
+    autoFitClamped.value = fitToScreen(AUTO_FIT_MIN_ZOOM);
+  });
 }
 
 /** 缩放至 100%（内容左上角对齐）。 */
@@ -2264,9 +2286,15 @@ onBeforeUnmount(() => {
 
         <div v-if="layoutPending && !loading" class="rm-layouting">布局中…</div>
 
-        <div v-if="omittedCount > 0" class="rm-omitted">
-          对象较多，画布只渲染关联度最高的 {{ layout.nodes.length }} 个（另有
-          {{ omittedCount }} 个未渲染）；可用名称过滤或减少数据源缩小范围。
+        <div class="rm-notices">
+          <div v-if="autoFitClamped && !viewTouched" class="rm-omitted">
+            内容较多，已按 {{ Math.round(zoom * 100) }}%
+            显示（可读视角）：滚轮缩放 / 拖拽平移，或点「适应屏幕」看全貌。
+          </div>
+          <div v-if="omittedCount > 0" class="rm-omitted">
+            对象较多，画布只渲染关联度最高的 {{ layout.nodes.length }} 个（另有
+            {{ omittedCount }} 个未渲染）；可用名称过滤或减少数据源缩小范围。
+          </div>
         </div>
 
         <div class="rm-legend">
@@ -2984,11 +3012,17 @@ onBeforeUnmount(() => {
   text-align: center;
 }
 
-.rm-omitted {
+.rm-notices {
   position: absolute;
   top: 10px;
   left: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   max-width: 46%;
+}
+
+.rm-omitted {
   padding: 6px 10px;
   font-size: 12px;
   color: var(--el-color-warning-dark-2);
