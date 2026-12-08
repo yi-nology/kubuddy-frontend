@@ -2374,21 +2374,28 @@ onBeforeUnmount(() => {
           @node-click="onTreeClick"
         >
           <template #default="{ data }">
-            <div class="tree-row">
-              <i class="status-dot" :class="data.status"></i>
-              <span class="tree-label" :class="{ 'is-group': data.isGroup }">
-                {{ data.label }}
-              </span>
-              <span class="tree-count">{{ data.count }}</span>
-            </div>
-            <div v-if="data.isGroup" class="tree-sub">{{ data.kindText }}</div>
-            <div
-              v-if="data.isGroup && data.chips.length > 0"
-              class="tree-chips"
-            >
-              <span v-for="c in data.chips" :key="c.kind" class="tree-chip">
-                {{ c.kind }} ×{{ c.count }}
-              </span>
+            <!--
+              ⚠️ 必须是**单根**列布局：el-tree 的 .el-tree-node__content 是
+              display:flex / align-items:center / height:26px，多根节点会被当成
+              同一行 flex 排 ⇒ 行、副标题、kind 徽标三者互相压字（2026-12-08 实测）。
+            -->
+            <div class="tree-item">
+              <div class="tree-row">
+                <i class="status-dot" :class="data.status"></i>
+                <span class="tree-label" :class="{ 'is-group': data.isGroup }">
+                  {{ data.label }}
+                </span>
+                <span class="tree-count">{{ data.count }}</span>
+              </div>
+              <div v-if="data.isGroup" class="tree-sub">{{ data.kindText }}</div>
+              <div
+                v-if="data.isGroup && data.chips.length > 0"
+                class="tree-chips"
+              >
+                <span v-for="c in data.chips" :key="c.kind" class="tree-chip">
+                  {{ c.kind }} ×{{ c.count }}
+                </span>
+              </div>
             </div>
           </template>
         </el-tree>
@@ -2987,16 +2994,35 @@ onBeforeUnmount(() => {
   background: transparent;
 }
 
+/* 行高跟随内容：分组行有副标题与 kind 徽标，固定 26px 会把它们挤到相邻行上。 */
+.rm-tree :deep(.el-tree-node__content) {
+  align-items: flex-start;
+  height: auto;
+  min-height: 26px;
+}
+
+.tree-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  padding: 3px 0;
+}
+
 .tree-row {
   display: flex;
   gap: 8px;
   align-items: center;
+  min-width: 0;
 }
 
 .tree-label {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
   font-size: 13px;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -3005,6 +3031,7 @@ onBeforeUnmount(() => {
 }
 
 .tree-count {
+  flex: 0 0 auto;
   font-size: 12px;
   color: var(--el-text-color-secondary);
 }
