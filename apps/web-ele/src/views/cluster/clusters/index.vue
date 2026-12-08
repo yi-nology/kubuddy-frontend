@@ -153,7 +153,8 @@ function onSortChange(params: any) {
     asc: 'desc',
     desc: '',
   };
-  const next = field === sortField.value ? (nextDir[sortDir.value] ?? 'asc') : 'asc';
+  const next =
+    field === sortField.value ? (nextDir[sortDir.value] ?? 'asc') : 'asc';
   sortField.value = next ? field : '';
   sortBy.value = next ? SORT_KEYS[field] : '';
   sortDir.value = next;
