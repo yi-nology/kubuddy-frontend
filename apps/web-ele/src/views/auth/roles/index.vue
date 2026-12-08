@@ -78,11 +78,22 @@ function toRow(r: KubuddyRole) {
     createdAt: formatAuthTime(meta.createTime),
     description: dash(spec.description),
     name: dash(meta.name),
+    // 展开块的「权限规则」表：API 组 / 资源 / 操作（verbs 逗号串联，与原版一致）。
+    rules: ((spec?.rules ?? []) as any[]).map((x) => ({
+      apiGroup: x?.apiGroup || '*',
+      resource: x?.resource || '*',
+      verbs: Array.isArray(x?.verbs)
+        ? x.verbs.join(', ')
+        : String(x?.verbs || ''),
+    })),
     ruleCount: String((spec?.rules ?? []).length),
     scopeType: scopeText(spec?.scopeType),
     status: statusText(r?.status?.status),
     uid: dash(meta.uid),
     updatedAt: formatAuthTime(meta.updateTime),
+    // 展开块用原始 ISO（原版直接渲染 metadata 串）
+    rawCreate: meta.createTime ?? '--',
+    rawUpdate: meta.updateTime ?? '--',
   };
 }
 
@@ -246,6 +257,46 @@ onMounted(load);
       <span class="link danger" @click.stop="onDelete(row)">删除</span>
     </template>
 
+    <!-- 展开行：对齐原版「概览」块（字段序 + 原始 ISO）+ 权限规则表。 -->
+    <template #expand="{ row }">
+      <div class="expand-detail">
+        <el-descriptions :column="1" border size="small" title="概览">
+          <el-descriptions-item label="编号">
+            {{ row.uid }}
+          </el-descriptions-item>
+          <el-descriptions-item label="名称">
+            {{ row.name }}
+          </el-descriptions-item>
+          <el-descriptions-item label="作用域类型">
+            {{ row.scopeType }}
+          </el-descriptions-item>
+          <el-descriptions-item label="状态">
+            {{ row.status }}
+          </el-descriptions-item>
+          <el-descriptions-item label="规则数">
+            {{ row.ruleCount }}
+          </el-descriptions-item>
+          <el-descriptions-item label="创建时间">
+            {{ row.rawCreate }}
+          </el-descriptions-item>
+          <el-descriptions-item label="更新时间">
+            {{ row.rawUpdate }}
+          </el-descriptions-item>
+          <el-descriptions-item label="描述">
+            {{ row.description }}
+          </el-descriptions-item>
+        </el-descriptions>
+        <div class="expand-rules">
+          <div class="expand-rules__title">权限规则</div>
+          <el-table :data="row.rules" border size="small">
+            <el-table-column label="API 组" prop="apiGroup" />
+            <el-table-column label="资源" prop="resource" />
+            <el-table-column label="操作" prop="verbs" />
+          </el-table>
+        </div>
+      </div>
+    </template>
+
     <template #detail="{ row }">
       <el-descriptions :column="1" border size="small">
         <el-descriptions-item label="编号">
@@ -290,6 +341,19 @@ onMounted(load);
 
 .w-300 {
   width: 300px;
+}
+
+.expand-detail {
+  padding: 4px 12px;
+}
+
+.expand-rules {
+  margin-top: 12px;
+}
+
+.expand-rules__title {
+  margin-bottom: 6px;
+  font-weight: 600;
 }
 
 .link {

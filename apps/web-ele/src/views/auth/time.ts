@@ -12,6 +12,17 @@ import dayjs from 'dayjs';
  *
  * 空值口径：空 ⇒ `--`（与原版表格里的空单元格一致）。
  */
+/**
+ * 仅日期口径（原版展开块里「失效日期 / 密码失效日期」就是纯日期，不带时区）。
+ *
+ * `YYYY-MM-DD`；空值 ⇒ `--`（与原版空单元格一致）。
+ */
+export function formatAuthDate(v: unknown): string {
+  if (v === undefined || v === null || v === '') return '--';
+  const d = dayjs(v as string);
+  return d.isValid() ? d.format('YYYY-MM-DD') : String(v);
+}
+
 export function formatAuthTime(v: unknown): string {
   if (v === undefined || v === null || v === '') return '--';
   const d = dayjs(v as string);

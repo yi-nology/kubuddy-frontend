@@ -11,6 +11,7 @@ import {
   resolveAuthTotal,
   toAuthTimeParam,
 } from '../query';
+import { formatAuthDate, formatAuthTime } from '../time';
 
 /**
  * auth 三页的服务端分页 / 筛选口径（2026-12-08）。
@@ -177,6 +178,22 @@ describe('三个列表页的接线', () => {
       expect(code).toContain('<el-form-item label="创建时间">');
       expect(code).not.toContain('<span class="fl">');
     }
+  });
+
+  it('展开块日期口径：用户失效日期/密码失效日期只到天，组/角色用原始 ISO', () => {
+    // 原版展开块：失效日期 2099-12-31、密码失效日期 2027-03-08；组/角色时间带毫秒与时区
+    expect(formatAuthDate('2099-12-31T00:00:00.000+08:00')).toBe('2099-12-31');
+    expect(formatAuthDate('')).toBe('--');
+    expect(formatAuthTime('2026-12-04T01:50:05.833+08:00')).toBe(
+      '2026-12-04 01:50:05+08:00',
+    );
+    const groups = src('apps/web-ele/src/views/auth/groups/index.vue');
+    const roles = src('apps/web-ele/src/views/auth/roles/index.vue');
+    for (const code of [groups, roles]) {
+      expect(code).toContain('rawCreate');
+      expect(code).toContain('rawUpdate');
+    }
+    expect(roles).toContain('权限规则');
   });
 
   it('共用壳带「展开列」（原版 auth 三页都有，列数 11/9/10 才对齐）', () => {

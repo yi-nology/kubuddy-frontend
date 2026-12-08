@@ -37,7 +37,7 @@ import {
   clampAuthPage,
   resolveAuthTotal,
 } from '../query';
-import { formatAuthTime } from '../time';
+import { formatAuthDate, formatAuthTime } from '../time';
 import { accessStateMeta, accessStateOf } from '../userAccessState';
 import PrebindOidcUserDialog from './components/PrebindOidcUserDialog.vue';
 import UserFormDrawer from './components/UserFormDrawer.vue';
@@ -138,7 +138,10 @@ function toRow(u: KubuddyUser) {
     createdAt: formatAuthTime(meta.createTime),
     // 原版邮箱列没有空值占位（直接渲染空串），这里不再补 "--"。
     email: spec.email ?? '',
+    // 展开块里原版只显示到天（表格/面板仍用表格口径）：
+    //   失效日期 2099-12-31、密码失效日期 2027-03-08
     expiryDate: dash(spec.userExpiryDate),
+    expiryDateText: formatAuthDate(spec.userExpiryDate),
     fullName: dash(spec.fullName),
     lastLoginTime: formatAuthTime(st.lastLoginTime),
     mfa: st.mfaEnabled ? '已绑定' : '未绑定',
@@ -147,6 +150,7 @@ function toRow(u: KubuddyUser) {
     /** 原版判定：没有 lastLoginTime ⇒ 从未登录，用户名后挂「未登录」标签。 */
     neverLoggedIn: !st.lastLoginTime,
     passwordExpiryDate: formatAuthTime(st.passwordExpiryDate),
+    passwordExpiryDateText: formatAuthDate(st.passwordExpiryDate),
     passwordTryCount: dash(st.passwordTryCount),
     passwordTryTime: formatAuthTime(st.passwordTryTime),
     source: sourceText(spec.source),
@@ -442,7 +446,7 @@ onMounted(async () => {
       <div class="expand-detail">
         <el-descriptions :column="1" border size="small" title="账号设置">
           <el-descriptions-item label="失效日期">
-            {{ row.expiryDate }}
+            {{ row.expiryDateText }}
           </el-descriptions-item>
         </el-descriptions>
         <el-descriptions :column="1" border size="small" title="登录与安全">
@@ -456,7 +460,7 @@ onMounted(async () => {
             {{ row.passwordTryCount }}
           </el-descriptions-item>
           <el-descriptions-item label="密码失效日期">
-            {{ row.passwordExpiryDate }}
+            {{ row.passwordExpiryDateText }}
           </el-descriptions-item>
         </el-descriptions>
         <div class="expand-access-state">
