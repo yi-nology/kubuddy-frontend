@@ -61,7 +61,7 @@ import { restartWorkload } from '#/api/core/k8s-ops';
 import { useClusterStore } from '#/store/cluster';
 import { useMenuStore } from '#/store/menu';
 import { useScopeStore } from '#/store/scope';
-import { patchVxeA11y } from '#/utils/vxe-a11y';
+import { markSortAriaSort, patchVxeA11y } from '#/utils/vxe-a11y';
 
 import {
   apiRefUrl,
@@ -886,8 +886,20 @@ function applyFilter() {
   // 表现为「数据已按创建时间排好、但表头箭头不亮、aria-sort 恒 none」。
   // 这里按页面自己的三态（sortBy/sortDir）把 order 回写给 vxe，再补 a11y。
   restoreSortState();
-  // 展开按钮 aria-label（差异 C1）+ 表头排序 aria-label/aria-sort（差异 C2）一次补齐
-  void nextTick(() => patchVxeA11y(document.querySelector('.kb-list')));
+  // 展开按钮 aria-label（差异 C1）+ 表头排序 aria-label（差异 C2）一次补齐
+  void nextTick(() => {
+    const root = document.querySelector('.kb-list');
+    patchVxeA11y(root);
+    // 该页是服务端排序 + 每次写数据重建列：vxe 不会点亮 sort--active，
+    // 图标推导不出排序态 ⇒ aria-sort 按页面自己的三态写（原版 EP 也由组件维护该属性）。
+    if (sortDir.value) {
+      markSortAriaSort(
+        '创建时间',
+        sortDir.value === 'asc' ? 'ascending' : 'descending',
+        root,
+      );
+    }
+  });
 }
 
 /**

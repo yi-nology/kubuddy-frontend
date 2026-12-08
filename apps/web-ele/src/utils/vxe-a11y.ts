@@ -113,6 +113,35 @@ export function patchSortAriaLabel(root?: ParentNode | null): void {
     });
 }
 
+/**
+ * 按**已知状态**给某一列的表头写 `aria-sort`（原版 EP 由组件自己维护该属性）。
+ *
+ * 适用场景：页面自己持有排序三态（服务端排序、每次写数据都重建列的表格），
+ * vxe 不会点亮 `i.vxe-sort--*--btn.sort--active` ⇒ 图标推导不出排序态，
+ * 此时以页面状态为准，比从 DOM 猜更可靠。
+ *
+ * @param title 列标题（与表头文案一致，按 `按 {title} 排序` 定位到同一控件）
+ * @param order 'ascending' | 'descending' | 'none'
+ */
+export function markSortAriaSort(
+  title: string,
+  order: 'ascending' | 'descending' | 'none',
+  root?: ParentNode | null,
+): void {
+  const scope = resolveRoot(root);
+  if (!scope || !title) return;
+  scope.querySelectorAll<HTMLElement>('th').forEach((th) => {
+    const titleEl = th.querySelector<HTMLElement>('.vxe-cell--title');
+    const text = (titleEl?.textContent ?? th.textContent ?? '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (text !== title) return;
+    if (th.getAttribute('aria-sort') !== order) {
+      th.setAttribute('aria-sort', order);
+    }
+  });
+}
+
 /** 一次补齐（展开 + 排序）。表格数据写完 / 展开态变化后各调用一次。 */
 export function patchVxeA11y(root?: ParentNode | null): void {
   patchExpandAriaLabel(root);
