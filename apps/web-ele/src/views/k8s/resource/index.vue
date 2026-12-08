@@ -882,8 +882,31 @@ function applyFilter() {
       total: totalRows.value,
     },
   });
-  // 展开按钮 aria-label（差异 C1）+ 表头排序 aria-label（差异 C2）一次补齐
+  // 列在每次写数据时都重建（buildColumns）⇒ vxe 的排序态（column.order）随之丢失，
+  // 表现为「数据已按创建时间排好、但表头箭头不亮、aria-sort 恒 none」。
+  // 这里按页面自己的三态（sortBy/sortDir）把 order 回写给 vxe，再补 a11y。
+  restoreSortState();
+  // 展开按钮 aria-label（差异 C1）+ 表头排序 aria-label/aria-sort（差异 C2）一次补齐
   void nextTick(() => patchVxeA11y(document.querySelector('.kb-list')));
+}
+
+/**
+ * 把页面的排序三态回写给 vxe（列重建后 order 会丢）。
+ *
+ * ⚠️ 必须在 setGridOptions 之后调用：vxe 的 `sort(column, order)` 作用于当前 column 实例，
+ *    而 buildColumns() 每次都会换一批新实例。
+ */
+function restoreSortState() {
+  const grid: any = (gridApi as any).grid;
+  if (!grid) return;
+  const column = grid.getColumnByField?.('createdAt');
+  applyingSort = true;
+  try {
+    if (column && sortDir.value) grid.sort?.(column, sortDir.value);
+    else grid.clearSort?.();
+  } finally {
+    applyingSort = false;
+  }
 }
 
 /** 标签筛选变化 ⇒ 重刷表格。 */
