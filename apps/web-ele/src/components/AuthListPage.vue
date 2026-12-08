@@ -135,7 +135,13 @@ const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
     sortChange: (params: any) => {
       const field = params?.field ?? params?.property;
       if (applyingSort || !field) return;
-      const next = sortDir.value === 'asc' ? 'desc' : (sortDir.value === 'desc' ? '' : 'asc');
+      // 三态循环 asc → desc → 取消（原版口径）。写成查表而不是嵌套三元：
+      // oxfmt 会把嵌套三元压平、eslint 又要求加括号，两边口径打架。
+      const nextDir: Record<string, '' | 'asc' | 'desc'> = {
+        asc: 'desc',
+        desc: '',
+      };
+      const next = nextDir[sortDir.value] ?? 'asc';
       sortField.value = next ? field : '';
       sortDir.value = next;
       applyingSort = true;

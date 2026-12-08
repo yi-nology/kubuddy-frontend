@@ -1,3 +1,9 @@
+// @vitest-environment happy-dom
+//
+// 这个用例要真挂载组件（读 el-input-number 的输入值）⇒ 需要 DOM 环境。
+// 本仓其余用例都不碰 DOM，因此默认环境是 node，这里必须显式声明
+// happy-dom（workspace 已把 happy-dom 列为依赖）。
+
 import { createApp, defineComponent, h } from 'vue';
 
 import { describe, expect, it, vi } from 'vitest';

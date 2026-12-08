@@ -218,7 +218,13 @@ onMounted(load);
     :page-num="pageNum"
     :page-size="pageSize"
     :total="total"
-    :sortable-fields="['name', 'description', 'status', 'createdAt', 'updatedAt']"
+    :sortable-fields="[
+      'name',
+      'description',
+      'status',
+      'createdAt',
+      'updatedAt',
+    ]"
     @add="openCreate"
     @sort-change="onSort"
     @batch-delete="onBatchDelete"

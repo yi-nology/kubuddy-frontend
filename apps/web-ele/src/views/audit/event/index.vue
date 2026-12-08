@@ -71,11 +71,7 @@ const SORT_KEYS: Record<string, string> = {
 
 function onSortChange({ order, prop }: { order: null | string; prop: string }) {
   sortBy.value = order ? (SORT_KEYS[prop] ?? '') : '';
-  sortDir.value = order
-    ? (order === 'descending'
-      ? 'desc'
-      : 'asc')
-    : '';
+  sortDir.value = order ? (order === 'descending' ? 'desc' : 'asc') : '';
   pageNum.value = 1;
   load();
 }
@@ -558,7 +554,12 @@ onMounted(load);
           sortable="custom"
           width="90"
         />
-        <el-table-column label="状态码" prop="status" sortable="custom" width="90">
+        <el-table-column
+          label="状态码"
+          prop="status"
+          sortable="custom"
+          width="90"
+        >
           <template #default="{ row }">
             <el-tag
               v-if="row.status !== undefined && row.status !== null"
