@@ -56,8 +56,13 @@ const MAX_ROWS = Number(arg('maxrows', '10'));
  *    一个文件都没落。开了之后档位从**已渲染的分页器文案**推断（见 pagerNumbers）。
  */
 const NO_PAGER_OPTS = process.argv.includes('--no-pageropts');
+/** 指定浏览器可执行文件（本机 playwright 的 headless shell 缺失时用系统 Chrome）。 */
+const EXE = arg('exe', '');
 
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({
+  headless: true,
+  ...(EXE ? { executablePath: EXE } : {}),
+});
 const ctx = await browser.newContext({
   viewport: { width: 1440, height: 900 },
   locale: 'zh-CN',
@@ -114,8 +119,21 @@ async function login() {
     )
     .first()
     .click({ timeout: 20000 });
-  await page.waitForTimeout(2500);
-  if (/\/login/.test(page.url())) throw new Error('登录失败，仍停在 /login');
+  // 原版（Java）首屏比复刻慢，固定 2.5s 会在旧口令/慢节点上误判失败 ⇒ 等 URL 真的离开 /login。
+  await page
+    .waitForURL((u) => !/\/login/.test(String(u)), { timeout: 25000 })
+    .catch(() => {});
+  await page.waitForTimeout(1500);
+  if (/\/login/.test(page.url())) {
+    const hint = await page
+      .locator('.el-message, .el-form-item__error, [class*="error"]')
+      .first()
+      .innerText()
+      .catch(() => '');
+    throw new Error(
+      '登录失败，仍停在 /login' + (hint ? '：' + norm(hint).slice(0, 120) : ''),
+    );
+  }
 }
 
 /** 取运行时路由表（vue-router），root 元素 id 两边不同 ⇒ 扫描 __vue_app__。 */
@@ -141,16 +159,24 @@ async function runtimeRoutes() {
 
 /** 客户端路由跳转（不重下 JS/CSS）+ 落定判定。 */
 async function nav(path) {
-  const ok = await page.evaluate((p) => {
+  // 软导航可能「push 成功但渲染失败」或被守卫改写路由（复刻端实测：/auth/users 采到首页表格）。
+  // 判据取两条：push 是否被拒 + 落点 currentRoute 是否真的是目标路径；不满足就走硬导航。
+  const res = await page.evaluate(async (p) => {
     const el = [...document.querySelectorAll('*')].find(
       (x) => x.__vue_app__ && x.__vue_app__.config,
     );
     const r = el && el.__vue_app__.config.globalProperties.$router;
-    if (!r) return false;
-    r.push(p).catch(() => {});
-    return true;
+    if (!r) return { ok: false, why: 'no-router' };
+    try {
+      await r.push(p);
+    } catch (e) {
+      return { ok: false, why: 'push-rejected:' + String(e).slice(0, 80) };
+    }
+    const cur = String(r.currentRoute.value.path || '').replace(/\/$/, '');
+    const want = String(p).replace(/\/$/, '');
+    return { ok: cur === want, why: 'at:' + cur };
   }, path);
-  if (!ok)
+  if (!res.ok)
     await page
       .goto(BASE + path, { waitUntil: 'domcontentloaded' })
       .catch(() => {});
@@ -240,7 +266,9 @@ async function snapshot() {
       const tds = r.querySelectorAll('td');
       const cell = tds[tds.length - 1];
       if (!cell) return [];
-      return [...cell.querySelectorAll('a, button, [role="button"]')]
+      // 原版动作是 <a>/<button>；复刻是 span.link（同一语义、不同标签）⇒ 一起取，
+      // 否则「动作差异」全是标签名带来的假差（2026-12-08 在 20 实测确认）。
+      return [...cell.querySelectorAll('a, button, [role="button"], .link')]
         .filter(vis)
         .map(T)
         .filter(Boolean);
@@ -262,6 +290,22 @@ async function snapshot() {
     ]
       .filter(vis)
       .filter((el) => !inPager(el))
+      // 排除**表格行内动作**与**弹层/引导**里的按钮：原版行内动作是 <button>，
+      // 混进工具栏会把「编辑/重置密码/删除」误报成工具栏差异（2026-12-08 实测确认）。
+      .filter(
+        (el) =>
+          !el.closest(
+            '.el-table__body-wrapper tbody, .vxe-table--body tbody, tr',
+          ),
+      )
+      // ⚠️ 不能用 [class*="tip"]：Element Plus 给带 tooltip 的按钮加
+      // `el-tooltip__trigger`，那样会把整条工具栏都排除掉（2026-12-08 实测踩到）。
+      .filter(
+        (el) =>
+          !el.closest(
+            '.el-dialog, .el-message-box, .el-popover, [class*="guide"], [class*="onboard"], [class*="tour"]',
+          ),
+      )
       .map(T)
       .filter(Boolean);
 
