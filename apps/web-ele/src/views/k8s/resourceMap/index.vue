@@ -917,6 +917,17 @@ async function runLayout() {
  * 跟随容器后布局变扁，同样的数据 fit 出来更大（实测 1920×1000 时 13% → 16%）。
  */
 const canvasAspect = ref(1.5);
+
+/** 画布区容器（用来把 body 限高到视口内，见 .rm-body 注释）。 */
+const bodyRef = ref<null | HTMLElement>(null);
+
+function syncBodyMaxHeight() {
+  const el = bodyRef.value;
+  if (!el) return;
+  const top = el.getBoundingClientRect().top;
+  const max = Math.max(240, window.innerHeight - top - 12);
+  el.style.maxHeight = max + 'px';
+}
 let aspectObserver: null | ResizeObserver = null;
 let aspectTimer: null | ReturnType<typeof setTimeout> = null;
 
@@ -929,6 +940,7 @@ function observeCanvasAspect() {
     if (aspectTimer) clearTimeout(aspectTimer);
     aspectTimer = setTimeout(() => {
       const r = el.getBoundingClientRect();
+      syncBodyMaxHeight();
       if (r.width < 40 || r.height < 40) return;
       const next = Math.round((r.width / r.height) * 100) / 100;
       if (Math.abs(next - canvasAspect.value) < 0.08) return;
@@ -2100,6 +2112,8 @@ watch(
 onMounted(async () => {
   window.addEventListener('pointerdown', onDocPointerDown, true);
   observeCanvasAspect();
+  syncBodyMaxHeight();
+  window.addEventListener('resize', syncBodyMaxHeight);
   pendingDeepLink.value = parseDeepLink();
   const wanted = pendingDeepLink.value.clusterId;
   await loadClusters();
@@ -2119,6 +2133,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   window.removeEventListener('pointerdown', onDocPointerDown, true);
   aspectObserver?.disconnect();
+  window.removeEventListener('resize', syncBodyMaxHeight);
   if (aspectTimer) clearTimeout(aspectTimer);
 });
 </script>
@@ -2336,7 +2351,7 @@ onBeforeUnmount(() => {
       type="error"
     />
 
-    <div class="rm-body">
+    <div ref="bodyRef" class="rm-body">
       <!-- 左：分组树 -->
       <aside class="rm-tree-pane" :class="{ 'is-collapsed': treeCollapsed }">
         <div class="pane-title">
@@ -2387,7 +2402,9 @@ onBeforeUnmount(() => {
                 </span>
                 <span class="tree-count">{{ data.count }}</span>
               </div>
-              <div v-if="data.isGroup" class="tree-sub">{{ data.kindText }}</div>
+              <div v-if="data.isGroup" class="tree-sub">
+                {{ data.kindText }}
+              </div>
               <div
                 v-if="data.isGroup && data.chips.length > 0"
                 class="tree-chips"
@@ -2941,6 +2958,10 @@ onBeforeUnmount(() => {
   flex: 1;
   gap: 8px;
   min-height: 0;
+  /* 父链没有确定高度（vben 内容区 auto）⇒ 树变高会把整块撑出视口，
+     小地图/控件被 overflow:hidden 裁在外面点不到。上限由 observeCanvasAspect() 按
+     「视口高 − body 顶距 − 12」运行时写入，避免写死魔法数字。 */
+  overflow: hidden;
   padding: 8px;
 }
 
