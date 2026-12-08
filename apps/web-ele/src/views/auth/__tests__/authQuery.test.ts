@@ -154,6 +154,8 @@ describe('三个列表页的接线', () => {
     expect(users).toContain('name="check"');
     expect(users).toContain('name="close"');
     expect(users).not.toContain("'N/A'");
+    // 原版：从未登录（无 lastLoginTime）⇒ 用户名后挂「未登录」warning 标签
+    expect(users).toContain('neverLoggedIn: !st.lastLoginTime');
   });
 
   it('f4：工具栏是三个圆形图标按钮（refresh / operation / search），没有「列设置」文字按钮', () => {

@@ -22,6 +22,17 @@ export interface AccessStateInput {
   userExpiryDate?: null | string;
 }
 
+/** 原版 `status.accessStateDetail`（非健康态才有）。 */
+export interface AccessStateDetail {
+  /** 锁定：已失败次数 / 上限 / 解锁时间。 */
+  failedAttempts?: number;
+  lockUntil?: null | string;
+  maxAttempts?: number;
+  /** 账号到期 / 密码到期的时点。 */
+  expiredAt?: null | string;
+  passwordExpiredAt?: null | string;
+}
+
 /** 渲染一行所需的口径。 */
 export interface AccessStateView {
   /** 状态标签（健康态为空串，只渲染 `-`）。 */
@@ -50,34 +61,63 @@ export function accessStateOf(
   return 'enabled';
 }
 
+/** 日期时间格式（原版锁定时间显示到秒 + 时区偏移）。 */
+export type FormatDateTime = (value: unknown) => string;
+/** 日期格式（原版到期类原因只显示到天）。 */
+export type FormatDate = (value: unknown) => string;
+
+const fallbackDateTime: FormatDateTime = (v) => (v ? String(v) : '-');
+
 /**
  * 状态 → 标签 / 原因。
  *
- * `formatTime` 由调用方注入（页面用 `formatAuthTime`），便于单测。
+ * 文案与格式逐字对齐原版 `UserAccessStateCell`（含句号）：
+ *   · 锁定：`密码连续错误 {failedAttempts}/{maxAttempts} 次，账号锁定至 {lockUntil}。`
+ *     —— lockUntil 显示到秒（`YYYY-MM-DD HH:mm:ss+08:00`）
+ *   · 账号到期：`账号有效期已于 {expiredAt} 到期，用户无法登录。`
+ *   · 密码到期：`密码已于 {passwordExpiredAt} 到期，用户需重置密码后才能登录。`
+ *     —— 这两个只显示到天（原版 i18n 的日期格式化）
+ *
+ * 格式化函数由调用方注入，便于单测；`detail` 缺失时降级为「只出标签」。
  */
 export function accessStateMeta(
   state: AccessState,
-  input: AccessStateInput,
-  formatTime: (value: unknown) => string,
+  detail: AccessStateDetail | null | undefined,
+  formatDateTime: FormatDateTime = fallbackDateTime,
+  formatDate: FormatDate = formatDateTime,
 ): AccessStateView {
   switch (state) {
     case 'expired': {
+      const at = detail?.expiredAt;
       return {
         label: '已到期',
-        reason: `账号有效期已于 ${formatTime(input?.userExpiryDate)} 到期，用户无法登录`,
+        reason: at
+          ? `账号有效期已于 ${formatDate(at)} 到期，用户无法登录。`
+          : '',
         state,
         tag: 'warning',
       };
     }
     case 'locked': {
-      // 原版原因是「密码连续错误 x/y 次，锁定至 z」——这三个数本仓接口都没有，
-      // 不再用 passwordTryCount 冒充（它会显示成 x/x，纯属编造）。
-      return { label: '已锁定', reason: '', state, tag: 'danger' };
+      const failed = detail?.failedAttempts ?? 0;
+      const max = detail?.maxAttempts ?? 0;
+      const until = detail?.lockUntil;
+      return {
+        label: '已锁定',
+        reason: until
+          ? `密码连续错误 ${failed}/${max} 次，账号锁定至 ${formatDateTime(until)}。`
+          : '',
+        state,
+        tag: 'danger',
+      };
     }
     case 'passwordExpired': {
+      const at = detail?.passwordExpiredAt;
       return {
         label: '密码到期',
-        reason: `密码已于 ${formatTime(input?.passwordExpiryDate)} 到期，用户需重置密码后才能登录`,
+        reason: at
+          ? `密码已于 ${formatDate(at)} 到期，用户需重置密码后才能登录。`
+          : '',
         state,
         tag: 'warning',
       };

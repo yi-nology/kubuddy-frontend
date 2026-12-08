@@ -95,6 +95,19 @@ export interface KubuddyUser {
     userExpiryDate?: string;
   };
   status?: {
+    /**
+     * 账号可用性（原版由接口给，2026-12-08 起复刻后端同发）。
+     * 取值：enabled / locked / expired / passwordExpired。
+     */
+    accessState?: string;
+    /** 非健康态的原因数据（键随状态不同）。 */
+    accessStateDetail?: {
+      expiredAt?: string;
+      failedAttempts?: number;
+      lockUntil?: string;
+      maxAttempts?: number;
+      passwordExpiredAt?: string;
+    };
     accountLocked?: boolean;
     lastLoginIp?: string;
     lastLoginTime?: string;

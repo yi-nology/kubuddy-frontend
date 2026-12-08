@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { AccessState } from '../userAccessState';
+
 import type { KubuddyUser } from '#/api/core/auth';
 import type { AuthColumn } from '#/components/auth-column';
 
@@ -71,7 +73,8 @@ const drawerSource = ref('dao');
 const columns: AuthColumn[] = [
   { field: 'source', title: '来源', width: 120 },
   { field: 'uid', title: '编号', width: 150 },
-  { field: 'name', title: '用户名', width: 150 },
+  // 原版在用户名后给「从未登录」的账号加一个 warning 标签。
+  { field: 'name', slot: 'name', title: '用户名', width: 150 },
   { field: 'fullName', title: '姓名', width: 130 },
   { field: 'email', title: '邮箱', width: 200 },
   // 原版「用户状态」= 状态标签 + UserAccessStateCell（健康时显示 `-`）；MFA = 对勾/叉图标。
@@ -114,8 +117,17 @@ function toRow(u: KubuddyUser) {
     passwordExpiryDate: st.passwordExpiryDate,
     userExpiryDate: spec.userExpiryDate,
   };
-  const accessState = accessStateOf(accessInput);
-  const access = accessStateMeta(accessState, accessInput, formatAuthTime);
+  // 原版这一格直接吃接口的 status.accessState / accessStateDetail；
+  // 只有接口没给（老后端 / 其它来源）时才回落到本地推导。
+  const accessState =
+    (st.accessState as AccessState | undefined) ?? accessStateOf(accessInput);
+  const access = accessStateMeta(
+    accessState,
+    st.accessStateDetail,
+    formatAuthTime,
+    // 到期类原因原版只显示到天 ⇒ 复用同一个格式化后截断。
+    (v: unknown) => formatAuthTime(v).slice(0, 10),
+  );
   return {
     __raw: u,
     accessLabel: access.label,
@@ -132,6 +144,8 @@ function toRow(u: KubuddyUser) {
     mfa: st.mfaEnabled ? '已绑定' : '未绑定',
     mfaBound: st.mfaEnabled === true,
     name: dash(meta.name),
+    /** 原版判定：没有 lastLoginTime ⇒ 从未登录，用户名后挂「未登录」标签。 */
+    neverLoggedIn: !st.lastLoginTime,
     passwordExpiryDate: formatAuthTime(st.passwordExpiryDate),
     passwordTryCount: dash(st.passwordTryCount),
     passwordTryTime: formatAuthTime(st.passwordTryTime),
@@ -423,6 +437,16 @@ onMounted(async () => {
       <span class="link danger" @click.stop="onDelete(row)">删除</span>
     </template>
 
+    <!-- 用户名：原版在名字后给「从未登录」的账号加 warning 标签。 -->
+    <template #name="{ row }">
+      <span class="user-name-cell">
+        <span class="text-mono">{{ row.name }}</span>
+        <el-tag v-if="row.neverLoggedIn" size="small" type="warning">
+          未登录
+        </el-tag>
+      </span>
+    </template>
+
     <!-- MFA：原版是 check（绿）/ close（红）图标，无文案。 -->
     <template #mfa="{ row }">
       <span class="mfa-cell">
@@ -513,6 +537,12 @@ onMounted(async () => {
 
 .w-300 {
   width: 300px;
+}
+
+.user-name-cell {
+  display: flex;
+  gap: 6px;
+  align-items: center;
 }
 
 .mfa-cell {

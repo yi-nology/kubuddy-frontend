@@ -105,14 +105,20 @@ async function login() {
   await page.reload({ waitUntil: 'domcontentloaded' }).catch(() => {});
   await page.waitForTimeout(1200);
 
-  await page
-    .locator('input[type="text"], input:not([type])')
-    .first()
-    .fill(USER, { timeout: 20000 });
+  // 20 环境实测：前端分包在家庭链路上要 ~30s 才把登录表单渲染出来
+  // ⇒ 先显式等密码框可见，再填（固定 20s 的 fill 超时会误判成「登录失败」）。
   await page
     .locator('input[type="password"]')
     .first()
-    .fill(PASS, { timeout: 20000 });
+    .waitFor({ state: 'visible', timeout: 90000 });
+  await page
+    .locator('input[type="text"], input:not([type])')
+    .first()
+    .fill(USER, { timeout: 60000 });
+  await page
+    .locator('input[type="password"]')
+    .first()
+    .fill(PASS, { timeout: 60000 });
   await page
     .locator(
       'button[type="submit"], button:has-text("登录"), button:has-text("Login")',
