@@ -104,9 +104,15 @@ defineExpose({ reload: load });
 <template>
   <div v-loading="loading" class="cfg-block">
     <div v-if="label" class="cfg-sub">{{ label }}</div>
-    <div v-for="f in fields" :key="f.key" class="cfg-row">
-      <label class="cfg-label">{{ f.key }}</label>
-      <div class="cfg-control">
+    <!--
+      字段标签用 Element Plus 的 el-form-item（原版每个配置组件都是 kb-form +
+      el-form-item，20 环境实测系统设置页 formLabels 采到的就是
+      authTimeSalt / jwtTokenPublicKey / jwtTokenPrivateKey 这样的 el-form-item 标签）。
+      旧实现是 <label class="cfg-label">，指纹口径（只采 .el-form-item__label）会判成「缺标签」。
+    -->
+    <el-form class="cfg-form" label-width="300px" @submit.prevent>
+      <el-form-item v-for="f in fields" :key="f.key" :label="f.key">
+        <div class="cfg-control">
         <el-switch v-if="f.kind === 'bool'" v-model="data[f.key]" />
         <el-input-number
           v-else-if="f.kind === 'number'"
@@ -129,8 +135,9 @@ defineExpose({ reload: load });
           :autosize="{ minRows: 2, maxRows: 10 }"
           spellcheck="false"
         />
-      </div>
-    </div>
+        </div>
+      </el-form-item>
+    </el-form>
     <div class="cfg-foot">
       <el-button size="small" type="primary" :loading="saving" @click="save">
         保存
@@ -150,20 +157,15 @@ defineExpose({ reload: load });
   font-weight: 600;
 }
 
-.cfg-row {
-  display: flex;
-  gap: 12px;
-  align-items: flex-start;
-  padding: 3px 0;
-}
-
-.cfg-label {
-  flex: 0 0 300px;
-  padding-top: 4px;
+/* 标签宽度由 el-form 的 label-width=300px 承担（原版同款）。 */
+.cfg-form :deep(.el-form-item__label) {
   font-family: monospace;
   font-size: 12px;
-  color: var(--el-text-color-secondary);
   word-break: break-all;
+}
+
+.cfg-form :deep(.el-form-item) {
+  margin-bottom: 8px;
 }
 
 .cfg-control {

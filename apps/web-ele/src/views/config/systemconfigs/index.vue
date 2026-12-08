@@ -293,36 +293,45 @@ onMounted(load);
             <div class="jwt-title">
               <span class="sec-title-cn">JWT Token</span>
             </div>
-            <div v-loading="jwtLoading" class="jwt-row">
-              <label>authTimeSalt</label>
-              <el-input
-                size="small"
-                type="password"
-                disabled
-                value=""
-                placeholder=""
-              />
-            </div>
-            <div class="jwt-row">
-              <label>jwtTokenPublicKey</label>
-              <el-input
-                size="small"
-                type="textarea"
-                :rows="2"
-                disabled
-                value=""
-              />
-            </div>
-            <div class="jwt-row">
-              <label>jwtTokenPrivateKey</label>
-              <el-input
-                size="small"
-                type="textarea"
-                :rows="2"
-                disabled
-                value=""
-              />
-            </div>
+            <!--
+              标签走 el-form-item（原版 ConfigAuthToken 组件是 kb-form + el-form-item，
+              20 环境实测该页 formLabels = authTimeSalt / jwtTokenPublicKey / jwtTokenPrivateKey）。
+              旧实现是 div.jwt-row + <label>，指纹口径采不到。
+            -->
+            <el-form
+              v-loading="jwtLoading"
+              class="jwt-form kb-form"
+              label-width="160px"
+              @submit.prevent
+            >
+              <el-form-item label="authTimeSalt">
+                <el-input
+                  size="small"
+                  type="password"
+                  disabled
+                  value=""
+                  placeholder=""
+                />
+              </el-form-item>
+              <el-form-item label="jwtTokenPublicKey">
+                <el-input
+                  size="small"
+                  type="textarea"
+                  :rows="2"
+                  disabled
+                  value=""
+                />
+              </el-form-item>
+              <el-form-item label="jwtTokenPrivateKey">
+                <el-input
+                  size="small"
+                  type="textarea"
+                  :rows="2"
+                  disabled
+                  value=""
+                />
+              </el-form-item>
+            </el-form>
             <p class="jwt-desc">{{ JWT_DESC }}</p>
             <el-button type="primary" :loading="regenerating" @click="regenerate">
               重新生成
@@ -396,17 +405,14 @@ onMounted(load);
   font-weight: 600;
 }
 
-.jwt-row {
-  display: flex;
-  gap: 12px;
-  align-items: flex-start;
-  padding: 3px 0;
+/* 标签宽度由 el-form 的 label-width=160px 承担（原版同款）。 */
+.jwt-form :deep(.el-form-item) {
+  margin-bottom: 8px;
 }
 
-.jwt-row > label {
-  flex: 0 0 160px;
-  padding-top: 4px;
-  color: var(--el-text-color-secondary);
+.jwt-form :deep(.el-form-item__label) {
+  font-family: monospace;
+  word-break: break-all;
 }
 
 .jwt-desc {

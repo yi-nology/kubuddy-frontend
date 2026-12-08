@@ -253,20 +253,31 @@ onMounted(load);
 <template>
   <div ref="tableRoot" v-loading="loading" class="page">
     <div class="toolbar">
-      <el-input
-        v-model="uidKeyword"
-        class="w-56"
-        clearable
-        placeholder="请输入编号"
-        @keyup.enter="load"
-      />
-      <el-input
-        v-model="keyword"
-        class="w-56"
-        clearable
-        placeholder="请输入集群名称"
-        @keyup.enter="load"
-      />
+      <!--
+        筛选标签走 el-form-item（差异 C3）：原版是 ProTable search ⇒
+        el-form + el-form-item，20 环境实测该页 formLabels = ['编号','集群名称']。
+        旧实现只有 placeholder，指纹口径（只采 .el-form-item__label）判成「缺筛选标签」。
+      -->
+      <el-form class="cluster-filter" :inline="true" @submit.prevent>
+        <el-form-item label="编号">
+          <el-input
+            v-model="uidKeyword"
+            class="w-56"
+            clearable
+            placeholder="请输入编号"
+            @keyup.enter="load"
+          />
+        </el-form-item>
+        <el-form-item label="集群名称">
+          <el-input
+            v-model="keyword"
+            class="w-56"
+            clearable
+            placeholder="请输入集群名称"
+            @keyup.enter="load"
+          />
+        </el-form-item>
+      </el-form>
       <el-button type="primary" @click="load">查询</el-button>
       <el-button @click="reset">重置</el-button>
       <el-button @click="toggleExpandAll">
@@ -413,6 +424,11 @@ onMounted(load);
   display: flex;
   justify-content: flex-end;
   padding-top: 12px;
+}
+
+/* 筛选表单保持单行紧凑（EP inline 默认底距 18px，这里清零）。 */
+.cluster-filter :deep(.el-form-item) {
+  margin-bottom: 0;
 }
 
 .toolbar {

@@ -350,15 +350,23 @@ onMounted(load);
 <template>
   <div v-loading="loading" class="page">
     <div class="toolbar">
-      <el-date-picker
-        v-model="range"
-        class="w-96"
-        end-placeholder="结束时间"
-        range-separator="至"
-        start-placeholder="开始时间"
-        type="datetimerange"
-        @change="onSearch"
-      />
+      <!--
+        差异 C3：标签走 el-form-item（原版 ProTable search ⇒ el-form + el-form-item）。
+        20 环境实测该页 formLabels 恰好是 ['发起时间','会话 ID'] 两项 ⇒ 只给这两项加标签，
+        其余筛选（用户 ID / 关键字）保持原样的无标签输入，避免多出原版没有的标签。
+      -->
+      <el-form class="event-filter" :inline="true" @submit.prevent>
+        <el-form-item label="发起时间">
+          <el-date-picker
+            v-model="range"
+            class="w-96"
+            end-placeholder="结束时间"
+            range-separator="至"
+            start-placeholder="开始时间"
+            type="datetimerange"
+            @change="onSearch"
+          />
+        </el-form-item>
       <el-input
         v-model="userId"
         class="w-48"
@@ -366,13 +374,16 @@ onMounted(load);
         placeholder="用户 ID"
         @keyup.enter="onSearch"
       />
-      <el-input
-        v-model="sessionId"
-        class="w-48"
-        clearable
-        placeholder="会话 ID"
-        @keyup.enter="onSearch"
-      />
+        <el-form-item label="会话 ID">
+          <el-input
+            v-model="sessionId"
+            class="w-48"
+            clearable
+            placeholder="会话 ID"
+            @keyup.enter="onSearch"
+          />
+        </el-form-item>
+      </el-form>
       <el-input
         v-model="keyword"
         class="w-64"
@@ -684,6 +695,10 @@ onMounted(load);
 <style scoped>
 .page {
   padding: 12px;
+}
+
+.event-filter :deep(.el-form-item) {
+  margin-bottom: 0;
 }
 
 .toolbar {
