@@ -99,6 +99,17 @@ export function patchSortAriaLabel(root?: ParentNode | null): void {
       if (el.getAttribute('role') !== 'button') {
         el.setAttribute('role', 'button');
       }
+
+      // 排序态：原版 EP 在 th 上写 aria-sort（ascending / descending），vxe 没有。
+      // vxe 的当前排序态只体现在图标类上：i.vxe-sort--asc-btn.sort--active / desc 同构。
+      if (th) {
+        const asc = !!th.querySelector('.vxe-sort--asc-btn.sort--active');
+        const desc = !!th.querySelector('.vxe-sort--desc-btn.sort--active');
+        const ariaSort = asc ? 'ascending' : desc ? 'descending' : 'none';
+        if (th.getAttribute('aria-sort') !== ariaSort) {
+          th.setAttribute('aria-sort', ariaSort);
+        }
+      }
     });
 }
 
