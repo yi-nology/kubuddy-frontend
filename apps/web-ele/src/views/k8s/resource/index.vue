@@ -628,6 +628,12 @@ const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
   gridEvents: {
     checkboxAll: () => syncSelection(),
     checkboxChange: () => syncSelection(),
+    // 行展开态变化 ⇒ 重打展开按钮的 aria-label（展开当前行 ↔ 收起当前行，差异 C1）。
+    // vxe 4.18 的展开态只在父级 span.vxe-table--expanded 的 is--active 上，
+    // 数据写完那一次补丁之后必须再补一次，否则文案不会翻转。
+    toggleRowExpand: () => {
+      void nextTick(() => patchVxeA11y(document.querySelector('.kb-list')));
+    },
     // 页面接管 pageChange ⇒ 适配层按「服务端分页」处理（数据就是当前页，total 由页面给）。
     // 服务端排序：vxe 只画箭头，排序本身由后端 orderBy/sortOrder 决定。
     //
