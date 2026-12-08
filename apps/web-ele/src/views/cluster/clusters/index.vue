@@ -37,6 +37,8 @@ const loading = ref(false);
 const expandAll = ref(false);
 
 const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
+  // 排序回源（服务端口径）：事件交给 onSortChange 做三态 + 重新取数。
+  gridEvents: { sortChange: (params: any) => onSortChange(params) },
   gridOptions: {
     columns: [
       {
@@ -93,8 +95,9 @@ const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
     pagerConfig: { enabled: false },
     rowConfig: { isHover: true, keyField: 'uid' },
     // 原版点表头任意位置可排序；vxe 默认只响应右侧小箭头（ISSUE-138）。
-    // 集群列表是「一次拉全量（pageSize 1000）再客户端切片」⇒ 本地排序即可。
-    sortConfig: { trigger: 'cell' },
+    // 排序走**服务端**（与原版抓包一致：/cluster?…&sortBy=name&sortOrder=desc），
+    // 所以 remote:true ⇒ vxe 只画箭头，行序由后端返回决定。
+    sortConfig: { remote: true, trigger: 'cell' },
   },
 });
 
@@ -124,10 +127,49 @@ function onPageSizeChange(size: number) {
   gridApi.setGridOptions({ data: pagedRows.value });
 }
 
+/**
+ * 服务端排序（ISSUE-138）。43 抓包口径：sortBy =
+ * name / k8sVersion / importStatus / healthStatus / createTime（+ sortOrder）。
+ *
+ * ⚠️ 「集群状态」列的 field 是 `status`（展示用 status 插槽），后端参数名是 healthStatus。
+ */
+const sortBy = ref('');
+const sortDir = ref<'' | 'asc' | 'desc'>('');
+/** 当前排序列（换列时三态要重置为 asc，而不是接着上一列的 desc 走）。 */
+const sortField = ref('');
+const SORT_KEYS: Record<string, string> = {
+  createdAt: 'createTime',
+  k8sVersion: 'k8sVersion',
+  name: 'name',
+  status: 'healthStatus',
+  importStatus: 'importStatus',
+};
+
+function onSortChange(params: any) {
+  const field = params?.field ?? params?.property;
+  if (!field || !SORT_KEYS[field]) return;
+  // vxe 的 cell 触发每次只给 asc、不循环 ⇒ 三态自己维护（asc → desc → 取消）。
+  const nextDir: Record<string, '' | 'asc' | 'desc'> = {
+    asc: 'desc',
+    desc: '',
+  };
+  const next = field === sortField.value ? (nextDir[sortDir.value] ?? 'asc') : 'asc';
+  sortField.value = next ? field : '';
+  sortBy.value = next ? SORT_KEYS[field] : '';
+  sortDir.value = next;
+  pageNum.value = 1;
+  void load();
+}
+
 async function load() {
   loading.value = true;
   try {
-    const res: any = await listClusters({ pageNum: 1, pageSize: 1000 });
+    const res: any = await listClusters({
+      pageNum: 1,
+      pageSize: 1000,
+      sortBy: sortBy.value || undefined,
+      sortOrder: sortDir.value || undefined,
+    });
     const rows = (res?.list ?? []).map((item: any) => toRow(item));
     const uid = uidKeyword.value.trim();
     const kw = keyword.value.trim();

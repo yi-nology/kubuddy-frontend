@@ -49,6 +49,9 @@ export function listClusters(params: {
   name?: string;
   pageNum?: number;
   pageSize?: number;
+  /** 服务端排序（ISSUE-138）：原版抓包 sortBy=name|k8sVersion|importStatus|healthStatus|createTime。 */
+  sortBy?: string;
+  sortOrder?: '' | 'asc' | 'desc';
   uid?: string;
 }) {
   return requestClient.get<Page<Cluster>>(

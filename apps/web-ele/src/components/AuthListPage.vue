@@ -141,7 +141,8 @@ const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
         asc: 'desc',
         desc: '',
       };
-      const next = nextDir[sortDir.value] ?? 'asc';
+      // 换列 ⇒ 从 asc 重新开始（不能把上一列的 desc 当成本列的「下一步取消」）。
+      const next = field === sortField.value ? (nextDir[sortDir.value] ?? 'asc') : 'asc';
       sortField.value = next ? field : '';
       sortDir.value = next;
       applyingSort = true;
