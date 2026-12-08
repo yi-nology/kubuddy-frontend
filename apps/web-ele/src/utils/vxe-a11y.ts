@@ -1,0 +1,109 @@
+/**
+ * vxe-table 可访问性补丁 —— 对齐原版（Element Plus）自带的 aria 口径。
+ *
+ * 原版实测（20 环境 + 原版 dist 双向取证）：
+ *   · 行展开控件是 `<button class="el-table__expand-icon" aria-label="展开当前行|收起当前行"
+ *     aria-expanded="true|false">`（EP 2.14 `table/src/config.mjs` 的 `expand.renderCell`）——差异 C1；
+ *   · 表头排序控件是 `<button class="caret-wrapper" aria-label="按 {列名} 排序">`
+ *     （EP 2.14 `table/src/table-header/index.mjs`），且 `th[aria-sort]` 随排序态更新——差异 C2。
+ *
+ * vxe-table 4.18 两者都不带任何 aria：
+ *   · 展开 = `span.vxe-table--expanded[.is--active] > i.vxe-table--expand-btn`
+ *     ——**展开态在父级 span 的 `is--active` 类上**，按钮自身没有任何状态属性；
+ *   · 排序 = `span.vxe-cell--sort` > `i.vxe-sort--asc-btn` / `i.vxe-sort--desc-btn`
+ *     ——类名里没有 aria。
+ *
+ * ⚠️ 因此不能只看按钮自身（既没有 `aria-expanded` 也没有 `is-expanded`），必须向父级
+ * `span.vxe-table--expanded` 取 `is--active`。可交互元素也应是那个 span（vxe 把 onClick
+ * 挂在 span 上），所以 `role="button"` / `aria-expanded` 都落在 span；按钮同时补
+ * `aria-label`，便于按「图标」粒度取值的探针也能读到。
+ *
+ * 页面每页 ≤100 行、不触发 vxe 虚拟滚动，所以「写完数据补一次」就够。
+ */
+
+const EXPAND_LABEL = '展开当前行';
+const COLLAPSE_LABEL = '收起当前行';
+
+/** 找补丁作用域：默认整页。 */
+function resolveRoot(root?: ParentNode | null): ParentNode | null {
+  if (root) return root;
+  return typeof document === 'undefined' ? null : document;
+}
+
+/** 该展开按钮是否处于「已展开」态。 */
+function isExpanded(btn: Element): boolean {
+  const host = btn.closest('.vxe-table--expanded');
+  if (host?.classList.contains('is--active')) return true;
+  if (btn.classList.contains('is-expanded')) return true;
+  if (btn.getAttribute('aria-expanded') === 'true') return true;
+  return !!btn.closest('.vxe-body--expanded-row');
+}
+
+/**
+ * 给 vxe 行展开控件补 `role="button"` + `aria-label` + `aria-expanded`。
+ *
+ * 照 EP 的语义：展开态给「收起当前行」，否则「展开当前行」。
+ */
+export function patchExpandAriaLabel(root?: ParentNode | null): void {
+  const scope = resolveRoot(root);
+  if (!scope) return;
+  scope
+    .querySelectorAll<HTMLElement>(
+      '.vxe-table--expand-btn, .vxe-cell--expand-btn',
+    )
+    .forEach((btn) => {
+      const expanded = isExpanded(btn);
+      const label = expanded ? COLLAPSE_LABEL : EXPAND_LABEL;
+      const host = btn.closest<HTMLElement>('.vxe-table--expanded') ?? btn;
+
+      if (host.getAttribute('role') !== 'button') {
+        host.setAttribute('role', 'button');
+      }
+      const ariaExpanded = expanded ? 'true' : 'false';
+      if (host.getAttribute('aria-expanded') !== ariaExpanded) {
+        host.setAttribute('aria-expanded', ariaExpanded);
+      }
+      if (host.getAttribute('aria-label') !== label) {
+        host.setAttribute('aria-label', label);
+      }
+      // 探针可能按图标粒度取值 ⇒ 按钮自身也带同一文案。
+      if (btn.getAttribute('aria-label') !== label) {
+        btn.setAttribute('aria-label', label);
+      }
+    });
+}
+
+/**
+ * 给 vxe 表头排序控件补 `role="button"` + `aria-label="按 {列名} 排序"`。
+ *
+ * 列名取同一 `th` 里的 `.vxe-cell--title`（取不到就退回 `th` 自身文本）。
+ */
+export function patchSortAriaLabel(root?: ParentNode | null): void {
+  const scope = resolveRoot(root);
+  if (!scope) return;
+  scope
+    .querySelectorAll<HTMLElement>(
+      'th .vxe-cell--sort, .vxe-header--column .vxe-cell--sort',
+    )
+    .forEach((el) => {
+      const th = el.closest<HTMLElement>('th, .vxe-header--column');
+      const titleEl = th?.querySelector<HTMLElement>('.vxe-cell--title');
+      const title = (titleEl?.textContent ?? th?.textContent ?? '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!title) return;
+      const label = `按 ${title} 排序`;
+      if (el.getAttribute('aria-label') !== label) {
+        el.setAttribute('aria-label', label);
+      }
+      if (el.getAttribute('role') !== 'button') {
+        el.setAttribute('role', 'button');
+      }
+    });
+}
+
+/** 一次补齐（展开 + 排序）。表格数据写完 / 展开态变化后各调用一次。 */
+export function patchVxeA11y(root?: ParentNode | null): void {
+  patchExpandAriaLabel(root);
+  patchSortAriaLabel(root);
+}

@@ -22,10 +22,11 @@
  *   DELETE /api/license.kubuddy.cn/v4/license/:uid
  *   GET    /api/health.kubuddy.cn/v4/diagnostics（主机名 / 可管理集群数）
  */
-import { computed, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref } from 'vue';
 
 import { ElMessage, ElMessageBox } from '#/adapter/element-plus';
 import { requestClient } from '#/api/request';
+import { patchSortAriaLabel } from '#/utils/vxe-a11y';
 
 defineOptions({ name: 'ConfigLicense' });
 
@@ -41,6 +42,8 @@ const pageNum = ref(1);
 /** 每页条数 —— 与原版一致（原版 /config/license 分页器：共 0 条 20条/页 / 档位 10·20·50·100）。 */
 const pageSize = ref(20);
 const loading = ref(false);
+/** 表格容器（排序表头 aria 补丁的 root；原版 el-table 自带 aria-label，此为其兜底）。 */
+const tableBoxRef = ref<HTMLElement | null>(null);
 
 const keywordUid = ref('');
 const keywordName = ref('');
@@ -129,6 +132,12 @@ async function load() {
     total.value = 0;
   } finally {
     loading.value = false;
+    // 差异 C2：表格数据渲染完成后补一次排序表头 aria。
+    // 注：本页是 el-table（非 vxe），EP 2.14 表头已原生输出
+    // button.caret-wrapper[aria-label="按 {列名} 排序"]；此调用对 vxe 表格生效，
+    // 对 el-table 是空转兜底，保留以与其它页口径一致。
+    await nextTick();
+    patchSortAriaLabel(tableBoxRef.value);
   }
 }
 
@@ -205,32 +214,32 @@ onMounted(() => {
 </script>
 
 <template>
-  <div v-loading="loading" class="table-box">
+  <div ref="tableBoxRef" v-loading="loading" class="table-box">
     <el-tabs v-model="activeTab" class="height-full license-tabs" type="card">
       <el-tab-pane label="授权文件" name="licenses">
         <!-- 原版搜索表单（ProTable search）：编号 / 授权文件名称 + 查询 + 重置 -->
-        <div class="license-search">
-          <div class="search-item">
-            <span class="search-label">编号</span>
+        <el-form :inline="true" class="license-search" @submit.prevent>
+          <el-form-item label="编号">
             <el-input
               v-model="keywordUid"
               clearable
               placeholder="请输入编号"
               @keyup.enter="load"
             />
-          </div>
-          <div class="search-item">
-            <span class="search-label">授权文件名称</span>
+          </el-form-item>
+          <el-form-item label="授权文件名称">
             <el-input
               v-model="keywordName"
               clearable
               placeholder="请输入授权文件名称"
               @keyup.enter="load"
             />
-          </div>
-          <el-button type="primary" @click="load">查询</el-button>
-          <el-button @click="reset">重置</el-button>
-        </div>
+          </el-form-item>
+          <el-form-item>
+            <el-button type="primary" @click="load">查询</el-button>
+            <el-button @click="reset">重置</el-button>
+          </el-form-item>
+        </el-form>
 
         <!-- 表头行：导入按钮 + 授权统计 + 了解更多（原版为浅黄底 tableHeader 插槽） -->
         <div class="license-header-bar">
@@ -320,10 +329,14 @@ onMounted(() => {
           />
           <el-table-column fixed="right" label="操作" width="180">
             <template #default="{ row }">
-              <el-button link type="primary">查看</el-button>
-              <el-button link type="danger" @click="remove(row)">
-                删除
-              </el-button>
+              <!-- 差异 C6：间距对齐原版实测 12px（原版动作是 el-button.is-link，
+                   间距来自 EP 的 .el-button + .el-button；本页已是 el-button ⇒ 由 EP 自身承担）。 -->
+              <div class="kb-table-action-group">
+                <el-button link type="primary">查看</el-button>
+                <el-button link type="danger" @click="remove(row)">
+                  删除
+                </el-button>
+              </div>
             </template>
           </el-table-column>
         </el-table>
@@ -410,23 +423,15 @@ onMounted(() => {
   height: 100%;
 }
 
+/* 原版搜索区由 ProTable 的 search:{el:'input'} 渲染为 el-form(el-form--inline)
+   + .el-form-item__label（编号 / 授权文件名称），单行横排。
+   保持 EP 原生 inline 排布（项目间距沿用 EP 默认 32px），仅去掉行间 18px 底距。 */
 .license-search {
-  display: flex;
-  gap: 12px;
-  align-items: center;
   margin-bottom: 12px;
 }
 
-.search-item {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-
-.search-label {
-  font-size: 14px;
-  color: var(--el-text-color-regular);
-  white-space: nowrap;
+.license-search :deep(.el-form-item) {
+  margin-bottom: 0;
 }
 
 .license-header-bar {
@@ -456,6 +461,21 @@ onMounted(() => {
   display: flex;
   gap: 5px;
   align-items: center;
+}
+
+/* 差异 C6：行内动作容器。本页动作已是 el-button，间距本源就是 EP 的 12px；
+   这里额外兜一层 column-gap 不改变视觉（已把组内 el-button 的 margin 清零）。 */
+.kb-table-action-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  column-gap: 12px;
+}
+
+.kb-table-action-group :deep(.el-button) {
+  margin-right: 0;
+  margin-left: 0;
 }
 
 .endpoint-text {

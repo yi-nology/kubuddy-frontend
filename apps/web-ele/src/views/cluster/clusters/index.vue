@@ -13,11 +13,12 @@ import type { ClusterRow } from './helpers';
  *   - 操作列只有「编辑」「查看」（实测原版 /cluster/clusters 首行操作单元格 = `编辑|查看`；
  *     复刻曾多一个「证书」入口，已删除 —— 上游该版本的集群列表行没有该动作）
  */
-import { computed, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { listClusters } from '#/api/core/cluster';
+import { patchVxeA11y } from '#/utils/vxe-a11y';
 
 import {
   ageText,
@@ -37,8 +38,12 @@ const loading = ref(false);
 const expandAll = ref(false);
 
 const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
-  // 排序回源（服务端口径）：事件交给 onSortChange 做三态 + 重新取数。
-  gridEvents: { sortChange: (params: any) => onSortChange(params) },
+  gridEvents: {
+    // 排序回源（服务端口径）：事件交给 onSortChange 做三态 + 重新取数。
+    sortChange: (params: any) => onSortChange(params),
+    // 行展开/收起 ⇒ 展开按钮的 aria-label 要在「展开当前行 / 收起当前行」间切换。
+    toggleRowExpand: () => syncTableA11y(),
+  },
   gridOptions: {
     columns: [
       {
@@ -107,6 +112,21 @@ const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
   },
 });
 
+/**
+ * 表格容器（a11y 补丁的搜索根）。
+ *
+ * 补丁覆盖差异 C1（行展开 aria-label）与 C2（表头排序 aria-label）；
+ * 展开态判定与文案翻转在 `#/utils/vxe-a11y` 里，这里只挑时机。
+ */
+const tableRoot = ref<HTMLElement | null>(null);
+
+function syncTableA11y() {
+  void nextTick(() => {
+    const root = tableRoot.value;
+    if (root) patchVxeA11y(root);
+  });
+}
+
 /** 过滤后的全量行（客户端分页切片用）。 */
 const filteredRows = ref<any[]>([]);
 
@@ -125,12 +145,14 @@ const pagedRows = computed(() => {
 function onPageChange(next: number) {
   pageNum.value = Number(next) || 1;
   gridApi.setGridOptions({ data: pagedRows.value });
+  syncTableA11y();
 }
 
 function onPageSizeChange(size: number) {
   pageSize.value = Number(size) || 20;
   pageNum.value = 1;
   gridApi.setGridOptions({ data: pagedRows.value });
+  syncTableA11y();
 }
 
 /**
@@ -194,6 +216,8 @@ async function load() {
     gridApi.setGridOptions({ data: [] });
   } finally {
     loading.value = false;
+    // 数据写完（含失败清空）⇒ 展开/排序控件补一次 aria-label。
+    syncTableA11y();
   }
 }
 
@@ -220,13 +244,14 @@ function clusterInfoItems(row: Record<string, any>) {
 function toggleExpandAll() {
   expandAll.value = !expandAll.value;
   (gridApi.grid as any)?.setAllRowExpand?.(expandAll.value);
+  syncTableA11y();
 }
 
 onMounted(load);
 </script>
 
 <template>
-  <div v-loading="loading" class="page">
+  <div ref="tableRoot" v-loading="loading" class="page">
     <div class="toolbar">
       <el-input
         v-model="uidKeyword"
@@ -303,8 +328,12 @@ onMounted(load);
       </template>
 
       <template #action="{ row }">
-        <a class="row-action" @click.stop="goEdit(row)">编辑</a>
-        <a class="row-action" @click.stop="goDetail(row)">查看</a>
+        <!-- 行内动作（差异 C6）：间距对齐原版实测 12px（原版是 button.el-button.is-link，
+             间距来自 EP 的 `.el-button + .el-button{margin-left:12px}`；单元格内无 .kb-table-action-group）。 -->
+        <div class="kb-table-action-group">
+          <a class="row-action" @click.stop="goEdit(row)">编辑</a>
+          <a class="row-action" @click.stop="goDetail(row)">查看</a>
+        </div>
       </template>
 
       <template #clusterInfo="{ row }">
@@ -396,8 +425,16 @@ onMounted(load);
   width: 224px;
 }
 
+/* 行内动作容器（差异 C6）：间距数字 = 原版实测 12px（EP .el-button + .el-button）。 */
+.kb-table-action-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  column-gap: 12px;
+}
+
 .row-action {
-  margin-right: 10px;
   color: var(--el-color-primary);
   cursor: pointer;
 }

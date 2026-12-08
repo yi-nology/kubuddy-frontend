@@ -54,6 +54,29 @@ describe('auth 列表页的活体原版口径', () => {
     }
   });
 
+  it('行内动作包在 .kb-table-action-group 里，间距由 column-gap 承担（C6）', () => {
+    for (const file of [
+      'apps/web-ele/src/views/auth/users/index.vue',
+      'apps/web-ele/src/views/auth/groups/index.vue',
+      'apps/web-ele/src/views/auth/roles/index.vue',
+    ]) {
+      const code = src(file);
+      expect(code).toContain('<div class="kb-table-action-group">');
+      expect(code).toContain('column-gap: 12px;');
+      // 间距改由 column-gap 承担 ⇒ 组内动作不再留 margin-right（否则视觉间距翻倍）。
+      expect(code).not.toContain('margin-right: 10px;');
+    }
+  });
+
+  it('表格渲染后补 vxe 可访问性标签（C1 行展开 / C2 表头排序）', () => {
+    expect(listPage).toContain(
+      "import { patchVxeA11y } from '#/utils/vxe-a11y';",
+    );
+    expect(listPage).toContain('patchVxeA11y(root)');
+    // 展开态变化时也要重打（vxe 的展开态在父级 .is--active 上）。
+    expect(listPage).toContain('toggleRowExpand');
+  });
+
   it('分页器是 el-pagination（与原版同一组件与文案）', () => {
     expect(listPage).toContain('<el-pagination');
     expect(listPage).toContain(

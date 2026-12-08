@@ -184,7 +184,7 @@ async function collectClickables() {
     // 有副作用的控件一律只登记不点击：43 是共享测试集群，误点「驱逐/重启/卸载」会真的改集群状态。
     const DESTRUCTIVE =
       /删除|移除|注销|重置密码|驱逐|封锁|解封|重启|停止|终止|卸载|回滚|恢复|升级|清空|轮转|更新证书|Reset|Delete|Remove|Drain|Cordon|Reboot|Stop|Uninstall|Restore|Upgrade/;
-    const seen = new Set();
+    const seen = new Map();
     const out = [];
     const cands = [
       ...document.querySelectorAll(
@@ -227,15 +227,27 @@ async function collectClickables() {
         label = d ? 'icon:' + d : testid || '';
       }
       if (!label) continue;
-      const key = label + '|' + (el.className || '').toString().slice(0, 40);
-      if (seen.has(key)) continue;
-      seen.add(key);
+      const inRow = !!el.closest('tbody, tr, .vxe-body--row');
+      // ⚠️ E4（2026-12-09）：去重键必须带**上下文**（行内 row vs 工具栏 bar）。
+      //   只按 label+className 去重时，行内「删除」会与工具栏同名同类的「删除」撞键被吃掉，
+      //   表现为「原版行内删除在控件面消失」的假差。行内同类动作仍按行去重（只登记一次），
+      //   并用 rowsWith 记录有多少行带该动作。
+      const key =
+        label +
+        '|' +
+        (el.className || '').toString().slice(0, 40) +
+        '|' +
+        (inRow ? 'row' : 'bar');
+      const hit = seen.get(key);
+      if (hit) {
+        hit.rowsWith += 1;
+        continue;
+      }
       const disabled =
         el.disabled === true ||
         el.getAttribute('aria-disabled') === 'true' ||
         el.classList.contains('is-disabled');
-      const inRow = !!el.closest('tbody, tr, .vxe-body--row');
-      out.push({
+      const entry = {
         label,
         testid,
         key,
@@ -245,7 +257,10 @@ async function collectClickables() {
         tag: el.tagName.toLowerCase(),
         cls: String(el.className || '').slice(0, 60),
         idx: out.length,
-      });
+        rowsWith: 1,
+      };
+      seen.set(key, entry);
+      out.push(entry);
     }
     return out;
   });
@@ -275,6 +290,7 @@ async function clickKey(wantKey) {
     ].join(',');
     const seen = new Set();
     const list = [];
+    // 与 enumerate 同口径：key = label|class|上下文（见 E4）。
     for (const el of document.querySelectorAll(
       'button, a, [role="button"], .el-tabs__item, .vxe-table--expand-btn, .el-table__expand-icon, span.link',
     )) {
@@ -313,7 +329,13 @@ async function clickKey(wantKey) {
         label = d ? 'icon:' + d : testid || '';
       }
       if (!label) continue;
-      const key = label + '|' + (el.className || '').toString().slice(0, 40);
+      const inRow = !!el.closest('tbody, tr, .vxe-body--row');
+      const key =
+        label +
+        '|' +
+        (el.className || '').toString().slice(0, 40) +
+        '|' +
+        (inRow ? 'row' : 'bar');
       if (seen.has(key)) continue;
       seen.add(key);
       if (key === want) {

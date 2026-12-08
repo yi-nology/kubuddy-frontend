@@ -303,10 +303,15 @@ onMounted(load);
     </template>
 
     <template #action="{ row }">
-      <span class="link" @click.stop="router.push(`/auth/roles/${row.uid}`)"
-        >编辑</span
-      >
-      <span class="link danger" @click.stop="onDelete(row)">删除</span>
+      <!-- 行内动作（差异 C6）：间距对齐原版实测 12px。
+           原版动作是 button.el-button.is-link，间距来自 EP 的 `.el-button + .el-button{margin-left:12px}`，
+           单元格内**没有** .kb-table-action-group（那个类名在 dist 里是工具栏动作组）。 -->
+      <div class="kb-table-action-group">
+        <span class="link" @click.stop="router.push(`/auth/roles/${row.uid}`)"
+          >编辑</span
+        >
+        <span class="link danger" @click.stop="onDelete(row)">删除</span>
+      </div>
     </template>
 
     <!-- 展开行：对齐原版「概览」块（字段序 + 原始 ISO）+ 权限规则表。 -->
@@ -410,8 +415,16 @@ onMounted(load);
   font-weight: 600;
 }
 
+/* 行内动作容器（差异 C6）：间距数字 = 原版实测 12px（EP .el-button + .el-button）。 */
+.kb-table-action-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  column-gap: 12px;
+}
+
 .link {
-  margin-right: 10px;
   color: var(--el-color-primary);
   cursor: pointer;
 

@@ -73,6 +73,78 @@ function rowByLabel(headerRaw, cells, actions) {
   return out;
 }
 
+/**
+ * 排序差异（差异 C2）：按表头标签比 sortBtn / sortIcon / sortLabel。
+ *
+ * ⚠️ 旧口径只比「表头文本」，两侧排序能力差异（sortBtn / sortIcon）全靠临时 DOM 探针；
+ * 这里把它落进可复跑的 diff：原版是 button + aria-label「按 {列名} 排序」，
+ * 复刻是 vxe 图标（本轮补了 role=button + 同一个 aria-label）。
+ */
+function sortDiffByLabel(oHeaderRaw, oSort, mHeaderRaw, mSort) {
+  const out = [];
+  const oIdx = labelIndex(oHeaderRaw);
+  const mIdx = labelIndex(mHeaderRaw);
+  for (const [label, i] of oIdx) {
+    if (!mIdx.has(label)) continue;
+    const a = (oSort || [])[i] || {};
+    const b = (mSort || [])[mIdx.get(label)] || {};
+    const parts = [];
+    if (!!a.sortBtn !== !!b.sortBtn)
+      parts.push({ field: 'sortBtn', orig: !!a.sortBtn, mine: !!b.sortBtn });
+    if (!!a.sortIcon !== !!b.sortIcon)
+      parts.push({ field: 'sortIcon', orig: !!a.sortIcon, mine: !!b.sortIcon });
+    if (brand(a.sortLabel || '') !== brand(b.sortLabel || ''))
+      parts.push({
+        field: 'sortLabel',
+        orig: a.sortLabel || '',
+        mine: b.sortLabel || '',
+      });
+    if (parts.length) out.push({ label, parts });
+  }
+  return out;
+}
+
+/** 行展开差异（差异 C1 / E2）：按**数量**比，aria-label 另列。 */
+function expandDiff(o, m) {
+  const oc = o.expandCount ?? -1;
+  const mc = m.expandCount ?? -1;
+  return {
+    countOrig: oc,
+    countMine: mc,
+    countDiff: oc !== mc,
+    labelDiff: diffSet(o.expandLabels, m.expandLabels),
+  };
+}
+
+/**
+ * 首行单元格可点性差异（差异 E12 / B8）。
+ *
+ * ⚠️ 判据在采集侧已改为 **a 或 button**（或 role=button）——只查 a 会把原版
+ * `button.el-button.is-link.text-mono.kb-object-name` 与 HPA「Reference」误判成不可点。
+ */
+function cellLinkDiff(o, m) {
+  const out = [];
+  const oIdx = labelIndex(o.headerRaw);
+  const mIdx = labelIndex(m.headerRaw);
+  const oRow0 = (o.cellLinks || [])[0] || [];
+  const mRow0 = (m.cellLinks || [])[0] || [];
+  for (const [label, i] of oIdx) {
+    if (!mIdx.has(label)) continue;
+    const a = oRow0[i];
+    const b = mRow0[mIdx.get(label)];
+    if (!a || !b) continue;
+    if (!!a.link !== !!b.link)
+      out.push({
+        label,
+        orig: !!a.link,
+        mine: !!b.link,
+        origText: a.t,
+        mineText: b.t,
+      });
+  }
+  return out;
+}
+
 const O = JSON.parse(readFileSync(ORIG, 'utf8'));
 const M = JSON.parse(readFileSync(MINE, 'utf8'));
 
@@ -97,6 +169,11 @@ for (const p of common) {
     rowCountMine: m.rowCount ?? -1,
     cellDiff: [],
     actionDiff: [],
+    sortDiff: sortDiffByLabel(o.headerRaw, o.headerSort, m.headerRaw, m.headerSort),
+    expandDiff: expandDiff(o, m),
+    cellLinkDiff: cellLinkDiff(o, m),
+    // E10 / E11：某一侧等首屏数据行**超时** ⇒ 行数差异不可信，必须复核后再判。
+    rowWait: { orig: o.rowWait ?? null, mine: m.rowWait ?? null },
     pagerDiff: null,
     toolbarDiff: diffSet(o.toolbar, m.toolbar),
     tabDiff: diffSet(o.tabs, m.tabs),
@@ -162,6 +239,9 @@ for (const p of common) {
   d.reasons = [];
   if (d.headerDiff.onlyOrig.length || d.headerDiff.onlyMine.length)
     d.reasons.push('header');
+  if (d.sortDiff.length) d.reasons.push('sort');
+  if (d.expandDiff.countDiff) d.reasons.push('expand');
+  if (d.cellLinkDiff.length) d.reasons.push('cellLink');
   if (d.cellDiff.length) d.reasons.push('cells');
   if (d.actionDiff.length) d.reasons.push('actions');
   if (d.pagerDiff) d.reasons.push('pager');
@@ -287,6 +367,63 @@ if (differing.length) {
             .join('；'),
       );
     }
+    if (r.sortDiff.length) {
+      L.push(
+        '- 排序（前 3 条）：' +
+          r.sortDiff
+            .slice(0, 3)
+            .map(
+              (s) =>
+                '[' +
+                s.label +
+                '] ' +
+                s.parts
+                  .map(
+                    (x) =>
+                      x.field +
+                      ' 原版=' +
+                      JSON.stringify(x.orig) +
+                      ' 复刻=' +
+                      JSON.stringify(x.mine),
+                  )
+                  .join('、'),
+            )
+            .join('；'),
+      );
+    }
+    if (r.expandDiff.countDiff) {
+      L.push(
+        '- 行展开数量：原版=' +
+          r.expandDiff.countOrig +
+          ' 复刻=' +
+          r.expandDiff.countMine +
+          '（aria-label 原版=' +
+          JSON.stringify(r.expandDiff.labelDiff.onlyOrig) +
+          ' 复刻多=' +
+          JSON.stringify(r.expandDiff.labelDiff.onlyMine) +
+          '）',
+      );
+    }
+    if (r.cellLinkDiff.length) {
+      L.push(
+        '- 首行单元格可点性（判据 a|button）：' +
+          r.cellLinkDiff
+            .slice(0, 3)
+            .map(
+              (c) =>
+                '[' +
+                c.label +
+                '] 原版=' +
+                c.orig +
+                ' 复刻=' +
+                c.mine +
+                '（原版文本=' +
+                JSON.stringify(c.origText) +
+                '）',
+            )
+            .join('；'),
+      );
+    }
     if (r.actionDiff.length) {
       L.push(
         '- 行内动作（前 2 条）：' +
@@ -330,6 +467,29 @@ if (differing.length) {
     L.push('');
   }
 }
+L.push('## 首屏数据行未落定（需复核后再判行数，E10 / E11）');
+L.push('');
+const unverified = rows.filter(
+  (r) => r.rowWait?.orig?.timedOut || r.rowWait?.mine?.timedOut,
+);
+if (!unverified.length) L.push('- 无');
+for (const r of unverified) {
+  L.push(
+    '- ' +
+      r.path +
+      '：原版 rows=' +
+      (r.rowWait?.orig?.rows ?? '-') +
+      (r.rowWait?.orig?.timedOut ? '（超时）' : '') +
+      ' / 复刻 rows=' +
+      (r.rowWait?.mine?.rows ?? '-') +
+      (r.rowWait?.mine?.timedOut ? '（超时）' : '') +
+      '；两侧 rowCount=' +
+      r.rowCountOrig +
+      '/' +
+      r.rowCountMine,
+  );
+}
+L.push('');
 L.push('## 仅原版有（复刻缺路由）');
 L.push('');
 for (const p of onlyOrig) L.push('- ' + p);

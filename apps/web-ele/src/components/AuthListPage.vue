@@ -13,10 +13,11 @@ import type { AuthColumn } from './auth-column';
  *
  * ⚠️ 列名对齐原版表头（语义对拍门按标签比对）⇒ 改列名要同步原版语义。
  */
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import AuthIcon from '#/components/AuthIcon.vue';
+import { patchVxeA11y } from '#/utils/vxe-a11y';
 import { AUTH_PAGE_SIZE_DEFAULT, AUTH_PAGE_SIZES } from '#/views/auth/query';
 
 const props = defineProps<{
@@ -79,6 +80,22 @@ const columnSlotNames = computed(() =>
     .filter((s): s is string => Boolean(s) && s !== 'action'),
 );
 const selectedRow = ref<any>(null);
+/** 表格容器（a11y 补丁的搜索根：只扫表格，不扫整页）。 */
+const tableRoot = ref<HTMLElement | null>(null);
+
+/**
+ * 表格可访问性补丁（差异 C1 行展开 aria-label + C2 表头排序 aria-label）。
+ *
+ * 时机：数据写完 / 列变化（表头重建）/ 展开收起后。
+ * 展开态的判定（`span.vxe-table--expanded.is--active`）与文案翻转都在
+ * `#/utils/vxe-a11y` 里，这里只负责挑时机。
+ */
+function syncTableA11y() {
+  void nextTick(() => {
+    const root = tableRoot.value;
+    if (root) patchVxeA11y(root);
+  });
+}
 
 const visibleColumns = computed(() =>
   props.columns.filter((c) => visibleFields.value.includes(c.field)),
@@ -132,6 +149,8 @@ let applyingSort = false;
 
 const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
   gridEvents: {
+    // 行展开/收起 ⇒ 展开按钮的 aria-label 要在「展开当前行 / 收起当前行」间切换。
+    toggleRowExpand: () => syncTableA11y(),
     sortChange: (params: any) => {
       const field = params?.field ?? params?.property;
       if (applyingSort || !field) return;
@@ -174,12 +193,15 @@ watch(
   () => props.data,
   (rows) => {
     gridApi.setGridOptions({ data: rows ?? [] });
+    syncTableA11y();
   },
   { immediate: true },
 );
 
 watch(visibleColumns, () => {
   gridApi.setGridOptions({ columns: gridColumns() });
+  // 列设置变更 ⇒ 表头整块重建（排序控件跟着换新节点），补丁要重打。
+  syncTableA11y();
 });
 
 /** 点行 ⇒ 选中（详情面板跟随）。 */
@@ -188,6 +210,8 @@ onMounted(() => {
     selectedRow.value = row;
     emit('select', row);
   });
+  // 首帧（空格子 + 表头）也要带上 aria-label。
+  syncTableA11y();
 });
 
 /** 「确定」⇒ 应用列设置。 */
@@ -209,7 +233,7 @@ function onBatchDelete() {
 </script>
 
 <template>
-  <div class="auth-list">
+  <div ref="tableRoot" class="auth-list">
     <div v-show="searchVisible" class="filter-card">
       <!-- 过滤项用 el-form-item（原版 TableSearch 就是这个结构，标签落在 .el-form-item__label 上）。 -->
       <el-form :inline="true" class="filter-row" @submit.prevent>

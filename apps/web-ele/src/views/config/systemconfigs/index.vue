@@ -2,77 +2,202 @@
 /**
  * 系统设置（路由 /config/systemconfigs）。
  *
- * 原版版式（实测正文 DOM，19 段）：标题「系统设置」+「自动刷新」→ **11 个折叠分区**标题
- *   （JWT Token / 集群缓存设置 / 日志参数设置 / 用户登录设置 / 审计策略设置 / 界面设置 /
- *   节点 Shell / MCP Server / 配置备份 / 节点分池 / 菜单项设置）→ 默认只展开 JWT 分区，
- *   其体是 3 个字段标签 + 说明段 + 「重新生成」按钮。
+ * 版式按原版构建产物 `js/index-CdHOpssM.js` 逐条对齐（Java Kuboard v4.3.7.1）：
  *
- * 分区 → 后端配置项（uid 见 DDL 种子）：
- *   JWT Token        ConfigAuthToken      00000000100
- *   集群缓存设置       ConfigCache          00000000400 ＋ ConfigClusterSync 00000000200
- *   日志参数设置       ConfigLogLevel       00000000300
- *   用户登录设置       ConfigLogin          00000000500
- *   审计策略设置       ConfigAudit          00000000600（规则表单在 /audit/policy）
- *   界面设置          ConfigBranding       00000000700
- *   节点 Shell       ConfigNodeShell      00000000800
- *   MCP Server      ConfigMcp            00000001000
- *   配置备份          ConfigBackup         00000001200
- *   节点分池          ConfigNodePools      00000001400
- *   菜单项设置         ConfigMenu           00000000900
+ *   <div class="kb-page-main">
+ *     <el-tabs type="border-card" tab-position="left" v-model="activeTab"
+ *              style="height: calc(100% - 2px)">
+ *       <!-- listSystemConfigs() 的每一项 ⇒ 一个页签，
+ *            但 uid 00000000400 / 00000000900 / 00000001100 三项不出页签 -->
+ *       <el-tab-pane :name="uid" :label="t(name)" lazy>
+ *         <ComponentByName :uid :name :title />   ← 本仓统一用 ConfigFieldEditor
+ *       </el-tab-pane>
+ *       <!-- 固定追加「菜单项设置」（name = 00000000900），体是 ConfigResourceDisable -->
+ *       <el-tab-pane :name="00000000900" :label="t('ConfigResourceDisable')">
+ *         <ResourceDisablePanel v-if="activeTab === 00000000900" />
+ *       </el-tab-pane>
+ *     </el-tabs>
+ *   </div>
  *
- * ⚠️ 分区体只在展开时渲染：原版折叠状态不出文本，若把 10 个分区体都渲染出来，
- *    每页会多出上百段假差异。
+ * ⚠️ 页签**由后端列表驱动**，不是前端硬编码常量表：
+ *    顺序 = 后端 `id asc`；文案 = metadata.name → 原版 configSystemconfig i18n 的
+ *    中文标签（逐字一致）。上一版把这里做成「11 个折叠分区 + 硬编码 SECTIONS」，
+ *    与原版 el-tabs 不符，本次按原版重做（折叠面板形态已废弃）。
+ *
+ * uid → 配置项（DDL 种子；右边的名字就是后端 metadata.name）：
+ *   00000000100  ConfigAuthToken         JWT Token       ← 内置体，含「重新生成」
+ *   00000000200  ConfigClusterSync       集群缓存设置
+ *   00000000300  ConfigLogLevel          日志参数设置
+ *   00000000400  ConfigCache             系统缓存设置     ← **不出页签**（原版硬编码过滤）
+ *   00000000500  ConfigLogin             用户登录设置
+ *   00000000600  ConfigAudit             审计策略设置     ← 跳转 /audit/policy
+ *   00000000700  ConfigBranding          界面设置
+ *   00000000800  ConfigNodeShell         节点 Shell
+ *   00000001000  ConfigMcp               MCP Server
+ *   00000001200  ConfigBackup            配置备份
+ *   00000001400  ConfigNodePools         节点分池
+ *   00000000900  ConfigResourceDisable   菜单项设置       ← 只作为**固定追加**的那个页签
+ *   00000001100  ConfigOidc              OIDC 登录设置    ← **不出页签**（原版硬编码过滤）
+ *
+ * 空态 / 失败态按原版：列表为空 → el-empty「暂无可用的系统配置项，请重试或联系管理员。」；
+ * 请求失败 → el-alert type="error"「加载系统配置失败」。
+ *
  * ⚠️ 「重新生成」上游没有专用端点（Java 侧只有 ConfigAuthToken 数据类），
  *    语义是把新的 salt/密钥对整份 PUT 回去 ⇒ 这里用 WebCrypto 生成 RSA-2048
  *    并整份写回；执行后所有用户都需要重新登录（与原版提示一致）。
  */
-import { reactive, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import type { SystemConfigListItem } from '#/api/core/system-config';
+
+import { computed, onMounted, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 
 import { ElMessage, ElMessageBox } from '#/adapter/element-plus';
 import {
+  CONFIG_AUDIT_UID,
   CONFIG_AUTH_TOKEN_UID,
   getSystemConfig,
+  listSystemConfigs,
   updateSystemConfig,
 } from '#/api/core/system-config';
 
 import ConfigFieldEditor from './components/ConfigFieldEditor.vue';
+import ResourceDisablePanel from './components/ResourceDisablePanel.vue';
 
 defineOptions({ name: 'SystemConfigs' });
 
-interface SectionDef {
-  /** 分区标题（原版文案）。 */
-  title: string;
-  /** 该分区涉及的配置项 uid（按显示顺序）。 */
-  uids: string[];
-  /** 特殊分区：jwt = 内置体；audit = 跳转审计策略页。 */
-  kind?: 'audit' | 'jwt';
+/** 原版 tabNames-BcqvJwwR.js 的三个常量（逐字一致）：C = 菜单项设置、a = 1100、b = 节点分池。 */
+const UID_RESOURCE_DISABLE = '00000000900';
+const UID_EXTRA_HIDDEN = '00000001100';
+/** ConfigCache（系统缓存设置）：原版模板里**硬编码**过滤的 uid，不出页签。 */
+const UID_CACHE = '00000000400';
+
+/** 「菜单项设置」的标签（固定追加的那个页签也用它）。 */
+const MENU_LABEL = '菜单项设置';
+
+/**
+ * metadata.name → 页签中文标签，逐字取自原版 configSystemconfig i18n（zh locale）。
+ *
+ * 未收录的名字**原样显示 name** —— 与原版 `t(name)` 对未翻译 key 回退到 key 本身一致。
+ * ConfigCache / ConfigResourceDisable 两条虽不出「列表页签」，仍列全，便于对照。
+ */
+const CONFIG_LABELS: Record<string, string> = {
+  ConfigAudit: '审计策略设置',
+  ConfigAuthToken: 'JWT Token',
+  ConfigBackup: '配置备份',
+  ConfigBranding: '界面设置',
+  ConfigCache: '系统缓存设置',
+  ConfigClusterSync: '集群缓存设置',
+  ConfigLogin: '用户登录设置',
+  ConfigLogLevel: '日志参数设置',
+  ConfigMcp: 'MCP Server',
+  ConfigNodePools: '节点分池',
+  ConfigNodeShell: '节点 Shell',
+  ConfigResourceDisable: MENU_LABEL,
+};
+
+/** 页签体：jwt = 内置体；audit = 跳审计策略页；menu = 菜单项设置面板；其余 = 字段编辑器。 */
+type TabKind = 'audit' | 'fields' | 'jwt' | 'menu';
+
+interface ConfigTab {
+  kind: TabKind;
+  /** 页签文案（原版中文标签）。 */
+  label: string;
+  /** 配置项 metadata.name。 */
+  name: string;
+  /** 配置项 metadata.uid（同时是页签 name）。 */
+  uid: string;
 }
 
-const SECTIONS: SectionDef[] = [
-  { title: 'JWT Token', uids: [CONFIG_AUTH_TOKEN_UID], kind: 'jwt' },
-  { title: '集群缓存设置', uids: ['00000000400', '00000000200'] },
-  { title: '日志参数设置', uids: ['00000000300'] },
-  { title: '用户登录设置', uids: ['00000000500'] },
-  { title: '审计策略设置', uids: ['00000000600'], kind: 'audit' },
-  { title: '界面设置', uids: ['00000000700'] },
-  { title: '节点 Shell', uids: ['00000000800'] },
-  { title: 'MCP Server', uids: ['00000001000'] },
-  { title: '配置备份', uids: ['00000001200'] },
-  { title: '节点分池', uids: ['00000001400'] },
-  { title: '菜单项设置', uids: ['00000000900'] },
-];
-
+const route = useRoute();
 const router = useRouter();
 
-/** 展开状态：默认只展开 JWT 分区（对齐原版）。 */
-const open = reactive<Record<string, boolean>>({ 'JWT Token': true });
+const items = ref<SystemConfigListItem[]>([]);
+/** 当前页签（uid）。 */
+const activeTab = ref('');
+const failed = ref(false);
+const errorMessage = ref('');
 
-function toggle(title: string) {
-  open[title] = !open[title];
+function kindOf(uid: string, name: string): TabKind {
+  if (uid === CONFIG_AUTH_TOKEN_UID || name === 'ConfigAuthToken') {
+    return 'jwt';
+  }
+  if (uid === CONFIG_AUDIT_UID || name === 'ConfigAudit') {
+    return 'audit';
+  }
+  return 'fields';
 }
 
-/** JWT 分区的当前值（只用于生成新密钥时读取 salt 以外的字段）。 */
+const tabs = computed<ConfigTab[]>(() => {
+  const out: ConfigTab[] = [];
+  for (const item of items.value) {
+    const uid = item.metadata?.uid ?? '';
+    const name = item.metadata?.name ?? '';
+    if (
+      !uid ||
+      uid === UID_CACHE ||
+      uid === UID_RESOURCE_DISABLE ||
+      uid === UID_EXTRA_HIDDEN
+    ) {
+      continue;
+    }
+    out.push({
+      kind: kindOf(uid, name),
+      label: CONFIG_LABELS[name] ?? name,
+      name,
+      uid,
+    });
+  }
+  // 原版无条件追加这一个页签（内容只在激活时渲染）。
+  out.push({
+    kind: 'menu',
+    label: MENU_LABEL,
+    name: 'ConfigResourceDisable',
+    uid: UID_RESOURCE_DISABLE,
+  });
+  return out;
+});
+
+/** 列表是否拿到东西 —— 空态/失败态只看它（原版是 configItems.length > 0）。 */
+const hasItems = computed(() => items.value.length > 0);
+
+async function load() {
+  failed.value = false;
+  errorMessage.value = '';
+  try {
+    items.value = (await listSystemConfigs()) ?? [];
+  } catch (error: any) {
+    items.value = [];
+    failed.value = true;
+    errorMessage.value = error?.message ?? '';
+  }
+  // 初值：URL 的 ?tab=（合法才用）→ 否则列表第一项（对齐原版 useQueryTab 的 fallback）。
+  const fromQuery = String(route.query.tab ?? '');
+  activeTab.value = tabs.value.some((t) => t.uid === fromQuery)
+    ? fromQuery
+    : (tabs.value[0]?.uid ?? '');
+}
+
+/** 切换页签：落回 URL（刷新后仍停在同一页签）。 */
+function onTabChange(name: any) {
+  const uid = String(name ?? '');
+  if (!uid || uid === activeTab.value) {
+    return;
+  }
+  activeTab.value = uid;
+  // 只改地址栏，不走 router：vben 按 fullPath 缓存视图，router.replace 会让本页
+  // 整体重建（同一现象见 views/k8s/resourceMap/index.vue 的实测注释：query 一变就
+  // 触发 onMounted → 重新取数）⇒ 切一次页签就白拉一遍列表。这里 replace 掉地址栏，
+  // 语义与原版 replace 相同（不新增历史记录），刷新可落回同一页签。
+  // 用 resolve().href 而不是 fullPath：href 含 base 与 hash 前缀，
+  // history / hash 两种路由模式都能直接 replaceState。
+  const href = router.resolve({
+    path: route.path,
+    query: { ...route.query, tab: uid },
+  }).href;
+  window.history.replaceState(window.history.state, '', href);
+}
+
+/** JWT 页签的当前值（只用于生成新密钥时读取 salt 以外的字段）。 */
 const jwtLoading = ref(false);
 const regenerating = ref(false);
 
@@ -135,6 +260,8 @@ async function regenerate() {
     regenerating.value = false;
   }
 }
+
+onMounted(load);
 </script>
 
 <template>
@@ -144,70 +271,93 @@ async function regenerate() {
       <span class="auto-refresh">自动刷新</span>
     </div>
 
-    <div v-for="s in SECTIONS" :key="s.title" class="sec">
-      <div class="sec-head" @click="toggle(s.title)">
-        <span class="arrow" :class="{ open: open[s.title] }">
-          <svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true">
-            <path fill="currentColor" d="M5 3l6 5-6 5z" />
-          </svg>
-        </span>
-        <span class="sec-title-cn">{{ s.title }}</span>
-      </div>
+    <div v-if="hasItems" class="kb-page-main">
+      <!-- 原版：el-tabs type=border-card tab-position=left，高度占满正文区 -->
+      <el-tabs
+        :model-value="activeTab"
+        class="height-full"
+        style="height: calc(100% - 2px)"
+        tab-position="left"
+        type="border-card"
+        @tab-change="onTabChange"
+      >
+        <el-tab-pane
+          v-for="t in tabs"
+          :key="t.uid"
+          :label="t.label"
+          :lazy="t.kind !== 'menu'"
+          :name="t.uid"
+          class="kb-form"
+        >
+          <template v-if="t.kind === 'jwt'">
+            <div class="jwt-title">
+              <span class="sec-title-cn">JWT Token</span>
+            </div>
+            <div v-loading="jwtLoading" class="jwt-row">
+              <label>authTimeSalt</label>
+              <el-input
+                size="small"
+                type="password"
+                disabled
+                value=""
+                placeholder=""
+              />
+            </div>
+            <div class="jwt-row">
+              <label>jwtTokenPublicKey</label>
+              <el-input
+                size="small"
+                type="textarea"
+                :rows="2"
+                disabled
+                value=""
+              />
+            </div>
+            <div class="jwt-row">
+              <label>jwtTokenPrivateKey</label>
+              <el-input
+                size="small"
+                type="textarea"
+                :rows="2"
+                disabled
+                value=""
+              />
+            </div>
+            <p class="jwt-desc">{{ JWT_DESC }}</p>
+            <el-button type="primary" :loading="regenerating" @click="regenerate">
+              重新生成
+            </el-button>
+          </template>
 
-      <div v-if="open[s.title]" class="sec-body">
-        <template v-if="s.kind === 'jwt'">
-          <div class="jwt-title">
-            <span class="sec-title-cn">JWT Token</span>
-          </div>
-          <div v-loading="jwtLoading" class="jwt-row">
-            <label>authTimeSalt</label>
-            <el-input
-              size="small"
-              type="password"
-              disabled
-              value=""
-              placeholder=""
-            />
-          </div>
-          <div class="jwt-row">
-            <label>jwtTokenPublicKey</label>
-            <el-input
-              size="small"
-              type="textarea"
-              :rows="2"
-              disabled
-              value=""
-            />
-          </div>
-          <div class="jwt-row">
-            <label>jwtTokenPrivateKey</label>
-            <el-input
-              size="small"
-              type="textarea"
-              :rows="2"
-              disabled
-              value=""
-            />
-          </div>
-          <p class="jwt-desc">{{ JWT_DESC }}</p>
-          <el-button type="primary" :loading="regenerating" @click="regenerate">
-            重新生成
-          </el-button>
-        </template>
+          <template v-else-if="t.kind === 'audit'">
+            <p class="hint">
+              审计规则按「先命中先生效」的顺序匹配，具体规则在审计策略页编辑。
+            </p>
+            <el-button size="small" @click="router.push('/audit/policy')">
+              前往审计策略
+            </el-button>
+          </template>
 
-        <template v-else-if="s.kind === 'audit'">
-          <p class="hint">
-            审计规则按「先命中先生效」的顺序匹配，具体规则在审计策略页编辑。
-          </p>
-          <el-button size="small" @click="router.push('/audit/policy')">
-            前往审计策略
-          </el-button>
-        </template>
+          <template v-else-if="t.kind === 'menu'">
+            <!-- 原版也是「只在激活时渲染」（v-if activeTab === 00000000900） -->
+            <ResourceDisablePanel v-if="activeTab === t.uid" />
+          </template>
 
-        <template v-else>
-          <ConfigFieldEditor v-for="u in s.uids" :key="u" :uid="u" />
-        </template>
-      </div>
+          <ConfigFieldEditor v-else :label="t.label" :uid="t.uid" />
+        </el-tab-pane>
+      </el-tabs>
+    </div>
+
+    <div v-else class="systemconfigs-empty">
+      <el-alert
+        v-if="failed"
+        :closable="false"
+        :description="errorMessage"
+        show-icon
+        title="加载系统配置失败"
+        type="error"
+      />
+      <el-empty v-else description="暂无可用的系统配置项，请重试或联系管理员。" />
     </div>
   </div>
 </template>
@@ -234,38 +384,16 @@ async function regenerate() {
   color: var(--el-text-color-secondary);
 }
 
-.sec {
-  border-bottom: 1px solid var(--el-border-color-lighter);
-}
-
-.sec-head {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  padding: 10px 0;
-  cursor: pointer;
-}
-
-.arrow {
-  display: inline-flex;
-  color: var(--el-text-color-secondary);
-  transition: transform 0.15s;
-}
-
-.arrow.open {
-  transform: rotate(90deg);
-}
-
-.sec-title-cn {
-  font-weight: 600;
-}
-
-.sec-body {
-  padding: 4px 0 14px 18px;
+.systemconfigs-empty {
+  padding: 24px 0;
 }
 
 .jwt-title {
   margin-bottom: 6px;
+}
+
+.sec-title-cn {
+  font-weight: 600;
 }
 
 .jwt-row {

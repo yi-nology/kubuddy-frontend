@@ -218,64 +218,53 @@ onMounted(load);
     <div class="page-head"><span class="page-title">个人信息</span></div>
     <el-tabs :model-value="tab" @tab-change="(k: any) => switchTab(k)">
       <el-tab-pane label="基本信息" name="profile">
-        <!-- 原版是「基本信息 / 状态信息」两块只读描述 + 一个「编辑」入口，
-             不是可直接编辑的表单；编辑收进对话框。 -->
-        <div class="sec-title">基本信息</div>
-        <div class="info-row">
-          <div class="info-label">来源</div>
-          <span class="info-value">{{ sourceText }}</span>
-        </div>
-        <div class="info-row">
-          <div class="info-label">编号</div>
-          <span class="info-value">{{ profile?.metadata?.uid ?? '-' }}</span>
-        </div>
-        <div class="info-row">
-          <div class="info-label">用户名</div>
-          <span class="info-value">{{ profile?.metadata?.name ?? '-' }}</span>
-        </div>
-        <div class="info-row">
-          <div class="info-label">姓名</div>
-          <span class="info-value">{{ profile?.spec?.fullName ?? '-' }}</span>
-        </div>
-        <div class="info-row">
-          <div class="info-label">Email</div>
-          <span class="info-value">{{ profile?.spec?.email }}</span>
-        </div>
-        <div class="info-row">
-          <el-button link type="primary" @click="editVisible = true">
-            编辑
-          </el-button>
-        </div>
+        <!-- 原版是 el-form.kb-form（label-width=150px）+ el-form-item 承载
+             「基本信息 / 状态信息」两块只读字段 + 一个「编辑」入口；
+             编辑仍走对话框（原版是行内切换编辑，本轮不改交互）。 -->
+        <el-form
+          :model="profile ?? {}"
+          class="kb-form profile-form"
+          label-width="150px"
+        >
+          <div class="sec-title">基本信息</div>
+          <el-form-item label="来源">
+            <span>{{ sourceText }}</span>
+          </el-form-item>
+          <el-form-item label="编号">
+            <span>{{ profile?.metadata?.uid ?? '-' }}</span>
+          </el-form-item>
+          <el-form-item label="用户名">
+            <span>{{ profile?.metadata?.name ?? '-' }}</span>
+          </el-form-item>
+          <el-form-item label="姓名">
+            <span>{{ profile?.spec?.fullName ?? '-' }}</span>
+          </el-form-item>
+          <el-form-item label="Email">
+            <span>{{ profile?.spec?.email }}</span>
+          </el-form-item>
+          <div class="form-actions">
+            <el-button link type="primary" @click="editVisible = true">
+              编辑
+            </el-button>
+          </div>
 
-        <div class="sec-title">状态信息</div>
-        <div class="info-row">
-          <div class="info-label">状态</div>
-          <span class="info-value">{{ statusText }}</span>
-        </div>
-        <div class="info-row">
-          <div class="info-label">失效日期</div>
-          <span class="info-value">{{
-            fmtDate(profile?.spec?.userExpiryDate)
-          }}</span>
-        </div>
-        <div class="info-row">
-          <div class="info-label">最近登录时间</div>
-          <span class="info-value">{{
-            fmtTime(profile?.status?.lastLoginTime)
-          }}</span>
-        </div>
-        <div class="info-row">
-          <div class="info-label">创建时间</div>
-          <span class="info-value">{{
-            fmtTime(profile?.metadata?.createTime)
-          }}</span>
-        </div>
-        <div class="info-row">
-          <div class="info-label">更新时间</div>
-          <span class="info-value">{{
-            fmtTime(profile?.metadata?.updateTime)
-          }}</span>
-        </div>
+          <div class="sec-title">状态信息</div>
+          <el-form-item label="状态">
+            <span>{{ statusText }}</span>
+          </el-form-item>
+          <el-form-item label="失效日期">
+            <span>{{ fmtDate(profile?.spec?.userExpiryDate) }}</span>
+          </el-form-item>
+          <el-form-item label="最近登录时间">
+            <span>{{ fmtTime(profile?.status?.lastLoginTime) }}</span>
+          </el-form-item>
+          <el-form-item label="创建时间">
+            <span>{{ fmtTime(profile?.metadata?.createTime) }}</span>
+          </el-form-item>
+          <el-form-item label="更新时间">
+            <span>{{ fmtTime(profile?.metadata?.updateTime) }}</span>
+          </el-form-item>
+        </el-form>
       </el-tab-pane>
 
       <el-tab-pane label="修改密码" name="password">
@@ -393,20 +382,19 @@ onMounted(load);
   font-weight: 600;
 }
 
-.info-row {
+/* 原版 Profile-1qzY5EYw.js：el-form.kb-form label-width=150px
+   style="width:400px; padding-bottom:50px"。 */
+.profile-form {
+  width: 400px;
+  padding-bottom: 50px;
+}
+
+/* 原版「编辑 / 取消 / 保存」按钮区靠右（class="mb20"）；本轮保留复刻的
+   单「编辑」入口（对话框编辑），只对齐靠右位置。 */
+.form-actions {
   display: flex;
-  gap: 12px;
-  padding: 5px 0;
-  line-height: 1.6;
-}
-
-.info-label {
-  flex: 0 0 120px;
-  color: var(--el-text-color-secondary);
-}
-
-.info-value {
-  flex: 1;
+  justify-content: flex-end;
+  margin-bottom: 20px;
 }
 
 .page {

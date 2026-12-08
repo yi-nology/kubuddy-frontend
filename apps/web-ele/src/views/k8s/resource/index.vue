@@ -61,6 +61,7 @@ import { restartWorkload } from '#/api/core/k8s-ops';
 import { useClusterStore } from '#/store/cluster';
 import { useMenuStore } from '#/store/menu';
 import { useScopeStore } from '#/store/scope';
+import { patchVxeA11y } from '#/utils/vxe-a11y';
 
 import {
   apiRefUrl,
@@ -74,6 +75,7 @@ import {
 import CreateResourceDialog from './components/CreateResourceDialog.vue';
 import ExportCsvDialog from './components/ExportCsvDialog.vue';
 import KbEmptyState from './components/KbEmptyState.vue';
+import KbObjectName from './components/KbObjectName.vue';
 import KbScopeBar from './components/KbScopeBar.vue';
 import KbTimeZonePicker from './components/KbTimeZonePicker.vue';
 import LabelKeyFilter from './components/LabelKeyFilter.vue';
@@ -855,7 +857,7 @@ function applyFilter() {
         total: groupedRows.length,
       },
     });
-    void nextTick(patchExpandAriaLabel);
+    void nextTick(() => patchVxeA11y(document.querySelector('.kb-list')));
     return;
   }
   // CRD 打印列的取值按 JSONPath 现算（行对象里的原对象在 __raw）
@@ -874,7 +876,8 @@ function applyFilter() {
       total: totalRows.value,
     },
   });
-  void nextTick(patchExpandAriaLabel);
+  // 展开按钮 aria-label（差异 C1）+ 表头排序 aria-label（差异 C2）一次补齐
+  void nextTick(() => patchVxeA11y(document.querySelector('.kb-list')));
 }
 
 /** 标签筛选变化 ⇒ 重刷表格。 */
@@ -1325,22 +1328,6 @@ function onExpandProxy(payload: { port?: number; row?: any }) {
   const port = Number(payload?.port);
   if (!row || !Number.isFinite(port) || port <= 0) return;
   openServiceProxy(row, port);
-}
-
-/**
- * 原版展开按钮带 aria-label="展开当前行"（差异 C1）；vxe 不暴露该属性 ⇒ 渲染后补一次。
- * 页面每页 ≤100 行、不触发 vxe 虚拟滚动，所以「写完数据补一次」就够。
- */
-function patchExpandAriaLabel() {
-  const root = document.querySelector('.kb-list');
-  if (!root) return;
-  root
-    .querySelectorAll('.vxe-table--expand-btn, .vxe-cell--expand-btn')
-    .forEach((el) => {
-      if (!el.getAttribute('aria-label')) {
-        el.setAttribute('aria-label', '展开当前行');
-      }
-    });
 }
 
 /** 「日志/终端」：容器组直接进日志页；工作负载先进详情页（由详情页列 Pod）。 */
@@ -2700,9 +2687,18 @@ onMounted(async () => {
               </span>
             </template>
             <template #nameLink="{ row }">
-              <a class="row-name-link" @click.stop="goDetail(row)">{{
-                row.name
-              }}</a>
+              <!--
+                原版名称单元格 = K8sObjectName（link 型 el-button + 中段省略；
+                删除中给 spinner + danger + 删除线）—— 差异 C9 + C5。
+                @click.stop 保住旧语义：点名称只跳详情，不冒泡到行（展开等行级事件）。
+              -->
+              <KbObjectName
+                :deleting="deleting === String(row?.name ?? '')"
+                :name="row.name"
+                link
+                @click.stop
+                @open="goDetail(row)"
+              />
             </template>
             <!-- HPA「Reference」：原版单元格可点 ⇒ 跳被伸缩对象详情（B8）。 -->
             <template #referenceLink="{ row }">
@@ -2758,65 +2754,73 @@ onMounted(async () => {
               </span>
             </template>
             <template #action="{ row }">
-              <a
-                v-if="ctx.resource === 'customresourcedefinitions'"
-                class="row-action"
-                @click.stop="goCrList(row)"
-                >定制资源列表</a
-              >
-              <el-popover
-                v-if="
-                  ctx.resource === 'services' && servicePorts(row).length > 0
-                "
-                placement="bottom"
-                trigger="click"
-                :width="260"
-              >
-                <template #reference>
-                  <a class="row-action row-action--success" @click.stop>访问</a>
-                </template>
-                <div class="svc-proxy-port-list">
-                  <div
-                    v-for="p in servicePorts(row)"
-                    :key="p.port"
-                    class="svc-proxy-port-item"
-                  >
-                    <el-button
-                      class="text-mono"
-                      link
-                      type="primary"
-                      @click="openServiceProxy(row, p.port)"
+              <!--
+                差异 C6（间距）：原版行内动作是 button.el-button.is-link，间距来自 EP 的
+                `.el-button + .el-button{margin-left:12px}`（实测 12px、margin-right 全 0px），
+                单元格内**没有** .kb-table-action-group。这里用等价 flex + column-gap:12px 复现，
+                元素类型仍保持 <a class="row-action">（只对齐间距，不改标签）。
+              -->
+              <div class="kb-table-action-group">
+                <a
+                  v-if="ctx.resource === 'customresourcedefinitions'"
+                  class="row-action"
+                  @click.stop="goCrList(row)"
+                  >定制资源列表</a
+                >
+                <el-popover
+                  v-if="
+                    ctx.resource === 'services' && servicePorts(row).length > 0
+                  "
+                  placement="bottom"
+                  trigger="click"
+                  :width="260"
+                >
+                  <template #reference>
+                    <a class="row-action row-action--success" @click.stop>访问</a>
+                  </template>
+                  <div class="svc-proxy-port-list">
+                    <div
+                      v-for="p in servicePorts(row)"
+                      :key="p.port"
+                      class="svc-proxy-port-item"
                     >
-                      {{ p.text }}
-                    </el-button>
+                      <el-button
+                        class="text-mono"
+                        link
+                        type="primary"
+                        @click="openServiceProxy(row, p.port)"
+                      >
+                        {{ p.text }}
+                      </el-button>
+                    </div>
                   </div>
-                </div>
-              </el-popover>
-              <a
-                v-if="LOGGABLE_RESOURCES.has(ctx.resource)"
-                class="row-action row-action--success"
-                @click.stop="openLogs(row)"
-                >日志/终端</a
-              >
-              <a
-                v-if="!NO_COPY.has(ctx.resource)"
-                class="row-action"
-                @click.stop="copyOne(row)"
-                >创建副本</a
-              >
-              <a
-                v-if="!NO_EDIT.has(ctx.resource)"
-                class="row-action"
-                @click.stop="goEdit(row)"
-                >编辑</a
-              >
-              <a class="row-action" @click.stop="openYaml(row)">YAML</a>
-              <a
-                class="row-action row-action--danger"
-                :class="{ disabled: deleting === String(row?.name ?? '') }"
-                @click.stop="removeRow(row)"
-                >删除</a
-              >
+                </el-popover>
+                <a
+                  v-if="LOGGABLE_RESOURCES.has(ctx.resource)"
+                  class="row-action row-action--success"
+                  @click.stop="openLogs(row)"
+                  >日志/终端</a
+                >
+                <a
+                  v-if="!NO_COPY.has(ctx.resource)"
+                  class="row-action"
+                  @click.stop="copyOne(row)"
+                  >创建副本</a
+                >
+                <a
+                  v-if="!NO_EDIT.has(ctx.resource)"
+                  class="row-action"
+                  @click.stop="goEdit(row)"
+                  >编辑</a
+                >
+                <a class="row-action" @click.stop="openYaml(row)">YAML</a>
+                <a
+                  class="row-action row-action--danger"
+                  :class="{ disabled: deleting === String(row?.name ?? '') }"
+                  @click.stop="removeRow(row)"
+                  >删除</a
+                >
+              </div>
             </template>
           </Grid>
           <!--
@@ -2969,8 +2973,28 @@ onMounted(async () => {
   color: var(--el-text-color-secondary);
 }
 
+/*
+ * 原版行内动作外层 flex 组（dist index-D03_FiXU.css 的 .kb-table-action-group 逐字）—— 差异 C6。
+ * 间距改由 column-gap 负责（--kb-space-3 = 12px），组内 .row-action 不再带 margin-right。
+ */
+.kb-table-action-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  column-gap: var(--kb-space-3);
+}
+
+.kb-table-action-group > * + *,
+.kb-table-action-group > .el-button:not(:first-child) {
+  margin-left: 0;
+}
+
+.kb-table-action-group .el-button {
+  margin-bottom: 0;
+}
+
 .row-action {
-  margin-right: 10px;
   color: var(--el-color-primary);
   cursor: pointer;
 }

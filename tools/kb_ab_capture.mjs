@@ -50,6 +50,14 @@ const NAV_WAIT = Number(arg('navwait', '2000'));
 /** 每页最多采几行单元格。 */
 const MAX_ROWS = Number(arg('maxrows', '10'));
 /**
+ * 判「列表为空」前等首屏数据行的上限（ms）。
+ *
+ * ⚠️ E10 / E11（2026-12-09 20 环境）：慢链路首屏可能 30s+ 才出数据行，早采会得到
+ * 「0 行」的假差（复刻 secrets 页 02:10 采空、03:12 复采有数据；namespaces 与
+ * resource.k8s.io ×4 则是**两侧真的 0 行**）。⇒ 必须等数据行或超时后再判空。
+ */
+const ROW_WAIT = Number(arg('rowwait', '30000'));
+/**
  * 不点开分页下拉读档位（默认点）。
  *
  * ⚠️ 全量跑必须开：归档时 202 页 ×「点下拉 + 等 700ms」把原版侧一轮推到 3600s 超时被杀，
@@ -207,6 +215,34 @@ async function nav(path) {
   }
 }
 
+/**
+ * 等首屏数据行（E10 / E11）。
+ *
+ * 返回 { rows, waitedMs, timedOut }：rows>0 即首屏已出数据；timedOut=true 且 rows=0
+ * 才允许判「列表为空」，并且必须结合空态文案 / 分页文案复核（两侧都 0 行才是真的一致）。
+ */
+async function waitForRows(maxWait = ROW_WAIT) {
+  const t0 = Date.now();
+  const count = () =>
+    page.evaluate(() =>
+      [
+        ...document.querySelectorAll(
+          '.vxe-body--row, .el-table__body-wrapper .el-table__row, .el-table__row',
+        ),
+      ].filter((el) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      }).length,
+    );
+  for (;;) {
+    const n = await count().catch(() => 0);
+    if (n > 0) return { rows: n, waitedMs: Date.now() - t0, timedOut: false };
+    if (Date.now() - t0 >= maxWait)
+      return { rows: 0, waitedMs: Date.now() - t0, timedOut: true };
+    await page.waitForTimeout(500);
+  }
+}
+
 /** 落定判定：等表格出现且正文文本连续两次采样不再变化（最多 maxWait ms）。 */
 async function settlePage(maxWait = 6000) {
   const deadline = Date.now() + maxWait;
@@ -267,6 +303,46 @@ async function snapshot() {
       .map((r) => [...r.querySelectorAll('td')].map(T));
     const rowCount = rowEls.length;
 
+    // 表头排序（差异 C2 口径）：与 headerRaw 同序（同一个 th 序列）⇒ 按位置一一对应。
+    //   sortBtn   —— 表头里有 button / [role=button]（原版 Element Plus 是 button）
+    //   sortIcon  —— 有排序图标（.caret-wrapper / vxe 的 .vxe-cell--sort）
+    //   ariaSort  —— th[aria-sort]
+    //   sortLabel —— 排序控件的 aria-label（原版是「按 {列名} 排序」）
+    const headerSort = [...document.querySelectorAll('th')].filter(vis).map((th) => {
+      const icon = th.querySelector('.vxe-cell--sort, .caret-wrapper');
+      const btn = th.querySelector('button, [role="button"]');
+      const ctl = icon || btn;
+      return {
+        sortBtn: !!btn,
+        sortIcon: !!icon,
+        ariaSort: th.getAttribute('aria-sort') || '',
+        sortLabel: (ctl && ctl.getAttribute('aria-label')) || '',
+      };
+    });
+
+    // 行展开（差异 C1 / E2 口径）：按**数量 + 类名**比，不按文本比。
+    //   复刻 vxe 展开按钮无文本无 aria-label ⇒ 旧口径 `if (!label) continue` 会把它整个丢掉，
+    //   判成「仅原版有」。这里同时留 expandLabels 供可访问性对拍。
+    const expandEls = [
+      ...document.querySelectorAll(
+        '.el-table__expand-icon, .vxe-table--expand-btn, .vxe-cell--expand-btn',
+      ),
+    ].filter(vis);
+    const expandCount = expandEls.length;
+    const expandLabels = expandEls
+      .map((el) => (el.getAttribute('aria-label') || el.getAttribute('title') || '').replace(/\s+/g, ' ').trim())
+      .filter(Boolean);
+
+    // 单元格可点性（差异 E12 / B8 口径）：判据必须是 **a 或 button**（或 role=button）。
+    //   ⚠️ 只查 a 会把原版 `button.el-button.is-link.text-mono.kb-object-name`（名称列）
+    //      与 HPA「Reference」单元格误判成「不可点」。
+    const cellLinks = rowEls.slice(0, maxRows).map((r) =>
+      [...r.querySelectorAll('td')].map((td) => ({
+        t: T(td),
+        link: !!td.querySelector('a, button, [role="button"]'),
+      })),
+    );
+
     // 行内动作：只取动作格里的**单个可点元素**（逐个标签），不取整格文本
     const rowActions = rowEls.slice(0, maxRows).map((r) => {
       const tds = r.querySelectorAll('td');
@@ -319,7 +395,14 @@ async function snapshot() {
       .filter(vis)
       .map(T)
       .filter(Boolean);
-    const formLabels = [...document.querySelectorAll('.el-form-item__label')]
+    // 表单标签（差异 E3 口径）：除了 .el-form-item__label，还要采复刻侧历史遗留的
+    //   span.search-label（license 搜索区）/ div.info-label（profile 字段），
+    //   否则会把「标签齐全」判成「缺筛选区 / 缺 10 个字段」的假差。
+    const formLabels = [
+      ...document.querySelectorAll(
+        '.el-form-item__label, span.search-label, div.info-label',
+      ),
+    ]
       .filter(vis)
       .map(T)
       .filter(Boolean);
@@ -331,8 +414,12 @@ async function snapshot() {
     return {
       headerRaw,
       headers: headerRaw.filter(Boolean),
+      headerSort,
+      expandCount,
+      expandLabels,
       rowCount,
       rows,
+      cellLinks,
       rowActions,
       pagerText,
       toolbar,
@@ -468,7 +555,9 @@ try {
         ? p + '?clusterId=' + encodeURIComponent(CLUSTER_ID)
         : p;
       await nav(target);
+      const rowWait = await waitForRows();
       const snap = await settled();
+      snap.rowWait = rowWait;
       snap.errors = consoleErrors.slice(0, 3);
       result.pages[p] = snap;
     } catch (e) {

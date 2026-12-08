@@ -35,6 +35,29 @@ export interface SystemConfig<T = Record<string, any>> {
   };
 }
 
+/**
+ * 列表项（GET /api/config.kuboard.cn/v4/system-config）。
+ *
+ * 与 `SystemConfig` 的区别是**没有 `spec.data`**：后端 listSystemConfigs 的
+ * select 只取 `id, name, is_current, is_inject, target_type, target_service,
+ * create_time, update_time`，**不含 value 列**（对齐原版 mapper 的
+ * selectConfigList）⇒ 要字段值必须按 uid 单读 `getSystemConfig`。
+ */
+export interface SystemConfigListItem {
+  apiVersion?: string;
+  kind?: string;
+  metadata: SystemConfigMetadata;
+  spec: {
+    inject?: boolean;
+    targetService?: string;
+    targetType?: string;
+  };
+  status?: {
+    /** `active`（is_current=true）/ `history`。 */
+    status?: string;
+  };
+}
+
 /** ConfigLogin 里与 OIDC 相关的字段（其余字段原样带回，不在这里声明）。 */
 export interface OidcLoginFields {
   /** 是否启用 OIDC 单点登录。 */
@@ -73,6 +96,19 @@ export interface OidcLoginFields {
   oidcSilentRefreshThresholdSeconds?: number;
   /** 是否启用 backchannel logout。 */
   oidcBackchannelLogoutEnabled?: boolean;
+}
+
+/**
+ * 读全部**当前生效**的配置项（GET /api/config.kuboard.cn/v4/system-config）。
+ *
+ * 后端 listSystemConfigs：只取 `is_current = true` 的行、按 `id asc` 排序。
+ * 系统设置页靠它决定渲染哪些页签、页签顺序与文案（原先只有单读接口，
+ * 页面只能用硬编码分区表——那正是版式漂移的根源）。
+ */
+export function listSystemConfigs() {
+  return requestClient.get<SystemConfigListItem[]>(
+    '/api/config.kuboard.cn/v4/system-config',
+  );
 }
 
 /** 读单个配置项（GET /api/config.kuboard.cn/v4/system-config/{uid}）。 */

@@ -457,24 +457,37 @@ onMounted(async () => {
       「您是否确认解锁此用户？」）⇒ 这里用同样形态的 el-popover。
     -->
     <template #action="{ row }">
-      <span class="link" @click.stop="openEdit(row)">编辑</span>
-      <span class="link" @click.stop="onResetPassword(row)">重置密码</span>
-      <el-popover
-        v-if="row.accountLocked"
-        placement="bottom-end"
-        trigger="click"
-        title="您是否确认解锁此用户？"
-        width="240"
-      >
-        <template #reference>
-          <span class="link" @click.stop>解锁</span>
-        </template>
-        <el-button size="small" type="primary" @click="onUnlock(row)">
-          解锁
-        </el-button>
-      </el-popover>
-      <UserMfaActions :user="row.__raw" @refresh="load" />
-      <span class="link danger" @click.stop="onDelete(row)">删除</span>
+      <!--
+        差异 C6（间距）：原版行内动作是 `button.el-button.is-link`，间距**不在容器上**，
+        而是 EP 自带的 `.el-button + .el-button { margin-left: 12px }`——
+        20 环境实测：编辑→重置密码 gap=12px、clusters 编辑→查看 gap=12px，
+        三项的 `margin-right` 全为 `0px`，且单元格内**没有** `.kb-table-action-group`
+        （那个类名在 dist 里是工具栏动作组）。
+        本仓动作是 `span.link`、`.link{margin-right:10px}` ⇒ 这里用等价的
+        flex + column-gap:12px 承担间距，并把 margin-right 去掉（否则 10+12 翻倍）。
+      -->
+      <div class="kb-table-action-group">
+        <span class="link" @click.stop="openEdit(row)">编辑</span>
+        <!-- 原版「重置密码」是 el-button--warning（dist ListDao-j6sq5PdD.js：
+             {`auth-op`:"user.reset-password", type:"warning", link:"", text:重置密码}）⇒ 用 warning 色。 -->
+        <span class="link warning" @click.stop="onResetPassword(row)">重置密码</span>
+        <el-popover
+          v-if="row.accountLocked"
+          placement="bottom-end"
+          trigger="click"
+          title="您是否确认解锁此用户？"
+          width="240"
+        >
+          <template #reference>
+            <span class="link" @click.stop>解锁</span>
+          </template>
+          <el-button size="small" type="primary" @click="onUnlock(row)">
+            解锁
+          </el-button>
+        </el-popover>
+        <UserMfaActions :user="row.__raw" @refresh="load" />
+        <span class="link danger" @click.stop="onDelete(row)">删除</span>
+      </div>
     </template>
 
     <!-- 展开行：对齐原版 el-table type=expand 的三块（账号设置 / 登录与安全 / 访问状态）。 -->
@@ -661,10 +674,30 @@ onMounted(async () => {
   color: var(--el-text-color-secondary);
 }
 
+/*
+ * 行内动作容器（差异 C6）：间距数字对齐原版实测 12px。
+ *
+ * 原版动作是 `button.el-button.is-link`，间距由 EP 的
+ * `.el-button + .el-button { margin-left: 12px }` 提供（实测 margin-right 全 0px）。
+ * 本仓动作是行内 `span.link` ⇒ 用 flex + column-gap:12px 复现同一视觉间距，
+ * 并去掉旧的 `margin-right: 10px`（否则 10+12 翻倍）。
+ */
+.kb-table-action-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  column-gap: 12px;
+}
+
 .link {
-  margin-right: 10px;
   color: var(--el-color-primary);
   cursor: pointer;
+
+  /* 原版「重置密码」是 el-button--warning（见模板注释）。 */
+  &.warning {
+    color: var(--el-color-warning);
+  }
 
   &.danger {
     color: var(--el-color-danger);
