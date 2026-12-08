@@ -86,12 +86,40 @@ const matchedCount = computed(
 /** 可管理的集群数 = 3 + 授权文件数（原版 LicenseCount 的规则文案）。 */
 const licensedClusterCount = computed(() => 3 + matchedCount.value);
 
+/**
+ * 服务端排序（ISSUE-138）。原版 /config/license 抓包口径：
+ * sortBy = name / validUntil / createTime（+ sortOrder=asc|desc）。
+ */
+const sortBy = ref('');
+const sortDir = ref<'' | 'asc' | 'desc'>('');
+// ⚠️ el-table 的 sort-change 回的是**列的 prop 全路径**（metadata.name /
+// status.content.validUntil / metadata.createTime），不是短名。
+const SORT_KEYS: Record<string, string> = {
+  'metadata.createTime': 'createTime',
+  'metadata.name': 'name',
+  'status.content.validUntil': 'validUntil',
+};
+
+function onSortChange({ order, prop }: { order: null | string; prop: string }) {
+  sortBy.value = order ? (SORT_KEYS[prop] ?? '') : '';
+  sortDir.value = order ? (order === 'descending' ? 'desc' : 'asc') : '';
+  pageNum.value = 1;
+  load();
+}
+
 async function load() {
   loading.value = true;
   try {
     const res: any = await requestClient.get<any>(
       '/api/license.kubuddy.cn/v4/license',
-      { params: { pageNum: pageNum.value, pageSize: pageSize.value } },
+      {
+        params: {
+          pageNum: pageNum.value,
+          pageSize: pageSize.value,
+          sortBy: sortBy.value || undefined,
+          sortOrder: sortDir.value || undefined,
+        },
+      },
     );
     const list = res?.list ?? res?.data?.list ?? [];
     rows.value = Array.isArray(list) ? list : [];
@@ -232,12 +260,18 @@ onMounted(() => {
           </el-button>
         </div>
 
-        <el-table :data="tableRows" border>
+        <el-table
+          :data="tableRows"
+          border
+          :sort-orders="['ascending', 'descending', null]"
+          @sort-change="onSortChange"
+        >
           <el-table-column label="编号" prop="metadata.uid" width="150" />
           <el-table-column
             label="授权文件名称"
             min-width="150"
             prop="metadata.name"
+            sortable="custom"
           />
           <el-table-column
             label="授权 Kuboard 访问地址"
@@ -274,12 +308,14 @@ onMounted(() => {
           <el-table-column
             label="到期日期"
             prop="status.content.validUntil"
+            sortable="custom"
             width="120"
           />
           <el-table-column label="状态" prop="status.status" width="120" />
           <el-table-column
             label="导入时间"
             prop="metadata.createTime"
+            sortable="custom"
             width="160"
           />
           <el-table-column fixed="right" label="操作" width="180">

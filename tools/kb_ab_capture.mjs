@@ -281,8 +281,11 @@ async function snapshot() {
     });
 
     const pagerText = [
+      // ⚠️ 必须带上复刻的『.table-pager』：复刻直连族页脚是 div.table-pager（写「已加载 N 条」），
+      //    类名里没有 "pagination" ⇒ 只按 [class*="pagination"] 取会漏掉它，表现为
+      //    「原版 已加载 N 条 / 复刻 空」的假差（2026-12-07 全量对拍踩到，141 页假差即此项）。
       ...document.querySelectorAll(
-        '.el-pagination, .vxe-pager, [class*="pagination"]',
+        '.table-pager, .el-pagination, .vxe-pager, [class*="pagination"]',
       ),
     ]
       .filter(vis)

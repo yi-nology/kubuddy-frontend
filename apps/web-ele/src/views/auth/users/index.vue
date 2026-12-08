@@ -160,6 +160,28 @@ function toRow(u: KubuddyUser) {
   };
 }
 
+/**
+ * 服务端排序（ISSUE-138）。字段名 → 原版 sortBy 参数（43 抓包）：
+ * username / fullName / email / status / createTime。
+ */
+const sortBy = ref('');
+const sortDir = ref<'' | 'asc' | 'desc'>('');
+const SORT_KEYS: Record<string, string> = {
+  createdAt: 'createTime',
+  email: 'email',
+  fullName: 'fullName',
+  // 列 field 是 name（表头「用户名」），后端参数名是 username
+  name: 'username',
+  status: 'status',
+};
+
+function onSort({ field, dir }: { dir: '' | 'asc' | 'desc'; field: string }) {
+  sortBy.value = dir ? (SORT_KEYS[field] ?? '') : '';
+  sortDir.value = sortBy.value ? dir : '';
+  pageNum.value = 1;
+  void load();
+}
+
 async function load() {
   loading.value = true;
   try {
@@ -170,6 +192,8 @@ async function load() {
           source: source.value,
           status: status.value,
           uid: uid.value,
+          sortBy: sortBy.value || undefined,
+          sortOrder: sortDir.value || undefined,
           ...buildAuthTimeRange(createRange.value),
         },
         { pageNum: pageNum.value, pageSize: pageSize.value },
@@ -324,6 +348,8 @@ onMounted(async () => {
 <template>
   <AuthListPage
     add-text="新增用户"
+    :sortable-fields="['name', 'fullName', 'email', 'status', 'createdAt']"
+    @sort-change="onSort"
     batch-delete-text="批量删除用户"
     :columns="columns"
     :data="rows"

@@ -39,6 +39,7 @@ import {
 } from '#/api/core/cluster';
 import { k8sNodes } from '#/api/core/k8s';
 import { metricsServerNodes } from '#/api/core/metrics';
+import { useClusterStore } from '#/store/cluster';
 import { useMenuStore } from '#/store/menu';
 import { createLogger } from '#/utils/logger';
 
@@ -121,6 +122,7 @@ type LoadState = 'error' | 'loading' | 'ready';
 
 const router = useRouter();
 const menuStore = useMenuStore();
+const clusterStore = useClusterStore();
 
 const clusters = ref<ClusterBrief[]>([]);
 const clustersLoaded = ref(false);
@@ -601,20 +603,53 @@ watch(selectedId, (id) => {
   void loadAll(id);
 });
 
-// 可访问集群就绪后自动选中第一个（原版口径）
+/**
+ * 默认选中的集群：**全站「当前集群」优先**，不在可访问集合里才退到第一个。
+ *
+ * 2026-12-07 实测到的内部不一致：复刻在 43 上导入 4 个集群，页头/资源页用当前集群
+ * （localStorage `kubuddy-current-cluster`），首页原先一律取 `list[0]` ⇒ 页头写 A、
+ * 首页卡片与「异常工作负载」面板显示 B（同一台 Pod 在原版首页可见、在复刻首页看不到）。
+ * 原版只有一个集群，看不出这个分叉；多集群下必现。
+ */
+function pickDefaultClusterId(list: ClusterBrief[]): string {
+  if (list.length === 0) return '';
+  const current = clusterStore.currentId;
+  if (current && list.some((c) => c.id === current)) return current;
+  return list[0]?.id ?? '';
+}
+
+// 可访问集群就绪后自动选中（当前集群优先，见 pickDefaultClusterId）
 watch(
   accessibleClusters,
-  (list) => {
-    const first = list[0];
-    if (first && !selectedId.value) selectedId.value = first.id;
+  async (list) => {
+    if (selectedId.value || list.length === 0) return;
+    // ⚠️ 这个 watcher 在「集群列表到达」时就触发，此刻 clusterStore 往往还没初始化
+    //   （currentId 为空）⇒ 必须等它把 localStorage 里上次的选择读出来再定默认值，
+    //    否则会退化成「第一个可访问集群」，与页头/资源页的当前集群不一致。
+    if (!clusterStore.currentId) await clusterStore.ensureClusterId();
+    if (selectedId.value) return;
+    const picked = pickDefaultClusterId(accessibleClusters.value);
+    if (picked) selectedId.value = picked;
   },
   { immediate: true },
 );
 
 onMounted(async () => {
   await Promise.allSettled([loadClusters(), loadHealthStatus()]);
-  const first = accessibleClusters.value[0];
-  if (!selectedId.value && first) selectedId.value = first.id;
+  /**
+   * 默认集群 = 全站「当前集群」（clusterStore.currentId），不是「可访问集群里的第一个」。
+   *
+   * 2026-12-07 实测到的内部不一致：复刻在 43 上导入了 4 个集群，页头/资源页用的是
+   * 当前集群（localStorage 的 kubuddy-current-cluster，此处是 10.44.56.106），而首页仪表盘
+   * 取 accessibleClusters[0] ⇒ 页头写 A、首页卡片显示 B。原版只有一个集群看不出，多集群下必现。
+   * ⇒ 当前集群在可访问集合里就用它，否则才退到第一个。
+   */
+  // 先把「当前集群」取出来（store 未初始化时它会读 localStorage 里上次的选择）
+  if (!clusterStore.currentId) await clusterStore.ensureClusterId();
+  if (!selectedId.value) {
+    const picked = pickDefaultClusterId(accessibleClusters.value);
+    if (picked) selectedId.value = picked;
+  }
   if (
     selectedId.value && // 集群清单晚于 watcher 就绪时补一次（watcher 只认 selectedId 的变更）。
     loadedClusterId.value !== selectedId.value

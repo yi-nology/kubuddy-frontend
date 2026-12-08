@@ -171,9 +171,10 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
   leases: [
     { field: 'name', title: '名称', width: 240 },
     { field: 'namespace', title: '名称空间', width: 160 },
-    { field: 'holderIdentity', title: 'HolderIdentity', width: 220 },
-    { field: 'leaseDuration', title: 'LeaseDuration(s)', width: 150 },
-    { field: 'renewTime', title: 'RenewTime', width: 200 },
+    // 列头逐字对齐活体原版（2026-12-07 全量对拍实测：原版带空格/括号，复刻此前是驼峰无空格）
+    { field: 'holderIdentity', title: 'Holder Identity', width: 220 },
+    { field: 'leaseDuration', title: 'Lease Duration (s)', width: 150 },
+    { field: 'renewTime', title: 'Renew Time', width: 200 },
     { field: 'createdAt', title: '创建时间', width: 180 },
   ],
   limitranges: [

@@ -135,6 +135,18 @@ const loading = ref(false);
 const PAGE_SIZE = LIST_PAGE_SIZE;
 const pageNum = ref(1);
 const pageSize = ref(PAGE_SIZE);
+/**
+ * 服务端排序（ISSUE-138）。
+ *
+ * 原版表头是**服务端**排序：点「创建时间」发
+ * `cluster-cache?…&orderBy=creationTime&sortOrder=asc`（复刻此前点表头零请求）。
+ * 其余列原版不可排（pods/nodes/services/configmaps/deployments… 实测只有创建时间），
+ * 所以这里只开这一列，orderBy 缺省仍走 `name`（大体积 helm Secret 不挤首页）。
+ */
+const sortBy = ref('');
+const sortDir = ref<'' | 'asc' | 'desc'>('');
+/** 防止「自己调 grid.sort 同步图标」再次触发 sortChange 造成递归。 */
+let applyingSort = false;
 /** 服务端返回的总条数（分页器据此渲染页数）。 */
 const totalRows = ref(0);
 /** 直连 apiserver 兜底得到的整份列表（缓存里没有该资源时用，翻页复用不重复拉）。 */
@@ -153,6 +165,8 @@ const requestKey = computed(() =>
     pageNum.value,
     pageSize.value,
     namespaced.value,
+    sortBy.value,
+    sortDir.value,
   ]),
 );
 
@@ -312,6 +326,8 @@ const namespaced = computed(() =>
     kindNamespaced: resolvedKind.value?.namespaced ?? null,
     kindSettled: kindSettled.value,
     menuScopeType: currentMenuNode.value?.auth?.scopeType,
+    // 原版对个别资源写死了「命名空间级」列集 ⇒ 传入 apiGroup/resource 供特例表判定
+    resourceKey: `${ctx.value.apiGroup ?? ''}/${ctx.value.resource ?? ''}`,
     routeNamespace: ctx.value.namespace,
   }),
 );
@@ -383,8 +399,18 @@ const createDialogRef = ref<any>(null);
 /** 左侧范围树（用于把焦点送到过滤框，见 openScopePanel）。 */
 const scopeTreeRef = ref<any>(null);
 
-/** 高级筛选表单默认收起（原版 .table-search display:none，由圆角图标按钮展开）。 */
-const filterOpen = ref(false);
+/**
+ * 高级筛选表单**默认展开**。
+ *
+ * ⚠️ 这里此前写的是「原版 .table-search display:none，默认收起」——**那条取证是错的**。
+ * 2026-12-07 用干净会话（localStorage/sessionStorage 全清）实测活体原版（:30895，`/k8s/api/pods`）：
+ *   · `.table-search` 的 computed display = **block**、可见；
+ *   · 表单标签「名称」「创建时间」可见；
+ *   · 「查询 / 重置 / 展开」三个按钮在 `.table-search form > div > div.operation` 里，**常驻可见**。
+ * 复刻此前默认折叠 ⇒ 这三颗按钮跟着藏起来，「查询/重置」在原版 170 个页面上都在、复刻全缺
+ * （全量语义对拍里表现为 toolbar 差 170 页）。
+ */
+const filterOpen = ref(true);
 
 /** 是否节点资源（节点汇总条 + 标签键补全只对 nodes 生效）。 */
 const isNodeResource = computed(
@@ -462,6 +488,8 @@ function buildColumns() {
       ...c,
       // 名称可点：原版没有「查看」列，详情靠点名称进入。
       ...(c.field === 'name' ? { slots: { default: 'nameLink' } } : {}),
+      // 原版只有「创建时间」列可排（其余列无排序按钮），走服务端排序。
+      ...(c.field === 'createdAt' ? { sortable: true } : {}),
     }));
   // 原版列表的「集群」列排在名称之后（缓存可能来自多个集群）
   base.splice(Math.min(1, base.length), 0, {
@@ -500,6 +528,26 @@ const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
     checkboxAll: () => syncSelection(),
     checkboxChange: () => syncSelection(),
     // 页面接管 pageChange ⇒ 适配层按「服务端分页」处理（数据就是当前页，total 由页面给）。
+    // 服务端排序：vxe 只画箭头，排序本身由后端 orderBy/sortOrder 决定。
+    //
+    // ⚠️ vxe 的「点表头单元格」触发（sortConfig.trigger:'cell'）**每次都只给 asc**，
+    //    不循环 —— 43 实测连点三次仍是 orderBy=creationTime&sortOrder=asc。
+    //    原版是 asc → desc → 取消 三态，所以状态机由页面自己维护，
+    //    再回写 grid.sort 只为同步箭头。
+    sortChange: (params: any) => {
+      const field = params?.field ?? params?.property;
+      if (field !== 'createdAt' || applyingSort) return;
+      const next = sortDir.value === 'asc' ? 'desc' : (sortDir.value === 'desc' ? '' : 'asc');
+      sortBy.value = next ? 'creationTime' : '';
+      sortDir.value = next;
+      applyingSort = true;
+      const grid: any = (gridApi as any).grid;
+      if (next) grid?.sort?.(params.column, next);
+      else grid?.clearSort?.();
+      applyingSort = false;
+      pageNum.value = 1;
+      void loadItems(true);
+    },
     pageChange: (params: any) => {
       const nextPage = Number(params?.currentPage) || 1;
       const nextSize = Number(params?.pageSize) || PAGE_SIZE;
@@ -521,6 +569,9 @@ const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
     height: 'auto',
     keepSource: true,
     rowConfig: { height: 32 },
+    // 数据是服务端分页的当前页 ⇒ 排序必须回源，不能只排这一页。
+    // trigger:'cell' = 原版行为「点表头任意位置排序」（默认只有右侧小箭头响应）。
+    sortConfig: { remote: true, trigger: 'cell' },
     pagerConfig: {
       // 分页器换成 el-pagination（原版是 el-pagination：共 N 条 / N条/页 / 前往页），
       // vxe 自带分页的 DOM 与文案都对不上 ⇒ 关掉，模板里自渲染。
@@ -723,6 +774,12 @@ async function loadItems(force = false) {
   if (queryKey.value !== lastQueryKey) {
     lastQueryKey = queryKey.value;
     pageNum.value = 1;
+    // 换资源/换范围 ⇒ 排序归零（否则把「创建时间」带到不支持该列的新列表上）。
+    if (sortBy.value || sortDir.value) {
+      sortBy.value = '';
+      sortDir.value = '';
+      gridApi.grid?.clearSort?.();
+    }
   }
   // 同一次取数会被 watch(immediate) / onMounted / clusterId 变化连触发 2–3 次，
   // 密文这类大资源等于把同一个大包并发拉 2–3 份（实测 3 次 ⇒ 首屏被拖死）。
@@ -807,7 +864,12 @@ async function fetchList(id: string, seq: number) {
           // 体积巨大的 helm release Secret 全挤在第 1–2 页（实测 1.69 MB / 5.98 MB，
           // 第 2 页在这条链路上直接被中断）；按 name 则是 244 KB / 781 KB（原版 236 KB）。
           // ⚠️ 只能是 "name"：后端把 "name,asc" 当「非 name」落到 creation DESC。
-          orderBy: 'name',
+          // 排序（ISSUE-138）：用户点了「创建时间」表头就带 orderBy=creationTime +
+          // sortOrder；否则保持默认 `name`（大体积 helm Secret 不挤在第 1 页）。
+          orderBy: sortBy.value || 'name',
+          ...(sortBy.value && sortDir.value
+            ? { sortOrder: sortDir.value }
+            : {}),
           resource: ctx.value.resource,
           ...activeScopeQuery.value,
         });
@@ -2155,7 +2217,7 @@ onMounted(async () => {
         />
       </div>
       <section class="resource-pane table-box">
-        <!-- 原版 .table-search 默认 display:none，由工具条圆角图标按钮展开 -->
+        <!-- 筛选卡：原版**默认展开**（实测 display:block），由工具条圆角图标按钮收起/展开 -->
         <div v-show="filterOpen" class="card table-search kb-list__search">
           <el-form label-width="80px" @submit.prevent>
             <el-form-item label="名称">

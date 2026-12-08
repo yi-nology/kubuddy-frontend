@@ -919,14 +919,14 @@ async function runLayout() {
 const canvasAspect = ref(1.5);
 
 /** 画布区容器（用来把 body 限高到视口内，见 .rm-body 注释）。 */
-const bodyRef = ref<null | HTMLElement>(null);
+const bodyRef = ref<HTMLElement | null>(null);
 
 function syncBodyMaxHeight() {
   const el = bodyRef.value;
   if (!el) return;
   const top = el.getBoundingClientRect().top;
   const max = Math.max(240, window.innerHeight - top - 12);
-  el.style.maxHeight = max + 'px';
+  el.style.maxHeight = `${max}px`;
 }
 let aspectObserver: null | ResizeObserver = null;
 let aspectTimer: null | ReturnType<typeof setTimeout> = null;
@@ -2958,11 +2958,12 @@ onBeforeUnmount(() => {
   flex: 1;
   gap: 8px;
   min-height: 0;
+  padding: 8px;
+
   /* 父链没有确定高度（vben 内容区 auto）⇒ 树变高会把整块撑出视口，
      小地图/控件被 overflow:hidden 裁在外面点不到。上限由 observeCanvasAspect() 按
      「视口高 − body 顶距 − 12」运行时写入，避免写死魔法数字。 */
   overflow: hidden;
-  padding: 8px;
 }
 
 .rm-tree-pane.is-collapsed {
@@ -2980,8 +2981,8 @@ onBeforeUnmount(() => {
   margin-top: 8px;
   font-size: 12px;
   color: var(--el-text-color-secondary);
-  letter-spacing: 2px;
   text-align: center;
+  letter-spacing: 2px;
   writing-mode: vertical-rl;
 }
 
@@ -3042,8 +3043,8 @@ onBeforeUnmount(() => {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
-  font-size: 13px;
   text-overflow: ellipsis;
+  font-size: 13px;
   white-space: nowrap;
 }
 
@@ -3205,8 +3206,8 @@ onBeforeUnmount(() => {
 
 .node-kind {
   font-size: 11px;
-  fill: var(--el-text-color-secondary);
   letter-spacing: 0.2px;
+  fill: var(--el-text-color-secondary);
 }
 
 .node-name {
@@ -3302,8 +3303,8 @@ onBeforeUnmount(() => {
 
 /* --- 缩略图（对齐原版 150×100） --- */
 .rm-minimap.is-interactive {
-  cursor: crosshair;
   touch-action: none;
+  cursor: crosshair;
 }
 
 .minimap-viewport {

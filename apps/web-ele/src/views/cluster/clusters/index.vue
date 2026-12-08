@@ -92,6 +92,9 @@ const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
     // vxe 自带分页的文案是「共 N 条记录 1」，与原版对不上）⇒ 关掉自渲染。
     pagerConfig: { enabled: false },
     rowConfig: { isHover: true, keyField: 'uid' },
+    // 原版点表头任意位置可排序；vxe 默认只响应右侧小箭头（ISSUE-138）。
+    // 集群列表是「一次拉全量（pageSize 1000）再客户端切片」⇒ 本地排序即可。
+    sortConfig: { trigger: 'cell' },
   },
 });
 

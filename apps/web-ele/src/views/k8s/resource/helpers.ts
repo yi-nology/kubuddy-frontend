@@ -263,6 +263,25 @@ export function clearKindInfoCache(): void {
  *    resourceslices→false、podschedulingreadiness→false，只有「按集群真相 +
  *    缺失落 false」能同时解释。
  */
+/**
+ * 集群里查不到 kind 时**仍按命名空间级**处理的资源（`apiGroup/resource`）。
+ *
+ * 原版不是「一套通用页 + 规则」，而是**每资源一个页面组件**，列集写死在组件里
+ * （原版产物里能直接看到 `/src/views/k8s/<group>/<resource>/index.vue` 一整批）。
+ * 这几个资源在 43 集群里没有 CRD（两侧 `resource-name-to-kind` 都返回 400），
+ * 原版仍渲染「名称空间」列；而 `resourceslices` / `podschedulingreadiness` 在同样情形下
+ * 原版**不**渲染（2026-12-07 实测：namespaced=false、无该列）。
+ * ⇒ 只能按原版逐资源登记，不能靠「缺失即集群级」的通用规则猜。
+ */
+const NAMESPACED_WHEN_KIND_UNKNOWN: ReadonlySet<string> = new Set([
+  'gateway.networking.k8s.io/tcproutes',
+  'gateway.networking.k8s.io/tlsroutes',
+  'gateway.networking.k8s.io/udproutes',
+  'resource.k8s.io/resourceclaims',
+  'resource.k8s.io/resourceclaimtemplates',
+  'snapshot.storage.k8s.io/volumesnapshots',
+]);
+
 export function resolveNamespaced(params: {
   /** CRD 的 spec.scope（仅 CR 路由有值）。 */
   crScope: '' | 'Cluster' | 'Namespaced';
@@ -274,6 +293,8 @@ export function resolveNamespaced(params: {
   kindSettled: boolean;
   /** 菜单节点的 auth.scopeType（可能没有）。 */
   menuScopeType?: string;
+  /** `apiGroup/resource`（用于按资源登记的特例）。 */
+  resourceKey?: string;
   /** 路由里显式带的名称空间。 */
   routeNamespace: string;
 }): boolean {
@@ -283,6 +304,7 @@ export function resolveNamespaced(params: {
     kindNamespaced,
     kindSettled,
     menuScopeType,
+    resourceKey,
     routeNamespace,
   } = params;
   if (isCrRoute && crScope) return crScope === 'Namespaced';
@@ -291,7 +313,12 @@ export function resolveNamespaced(params: {
   // 问过但没有结果 = 集群里没有这个资源（或这次询问失败）。
   // 此时只剩路由形态可依：族 B 的路径自带 namespace 段 ⇒ 仍是命名空间级；
   // 族 A 的 `/k8s/<group>/<resource>` 没有 ⇒ 集群级（原版 podschedulingreadiness 同）。
-  if (kindSettled) return routeNamespace !== '';
+  // 例外：原版对个别资源写死了「命名空间级」⇒ 见 NAMESPACED_WHEN_KIND_UNKNOWN。
+  if (kindSettled) {
+    if (resourceKey && NAMESPACED_WHEN_KIND_UNKNOWN.has(resourceKey))
+      return true;
+    return routeNamespace !== '';
+  }
   if (menuScopeType === 'namespace') return true;
   if (menuScopeType === 'cluster') return false;
   return routeNamespace !== '';

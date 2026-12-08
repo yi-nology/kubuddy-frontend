@@ -35,6 +35,14 @@ const props = defineProps<{
   pageNum?: number;
   /** 每页条数（服务端分页，由页面持有）。 */
   pageSize?: number;
+  /**
+   * 可排序列的 field 列表（ISSUE-138）。
+   *
+   * 原版 auth 三页各只有 5 列可排（用户：用户名/姓名/邮箱/用户状态/创建时间；
+   * 组：名称/描述/状态/创建时间/更新时间；角色：名称/描述/作用域类型/创建时间/更新时间），
+   * 且是**服务端排序**（点表头发 sortBy/sortOrder）。没传 ⇒ 全表不可排。
+   */
+  sortableFields?: string[];
   /** 记录总数。 */
   total?: number;
 }>();
@@ -49,6 +57,9 @@ const emit = defineEmits([
   'refresh',
   'reset',
   'select',
+  // 服务端排序事件：emit('sortChange', { field, dir })，dir 为空串表示取消排序。
+  // （数组式 defineEmits 只收字符串 ⇒ payload 类型由调用点自行约束。）
+  'sortChange',
 ]);
 
 /** 当前生效的列（默认隐藏列不展示）。 */
@@ -84,6 +95,7 @@ function gridColumns() {
     cols.push({
       field: c.field,
       ...(c.slot ? { slots: { default: c.slot } } : {}),
+      ...(props.sortableFields?.includes(c.field) ? { sortable: true } : {}),
       title: c.title,
       width: c.width,
     });
@@ -108,13 +120,40 @@ function gridColumns() {
  * 重新取数。此前是「一次拉 pageSize=100 再客户端切片」——记录数 > 100 时第 6 页
  * 之后全是空页（页数却按服务端 total 算出来）。
  */
+/**
+ * 排序三态（asc → desc → 取消）。
+ *
+ * ⚠️ vxe 的 `trigger:'cell'` 每次只给 asc、不循环（43 实测连点三次都是 asc）
+ * ⇒ 状态由这里自己维护，回写 grid.sort 只为同步箭头。
+ */
+const sortField = ref('');
+const sortDir = ref<'' | 'asc' | 'desc'>('');
+let applyingSort = false;
+
 const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
+  gridEvents: {
+    sortChange: (params: any) => {
+      const field = params?.field ?? params?.property;
+      if (applyingSort || !field) return;
+      const next = sortDir.value === 'asc' ? 'desc' : (sortDir.value === 'desc' ? '' : 'asc');
+      sortField.value = next ? field : '';
+      sortDir.value = next;
+      applyingSort = true;
+      const grid: any = (gridApi as any).grid;
+      if (next) grid?.sort?.(params.column, next);
+      else grid?.clearSort?.();
+      applyingSort = false;
+      emit('sortChange', { dir: next, field });
+    },
+  },
   gridOptions: {
     columns: gridColumns(),
     data: [],
     expandConfig: { padding: true },
     height: 'auto',
     keepSource: true,
+    // 服务端分页 ⇒ 排序必须回源；trigger:'cell' = 原版「点表头任意位置排序」。
+    sortConfig: { remote: true, trigger: 'cell' },
     pagerConfig: {
       // 分页器换成 el-pagination（原版就是 el-pagination）⇒ 关掉 vxe 自带分页。
       enabled: false,

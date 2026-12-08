@@ -24,10 +24,26 @@ import {
   resolveAuthTotal,
 } from '../query';
 import { formatAuthTime } from '../time';
+import GroupFormDrawer from './components/GroupFormDrawer.vue';
 
 defineOptions({ name: 'AuthGroups' });
 
 const router = useRouter();
+
+/** 新增用户组抽屉（ISSUE-131：表单此前未接入，只弹占位 toast）。 */
+const createVisible = ref(false);
+
+function openCreate() {
+  createVisible.value = true;
+}
+
+function onCreateSaved(uid: string) {
+  if (uid) {
+    router.push(`/auth/groups/${uid}`);
+    return;
+  }
+  load();
+}
 
 const name = ref('');
 const status = ref('');
@@ -75,6 +91,24 @@ function toRow(g: KubuddyUserGroup) {
   };
 }
 
+/** 服务端排序（ISSUE-138）：name / description / status / createTime / updateTime。 */
+const sortBy = ref('');
+const sortDir = ref<'' | 'asc' | 'desc'>('');
+const SORT_KEYS: Record<string, string> = {
+  createdAt: 'createTime',
+  description: 'description',
+  name: 'name',
+  status: 'status',
+  updatedAt: 'updateTime',
+};
+
+function onSort({ field, dir }: { dir: '' | 'asc' | 'desc'; field: string }) {
+  sortBy.value = dir ? (SORT_KEYS[field] ?? '') : '';
+  sortDir.value = sortBy.value ? dir : '';
+  pageNum.value = 1;
+  void load();
+}
+
 async function load() {
   loading.value = true;
   try {
@@ -85,6 +119,8 @@ async function load() {
         {
           name: name.value,
           status: status.value,
+          sortBy: sortBy.value || undefined,
+          sortOrder: sortDir.value || undefined,
           ...buildAuthTimeRange(createRange.value),
         },
         { pageNum: pageNum.value, pageSize: pageSize.value },
@@ -182,7 +218,9 @@ onMounted(load);
     :page-num="pageNum"
     :page-size="pageSize"
     :total="total"
-    @add="ElMessage.info('新增用户组表单待接入')"
+    :sortable-fields="['name', 'description', 'status', 'createdAt', 'updatedAt']"
+    @add="openCreate"
+    @sort-change="onSort"
     @batch-delete="onBatchDelete"
     @delete="onDelete"
     @edit="(row: any) => router.push(`/auth/groups/${row.uid}`)"
@@ -280,6 +318,8 @@ onMounted(load);
       </el-descriptions>
     </template>
   </AuthListPage>
+
+  <GroupFormDrawer v-model="createVisible" @saved="onCreateSaved" />
 </template>
 
 <style scoped lang="scss">

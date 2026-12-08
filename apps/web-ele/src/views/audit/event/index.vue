@@ -43,6 +43,57 @@ const sessionId = ref('');
 const userId = ref('');
 const loading = ref(false);
 
+/**
+ * 高级过滤（ISSUE-137）。
+ *
+ * 原版 /audit/event 过滤区共 15 项：发起时间 / 会话 ID / 用户 ID / 客户端类型 / 状态码 /
+ * 客户端 / 关联 Plan / 访问密钥 ID / 作用域 / 集群 / 名称空间 / 资源分组 / 资源类型 /
+ * ID·名称 / 操作，另有「展开」。复刻此前只有 4 项。
+ *
+ * 后端 `listAuditEvent` 的 applyAuditFilters 已经支持全部对应入参
+ * （biz/service/audit.go:312 起：clientKind/clientName/status/planId/accessKeyId/
+ * scopeType/scopeCluster/scopeNamespace/apiGroup/resource/name/verb），
+ * 所以本轮只补前端，不动契约。
+ */
+/**
+ * 服务端排序（ISSUE-138）。原版 5 列可排，抓包口径 sortBy =
+ * reqTime / userName / verb / status / duration（+ sortOrder=asc|desc）。
+ */
+const sortBy = ref('');
+const sortDir = ref<'' | 'asc' | 'desc'>('');
+const SORT_KEYS: Record<string, string> = {
+  duration: 'duration',
+  reqTime: 'reqTime',
+  status: 'status',
+  userName: 'userName',
+  verb: 'verb',
+};
+
+function onSortChange({ order, prop }: { order: null | string; prop: string }) {
+  sortBy.value = order ? (SORT_KEYS[prop] ?? '') : '';
+  sortDir.value = order
+    ? (order === 'descending'
+      ? 'desc'
+      : 'asc')
+    : '';
+  pageNum.value = 1;
+  load();
+}
+
+const advancedOpen = ref(false);
+const accessKeyId = ref('');
+const apiGroup = ref('');
+const clientKind = ref('');
+const clientName = ref('');
+const name = ref('');
+const planId = ref('');
+const resource = ref('');
+const scopeCluster = ref('');
+const scopeNamespace = ref('');
+const scopeType = ref('');
+const status = ref('');
+const verb = ref('');
+
 const eventRows = ref<AuditEvent[]>([]);
 const sessionRows = ref<AuditSessionSummary[]>([]);
 const total = ref(0);
@@ -156,11 +207,27 @@ function checkCrossMonth() {
 /** 事件视图与会话视图共用的筛选条件（会话视图再固定 clientKind=mcp）。 */
 function baseParams() {
   const [start, end] = bounds();
+  const text = (v: string) => v.trim() || undefined;
   return {
+    accessKeyId: text(accessKeyId.value),
+    apiGroup: text(apiGroup.value),
+    clientKind: text(clientKind.value),
+    clientName: text(clientName.value),
     endTime: end.toISOString(),
-    sessionId: sessionId.value.trim() || undefined,
+    name: text(name.value),
+    planId: text(planId.value),
+    resource: text(resource.value),
+    scopeCluster: text(scopeCluster.value),
+    scopeNamespace: text(scopeNamespace.value),
+    scopeType: text(scopeType.value),
+    sessionId: text(sessionId.value),
+    sortBy: sortBy.value || undefined,
+    sortOrder: sortDir.value || undefined,
     startTime: start.toISOString(),
-    userId: userId.value.trim() || undefined,
+    // 状态码是数字型入参；空串不能传，否则后端按 0 过滤
+    status: status.value.trim() ? Number(status.value.trim()) : undefined,
+    userId: text(userId.value),
+    verb: text(verb.value),
   };
 }
 
@@ -237,6 +304,20 @@ function onReset() {
   keyword.value = '';
   sessionId.value = '';
   userId.value = '';
+  accessKeyId.value = '';
+  apiGroup.value = '';
+  clientKind.value = '';
+  clientName.value = '';
+  name.value = '';
+  planId.value = '';
+  resource.value = '';
+  scopeCluster.value = '';
+  scopeNamespace.value = '';
+  scopeType.value = '';
+  status.value = '';
+  verb.value = '';
+  sortBy.value = '';
+  sortDir.value = '';
   range.value = [
     dayjs().startOf('day').toDate(),
     dayjs().endOf('day').toDate(),
@@ -305,6 +386,9 @@ onMounted(load);
       />
       <el-button type="primary" @click="onSearch">查询</el-button>
       <el-button @click="onReset">重置</el-button>
+      <el-button @click="advancedOpen = !advancedOpen">
+        {{ advancedOpen ? '收起' : '展开' }}
+      </el-button>
 
       <div class="view-switch">
         <el-radio-group v-model="viewMode" size="small" @change="onViewChange">
@@ -312,6 +396,97 @@ onMounted(load);
           <el-radio-button value="session">按会话</el-radio-button>
         </el-radio-group>
       </div>
+    </div>
+
+    <!-- 高级过滤（原版 15 项过滤区，收起态只留时间/用户/会话/关键字） -->
+    <div v-show="advancedOpen" class="advanced-filters">
+      <el-select
+        v-model="scopeType"
+        class="w-48"
+        clearable
+        placeholder="作用域"
+      >
+        <el-option label="集群" value="cluster" />
+        <el-option label="KuBuddy" value="kuboard" />
+        <el-option label="名称空间" value="namespace" />
+      </el-select>
+      <el-input
+        v-model="verb"
+        class="w-48"
+        clearable
+        placeholder="操作（create/list/get…）"
+        @keyup.enter="onSearch"
+      />
+      <el-input
+        v-model="status"
+        class="w-48"
+        clearable
+        placeholder="状态码"
+        @keyup.enter="onSearch"
+      />
+      <el-input
+        v-model="clientKind"
+        class="w-48"
+        clearable
+        placeholder="客户端类型（mcp…）"
+        @keyup.enter="onSearch"
+      />
+      <el-input
+        v-model="clientName"
+        class="w-48"
+        clearable
+        placeholder="客户端"
+        @keyup.enter="onSearch"
+      />
+      <el-input
+        v-model="planId"
+        class="w-48"
+        clearable
+        placeholder="关联 Plan"
+        @keyup.enter="onSearch"
+      />
+      <el-input
+        v-model="accessKeyId"
+        class="w-48"
+        clearable
+        placeholder="访问密钥 ID"
+        @keyup.enter="onSearch"
+      />
+      <el-input
+        v-model="scopeCluster"
+        class="w-48"
+        clearable
+        placeholder="集群"
+        @keyup.enter="onSearch"
+      />
+      <el-input
+        v-model="scopeNamespace"
+        class="w-48"
+        clearable
+        placeholder="名称空间"
+        @keyup.enter="onSearch"
+      />
+      <el-input
+        v-model="apiGroup"
+        class="w-48"
+        clearable
+        placeholder="资源分组"
+        @keyup.enter="onSearch"
+      />
+      <el-input
+        v-model="resource"
+        class="w-48"
+        clearable
+        placeholder="资源类型"
+        @keyup.enter="onSearch"
+      />
+      <el-input
+        v-model="name"
+        class="w-48"
+        clearable
+        placeholder="ID / 名称"
+        @keyup.enter="onSearch"
+      />
     </div>
 
     <div v-if="viewMode === 'session'" class="view-hint">
@@ -324,7 +499,9 @@ onMounted(load);
       class="clickable"
       :data="eventView"
       empty-text="暂无审计事件"
+      :sort-orders="['ascending', 'descending', null]"
       @row-click="onEventRowClick"
+      @sort-change="onSortChange"
     >
       <!--
         表头结构逐字对齐原版（实测原版 /audit/event 的 thead 两行）：
@@ -354,7 +531,12 @@ onMounted(load);
       </el-table-column>
       <el-table-column label="操作人">
         <el-table-column label="用户 ID" prop="userId" width="100" />
-        <el-table-column label="用户名" prop="userName" min-width="110" />
+        <el-table-column
+          label="用户名"
+          prop="userName"
+          sortable="custom"
+          min-width="110"
+        />
         <el-table-column label="客户端 IP" prop="remoteIp" width="120" />
       </el-table-column>
       <el-table-column label="操作对象">
@@ -370,8 +552,13 @@ onMounted(load);
         <el-table-column label="ID/名称" prop="instance" min-width="150" />
       </el-table-column>
       <el-table-column label="操作">
-        <el-table-column label="操作" prop="verb" width="90" />
-        <el-table-column label="状态码" width="90">
+        <el-table-column
+          label="操作"
+          prop="verb"
+          sortable="custom"
+          width="90"
+        />
+        <el-table-column label="状态码" prop="status" sortable="custom" width="90">
           <template #default="{ row }">
             <el-tag
               v-if="row.status !== undefined && row.status !== null"
@@ -385,9 +572,19 @@ onMounted(load);
             <span v-else>--</span>
           </template>
         </el-table-column>
-        <el-table-column label="耗时" prop="duration" width="90" />
+        <el-table-column
+          label="耗时"
+          prop="duration"
+          sortable="custom"
+          width="90"
+        />
       </el-table-column>
-      <el-table-column label="发起时间" prop="reqTime" width="200" />
+      <el-table-column
+        label="发起时间"
+        prop="reqTime"
+        sortable="custom"
+        width="200"
+      />
     </el-table>
 
     <!-- 按会话 -->
@@ -489,6 +686,14 @@ onMounted(load);
 }
 
 .toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.advanced-filters {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
