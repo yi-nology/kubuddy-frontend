@@ -34,7 +34,14 @@ export const overridesPreferences = defineOverridesPreferences({
     icpLink: '',
   },
   logo: {
-    enable: false,
+    // 侧栏品牌块（logo + 产品名）。
+    //
+    // 上游侧栏恒定渲染 img.logo-img(=branding?.favicon) + span.logo-text(=branding?.title)
+    // （index-B2288723.js @53997/@54079）⇒ 打开它才是**更接近上游**的形态。
+    // 复刻端曾为「库里的 favicon 还是原版 Kuboard 旧标」而先关掉（ISSUE-129）；
+    // 2026-12-08 起品牌图标换成 KuBuddy 的 K 标（含 43 上的 branding.favicon），
+    // 关闭的理由消失 ⇒ 打开。空值仍回落静态 /logo.svg（store/branding.ts）。
+    enable: true,
   },
   navigation: {
     accordion: true,

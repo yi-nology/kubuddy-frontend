@@ -13,7 +13,20 @@
     />
     <!-- 由 vite 注入 VITE_APP_TITLE 变量，在 .env 文件内配置 -->
     <title>%VITE_APP_TITLE%</title>
-    <link rel="icon" href="/favicon.svg" />
+    <!--
+      品牌图标（单一母版 → tools/gen_brand_icons.py 生成）。
+      刻意**不**提供 /favicon.ico：该路径在 SPA 对拍契约的探测清单里
+      （tools/probe/probe_spa_contract.py:35），原版恒 404；加一个会变成 200，
+      门禁判差。浏览器侧 SVG + PNG 双份已覆盖全部主流内核。
+    -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <meta name="theme-color" content="#2563eb" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="KuBuddy" />
   </head>
   <body>
     <div id="app"></div>

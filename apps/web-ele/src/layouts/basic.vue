@@ -111,4 +111,37 @@ async function handleLogout() {
   height: auto;
   min-height: 0;
 }
+
+/*
+ * 侧栏品牌块：数字取活体原版 .el-aside .logo 的口径（v4.3.7.1 的
+ * index-DO-VzkJF.css 实测值）：
+ *   .logo      { height: var(--kb-layout-header-height)=56px; padding: 0 16px }
+ *   .logo-img  { width:28px; height:28px; margin-right:8px; object-fit:contain }
+ *   .logo-text { font-size:16px; font-weight:700; letter-spacing:.3px }
+ *
+ * vben 的 VbenLogo 缺省是 32px / px-3(12px) / font-semibold ⇒ 这里收敛到原版数字。
+ * 选择器锚在「aside 里带 KuBuddy 图标的链接」上，不动 @kubuddy/layouts 公共包：
+ * 打开侧栏品牌（preferences.logo.enable）后，这一块才第一次有渲染宿主。
+ */
+aside a:has(img[alt='KuBuddy']) {
+  gap: 8px;
+  padding-inline: 16px;
+}
+
+aside a:has(img[alt='KuBuddy']) > div:first-child {
+  width: 28px !important;
+  height: 28px !important;
+}
+
+aside a:has(img[alt='KuBuddy']) img {
+  width: 28px !important;
+  height: 28px !important;
+  object-fit: contain;
+}
+
+aside a:has(img[alt='KuBuddy']) > span {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
 </style>
