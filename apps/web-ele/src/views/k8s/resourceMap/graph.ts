@@ -1103,8 +1103,8 @@ export function layoutGraph(
   edges: GraphEdge[],
   options: LayoutOptions = {},
 ): GraphLayout {
-  const nodeW = options.nodeWidth ?? 190;
-  const nodeH = options.nodeHeight ?? 46;
+  const nodeW = options.nodeWidth ?? 220;
+  const nodeH = options.nodeHeight ?? 80;
   const gapX = options.gapX ?? 110;
   const gapY = options.gapY ?? 16;
   const margin = options.margin ?? 30;

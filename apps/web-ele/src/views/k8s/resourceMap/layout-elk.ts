@@ -53,9 +53,15 @@ export interface ElkLayoutResult extends GraphLayout {
 
 /** 布局参数。 */
 export interface ElkLayoutOptions {
-  /** 节点宽（默认 190）。 */
+  /**
+   * 容器宽高比（宽/高）。原版把 ResizeObserver 量到的画布宽高比喂给 elk.aspectRatio
+   * （GraphCanvas-C2k9xXte.js 的 setAsp…），宽屏时整图会排得更扁 ⇒ 同样的数据 fit
+   * 出来的百分比更高。缺省 1.5（原版默认值）。
+   */
+  aspectRatio?: number;
+  /** 节点宽（默认 220，对齐原版）。 */
   nodeWidth?: number;
-  /** 节点高（默认 46）。 */
+  /** 节点高（默认 80，对齐原版）。 */
   nodeHeight?: number;
   /**
    * 折叠的分组 id。
@@ -95,8 +101,9 @@ interface ElkGraphNode {
   layoutOptions?: Record<string, string>;
 }
 
-const NODE_W = 190;
-const NODE_H = 46;
+/** 节点尺寸：对齐原版 GraphCanvas（nodeWidth=220 / nodeHeight=80）。 */
+const NODE_W = 220;
+const NODE_H = 80;
 
 /** 分组容器内边距（顶部留给组标题）。 */
 const GROUP_PADDING = '[top=30,left=14,bottom=14,right=14]';
@@ -104,6 +111,7 @@ const GROUP_PADDING = '[top=30,left=14,bottom=14,right=14]';
 /** 上游同款布局参数。 */
 const ROOT_OPTIONS: Record<string, string> = {
   'elk.algorithm': 'layered',
+  // 注意：aspectRatio 由 buildRootOptions() 按容器宽高覆盖（原版 ResizeObserver 同款）。
   'elk.aspectRatio': '1.5',
   'elk.direction': 'RIGHT',
   'elk.edgeRouting': 'SPLINES',
@@ -169,6 +177,11 @@ function buildElkGraph(
 } {
   const nodeW = options.nodeWidth ?? NODE_W;
   const nodeH = options.nodeHeight ?? NODE_H;
+  // 容器宽高比（原版 ResizeObserver → elk.aspectRatio；缺省 1.5）。
+  const canvasAspect =
+    Number.isFinite(options.aspectRatio) && (options.aspectRatio ?? 0) > 0
+      ? (options.aspectRatio as number)
+      : 1.5;
   const alive = new Set(nodes.map((n) => n.id));
 
   const groupMeta = new Map<
@@ -197,7 +210,7 @@ function buildElkGraph(
         id: elkId,
         layoutOptions: {
           'elk.nodeSize.constraints': 'MINIMUM_SIZE',
-          'elk.nodeSize.minimum': '(240, 70)',
+          'elk.nodeSize.minimum': '(280, 96)',
           'elk.padding': GROUP_PADDING,
         },
       });
@@ -260,7 +273,10 @@ function buildElkGraph(
       children: [...containers, ...loose],
       edges: rootEdges,
       id: 'root',
-      layoutOptions: ROOT_OPTIONS,
+      layoutOptions: {
+        ...ROOT_OPTIONS,
+        'elk.aspectRatio': String(canvasAspect),
+      },
     },
     groupMeta,
   };

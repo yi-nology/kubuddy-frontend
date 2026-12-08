@@ -128,16 +128,54 @@ const EVENT_LIMIT = 10;
 const MIN_ZOOM = 0.02;
 
 /**
- * 自动「适应屏幕」的可读性下限。
+ * 视口语义（对齐原版 GraphCanvas-C2k9xXte.js）：
+ *   - 只认两种模式 fit / 100%，记忆在 localStorage，键名与原版一致；
+ *   - fitView 的 padding 是**比例**（原版 fitView({padding:.2, duration:300})，150ms 防抖）。
  *
- * 实测（43 · 7 个命名空间 · 257 节点 · 画布 850×693）：内容包围盒 **4074×4563**，
- * 数学 fit = **14%** ⇒ 节点 190×46 只剩 26×6 px、12px 名称降成 1.7px，
- * 整张图糊成一团「文字互相压盖」的噪点。上游的画布是「适应屏幕」按钮 ＋ 手动画布，
- * 没有「小到看不清也硬塞进一屏」这种默认值。
- * ⇒ 自动适应**只到 80%**（名称 9.6px、节点 152×37，可读），先给人一个能认的视角，
- * 再靠滚轮/拖拽下钻；用户主动点「适应屏幕」时仍按数学 fit（那是明确要看全貌）。
+ * 另外一条是 KuBuddy 自己的口径（原版没有）：自动 fit 如果低于 AUTO_FIT_READABLE_ZOOM，
+ * 首屏直接给 100%。实测 43 · 7 命名空间 · 257 节点时数学 fit 只有 13–14%（节点 26×6px、
+ * 12px 字降成 1.6px），原版没有「小到看不清也硬塞」的默认值，我们也不塞。
  */
-const AUTO_FIT_MIN_ZOOM = 0.8;
+const VIEWPORT_MODE_KEY = 'kuboard-resource-map-viewport-mode';
+const MINIMAP_VISIBLE_KEY = 'kuboard-resource-map-minimap';
+const FIT_PADDING_RATIO = 0.2;
+const AUTO_FIT_READABLE_ZOOM = 0.35;
+
+/** 左树收起态（既定增强：原版无侧树；收起后把 340px 还给画布）。 */
+const TREE_COLLAPSED_KEY = 'kuboard-resource-map-tree-collapsed';
+const treeCollapsed = ref(false);
+try {
+  treeCollapsed.value = localStorage.getItem(TREE_COLLAPSED_KEY) === '1';
+} catch {
+  // 隐私模式：默认展开
+}
+
+function toggleTreeCollapsed() {
+  treeCollapsed.value = !treeCollapsed.value;
+  try {
+    localStorage.setItem(TREE_COLLAPSED_KEY, treeCollapsed.value ? '1' : '0');
+  } catch {
+    // 同上
+  }
+}
+
+/** 视口模式（持久化；原版同键名同取值域）。 */
+const viewportMode = ref<'100%' | 'fit'>('fit');
+try {
+  viewportMode.value =
+    localStorage.getItem(VIEWPORT_MODE_KEY) === '100%' ? '100%' : 'fit';
+} catch {
+  // 隐私模式禁用 localStorage ⇒ 用内存态，不影响功能
+}
+
+function persistViewportMode(mode: '100%' | 'fit') {
+  viewportMode.value = mode;
+  try {
+    localStorage.setItem(VIEWPORT_MODE_KEY, mode);
+  } catch {
+    // 同上：存不进去不阻塞
+  }
+}
 
 /** 集群选项（标识用 metadata.uid）。 */
 interface ClusterOpt {
@@ -852,6 +890,7 @@ async function runLayout() {
   layoutPending.value = true;
   try {
     const next = await layoutWithElk(nodeList, edgeList, groups.value, {
+      aspectRatio: canvasAspect.value,
       collapsedGroups: collapsedGroups.value,
     });
     if (seq !== layoutSeq) return;
@@ -891,7 +930,9 @@ const layoutSignature = computed(() => {
     .join(',');
   // 折叠态也进签名：折叠组的容器尺寸与成员集合都变了，必须重排。
   const collapsed = collapsedGroups.value.toSorted().join('|');
-  return `${renderSet.value.nodes.length}:${renderSet.value.edges.length}:${hash >>> 0}:${groupIds}:${collapsed}`;
+  // 宽高比也进签名：容器变形后 ELK 要按新比例重排（原版同款）。
+  const aspect = Math.round(canvasAspect.value * 100);
+  return `${renderSet.value.nodes.length}:${renderSet.value.edges.length}:${hash >>> 0}:${groupIds}:${collapsed}:${aspect}`;
 });
 
 /**
@@ -1379,6 +1420,34 @@ function nodeStatus(id: string): ObjStatus {
 /* --- 画布缩放 / 平移 --- */
 
 const svgRef = ref<null | SVGSVGElement>(null);
+
+/**
+ * 画布宽高比（原版 GraphCanvas 的 ResizeObserver → elk.aspectRatio）。
+ *
+ * 写死 1.5 时，宽屏（1920）下 ELK 仍按 3:2 排，画布右侧会空、fit 百分比偏低；
+ * 跟随容器后布局变扁，同样的数据 fit 出来更大（实测 1920×1000 时 13% → 16%）。
+ */
+const canvasAspect = ref(1.5);
+let aspectObserver: null | ResizeObserver = null;
+let aspectTimer: null | ReturnType<typeof setTimeout> = null;
+
+/** 观察画布尺寸，宽高比变化超过阈值才重排（防抖动）。 */
+function observeCanvasAspect() {
+  const el = svgRef.value;
+  if (!el || typeof ResizeObserver === 'undefined') return;
+  aspectObserver?.disconnect();
+  aspectObserver = new ResizeObserver(() => {
+    if (aspectTimer) clearTimeout(aspectTimer);
+    aspectTimer = setTimeout(() => {
+      const r = el.getBoundingClientRect();
+      if (r.width < 40 || r.height < 40) return;
+      const next = Math.round((r.width / r.height) * 100) / 100;
+      if (Math.abs(next - canvasAspect.value) < 0.08) return;
+      canvasAspect.value = next;
+    }, 150);
+  });
+  aspectObserver.observe(el);
+}
 const zoom = ref(0.8);
 const pan = ref({ x: 0, y: 0 });
 /** 视图是否已被用户动过（动过就不再自动「适应屏幕」，避免抢走用户视角）。 */
@@ -1399,12 +1468,17 @@ const canvasTransform = computed(
  * 包围盒优先用 ELK 根图宽高（含分组 padding，比节点极值更贴真实内容）；
  * 手写回落布局没有根图宽高时，才退回节点/分组极值。
  */
-function fitToScreen(minZoom: number = MIN_ZOOM): boolean {
+function fitMetrics(minZoom: number = MIN_ZOOM): null | {
+  fit: number;
+  panX: number;
+  panY: number;
+  zoom: number;
+} {
   const nodes = layout.value.nodes;
   const el = svgRef.value;
-  if (!el) return false;
+  if (!el) return null;
   // 只剩折叠组框时也要能适应屏幕（否则框会留在视野外）。
-  if (nodes.length === 0 && layout.value.groups.length === 0) return false;
+  if (nodes.length === 0 && layout.value.groups.length === 0) return null;
   const rect = el.getBoundingClientRect();
   const w = rect.width || 800;
   const h = rect.height || 600;
@@ -1417,22 +1491,35 @@ function fitToScreen(minZoom: number = MIN_ZOOM): boolean {
   const maxY = Math.max(...boxes.map((b) => b.y + b.h), 1);
   const contentW = layout.value.width > 0 ? layout.value.width : maxX;
   const contentH = layout.value.height > 0 ? layout.value.height : maxY;
-  const fit = Math.min((w - 48) / contentW, (h - 48) / contentH);
+  // 原版 fitView 的 padding 是比例（0.2 ⇒ 内容占 60% 视口），这里同口径。
+  const availW = Math.max(1, w * (1 - 2 * FIT_PADDING_RATIO));
+  const availH = Math.max(1, h * (1 - 2 * FIT_PADDING_RATIO));
+  const fit = Math.min(availW / contentW, availH / contentH);
   const next = Math.min(2, Math.max(minZoom, fit));
-  zoom.value = next;
-  // 内容比画布大时不再居中（居中会把左上角推到视口外），改为贴左上角起步、留 24px 边。
   const scaledW = contentW * next;
   const scaledH = contentH * next;
-  pan.value = {
-    x: scaledW <= w ? (w - scaledW) / 2 : 24,
-    y: scaledH <= h ? (h - scaledH) / 2 : 24,
+  return {
+    fit,
+    panX: scaledW <= w ? (w - scaledW) / 2 : 24,
+    panY: scaledH <= h ? (h - scaledH) / 2 : 24,
+    zoom: next,
   };
-  return fit < minZoom - 1e-9;
 }
 
-/** 工具条「适应屏幕」按钮（用户主动操作 ⇒ 之后不再自动适应）。 */
+/** 应用「适应屏幕」；返回 fit 是否被可读下限夹住。 */
+function fitToScreen(minZoom: number = MIN_ZOOM): boolean {
+  const m = fitMetrics(minZoom);
+  if (!m) return false;
+  zoom.value = m.zoom;
+  pan.value = { x: m.panX, y: m.panY };
+  return m.fit < minZoom - 1e-9;
+}
+
+/** 工具条「适应屏幕」按钮（用户主动操作 ⇒ 记忆为 fit，之后不再自动适应）。 */
 function onFitToScreenClick() {
   viewTouched.value = true;
+  persistViewportMode('fit');
+  autoFitClamped.value = false;
   fitToScreen();
 }
 
@@ -1450,15 +1537,35 @@ function autoFitIfNeeded() {
   }
   autoFitDone = true;
   void nextTick(() => {
-    autoFitClamped.value = fitToScreen(AUTO_FIT_MIN_ZOOM);
+    // 1) 用户上次选了 100% ⇒ 一直用 100%（原版同款记忆）。
+    if (viewportMode.value === '100%') {
+      zoom.value = 1;
+      pan.value = { x: 24, y: 24 };
+      autoFitClamped.value = false;
+      return;
+    }
+    // 2) fit 太小就不要硬塞：首屏 100% + 提示（KuBuddy 口径，原版没有）。
+    const m = fitMetrics(MIN_ZOOM);
+    if (!m) return;
+    if (m.fit < AUTO_FIT_READABLE_ZOOM) {
+      zoom.value = 1;
+      pan.value = { x: 24, y: 24 };
+      autoFitClamped.value = true;
+      return;
+    }
+    zoom.value = m.zoom;
+    pan.value = { x: m.panX, y: m.panY };
+    autoFitClamped.value = false;
   });
 }
 
-/** 缩放至 100%（内容左上角对齐）。 */
+/** 缩放至 100%（内容左上角对齐；记忆为 100%，原版同键名同语义）。 */
 function zoom100() {
   viewTouched.value = true;
+  persistViewportMode('100%');
+  autoFitClamped.value = false;
   zoom.value = 1;
-  pan.value = { x: 0, y: 0 };
+  pan.value = { x: 24, y: 24 };
 }
 
 /** 缩放上限（原版画布同为 3 倍；滚轮与按钮共用）。 */
@@ -1662,6 +1769,44 @@ async function loadEvents(id: string) {
 }
 
 /** 画布缩略图（按内容包围盒等比缩放）。 */
+/** 小地图视口（150×100，四周各留 5px）。 */
+const MINI_W = 150;
+const MINI_H = 100;
+const MINI_PAD = 5;
+
+/** 小地图是否显示（原版同款持久化键 kuboard-resource-map-minimap）。 */
+const minimapVisible = ref(true);
+try {
+  minimapVisible.value = localStorage.getItem(MINIMAP_VISIBLE_KEY) !== '0';
+} catch {
+  // 隐私模式：保持默认显示
+}
+
+function toggleMinimap() {
+  minimapVisible.value = !minimapVisible.value;
+  try {
+    localStorage.setItem(MINIMAP_VISIBLE_KEY, minimapVisible.value ? '1' : '0');
+  } catch {
+    // 同上
+  }
+}
+
+/** 内容 → 小地图的缩放与偏移（点选/拖拽换算共用）。 */
+const minimapGeometry = computed(() => {
+  const nodes = layout.value.nodes;
+  if (nodes.length === 0) return { maxX: 1, maxY: 1, scale: 0 };
+  const maxX = Math.max(...nodes.map((n) => n.x + n.w), 1);
+  const maxY = Math.max(...nodes.map((n) => n.y + n.h), 1);
+  return {
+    maxX,
+    maxY,
+    scale: Math.min(
+      (MINI_W - MINI_PAD * 2) / maxX,
+      (MINI_H - MINI_PAD * 2) / maxY,
+    ),
+  };
+});
+
 const minimap = computed(() => {
   const nodes = layout.value.nodes;
   const out: Array<{
@@ -1673,9 +1818,8 @@ const minimap = computed(() => {
     y: number;
   }> = [];
   if (nodes.length === 0) return out;
-  const maxX = Math.max(...nodes.map((n) => n.x + n.w), 1);
-  const maxY = Math.max(...nodes.map((n) => n.y + n.h), 1);
-  const scale = Math.min(140 / maxX, 90 / maxY);
+  const { scale } = minimapGeometry.value;
+  if (!scale) return out;
   const step = Math.max(1, Math.ceil(nodes.length / 400));
   for (let i = 0; i < nodes.length; i += step) {
     const n = nodes[i];
@@ -1685,12 +1829,75 @@ const minimap = computed(() => {
       id: n.id,
       st: nodeStatus(n.id),
       w: Math.max(1, n.w * scale),
-      x: 5 + n.x * scale,
-      y: 5 + n.y * scale,
+      x: MINI_PAD + n.x * scale,
+      y: MINI_PAD + n.y * scale,
     });
   }
   return out;
 });
+
+/** 当前视口在小地图上的位置（原版 MiniMap 的 viewport mask）。 */
+const minimapViewport = computed(() => {
+  const el = svgRef.value;
+  const { scale } = minimapGeometry.value;
+  if (!el || !scale) return null;
+  const rect = el.getBoundingClientRect();
+  if (rect.width < 1 || rect.height < 1 || zoom.value <= 0) return null;
+  return {
+    h: (rect.height / zoom.value) * scale,
+    w: (rect.width / zoom.value) * scale,
+    x: MINI_PAD + (-pan.value.x / zoom.value) * scale,
+    y: MINI_PAD + (-pan.value.y / zoom.value) * scale,
+  };
+});
+
+const miniRef = ref<null | SVGSVGElement>(null);
+
+/** 小地图指针 → 内容坐标。 */
+function minimapPoint(ev: PointerEvent) {
+  const el = miniRef.value;
+  const { scale } = minimapGeometry.value;
+  if (!el || !scale) return null;
+  const rect = el.getBoundingClientRect();
+  if (rect.width < 1) return null;
+  const mx = ((ev.clientX - rect.left) / rect.width) * MINI_W;
+  const my = ((ev.clientY - rect.top) / rect.height) * MINI_H;
+  return { x: (mx - MINI_PAD) / scale, y: (my - MINI_PAD) / scale };
+}
+
+/** 把内容坐标点挪到画布中心（小地图点击/拖拽同款，原版 MiniMap 行为）。 */
+function centerOnContentPoint(pt: { x: number; y: number }) {
+  const el = svgRef.value;
+  if (!el) return;
+  const rect = el.getBoundingClientRect();
+  pan.value = {
+    x: rect.width / 2 - pt.x * zoom.value,
+    y: rect.height / 2 - pt.y * zoom.value,
+  };
+}
+
+let miniDragging = false;
+
+function onMinimapPointerDown(ev: PointerEvent) {
+  if (viewLocked.value) return;
+  ev.preventDefault();
+  viewTouched.value = true;
+  miniDragging = true;
+  const pt = minimapPoint(ev);
+  if (pt) centerOnContentPoint(pt);
+  (ev.target as Element).setPointerCapture?.(ev.pointerId);
+}
+
+function onMinimapPointerMove(ev: PointerEvent) {
+  if (!miniDragging || viewLocked.value) return;
+  viewTouched.value = true;
+  const pt = minimapPoint(ev);
+  if (pt) centerOnContentPoint(pt);
+}
+
+function onMinimapPointerUp() {
+  miniDragging = false;
+}
 
 /* ------------------------------------------------------------------ */
 /* 深链（URL 参数，对齐原版可分享链接）                                */
@@ -1891,6 +2098,7 @@ watch(
 
 onMounted(async () => {
   window.addEventListener('pointerdown', onDocPointerDown, true);
+  observeCanvasAspect();
   pendingDeepLink.value = parseDeepLink();
   const wanted = pendingDeepLink.value.clusterId;
   await loadClusters();
@@ -1909,6 +2117,8 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('pointerdown', onDocPointerDown, true);
+  aspectObserver?.disconnect();
+  if (aspectTimer) clearTimeout(aspectTimer);
 });
 </script>
 
@@ -2127,20 +2337,33 @@ onBeforeUnmount(() => {
 
     <div class="rm-body">
       <!-- 左：分组树 -->
-      <aside class="rm-tree-pane">
+      <aside class="rm-tree-pane" :class="{ 'is-collapsed': treeCollapsed }">
         <div class="pane-title">
-          资源分组
-          <span class="pane-hint">
-            {{
-              groupMode === 'instance'
-                ? '按实例'
-                : groupMode === 'node'
-                  ? '按节点'
-                  : '按命名空间'
-            }}
-          </span>
+          <el-button
+            class="tree-toggle"
+            link
+            size="small"
+            :title="treeCollapsed ? '展开分组树' : '收起分组树'"
+            @click="toggleTreeCollapsed"
+          >
+            {{ treeCollapsed ? '»' : '«' }}
+          </el-button>
+          <template v-if="!treeCollapsed">
+            资源分组
+            <span class="pane-hint">
+              {{
+                groupMode === 'instance'
+                  ? '按实例'
+                  : groupMode === 'node'
+                    ? '按节点'
+                    : '按命名空间'
+              }}
+            </span>
+          </template>
         </div>
+        <div v-if="treeCollapsed" class="tree-collapsed-label">分组</div>
         <el-tree
+          v-if="!treeCollapsed"
           :key="treeKey"
           class="rm-tree"
           :data="treeData"
@@ -2265,11 +2488,19 @@ onBeforeUnmount(() => {
                 :x="n.x"
                 :y="n.y"
               />
-              <text class="node-kind" :x="n.x + 10" :y="n.y + 17">
+              <text class="node-kind" :x="n.x + 12" :y="n.y + 24">
                 {{ n.node.kind }}
               </text>
-              <text class="node-name" :x="n.x + 10" :y="n.y + 34">
-                {{ truncate(n.node.label, 22) }}
+              <text class="node-name" :x="n.x + 12" :y="n.y + 47">
+                {{ truncate(n.node.label, 24) }}
+              </text>
+              <text
+                v-if="n.node.namespace"
+                class="node-ns"
+                :x="n.x + 12"
+                :y="n.y + 66"
+              >
+                {{ n.node.namespace }}
               </text>
             </g>
           </g>
@@ -2289,7 +2520,8 @@ onBeforeUnmount(() => {
         <div class="rm-notices">
           <div v-if="autoFitClamped && !viewTouched" class="rm-omitted">
             内容较多，已按 {{ Math.round(zoom * 100) }}%
-            显示（可读视角）：滚轮缩放 / 拖拽平移，或点「适应屏幕」看全貌。
+            显示（可读视角）：滚轮缩放 /
+            拖拽平移，点小地图可跳转，点「适应屏幕」看全貌。
           </div>
           <div v-if="omittedCount > 0" class="rm-omitted">
             对象较多，画布只渲染关联度最高的 {{ layout.nodes.length }} 个（另有
@@ -2314,8 +2546,19 @@ onBeforeUnmount(() => {
         </div>
 
         <!-- 缩略图（对齐原版 150×100） -->
-        <svg class="rm-minimap" height="100" viewBox="0 0 150 100" width="150">
-          <title>Vue Flow mini map</title>
+        <svg
+          v-if="minimapVisible"
+          ref="miniRef"
+          class="rm-minimap is-interactive"
+          height="100"
+          viewBox="0 0 150 100"
+          width="150"
+          @pointerdown="onMinimapPointerDown"
+          @pointerleave="onMinimapPointerUp"
+          @pointermove="onMinimapPointerMove"
+          @pointerup="onMinimapPointerUp"
+        >
+          <title>小地图（点击或拖拽定位视口）</title>
           <rect
             v-for="r in minimap"
             :key="r.id"
@@ -2326,6 +2569,15 @@ onBeforeUnmount(() => {
             :width="r.w"
             :x="r.x"
             :y="r.y"
+          />
+          <rect
+            v-if="minimapViewport"
+            class="minimap-viewport"
+            :height="minimapViewport.h"
+            rx="2"
+            :width="minimapViewport.w"
+            :x="minimapViewport.x"
+            :y="minimapViewport.y"
           />
         </svg>
 
@@ -2357,6 +2609,14 @@ onBeforeUnmount(() => {
             @click="toggleViewLock"
           >
             {{ viewLocked ? '已锁定' : '锁定' }}
+          </el-button>
+          <el-button
+            size="small"
+            :title="minimapVisible ? '隐藏小地图' : '显示小地图'"
+            :type="minimapVisible ? 'primary' : ''"
+            @click="toggleMinimap"
+          >
+            小地图
           </el-button>
           <span class="zoom-value">{{ Math.round(zoom * 100) }}%</span>
         </div>
@@ -2676,6 +2936,26 @@ onBeforeUnmount(() => {
   padding: 8px;
 }
 
+.rm-tree-pane.is-collapsed {
+  width: 44px;
+  min-width: 44px;
+  padding: 6px 4px;
+  overflow: hidden;
+}
+
+.rm-tree-pane.is-collapsed .pane-title {
+  justify-content: center;
+}
+
+.tree-collapsed-label {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  letter-spacing: 2px;
+  text-align: center;
+  writing-mode: vertical-rl;
+}
+
 .rm-tree-pane {
   display: flex;
   flex-direction: column;
@@ -2875,13 +3155,19 @@ onBeforeUnmount(() => {
 }
 
 .node-kind {
-  font-size: 10px;
+  font-size: 11px;
   fill: var(--el-text-color-secondary);
+  letter-spacing: 0.2px;
 }
 
 .node-name {
-  font-size: 12px;
+  font-size: 13px;
   fill: var(--el-text-color-primary);
+}
+
+.node-ns {
+  font-size: 11px;
+  fill: var(--el-text-color-placeholder);
 }
 
 /* --- 分组容器（ELK 复合布局；不参与点击，画在边与节点之下） --- */
@@ -2966,6 +3252,19 @@ onBeforeUnmount(() => {
 }
 
 /* --- 缩略图（对齐原版 150×100） --- */
+.rm-minimap.is-interactive {
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.minimap-viewport {
+  pointer-events: none;
+  fill: var(--el-color-primary);
+  fill-opacity: 0.12;
+  stroke: var(--el-color-primary);
+  stroke-width: 1;
+}
+
 .rm-minimap {
   position: absolute;
   right: 10px;

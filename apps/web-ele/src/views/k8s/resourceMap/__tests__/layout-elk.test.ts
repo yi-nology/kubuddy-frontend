@@ -84,8 +84,8 @@ function fakeLayout(graph: any) {
       child.width = Number(hit?.[1] ?? 0);
       child.height = Number(hit?.[2] ?? 0);
     } else {
-      child.width ??= 190;
-      child.height ??= 46;
+      child.width ??= 220;
+      child.height ??= 80;
     }
     child.x = cursor;
     child.y = 40;
@@ -160,7 +160,7 @@ describe('eLK 布局：分组折叠（对齐上游 collapsed）', () => {
     expect(alpha.layoutOptions?.['elk.nodeSize.constraints']).toBe(
       'MINIMUM_SIZE',
     );
-    expect(alpha.layoutOptions?.['elk.nodeSize.minimum']).toBe('(240, 70)');
+    expect(alpha.layoutOptions?.['elk.nodeSize.minimum']).toBe('(280, 96)');
     // 折叠组的成员一个都不许落成顶层散节点。
     const rootLeafIds = (graph.children ?? [])
       .filter((c: any) => !c.children)
@@ -178,9 +178,28 @@ describe('eLK 布局：分组折叠（对齐上游 collapsed）', () => {
     });
     const alpha = result.groups.find((g) => g.id === 'group:命名空间-alpha');
     const beta = result.groups.find((g) => g.id === 'group:命名空间-beta');
-    expect(alpha).toMatchObject({ collapsed: true, count: 2, h: 70, w: 240 });
+    expect(alpha).toMatchObject({ collapsed: true, count: 2, h: 96, w: 280 });
     expect(beta).toMatchObject({ collapsed: false, count: 2 });
     expect(result.nodes.map((n) => n.id).toSorted()).toEqual(['b1', 'b2']);
+  });
+
+  it('容器宽高比透传给 elk.aspectRatio（对齐原版 ResizeObserver）', async () => {
+    const { edges, nodes, tree } = fixture();
+    passed.length = 0;
+    await layoutWithElk(nodes, edges, tree, { aspectRatio: 1.9 });
+    const graph = passed[0];
+    expect(graph.layoutOptions?.['elk.aspectRatio']).toBe('1.9');
+  });
+
+  it('对象节点尺寸对齐原版 220×80', async () => {
+    const { edges, nodes, tree } = fixture();
+    passed.length = 0;
+    await layoutWithElk(nodes, edges, tree);
+    const graph = passed[0];
+    const leaf = (graph.children ?? []).flatMap(
+      (c: any) => c.children ?? [],
+    )[0];
+    expect(leaf).toMatchObject({ height: 80, width: 220 });
   });
 
   it('未折叠时两个组的成员都在，跨组边挂在根上', async () => {
