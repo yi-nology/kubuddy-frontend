@@ -179,6 +179,15 @@ describe('三个列表页的接线', () => {
     }
   });
 
+  it('共用壳带「展开列」（原版 auth 三页都有，列数 11/9/10 才对齐）', () => {
+    const listPage = src('apps/web-ele/src/components/AuthListPage.vue');
+    expect(listPage).toContain("type: 'expand'");
+    expect(listPage).toContain("slots: { content: 'expand' }");
+    const users = src('apps/web-ele/src/views/auth/users/index.vue');
+    expect(users).toContain('账号设置');
+    expect(users).toContain('登录与安全');
+  });
+
   it('共用壳不再做客户端切片', () => {
     const listPage = src('apps/web-ele/src/components/AuthListPage.vue');
     expect(listPage).not.toContain('pagedRows');

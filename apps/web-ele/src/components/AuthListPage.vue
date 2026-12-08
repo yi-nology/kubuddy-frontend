@@ -74,7 +74,12 @@ const visibleColumns = computed(() =>
 );
 
 function gridColumns() {
-  const cols: any[] = [{ type: 'checkbox', width: 48 }];
+  const cols: any[] = [
+    // 原版 auth 三页都带「展开列」（el-table type=expand，点开是详情块）；
+    // 复刻此前只有右侧详情面板 ⇒ 表头少一个空列（用户 11/组 9/角色 10 vs 10/8/9）。
+    { slots: { content: 'expand' }, title: '', type: 'expand', width: 44 },
+    { type: 'checkbox', width: 48 },
+  ];
   for (const c of visibleColumns.value) {
     cols.push({
       field: c.field,
@@ -107,6 +112,7 @@ const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
   gridOptions: {
     columns: gridColumns(),
     data: [],
+    expandConfig: { padding: true },
     height: 'auto',
     keepSource: true,
     pagerConfig: {
@@ -219,6 +225,14 @@ function onBatchDelete() {
     <div class="content">
       <div class="table-side">
         <Grid v-loading="loading">
+          <!-- 展开列内容：页面没给 #expand 时退回 #detail（两处展示同一份详情）。 -->
+          <template #expand="{ row }">
+            <slot name="expand" :row="row">
+              <div class="expand-detail">
+                <slot name="detail" :row="row"></slot>
+              </div>
+            </slot>
+          </template>
           <template #action="{ row }">
             <slot name="action" :row="row"></slot>
           </template>
@@ -295,6 +309,10 @@ function onBatchDelete() {
     font-size: 13px;
     color: var(--el-text-color-secondary);
   }
+}
+
+.expand-detail {
+  padding: 4px 12px;
 }
 
 .filter-actions {

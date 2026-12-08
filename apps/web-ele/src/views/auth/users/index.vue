@@ -437,6 +437,37 @@ onMounted(async () => {
       <span class="link danger" @click.stop="onDelete(row)">删除</span>
     </template>
 
+    <!-- 展开行：对齐原版 el-table type=expand 的三块（账号设置 / 登录与安全 / 访问状态）。 -->
+    <template #expand="{ row }">
+      <div class="expand-detail">
+        <el-descriptions :column="1" border size="small" title="账号设置">
+          <el-descriptions-item label="失效日期">
+            {{ row.expiryDate }}
+          </el-descriptions-item>
+        </el-descriptions>
+        <el-descriptions :column="1" border size="small" title="登录与安全">
+          <el-descriptions-item label="最近登录时间">
+            {{ row.lastLoginTime }}
+          </el-descriptions-item>
+          <el-descriptions-item label="密码尝试时间">
+            {{ row.passwordTryTime }}
+          </el-descriptions-item>
+          <el-descriptions-item label="尝试次数">
+            {{ row.passwordTryCount }}
+          </el-descriptions-item>
+          <el-descriptions-item label="密码失效日期">
+            {{ row.passwordExpiryDate }}
+          </el-descriptions-item>
+        </el-descriptions>
+        <div class="expand-access-state">
+          <span class="expand-access-state__label">访问状态</span>
+          <span class="expand-access-state__value">
+            {{ row.accessState === 'enabled' ? '-' : row.accessLabel }}
+          </span>
+        </div>
+      </div>
+    </template>
+
     <!-- 用户名：原版在名字后给「从未登录」的账号加 warning 标签。 -->
     <template #name="{ row }">
       <span class="user-name-cell">
@@ -537,6 +568,18 @@ onMounted(async () => {
 
 .w-300 {
   width: 300px;
+}
+
+.expand-access-state {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 0;
+  font-size: 13px;
+}
+
+.expand-access-state__label {
+  color: var(--el-text-color-secondary);
 }
 
 .user-name-cell {
