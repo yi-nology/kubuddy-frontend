@@ -210,7 +210,7 @@ const report = {
 if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify(report, null, 1));
 
 const L = [];
-L.push('# 逐页语义对拍报告（43 集群：原版 Kuboard ↔ 复刻 KuBuddy）');
+L.push('# 逐页语义对拍报告（原版 Kuboard ↔ 复刻 KuBuddy）');
 L.push('');
 L.push('| 指标 | 值 |');
 L.push('| --- | --- |');

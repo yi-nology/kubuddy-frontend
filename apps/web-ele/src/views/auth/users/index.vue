@@ -36,6 +36,7 @@ import {
   resolveAuthTotal,
 } from '../query';
 import { formatAuthTime } from '../time';
+import { accessStateMeta, accessStateOf } from '../userAccessState';
 import PrebindOidcUserDialog from './components/PrebindOidcUserDialog.vue';
 import UserFormDrawer from './components/UserFormDrawer.vue';
 import UserMfaActions from './components/UserMfaActions.vue';
@@ -98,42 +99,6 @@ function statusText(s?: string): string {
   return s ?? '--';
 }
 
-/** 账号可用性（对齐原版 status.accessState 的三态；本仓接口未返回该字段，前端按同样口径推导）。 */
-function accessStateOf(st: any, spec: any) {
-  const now = Date.now();
-  const expired = (v: any) => Boolean(v) && new Date(String(v)).getTime() < now;
-  if (st.accountLocked === true) return 'locked';
-  if (expired(spec.userExpiryDate)) return 'expired';
-  if (expired(st.passwordExpiryDate)) return 'passwordExpired';
-  return 'enabled';
-}
-
-/** 非健康态的标签与原因文案（取自原版 i18n：accessStateLocked/Expired/PasswordExpired 及 reason）。 */
-function accessStateMeta(state: string, st: any, spec: any) {
-  if (state === 'locked') {
-    return {
-      label: '已锁定',
-      reason: `密码连续错误 ${st.passwordTryCount ?? '-'}/${st.passwordTryCount ?? '-'} 次，账号锁定至 ${formatAuthTime(st.passwordTryTime)}`,
-      tag: 'danger' as const,
-    };
-  }
-  if (state === 'expired') {
-    return {
-      label: '已到期',
-      reason: `账号有效期已于 ${formatAuthTime(spec.userExpiryDate)} 到期，用户无法登录`,
-      tag: 'warning' as const,
-    };
-  }
-  if (state === 'passwordExpired') {
-    return {
-      label: '密码到期',
-      reason: `密码已于 ${formatAuthTime(st.passwordExpiryDate)} 到期，用户需重置密码后才能登录`,
-      tag: 'warning' as const,
-    };
-  }
-  return { label: '', reason: '', tag: 'info' as const };
-}
-
 function statusTagType(s: string): 'danger' | 'info' | 'success' | 'warning' {
   if (s === '已启用') return 'success';
   if (s === '已禁用') return 'info';
@@ -144,8 +109,13 @@ function toRow(u: KubuddyUser) {
   const meta = u?.metadata ?? {};
   const spec = u?.spec ?? {};
   const st = u?.status ?? {};
-  const accessState = accessStateOf(st, spec);
-  const access = accessStateMeta(accessState, st, spec);
+  const accessInput = {
+    accountLocked: st.accountLocked === true,
+    passwordExpiryDate: st.passwordExpiryDate,
+    userExpiryDate: spec.userExpiryDate,
+  };
+  const accessState = accessStateOf(accessInput);
+  const access = accessStateMeta(accessState, accessInput, formatAuthTime);
   return {
     __raw: u,
     accessLabel: access.label,
