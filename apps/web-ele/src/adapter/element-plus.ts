@@ -69,13 +69,18 @@ import { vLoading as ElLoadingDirective } from 'element-plus/es/components/loadi
 import { ElPagination } from 'element-plus/es/components/pagination/index';
 import { ElPopconfirm } from 'element-plus/es/components/popconfirm/index';
 import { ElPopover } from 'element-plus/es/components/popover/index';
+import { ElProgress } from 'element-plus/es/components/progress/index';
 import {
   ElRadio,
   ElRadioButton,
   ElRadioGroup,
 } from 'element-plus/es/components/radio/index';
 import { ElRow } from 'element-plus/es/components/row/index';
-import { ElOption, ElSelect } from 'element-plus/es/components/select/index';
+import {
+  ElOption,
+  ElOptionGroup,
+  ElSelect,
+} from 'element-plus/es/components/select/index';
 import { ElSkeleton } from 'element-plus/es/components/skeleton/index';
 import { ElStep, ElSteps } from 'element-plus/es/components/steps/index';
 import { ElSwitch } from 'element-plus/es/components/switch/index';
@@ -121,7 +126,9 @@ import 'element-plus/es/components/input-number/style/css';
 import 'element-plus/es/components/pagination/style/css';
 import 'element-plus/es/components/popconfirm/style/css';
 import 'element-plus/es/components/popover/style/css';
+import 'element-plus/es/components/progress/style/css';
 import 'element-plus/es/components/option/style/css';
+import 'element-plus/es/components/option-group/style/css';
 import 'element-plus/es/components/radio/style/css';
 import 'element-plus/es/components/radio-button/style/css';
 import 'element-plus/es/components/radio-group/style/css';
@@ -179,9 +186,11 @@ export {
   ElInputNumber,
   ElLink,
   ElOption,
+  ElOptionGroup,
   ElPagination,
   ElPopconfirm,
   ElPopover,
+  ElProgress,
   ElRadio,
   ElRadioButton,
   ElRadioGroup,
@@ -234,9 +243,11 @@ export const EP_COMPONENTS = {
   ElInputNumber,
   ElLink,
   ElOption,
+  ElOptionGroup,
   ElPagination,
   ElPopconfirm,
   ElPopover,
+  ElProgress,
   ElRadio,
   ElRadioButton,
   ElRadioGroup,

@@ -188,7 +188,7 @@ function collectPagePaths(nodes: MenuNode[], acc = new Set<string>()) {
  * KuBuddy 菜单树 → vben 路由记录（RouteRecordStringComponent）。
  *
  * vben 的 backend 权限模式期望的格式与 KuBuddy 菜单**几乎同构**
- * （path / name / component 字符串 / meta / children）⇒ 这里只做两处语义翻译：
+ * （path / name / component 字符串 / meta / children）⇒ 这里只做三处语义翻译：
  *
  * ① **同路径归并**（沿用旧前端的既定口径）：后端菜单里同一个 path 可能同时有
  *    「菜单分组」（无 component）与「页面」（有 component）两个节点
@@ -202,6 +202,9 @@ function collectPagePaths(nodes: MenuNode[], acc = new Set<string>()) {
  *    （实测 /k8s/api/nodes → /k8s/:clusterId/api/:version/nodes/:name）。
  *    后端菜单里这 59 个页面节点的 children **全部 isHide**（详情/编辑页），
  *    拍平后可见菜单结构不变 ⇒ 副作用为零。
+ *
+ * ③ **单可见子项的分组折叠**（B7，对齐原版侧栏）：只有一个可见子项的分组
+ *    用该子项替换自己（分组路由不再注册）；隐藏子项同级保留以免丢详情/编辑路由。
  */
 export function convertKubuddyMenu(
   nodes: MenuNode[] = [],
@@ -261,8 +264,19 @@ export function convertKubuddyMenu(
           continue;
         }
       } else if (node.children?.length) {
+        const children = convert(node.children);
+        const visible = children.filter((c) => c.meta?.hideInMenu !== true);
+        const only = visible[0];
+        if (visible.length === 1 && only) {
+          // ③ 单可见子项的分组 ⇒ 用该子项替换自己（原版侧栏口径，B7）：
+          //    「集群资源」(仅可见子项「集群 RBAC」) 顶层直接显示「集群 RBAC」，
+          //    「节点与运行时」⇒「节点」，「定制资源」⇒「定制资源定义」。
+          //    隐藏子项（详情/编辑路由）仍要注册，只是菜单里看不到 ⇒ 同级保留。
+          out.push(only, ...children.filter((c) => c.meta?.hideInMenu === true));
+          continue;
+        }
         // 分组节点（无 component）保留层级 ⇒ 侧边菜单的嵌套结构靠它
-        route.children = convert(node.children);
+        route.children = children;
       }
 
       out.push(route);

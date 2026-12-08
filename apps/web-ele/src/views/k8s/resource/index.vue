@@ -75,10 +75,13 @@ import CreateResourceDialog from './components/CreateResourceDialog.vue';
 import ExportCsvDialog from './components/ExportCsvDialog.vue';
 import KbEmptyState from './components/KbEmptyState.vue';
 import KbScopeBar from './components/KbScopeBar.vue';
+import KbTimeZonePicker from './components/KbTimeZonePicker.vue';
 import LabelKeyFilter from './components/LabelKeyFilter.vue';
 import NodeSummaryBar from './components/NodeSummaryBar.vue';
+import ResourceExpandedRow from './expand/index.vue';
 import ScopeTree from './components/ScopeTree.vue';
 import ServiceProxyDialog from './components/ServiceProxyDialog.vue';
+import { kindToResource } from './detailHelpers';
 import {
   fullApiVersion,
   objectDetailPath,
@@ -89,7 +92,7 @@ import {
   versionOnly,
 } from './helpers';
 import { createInflightGate } from './inflight';
-import { isDirectListPage } from './listFamily';
+import { isDirectListPage, listPageKey } from './listFamily';
 import { LIST_PAGE_SIZE, LIST_PAGE_SIZES } from './listPageSize';
 import { resolvePageCluster } from './pageCluster';
 import {
@@ -112,6 +115,8 @@ import {
   scopeLabelOf,
 } from './scope';
 
+import { guessTimeZone, toRfc3339InZone } from './timeRange';
+
 import './styles/list.css';
 
 defineOptions({ name: 'K8sResourceList' });
@@ -122,6 +127,35 @@ const clusterStore = useClusterStore();
 const menuStore = useMenuStore();
 
 const keyword = ref('');
+/** 「创建时间」范围（缓存族筛选项；value-format = YYYY-MM-DD HH:mm:ss）。 */
+const createTime = ref<[string, string] | null>(null);
+/** 「时区」：把创建时间范围换算成后端要的 RFC3339（原版默认浏览器时区）。 */
+const timeZone = ref(guessTimeZone());
+/** 「异常负载优先显示」开关（原版默认「是」）。 */
+const abnormalFirst = ref(true);
+/** 高级筛选区：原版「展开 / 合并」按钮控制，展开后多出 时区 + 异常负载优先显示。 */
+const advancedOpen = ref(false);
+/** 原版 datetimerange 的 defaultTime（选日期时补的时分秒）。 */
+const CREATE_TIME_DEFAULT = [
+  new Date(2000, 1, 1, 0, 0, 0),
+  new Date(2000, 2, 1, 23, 59, 59),
+];
+
+/** 「异常负载优先显示」的请求参数（原版 W()：用户点了排序就强制 false）。 */
+function abnormalFirstParam(): string {
+  if (sortBy.value && sortDir.value) return 'false';
+  return abnormalFirst.value ? 'true' : 'false';
+}
+
+/** 「创建时间」范围 ⇒ createTimeStart / createTimeEnd（结束补 999 毫秒）。 */
+function createTimeParams(): Record<string, string> {
+  const range = createTime.value;
+  if (!range || range.length !== 2) return {};
+  const start = toRfc3339InZone(range[0], timeZone.value, 0);
+  const end = toRfc3339InZone(range[1], timeZone.value, 999);
+  return start && end ? { createTimeStart: start, createTimeEnd: end } : {};
+}
+
 const allRows = ref<Record<string, any>[]>([]);
 const loading = ref(false);
 
@@ -449,7 +483,59 @@ const apiRefLink = computed(() =>
   apiRefUrl(effectiveApiVersion.value, ctx.value.resource),
 );
 
+/*
+ * ⚠️ 展开列相关的两个常量必须声明在 buildColumns / gridOptions **之前**：
+ *    gridOptions 初始化时就会调用 buildColumns()，而它读 expandable
+ *    ⇒ 若这两个声明在后面，生产构建下会抛
+ *    「Cannot access '<minified>' before initialization」（TDZ，实测 HPA 页整页报错）。
+ */
 /**
+ * 原版带「展开当前行」列的资源页（25 类）。
+ *
+ * · 19 类在 20 环境有数据行、探针采到了展开按钮（2026-12-09 对拍：行内展开 19/57）；
+ * · 另 6 类在原版 dist 里同样声明了 `{type:"expand",width:48,fixed:"left"}`
+ *   （persistentvolumes / namespaces / storageclasses / ingressclasses /
+ *   clusterroles / clusterrolebindings），只是 20 环境里没有数据行、探针采不到
+ *   展开按钮 —— 一并纳入，避免下一轮对拍再冒出 6 页差异。
+ *
+ * ⚠️ 用资源名而不是 `apiGroup/resource`：这 25 个名字在 K8s 内置资源里不重名；
+ *   CR 路由（/k8s/cr/...）一律不给展开列 —— 原版的展开列是按内置页面 chunk 声明的。
+ */
+const EXPANDABLE_RESOURCES = new Set([
+  'pods',
+  'configmaps',
+  'events',
+  'nodes',
+  'persistentvolumeclaims',
+  'secrets',
+  'serviceaccounts',
+  'services',
+  'customresourcedefinitions',
+  'daemonsets',
+  'deployments',
+  'statefulsets',
+  'horizontalpodautoscalers',
+  'cronjobs',
+  'jobs',
+  'ingresses',
+  'networkpolicies',
+  'roles',
+  'rolebindings',
+  // 以下 6 类原版同样有展开列（20 环境无数据行）
+  'persistentvolumes',
+  'namespaces',
+  'storageclasses',
+  'ingressclasses',
+  'clusterroles',
+  'clusterrolebindings',
+]);
+
+/** 该页是否有「展开当前行」列。 */
+const expandable = computed(
+  () => !isCrRoute.value && EXPANDABLE_RESOURCES.has(ctx.value.resource),
+);
+
+/** 
  * 列定义 = 逐资源列 +（已删除态）删除时间 + CRD 打印列 + 操作列。
  *
  * CRD 打印列只在「未登记资源」上出现（见 isCustomResource + loadPrinterColumns）。
@@ -477,6 +563,17 @@ function buildColumns() {
   const cols: Record<string, any>[] = [
     { field: '__check', title: '', type: 'checkbox', width: 44 },
   ];
+  // 原版列序：勾选 → 展开 → 名称 …（index-BQlyqNJs.js：`[{type:"selection"},...expand]`，
+  // 展开列恒为 {type:"expand",width:48,fixed:"left"}）。
+  if (expandable.value) {
+    cols.push({
+      slots: { content: 'expand' },
+      title: '',
+      type: 'expand',
+      width: 48,
+      fixed: 'left',
+    });
+  }
   // CR 路由：列集用默认（名称/名称空间/创建时间），其余列来自 CRD 打印列
   const sourceColumns = isCrRoute.value
     ? DEFAULT_COLUMNS
@@ -488,6 +585,8 @@ function buildColumns() {
       ...c,
       // 名称可点：原版没有「查看」列，详情靠点名称进入。
       ...(c.field === 'name' ? { slots: { default: 'nameLink' } } : {}),
+      // HPA「Reference」可点：原版是 is-link 按钮，点后进被伸缩对象详情。
+      ...(c.field === 'reference' ? { slots: { default: 'referenceLink' } } : {}),
       // 原版只有「创建时间」列可排（其余列无排序按钮），走服务端排序。
       ...(c.field === 'createdAt' ? { sortable: true } : {}),
     }));
@@ -569,6 +668,8 @@ const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
   gridOptions: {
     checkboxConfig: { reserve: true },
     columns: buildColumns(),
+    // 行展开（B1）：与 auth 三页 / 集群页同一套 vxe 展开列口径。
+    expandConfig: { padding: true },
     data: [],
     // 原版实测密度（prod-home 探针）：表头 36px / 数据行 32px / 12px
     // （表头高度没有类型化选项，交给 list.css 的 .vxe-header--column 规则）
@@ -643,6 +744,30 @@ const directList = computed(() =>
   isDirectListPage(ctx.value.apiGroup, ctx.value.resource),
 );
 
+/**
+ * 原版只有这 7 页给「异常负载优先显示」开关
+ * （dist 里逐页传 show-abnormal-workload-first：pods / deployments / statefulsets /
+ * daemonsets / cronjobs / jobs / persistentvolumeclaims）。
+ */
+const ABNORMAL_FIRST_PAGES = new Set([
+  '/pods',
+  '/persistentvolumeclaims',
+  'apps/daemonsets',
+  'apps/deployments',
+  'apps/statefulsets',
+  'batch/cronjobs',
+  'batch/jobs',
+]);
+
+/** 该页是否显示「异常负载优先显示」开关（缓存族 + 上面 7 页）。 */
+const showAbnormalFirst = computed(
+  () =>
+    !directList.value &&
+    ABNORMAL_FIRST_PAGES.has(
+      listPageKey(ctx.value.apiGroup, ctx.value.resource),
+    ),
+);
+
 /** 表格空态（上游 #empty 插槽的两行文案，逐字）。 */
 const tableEmptyTitle = computed(() => `当前范围内没有 ${ctx.value.resource}`);
 const TABLE_EMPTY_DESC =
@@ -665,6 +790,9 @@ const queryKey = computed(() =>
     ctx.value.resource,
     keyword.value.trim(),
     aliveType.value,
+    createTime.value,
+    timeZone.value,
+    abnormalFirst.value,
     scopeReady.value,
     activeScopeQuery.value,
   ]),
@@ -727,6 +855,7 @@ function applyFilter() {
         total: groupedRows.length,
       },
     });
+    void nextTick(patchExpandAriaLabel);
     return;
   }
   // CRD 打印列的取值按 JSONPath 现算（行对象里的原对象在 __raw）
@@ -745,6 +874,7 @@ function applyFilter() {
       total: totalRows.value,
     },
   });
+  void nextTick(patchExpandAriaLabel);
 }
 
 /** 标签筛选变化 ⇒ 重刷表格。 */
@@ -858,7 +988,9 @@ async function fetchList(id: string, seq: number) {
           // 「已删除」筛选时才传 aliveType=dead（原版同）。
           ...(aliveType.value === 'dead'
             ? { aliveType: 'dead' as const }
-            : { abnormalWorkloadFirst: 'true' }),
+            : { abnormalWorkloadFirst: abnormalFirstParam() }),
+          // 「创建时间」范围：按「时区」把墙上时间换算成 RFC3339（结束补 999 毫秒）。
+          ...createTimeParams(),
           apiGroup: ctx.value.apiGroup,
           namespaced: namespaced.value ? 'true' : 'false',
           pageNum: pageNum.value,
@@ -1144,6 +1276,71 @@ function goDetail(row: any) {
   if (path) {
     router.push(path).catch(() => undefined);
   }
+}
+
+/** HPA「Reference」列的跳转目标（spec.scaleTargetRef）。 */
+function referenceTarget(row: any): any {
+  const ref = (row?.__raw ?? row)?.spec?.scaleTargetRef;
+  return ref?.kind && ref?.name ? ref : null;
+}
+
+/** 「Reference」可点 ⇒ 跳被伸缩对象的详情页（原版点后 title 变「部署详情」）。 */
+function goReference(row: any) {
+  const ref = referenceTarget(row);
+  if (!ref) return;
+  const path = objectDetailPath({
+    apiVersion: ref.apiVersion,
+    clusterId:
+      row?.__clusterId || ctx.value.clusterId || clusterStore.currentId,
+    name: ref.name,
+    namespace: row?.namespace || ctx.value.namespace,
+    resource: kindToResource(ref.kind),
+  });
+  if (path) {
+    router.push(path).catch(() => undefined);
+  }
+}
+
+/** 行展开面板要用的集群 id（优先行上的，兼容多集群缓存行）。 */
+function expandClusterId(row: any): string {
+  return String(
+    row?.__clusterId ?? ctx.value.clusterId ?? clusterStore.currentId ?? '',
+  );
+}
+
+/** 行展开面板要用的集群 K8s 版本（serviceaccounts 的 1.24 判定要用）。 */
+function expandClusterVersion(row: any): string {
+  const id = expandClusterId(row);
+  const c: any = (clusters.value ?? []).find(
+    (x: any) => String(x?.metadata?.uid ?? x?.uid ?? '') === id,
+  );
+  const v = c?.status?.k8sVersion;
+  if (!v) return '';
+  return typeof v === 'string' ? v : String(v?.gitVersion ?? '');
+}
+
+/** 展开面板里 Service「访问」按钮 ⇒ 复用列表页的服务代理弹窗。 */
+function onExpandProxy(payload: { port?: number; row?: any }) {
+  const row = payload?.row;
+  const port = Number(payload?.port);
+  if (!row || !Number.isFinite(port) || port <= 0) return;
+  openServiceProxy(row, port);
+}
+
+/**
+ * 原版展开按钮带 aria-label="展开当前行"（差异 C1）；vxe 不暴露该属性 ⇒ 渲染后补一次。
+ * 页面每页 ≤100 行、不触发 vxe 虚拟滚动，所以「写完数据补一次」就够。
+ */
+function patchExpandAriaLabel() {
+  const root = document.querySelector('.kb-list');
+  if (!root) return;
+  root
+    .querySelectorAll('.vxe-table--expand-btn, .vxe-cell--expand-btn')
+    .forEach((el) => {
+      if (!el.getAttribute('aria-label')) {
+        el.setAttribute('aria-label', '展开当前行');
+      }
+    });
 }
 
 /** 「日志/终端」：容器组直接进日志页；工作负载先进详情页（由详情页列 Pod）。 */
@@ -1997,6 +2194,10 @@ async function copyOne(row: any) {
 
 function onReset() {
   keyword.value = '';
+  // 原版「重置」只清筛选表单：范围不动（见下方注释），筛选值回到默认。
+  createTime.value = null;
+  abnormalFirst.value = true;
+  timeZone.value = guessTimeZone();
   // 重置只清关键字与名称空间限定，**不清范围**：范围是用户在左边树上选的，
   // 被「重置」一起清掉会让人以为选好的范围丢了（上游同样只重置筛选表单）。
   scopeStore.setSingleNode(singleCluster.value, '*');
@@ -2225,24 +2426,86 @@ onMounted(async () => {
       <section class="resource-pane table-box">
         <!-- 筛选卡：原版**默认展开**（实测 display:block），由工具条圆角图标按钮收起/展开 -->
         <div v-show="filterOpen" class="card table-search kb-list__search">
-          <el-form label-width="80px" @submit.prevent>
+          <el-form class="kb-search-form" label-width="80px" @submit.prevent>
             <el-form-item label="名称">
               <el-input
                 v-model="keyword"
+                class="kb-search-name"
                 clearable
-                placeholder="名称（模糊匹配）"
+                :placeholder="directList ? '名称（精确匹配）' : '名称（模糊匹配）'"
                 @keyup.enter="reload"
               />
             </el-form-item>
+            <!-- 「创建时间」：原版按 isCached 门控（缓存族才有）。
+                 直连族接口（/cluster-cache/direct）不带 createTimeStart/End，
+                 原版直连页上的这个筛选是后端忽略的空壳 ⇒ 复刻只在缓存族给。 -->
+            <el-form-item v-if="!directList" label="创建时间">
+              <el-date-picker
+                v-model="createTime"
+                class="kb-search-time"
+                type="datetimerange"
+                value-format="YYYY-MM-DD HH:mm:ss"
+                range-separator="至"
+                start-placeholder="开始时间"
+                end-placeholder="结束时间"
+                :default-time="CREATE_TIME_DEFAULT"
+              />
+            </el-form-item>
             <el-form-item label="存活对象">
-              <el-select v-model="aliveType" @change="onAliveChange">
+              <el-select
+                v-model="aliveType"
+                class="kb-search-alive"
+                @change="onAliveChange"
+              >
                 <el-option label="存活对象" value="alive" />
                 <el-option label="已删除对象" value="dead" />
               </el-select>
             </el-form-item>
+            <!-- 高级筛选区：原版点「展开」才出现（orig-expand2.json：formLabels 2 → 4） -->
+            <el-form-item v-if="advancedOpen && !directList" label="时区">
+              <div class="kb-search-zone">
+                <KbTimeZonePicker v-model="timeZone" />
+              </div>
+            </el-form-item>
+            <el-form-item
+              v-if="advancedOpen && showAbnormalFirst"
+              label="异常负载优先显示"
+              label-width="140px"
+            >
+              <el-switch
+                v-model="abnormalFirst"
+                active-text="是"
+                inactive-text="否"
+              />
+            </el-form-item>
             <div class="operation">
               <el-button type="primary" @click="reload">查询</el-button>
               <el-button @click="onReset">重置</el-button>
+              <!-- 原版：el-button--primary is-link（class search-isOpen），
+                   文案 展开 ↔ 合并；只有在有被折叠的筛选项时才出现。 -->
+              <el-button
+                v-if="!directList"
+                class="search-isOpen"
+                link
+                type="primary"
+                @click="advancedOpen = !advancedOpen"
+              >
+                {{ advancedOpen ? '合并' : '展开' }}
+                <svg
+                  class="kb-search-arrow"
+                  viewBox="0 0 16 16"
+                  width="12"
+                  height="12"
+                  aria-hidden="true"
+                >
+                  <path
+                    :d="advancedOpen ? 'M4 10l4-4 4 4' : 'M4 6l4 4 4-4'"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.6"
+                  />
+                </svg>
+              </el-button>
             </div>
           </el-form>
         </div>
@@ -2440,6 +2703,35 @@ onMounted(async () => {
               <a class="row-name-link" @click.stop="goDetail(row)">{{
                 row.name
               }}</a>
+            </template>
+            <!-- HPA「Reference」：原版单元格可点 ⇒ 跳被伸缩对象详情（B8）。 -->
+            <template #referenceLink="{ row }">
+              <!--
+                原版该单元格是 button.el-button--primary.is-link（实测
+                orig-dom-hpa / pages-orig：text「Deployment / release-public」），
+                不是 <a> ⇒ 这里用 link 型 el-button 对齐。
+              -->
+              <el-button
+                v-if="referenceTarget(row)"
+                class="reference-link text-mono"
+                link
+                type="primary"
+                @click.stop="goReference(row)"
+              >
+                {{ row.reference }}
+              </el-button>
+              <span v-else>{{ row.reference }}</span>
+            </template>
+            <!-- 行展开（B1）：原版每行「展开当前行」，内容按资源类型分面板渲染。 -->
+            <template #expand="{ row }">
+              <ResourceExpandedRow
+                :api-group="ctx.apiGroup"
+                :cluster-id="expandClusterId(row)"
+                :cluster-version="expandClusterVersion(row)"
+                :resource="ctx.resource"
+                :row="row"
+                @proxy="onExpandProxy"
+              />
             </template>
             <template #cluster="{ row }">
               {{ row.clusterName }}
@@ -2710,6 +3002,13 @@ onMounted(async () => {
   padding: 24px 0;
   color: var(--el-text-color-secondary);
   text-align: center;
+}
+
+/* HPA「Reference」可点单元格（B8）：原版是 button.el-button--primary.is-link + text-mono。 */
+.reference-link {
+  height: auto;
+  padding: 0;
+  font-family: var(--el-font-family-mono, monospace);
 }
 
 /* 单范围「请先选择一个集群」：替掉整张表，垂直居中在表格区域里 */

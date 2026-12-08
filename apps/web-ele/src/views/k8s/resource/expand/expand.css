@@ -1,0 +1,264 @@
+/* ------------------------------------------------------------------ */
+/* 行展开面板（B1）—— 骨架逐条对齐原版 kuboard v4.3.7.1                  */
+/*                                                                      */
+/* 抽取方式：按各面板 chunk 的 scope id 从原版 dist CSS 取规则           */
+/*   （/tmp/kb20/skeleton19.py + skeleton_inline.py），逐条落到这里。     */
+/*                                                                      */
+/* 骨架（25 类面板的 scope 规则完全同款，只有「列数 / min-width」按面板不同）： */
+/*   div.<res>-expand-panel   flex wrap / gap 12px / padding 8px 16px    */
+/*                            margin -8px 0 / 灰底 --el-fill-color       */
+/*   el-card.expand-card      min-width 280|300px / 浅底 / 圆角           */
+/*     div.expand-card-header  padding 10px 16px + 下边框                */
+/*     div.expand-card-body    grid 4 列（--2col 2 列），gap 10px 24px    */
+/*       div.expand-field      上下堆叠（label 在上、value 在下）         */
+/* ------------------------------------------------------------------ */
+
+.kb-expand-panel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 8px 16px;
+  margin: -8px 0;
+  background-color: var(--el-fill-color);
+}
+
+/* 原版 nodes / ingresses 面板是 display:flex（不换行） */
+.kb-expand-panel.node-expand-panel,
+.kb-expand-panel.ing-expand-panel {
+  flex-wrap: nowrap;
+}
+
+/* ------------------------------ 卡片 ------------------------------ */
+
+/* 原版在 el-card 上内联 style="flex:1"，这里等价落到 CSS */
+.kb-expand-panel .expand-card {
+  flex: 1 1 0;
+  min-width: 280px;
+  background-color: var(--el-fill-color-light);
+  border-radius: var(--kb-radius-md, 8px);
+}
+
+.kb-expand-panel .expand-card .el-card__header {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--el-border-color-light);
+}
+
+.kb-expand-panel .expand-card .el-card__body {
+  padding: 12px 16px;
+}
+
+/* 原版没有 .expand-card--narrow 规则（events 概览带这个类但无样式） */
+.kb-expand-panel .expand-card--wide {
+  flex-basis: 60%;
+  min-width: 420px;
+}
+
+.kb-expand-panel .expand-card--table {
+  min-width: min(660px, 100%);
+}
+
+/* 卡片 min-width 按面板（原版逐面板定义） */
+.kb-expand-panel.event-expand-panel .expand-card,
+.kb-expand-panel.ic-expand-panel .expand-card,
+.kb-expand-panel.ns-expand-panel .expand-card {
+  min-width: 300px;
+}
+
+.kb-expand-panel.pod-expand-panel .expand-card {
+  min-width: min(280px, 100%);
+}
+
+.kb-expand-panel.deployment-expand-panel .expand-card,
+.kb-expand-panel.ing-expand-panel .expand-card,
+.kb-expand-panel.node-expand-panel .expand-card,
+.kb-expand-panel.svc-expand-panel .expand-card {
+  min-width: 0;
+}
+
+.kb-expand-panel.hpa-expand-panel .expand-card {
+  flex: 1 1 380px;
+  min-width: 0;
+}
+
+.kb-expand-panel.pod-expand-panel .expand-card--wide {
+  min-width: min(660px, 100%);
+}
+
+.kb-expand-panel.svc-expand-panel .expand-card--table {
+  min-width: min(620px, 100%);
+}
+
+/* ------------------------------ 卡片头 ------------------------------ */
+
+.kb-expand-panel .expand-card-header {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: var(--kb-font-size-base, 14px);
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+/* ------------------------------ 卡片体 ------------------------------ */
+
+.kb-expand-panel .expand-card-body {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px 24px;
+}
+
+/* 列数按面板（原版逐面板定义） */
+.kb-expand-panel.pod-expand-panel .expand-card-body {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.kb-expand-panel.node-expand-panel .expand-card-body,
+.kb-expand-panel.svc-expand-panel .expand-card-body {
+  grid-template-columns: 1fr 1fr;
+}
+
+.kb-expand-panel.ing-expand-panel .expand-card-body {
+  grid-template-columns: 1fr;
+}
+
+/* --2col 放最后：同特异性下靠顺序压过上面的按面板基线 */
+.kb-expand-panel .expand-card-body.expand-card-body--2col {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* ------------------------------ 字段行 ------------------------------ */
+
+.kb-expand-panel .expand-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.kb-expand-panel .expand-field--full {
+  grid-column: 1 / -1;
+}
+
+.kb-expand-panel .expand-field-label {
+  font-size: var(--kb-font-size-xs, 12px);
+  line-height: 1.4;
+  color: var(--el-text-color-secondary);
+}
+
+.kb-expand-panel .expand-field-value {
+  font-size: var(--kb-font-size-sm, 13px);
+  line-height: 1.5;
+  color: var(--el-text-color-primary);
+}
+
+.kb-expand-panel .expand-field-hint {
+  margin-top: var(--kb-space-1, 4px);
+  font-size: var(--kb-font-size-2xs, 11px);
+  line-height: 1.4;
+  color: var(--el-text-color-secondary);
+}
+
+/* 原版带 align-items:flex-start 的面板（值不拉伸） */
+.kb-expand-panel.cr-expand-panel .expand-field,
+.kb-expand-panel.crb-expand-panel .expand-field,
+.kb-expand-panel.crd-expand-panel .expand-field,
+.kb-expand-panel.event-expand-panel .expand-field,
+.kb-expand-panel.ic-expand-panel .expand-field,
+.kb-expand-panel.ns-expand-panel .expand-field,
+.kb-expand-panel.rb-expand-panel .expand-field,
+.kb-expand-panel.role-expand-panel .expand-field,
+.kb-expand-panel.sa-expand-panel .expand-field {
+  align-items: flex-start;
+}
+
+/* ------------------------------ 通用小类 ------------------------------ */
+
+.kb-expand-panel .expand-strategy-tag {
+  width: fit-content;
+}
+
+.kb-expand-panel .text-mono {
+  font-family: var(--el-font-family-monospace, monospace);
+}
+
+.kb-expand-panel .text-color-secondary {
+  color: var(--el-text-color-secondary);
+}
+
+.kb-expand-panel .expand-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.kb-expand-panel .expand-muted {
+  color: var(--el-text-color-secondary);
+}
+
+/* ------------------ ConfigMap 数据预览（原版 cm-*） ------------------ */
+
+.kb-expand-panel .cm-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.kb-expand-panel .cm-row {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  padding: 6px 10px;
+  font-size: var(--kb-font-size-sm, 13px);
+  background-color: var(--el-fill-color);
+  border-radius: var(--kb-radius-sm, 4px);
+}
+
+.kb-expand-panel .cm-key {
+  flex: 0 0 auto;
+  width: 180px;
+  font-weight: 600;
+  color: var(--kb-color-primary-text, var(--el-color-primary));
+}
+
+.kb-expand-panel .cm-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--el-text-color-regular);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ------------------ Secret 数据预览（原版 secret-*） ------------------ */
+
+.kb-expand-panel .secret-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.kb-expand-panel .secret-row {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  padding: 6px 10px;
+  font-size: var(--kb-font-size-sm, 13px);
+  background-color: var(--el-fill-color);
+  border-radius: var(--kb-radius-sm, 4px);
+}
+
+.kb-expand-panel .secret-key {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  color: var(--kb-color-primary-text, var(--el-color-primary));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kb-expand-panel .secret-length {
+  flex: 0 0 auto;
+  font-size: var(--kb-font-size-xs, 12px);
+  color: var(--el-text-color-secondary);
+}

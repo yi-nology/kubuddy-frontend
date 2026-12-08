@@ -994,3 +994,53 @@
   font-size: 13px;
   color: var(--el-text-color-secondary);
 }
+
+/* ------------------------------------------------------------------ */
+/* B2：筛选卡横向排布 + 高级筛选区（原版 ProTable Grid 口径）           */
+/*   原版：名称 / 创建时间 同一行，操作按钮（查询/重置/展开）右对齐；   */
+/*   点「展开」后 时区 / 异常负载优先显示 落到下一行。                  */
+/*   复刻此前是纵向堆叠（el-form 默认块级），与原版不符。              */
+/* ------------------------------------------------------------------ */
+.kb-list .table-box .table-search .kb-search-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  align-items: center;
+  width: 100%;
+}
+
+.kb-list .table-box .table-search .kb-search-form .el-form-item {
+  flex: 0 0 auto;
+  margin-bottom: 0 !important;
+}
+
+/* 覆盖本文件上方「内容区子元素 width:100%」：横向排布时按控件自身宽度 */
+.kb-list .table-box .table-search .kb-search-form .el-form-item__content > * {
+  width: auto !important;
+}
+
+.kb-list .table-box .table-search .kb-search-form .kb-search-name {
+  width: 240px !important;
+}
+
+.kb-list .table-box .table-search .kb-search-form .kb-search-alive {
+  width: 140px !important;
+}
+
+.kb-list .table-box .table-search .kb-search-form .kb-search-time {
+  width: 380px !important;
+}
+
+.kb-list .table-box .table-search .kb-search-form .kb-search-zone {
+  width: 240px !important;
+}
+
+.kb-list .table-box .table-search .kb-search-form .operation {
+  margin-bottom: 0;
+  margin-left: auto;
+}
+
+.kb-list .table-box .table-search .kb-search-arrow {
+  margin-left: 4px;
+  vertical-align: middle;
+}

@@ -42,6 +42,7 @@ import {
   editorPalette,
   tokenizeYaml,
 } from '#/utils/yaml-highlight';
+import { copyText } from '#/utils/clipboard';
 
 defineOptions({ name: 'HelmReleaseUpgrade' });
 
@@ -201,13 +202,10 @@ async function onFilePicked(file: UploadFile) {
   }
 }
 
-async function copyValues() {
-  try {
-    await navigator.clipboard.writeText(valuesText.value);
-    ElMessage.success('已复制');
-  } catch {
-    ElMessage.error('复制失败，请手动选中复制');
-  }
+function copyValues() {
+  // 原版同款：安全上下文用 clipboard，内网 http 回落 execCommand；
+  // 成功「复制成功」、失败只 console.error（copyText 内已按此实现）。
+  return copyText(valuesText.value);
 }
 
 function onScroll(event: Event) {

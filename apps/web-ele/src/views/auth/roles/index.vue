@@ -60,7 +60,8 @@ const pageNum = ref(1);
 const pageSize = ref(AUTH_PAGE_SIZE_DEFAULT);
 
 const columns: AuthColumn[] = [
-  { field: 'uid', title: '编号', width: 150 },
+  // 编号列走 slot 渲染成 el-link（对齐原版 renderMetadataUid）。
+  { field: 'uid', slot: 'uid', title: '编号', width: 150 },
   { field: 'name', title: '名称', width: 180 },
   { field: 'description', title: '描述', width: 260 },
   { field: 'scopeType', title: '作用域类型', width: 120 },
@@ -287,6 +288,20 @@ onMounted(load);
       </el-form-item>
     </template>
 
+    <!--
+      编号列：对齐原版 renderMetadataUid —— el-link（primary + text-mono），
+      点编号跳详情页 /auth/roles/:uid。
+    -->
+    <template #uid="{ row }">
+      <el-link
+        class="text-mono"
+        type="primary"
+        @click.stop="router.push(`/auth/roles/${row.uid}`)"
+      >
+        {{ row.uid }}
+      </el-link>
+    </template>
+
     <template #action="{ row }">
       <span class="link" @click.stop="router.push(`/auth/roles/${row.uid}`)"
         >编辑</span
@@ -403,5 +418,18 @@ onMounted(load);
   &.danger {
     color: var(--el-color-danger);
   }
+}
+
+/*
+ * 编号列（el-link）的等宽字体。
+ *
+ * 原版 .text-mono 是**全局**规则（--kb-font-family-mono），复刻这边没有全局
+ * .text-mono ⇒ 只给编号链接补上（计算栈与 clusters 页 .cluster-info__value--mono 同口径；
+ * EP 未定义 --el-font-family-monospace）。
+ */
+.el-link.text-mono {
+  font-family:
+    ui-monospace, sfmono-regular, 'SF Mono', 'JetBrains Mono', menlo, consolas,
+    'Liberation Mono', monospace;
 }
 </style>

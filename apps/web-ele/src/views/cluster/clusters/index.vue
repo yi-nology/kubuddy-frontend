@@ -47,7 +47,13 @@ const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
         type: 'expand',
         width: 44,
       },
-      { field: 'uid', title: '编号', width: 160 },
+      // 编号列走 slot 渲染成 el-link（对齐原版 renderMetadataUid）。
+      {
+        field: 'uid',
+        slots: { default: 'uid' },
+        title: '编号',
+        width: 160,
+      },
       { field: 'name', sortable: true, title: '集群名称', width: 160 },
       {
         field: 'description',
@@ -249,6 +255,16 @@ onMounted(load);
       </el-button>
     </div>
     <Grid>
+      <!--
+        编号列：对齐原版 renderMetadataUid —— el-link（primary + text-mono），
+        点编号跳集群详情页 /cluster/clusters/:uid（原版是 push(location.pathname + '/' + uid)）。
+      -->
+      <template #uid="{ row }">
+        <el-link class="text-mono" type="primary" @click.stop="goDetail(row)">
+          {{ row.uid }}
+        </el-link>
+      </template>
+
       <template #importType="{ row }">
         <el-tag v-if="row.importType" size="small" type="success">
           {{ importTypeText(row.importType) }}
@@ -384,6 +400,19 @@ onMounted(load);
   margin-right: 10px;
   color: var(--el-color-primary);
   cursor: pointer;
+}
+
+/*
+ * 编号列（el-link）的等宽字体。
+ *
+ * 原版 .text-mono 是**全局**规则（--kb-font-family-mono），复刻这边没有全局
+ * .text-mono ⇒ 只给编号链接补上（计算栈与 .cluster-info__value--mono 同口径；
+ * EP 未定义 --el-font-family-monospace）。
+ */
+.el-link.text-mono {
+  font-family:
+    ui-monospace, sfmono-regular, 'SF Mono', 'JetBrains Mono', menlo, consolas,
+    'Liberation Mono', monospace;
 }
 
 /* 「集群信息」展开卡片：口径同原版 ClusterExpandedRow 的

@@ -221,7 +221,7 @@ watch(
           <el-select
             v-model="form.clusterId"
             filterable
-            placeholder="选择集群"
+            placeholder="请选择"
             style="width: 220px"
           >
             <el-option
@@ -235,7 +235,7 @@ watch(
         <el-form-item label="类型">
           <el-select
             v-model="form.resource"
-            placeholder="选择类型"
+            placeholder="请选择"
             style="width: 180px"
           >
             <el-option
@@ -246,10 +246,10 @@ watch(
             />
           </el-select>
         </el-form-item>
-        <el-form-item label="命名空间">
+        <el-form-item label="名称空间">
           <el-select
             v-model="form.namespace"
-            placeholder="选择命名空间"
+            placeholder="请选择"
             style="width: 200px"
             :disabled="!form.resource || !form.clusterId"
           >
@@ -262,7 +262,7 @@ watch(
           </el-select>
         </el-form-item>
         <el-form-item>
-          <el-button type="primary" @click="search">搜索</el-button>
+          <el-button type="primary" @click="search">查询</el-button>
         </el-form-item>
       </el-form>
     </el-card>

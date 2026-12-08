@@ -72,7 +72,8 @@ const drawerSource = ref('dao');
 
 const columns: AuthColumn[] = [
   { field: 'source', title: '来源', width: 120 },
-  { field: 'uid', title: '编号', width: 150 },
+  // 编号列走 slot 渲染成 el-link（对齐原版 renderMetadataUid）。
+  { field: 'uid', slot: 'uid', title: '编号', width: 150 },
   // 原版在用户名后给「从未登录」的账号加一个 warning 标签。
   { field: 'name', slot: 'name', title: '用户名', width: 150 },
   { field: 'fullName', title: '姓名', width: 130 },
@@ -316,6 +317,15 @@ function openEdit(row: any) {
   drawerVisible.value = true;
 }
 
+/**
+ * 编号列跳详情页（对齐原版 renderMetadataUid：点编号 → /auth/users/:uid）。
+ *
+ * 原版是 el-link（primary + text-mono），点击 push(location.pathname + '/' + uid)。
+ */
+function goUserDetail(row: any) {
+  router.push(`/auth/users/${row.uid}`);
+}
+
 function onDrawerSaved(uid: string, isAdd: boolean) {
   if (isAdd && uid) {
     // 上游新增成功后直接跳到新用户详情页
@@ -498,6 +508,16 @@ onMounted(async () => {
       </div>
     </template>
 
+    <!--
+      编号列：对齐原版 renderMetadataUid —— el-link（primary + text-mono），
+      点编号跳详情页 /auth/users/:uid（原版是 push(location.pathname + '/' + uid)）。
+    -->
+    <template #uid="{ row }">
+      <el-link class="text-mono" type="primary" @click.stop="goUserDetail(row)">
+        {{ row.uid }}
+      </el-link>
+    </template>
+
     <!-- 用户名：原版在名字后给「从未登录」的账号加 warning 标签。 -->
     <template #name="{ row }">
       <span class="user-name-cell">
@@ -649,5 +669,18 @@ onMounted(async () => {
   &.danger {
     color: var(--el-color-danger);
   }
+}
+
+/*
+ * 编号列（el-link）的等宽字体。
+ *
+ * 原版 .text-mono 是**全局**规则（--kb-font-family-mono），复刻这边没有全局
+ * .text-mono ⇒ 只给编号链接补上（计算栈与 clusters 页 .cluster-info__value--mono 同口径；
+ * EP 未定义 --el-font-family-monospace）。
+ */
+.el-link.text-mono {
+  font-family:
+    ui-monospace, sfmono-regular, 'SF Mono', 'JetBrains Mono', menlo, consolas,
+    'Liberation Mono', monospace;
 }
 </style>

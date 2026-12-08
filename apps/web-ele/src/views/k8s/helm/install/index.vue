@@ -30,6 +30,7 @@ import {
   unflattenValues,
 } from '#/api/core/helm';
 import { k8sNamespaces } from '#/api/core/k8s';
+import { copyText } from '#/utils/clipboard';
 
 defineOptions({ name: 'HelmReleaseInstall' });
 
@@ -198,6 +199,19 @@ function applySchemaToValues() {
   ElMessage.success('已按表单生成 Values');
 }
 
+/**
+ * 「复制」：把当前 Values (YAML) 文本复制到剪贴板。
+ *
+ * 原版真相源：/assets/js/HelmValuesEditor-DbR3dWB3.js（Values 编辑器的 options2 槽）
+ *   —— 原版在 YAML 编辑器工具条上放了一颗「复制」按钮，走全局 v-copy 指令
+ *      复制 YAML 文本（index-BKoGh5c-.js 的 v-copy：空值不动作、
+ *      成功提示「复制成功」、失败只 console.error；写入在非安全上下文回落 execCommand）。
+ * 本页的 Values 是纯文本框，故在 Values 表单项上方补一条同样的工具条。
+ */
+function copyValues() {
+  return copyText(form.value.values ?? '');
+}
+
 async function submit() {
   if (!form.value.clusterId) {
     ElMessage.warning('请选择集群');
@@ -343,7 +357,7 @@ onMounted(async () => {
           </el-select>
         </el-form-item>
 
-        <el-form-item label="Chart 仓库">
+        <el-form-item label="Chart 来源">
           <el-select
             v-model="form.repo"
             class="w-full"
@@ -362,7 +376,7 @@ onMounted(async () => {
           </el-select>
         </el-form-item>
 
-        <el-form-item label="Chart">
+        <el-form-item label="Chart 名称">
           <el-select
             v-model="form.chart"
             class="w-full"
@@ -417,12 +431,22 @@ onMounted(async () => {
         </el-form-item>
 
         <el-form-item label="Values (YAML)">
-          <el-input
-            v-model="form.values"
-            :rows="12"
-            type="textarea"
-            placeholder="在此编辑 values 配置"
-          />
+          <div class="values-box">
+            <!--
+              「复制」：原版 HelmValuesEditor-DbR3dWB3.js 的 options2 槽里就有一颗
+              「复制」小按钮（绑定全局 v-copy 指令复制 YAML 文本；值为空时指令直接返回、
+              不给提示）。本页的 Values 是纯文本框，故照此补一颗。
+            -->
+            <div class="values-toolbar">
+              <el-button size="small" @click="copyValues">复制</el-button>
+            </div>
+            <el-input
+              v-model="form.values"
+              :rows="12"
+              type="textarea"
+              placeholder="在此编辑 values 配置"
+            />
+          </div>
         </el-form-item>
 
         <el-form-item
@@ -510,6 +534,17 @@ onMounted(async () => {
 
 .w-full {
   width: 100%;
+}
+
+/* Values (YAML) 区：工具条 + 文本框（原版 YAML 编辑器工具条上的「复制」）。 */
+.values-box {
+  width: 100%;
+}
+
+.values-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 4px;
 }
 
 .repo-url {
