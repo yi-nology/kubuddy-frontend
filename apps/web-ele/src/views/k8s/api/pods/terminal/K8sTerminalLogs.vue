@@ -5,12 +5,12 @@
  * 路由：/k8s/:clusterId/api/v1/namespaces/:namespace/pods/:name/log
  *   query：container（可选）
  *
- * 链路：浏览器 → GET {httpBase}/k8s-ws/logstream?clusterId=&namespace=&podName=&tailLines=
- *       → 集群 apiserver pods/log?follow=true → chunked 增量返回。
+ * 链路：浏览器 → GET {httpBase}/k8s-ws/logstream?clusterId=&namespace=&podName=&tailLines=&container=
+ *       → 集群 apiserver pods/log?follow=true&container=<name> → chunked 增量返回。
  *   （后端 logstream 是 **HTTP 流**，不是 WebSocket ⇒ 用 fetch + ReadableStream。）
  *
- * ⚠️ 当前后端 logstream handler 只读 clusterId/namespace/podName/tailLines，
- *    container 参数会被忽略（返回 Pod 默认容器的日志）⇒ 容器选择器带提示。
+ * 容器选择：container 由后端透传给上游 pods/log（多容器 Pod 不给 container 会
+ * 被 apiserver 直接 400）⇒ 下拉框 `@change="reload"` 重连即切到目标容器的日志。
  */
 
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';

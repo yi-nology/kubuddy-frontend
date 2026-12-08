@@ -27,10 +27,13 @@ export interface LogStreamParams {
   /** 集群 uid。 */
   clusterId: string;
   /**
-   * 目标容器。
-   * ⚠️ 当前后端 logstream handler 只读 clusterId/namespace/podName/tailLines，
-   *    container 参数会被忽略（返回 Pod 默认容器的日志）；这里仍然透传，
-   *    待后端支持后即可生效。
+   * 目标容器（可选）。
+   *
+   * 后端（biz/service/logstream_server.go）会把它原样带进上游
+   * `pods/log?container=<name>`。这条**必须**透传：Pod 有多个容器时，
+   * apiserver 收到不带 container 的 pods/log 请求直接回 400
+   * 「a container name must be specified for pod <pod>, choose one of: [...]」
+   * ⇒ 多容器 Pod 的日志页只剩一条错误。留空则不带该参数。
    */
   container?: string;
   /** 命名空间。 */

@@ -367,6 +367,28 @@ const containerNames = computed<string[]>(() =>
   containers.value.map((c) => c.name).filter(Boolean),
 );
 
+/**
+ * 单个容器的「日志」入口（容器行右侧）。
+ *
+ * 上游口径（v4.3.7.1 `ContainerDetails-*.js` 的 Q()）：容器详情里的「日志」
+ * 一律跳 `/k8s/{cid}/api/v1/namespaces/{ns}/pods/{pod}/log?container={name}`，
+ * 也就是**容器由调用方带 query 指定**——原版日志页本身没有容器下拉。
+ * 因此多容器 Pod 在这里点哪个容器，日志页就只看哪个容器。
+ */
+function openContainerLogs(row: any) {
+  const container = String(row?.name ?? '');
+  const t = target.value;
+  if (!container || !isPod.value || !t.name) return;
+  void router
+    .push({
+      path: `/k8s/${encodeURIComponent(t.clusterId)}/api/v1/namespaces/${encodeURIComponent(
+        t.namespace,
+      )}/pods/${encodeURIComponent(t.name)}/log`,
+      query: { container },
+    })
+    .catch(() => undefined);
+}
+
 const restartVisible = ref(false);
 const imageTagVisible = ref(false);
 const debugVisible = ref(false);
@@ -561,6 +583,18 @@ watch(
             <el-table-column label="端口" prop="ports" width="140" />
             <el-table-column label="就绪" prop="ready" width="80" />
             <el-table-column label="重启次数" prop="restartCount" width="100" />
+            <el-table-column v-if="isPod" label="操作" width="90">
+              <template #default="{ row }">
+                <el-button
+                  text
+                  size="small"
+                  type="primary"
+                  @click="openContainerLogs(row)"
+                >
+                  日志
+                </el-button>
+              </template>
+            </el-table-column>
           </el-table>
         </section>
 
