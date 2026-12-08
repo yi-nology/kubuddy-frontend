@@ -24,6 +24,7 @@ import {
   unlockUser,
 } from '#/api/core/auth';
 import { getLoginConfig } from '#/api/core/oidc';
+import AuthIcon from '#/components/AuthIcon.vue';
 import AuthListPage from '#/components/AuthListPage.vue';
 import { OIDC_PREBIND_BUTTON } from '#/constants/oidc';
 
@@ -72,8 +73,9 @@ const columns: AuthColumn[] = [
   { field: 'name', title: '用户名', width: 150 },
   { field: 'fullName', title: '姓名', width: 130 },
   { field: 'email', title: '邮箱', width: 200 },
-  { field: 'status', title: '用户状态', width: 120 },
-  { field: 'mfa', title: 'MFA', width: 100 },
+  // 原版「用户状态」= 状态标签 + UserAccessStateCell（健康时显示 `-`）；MFA = 对勾/叉图标。
+  { field: 'status', slot: 'status', title: '用户状态', width: 200 },
+  { field: 'mfa', slot: 'mfa', title: 'MFA', width: 80 },
   // 原版列表到 MFA 就结束（失效日期 / 最近登录 / 密码尝试等只在编辑抽屉里）
   { field: 'createdAt', title: '创建时间', width: 180 },
 ];
@@ -96,25 +98,76 @@ function statusText(s?: string): string {
   return s ?? '--';
 }
 
+/** 账号可用性（对齐原版 status.accessState 的三态；本仓接口未返回该字段，前端按同样口径推导）。 */
+function accessStateOf(st: any, spec: any) {
+  const now = Date.now();
+  const expired = (v: any) => Boolean(v) && new Date(String(v)).getTime() < now;
+  if (st.accountLocked === true) return 'locked';
+  if (expired(spec.userExpiryDate)) return 'expired';
+  if (expired(st.passwordExpiryDate)) return 'passwordExpired';
+  return 'enabled';
+}
+
+/** 非健康态的标签与原因文案（取自原版 i18n：accessStateLocked/Expired/PasswordExpired 及 reason）。 */
+function accessStateMeta(state: string, st: any, spec: any) {
+  if (state === 'locked') {
+    return {
+      label: '已锁定',
+      reason: `密码连续错误 ${st.passwordTryCount ?? '-'}/${st.passwordTryCount ?? '-'} 次，账号锁定至 ${formatAuthTime(st.passwordTryTime)}`,
+      tag: 'danger' as const,
+    };
+  }
+  if (state === 'expired') {
+    return {
+      label: '已到期',
+      reason: `账号有效期已于 ${formatAuthTime(spec.userExpiryDate)} 到期，用户无法登录`,
+      tag: 'warning' as const,
+    };
+  }
+  if (state === 'passwordExpired') {
+    return {
+      label: '密码到期',
+      reason: `密码已于 ${formatAuthTime(st.passwordExpiryDate)} 到期，用户需重置密码后才能登录`,
+      tag: 'warning' as const,
+    };
+  }
+  return { label: '', reason: '', tag: 'info' as const };
+}
+
+function statusTagType(s: string): 'danger' | 'info' | 'success' | 'warning' {
+  if (s === '已启用') return 'success';
+  if (s === '已禁用') return 'info';
+  return 'warning';
+}
+
 function toRow(u: KubuddyUser) {
   const meta = u?.metadata ?? {};
   const spec = u?.spec ?? {};
   const st = u?.status ?? {};
+  const accessState = accessStateOf(st, spec);
+  const access = accessStateMeta(accessState, st, spec);
   return {
     __raw: u,
+    accessLabel: access.label,
+    accessReason: access.reason,
+    accessState,
+    accessTag: access.tag,
     accountLocked: st.accountLocked === true,
     createdAt: formatAuthTime(meta.createTime),
-    email: dash(spec.email),
+    // 原版邮箱列没有空值占位（直接渲染空串），这里不再补 "--"。
+    email: spec.email ?? '',
     expiryDate: dash(spec.userExpiryDate),
     fullName: dash(spec.fullName),
     lastLoginTime: formatAuthTime(st.lastLoginTime),
-    mfa: st.mfaEnabled ? '已绑定' : 'N/A',
+    mfa: st.mfaEnabled ? '已绑定' : '未绑定',
+    mfaBound: st.mfaEnabled === true,
     name: dash(meta.name),
     passwordExpiryDate: formatAuthTime(st.passwordExpiryDate),
     passwordTryCount: dash(st.passwordTryCount),
     passwordTryTime: formatAuthTime(st.passwordTryTime),
     source: sourceText(spec.source),
     status: statusText(st.status),
+    statusTag: statusTagType(statusText(st.status)),
     uid: dash(meta.uid),
   };
 }
@@ -314,53 +367,62 @@ onMounted(async () => {
     </template>
 
     <template #filters>
-      <span class="fl">来源 :</span>
-      <el-select v-model="source" class="w-200" size="small">
-        <el-option label="内建用户库" value="dao" />
-        <el-option label="OIDC" value="oidc" />
-      </el-select>
-      <span class="fl">编号 :</span>
-      <el-input
-        v-model="uid"
-        class="w-220"
-        placeholder="请输入编号"
-        size="small"
-      />
-      <span class="fl">用户名 :</span>
-      <el-input
-        v-model="username"
-        class="w-220"
-        placeholder="请输入用户名"
-        size="small"
-      />
-      <span class="fl">用户状态 :</span>
-      <!--
-        只保留后端认的枚举（authParseEnumParam 允许 enabled / disabled）。
-        「未登录」（userNeverLoggedInLabel）在原版是**渲染标签**（OIDC 占位行），
-        拿它当筛选值会被后端按非法枚举拒成 400 —— 之前的 not_login 选项就是这样。
-      -->
-      <el-select
-        v-model="status"
-        class="w-180"
-        placeholder="请选择用户状态"
-        size="small"
-      >
-        <el-option label="已启用" value="enabled" />
-        <el-option label="已禁用" value="disabled" />
-      </el-select>
+      <el-form-item label="编号">
+        <el-input
+          v-model="uid"
+          class="w-220"
+          placeholder="请输入编号"
+          size="small"
+        />
+      </el-form-item>
+      <el-form-item label="用户名">
+        <el-input
+          v-model="username"
+          class="w-220"
+          placeholder="请输入用户名"
+          size="small"
+        />
+      </el-form-item>
     </template>
 
+    <!--
+      原版默认只露「编号 / 用户名」，其余筛选在「展开」里（实测 .el-form-item__label 可见集）：
+      所以来源、用户状态、创建时间都放折叠区，别再摆回首行。
+    -->
     <template #filters-extra>
-      <span class="fl">创建时间 :</span>
-      <el-date-picker
-        v-model="createRange"
-        class="w-300"
-        end-placeholder="结束日期"
-        range-separator="至"
-        start-placeholder="开始日期"
-        size="small"
-        type="datetimerange"
-      />
+      <el-form-item label="来源">
+        <el-select v-model="source" class="w-200" size="small">
+          <el-option label="内建用户库" value="dao" />
+          <el-option label="OIDC" value="oidc" />
+        </el-select>
+      </el-form-item>
+      <el-form-item label="用户状态">
+        <!--
+          只保留后端认的枚举（authParseEnumParam 允许 enabled / disabled）。
+          「未登录」（userNeverLoggedInLabel）在原版是**渲染标签**（OIDC 占位行），
+          拿它当筛选值会被后端按非法枚举拒成 400 —— 之前的 not_login 选项就是这样。
+        -->
+        <el-select
+          v-model="status"
+          class="w-180"
+          placeholder="请选择用户状态"
+          size="small"
+        >
+          <el-option label="已启用" value="enabled" />
+          <el-option label="已禁用" value="disabled" />
+        </el-select>
+      </el-form-item>
+      <el-form-item label="创建时间">
+        <el-date-picker
+          v-model="createRange"
+          class="w-300"
+          end-placeholder="结束日期"
+          range-separator="至"
+          start-placeholder="开始日期"
+          size="small"
+          type="datetimerange"
+        />
+      </el-form-item>
     </template>
 
     <!--
@@ -389,6 +451,41 @@ onMounted(async () => {
       </el-popover>
       <UserMfaActions :user="row.__raw" @refresh="load" />
       <span class="link danger" @click.stop="onDelete(row)">删除</span>
+    </template>
+
+    <!-- MFA：原版是 check（绿）/ close（红）图标，无文案。 -->
+    <template #mfa="{ row }">
+      <span class="mfa-cell">
+        <AuthIcon
+          v-if="row.mfaBound"
+          color="var(--el-color-success)"
+          name="check"
+        />
+        <AuthIcon v-else color="var(--el-color-danger)" name="close" />
+      </span>
+    </template>
+
+    <!-- 用户状态：状态标签 + 账号可用性（健康时原版显示 `-`）。 -->
+    <template #status="{ row }">
+      <span class="user-status-cell">
+        <el-tag :type="row.statusTag" size="small">{{ row.status }}</el-tag>
+        <span class="user-access-state">
+          <span
+            v-if="row.accessState === 'enabled'"
+            class="text-color-secondary"
+          >
+            -
+          </span>
+          <template v-else>
+            <el-tag :type="row.accessTag" effect="plain" size="small">
+              {{ row.accessLabel }}
+            </el-tag>
+            <span class="user-access-state__reason-text">
+              {{ row.accessReason }}
+            </span>
+          </template>
+        </span>
+      </span>
     </template>
 
     <template #detail="{ row }">
@@ -446,6 +543,29 @@ onMounted(async () => {
 
 .w-300 {
   width: 300px;
+}
+
+.mfa-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.user-status-cell {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.user-access-state {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  font-size: 12px;
+}
+
+.user-access-state__reason-text {
+  color: var(--el-text-color-secondary);
 }
 
 .link {

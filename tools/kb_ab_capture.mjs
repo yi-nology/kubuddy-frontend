@@ -292,12 +292,9 @@ async function snapshot() {
       .filter((el) => !inPager(el))
       // 排除**表格行内动作**与**弹层/引导**里的按钮：原版行内动作是 <button>，
       // 混进工具栏会把「编辑/重置密码/删除」误报成工具栏差异（2026-12-08 实测确认）。
-      .filter(
-        (el) =>
-          !el.closest(
-            '.el-table__body-wrapper tbody, .vxe-table--body tbody, tr',
-          ),
-      )
+      // 排除**整个表格区域**：原版在窄视口下会把固定列克隆成另一份表格，
+      // 行内动作会同时出现在克隆里（closest('tr') 判不到），只排 tbody/tr 不够。
+      .filter((el) => !el.closest('.el-table, .vxe-table'))
       // ⚠️ 不能用 [class*="tip"]：Element Plus 给带 tooltip 的按钮加
       // `el-tooltip__trigger`，那样会把整条工具栏都排除掉（2026-12-08 实测踩到）。
       .filter(

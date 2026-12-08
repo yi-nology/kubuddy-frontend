@@ -189,36 +189,39 @@ onMounted(load);
     @reset="onReset"
   >
     <template #filters>
-      <span class="fl">名称 :</span>
-      <el-input
-        v-model="name"
-        class="w-220"
-        placeholder="请输入名称"
-        size="small"
-      />
-      <span class="fl">状态 :</span>
-      <el-select
-        v-model="status"
-        class="w-180"
-        placeholder="请选择状态"
-        size="small"
-      >
-        <el-option label="已启用" value="enabled" />
-        <el-option label="已禁用" value="disabled" />
-      </el-select>
+      <el-form-item label="名称">
+        <el-input
+          v-model="name"
+          class="w-220"
+          placeholder="请输入名称"
+          size="small"
+        />
+      </el-form-item>
+      <el-form-item label="状态">
+        <el-select
+          v-model="status"
+          class="w-180"
+          placeholder="请选择状态"
+          size="small"
+        >
+          <el-option label="已启用" value="enabled" />
+          <el-option label="已禁用" value="disabled" />
+        </el-select>
+      </el-form-item>
     </template>
 
     <template #filters-extra>
-      <span class="fl">创建时间 :</span>
-      <el-date-picker
-        v-model="createRange"
-        class="w-300"
-        end-placeholder="结束日期"
-        range-separator="至"
-        start-placeholder="开始日期"
-        size="small"
-        type="datetimerange"
-      />
+      <el-form-item label="创建时间">
+        <el-date-picker
+          v-model="createRange"
+          class="w-300"
+          end-placeholder="结束日期"
+          range-separator="至"
+          start-placeholder="开始日期"
+          size="small"
+          type="datetimerange"
+        />
+      </el-form-item>
     </template>
 
     <template #action="{ row }">

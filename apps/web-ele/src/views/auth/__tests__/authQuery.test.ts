@@ -142,6 +142,41 @@ describe('三个列表页的接线', () => {
     expect(users).toContain('value="disabled"');
   });
 
+  it('f1/f2/f3：用户行取值与原版同形（空邮箱、状态+可用性、MFA 图标）', () => {
+    const users = src('apps/web-ele/src/views/auth/users/index.vue');
+    // F1 邮箱不再补 "--"
+    expect(users).toContain("email: spec.email ?? ''");
+    expect(users).not.toContain('email: dash(spec.email)');
+    // F2 状态 = 标签 + UserAccessStateCell 同形的 "-"
+    expect(users).toContain('user-access-state');
+    expect(users).toContain("row.accessState === 'enabled'");
+    // F3 MFA = check/close 图标，不再输出 "N/A" 文本
+    expect(users).toContain('name="check"');
+    expect(users).toContain('name="close"');
+    expect(users).not.toContain("'N/A'");
+  });
+
+  it('f4：工具栏是三个圆形图标按钮（refresh / operation / search），没有「列设置」文字按钮', () => {
+    const listPage = src('apps/web-ele/src/components/AuthListPage.vue');
+    for (const name of ['refresh', 'operation', 'search']) {
+      expect(listPage).toContain(`<AuthIcon name="${name}" />`);
+    }
+    expect(listPage).toContain('kb-table-search-toggle');
+    expect(listPage).not.toContain('>列设置</el-button>');
+  });
+
+  it('f5：过滤项用 el-form-item（标签落在 .el-form-item__label）', () => {
+    for (const file of [
+      'apps/web-ele/src/views/auth/users/index.vue',
+      'apps/web-ele/src/views/auth/groups/index.vue',
+      'apps/web-ele/src/views/auth/roles/index.vue',
+    ]) {
+      const code = src(file);
+      expect(code).toContain('<el-form-item label="创建时间">');
+      expect(code).not.toContain('<span class="fl">');
+    }
+  });
+
   it('共用壳不再做客户端切片', () => {
     const listPage = src('apps/web-ele/src/components/AuthListPage.vue');
     expect(listPage).not.toContain('pagedRows');

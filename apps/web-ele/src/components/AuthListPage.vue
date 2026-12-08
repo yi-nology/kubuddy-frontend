@@ -16,6 +16,7 @@ import type { AuthColumn } from './auth-column';
 import { computed, onMounted, ref, watch } from 'vue';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
+import AuthIcon from '#/components/AuthIcon.vue';
 import { AUTH_PAGE_SIZE_DEFAULT, AUTH_PAGE_SIZES } from '#/views/auth/query';
 
 const props = defineProps<{
@@ -58,6 +59,14 @@ const visibleFields = ref<string[]>(
 const checkedFields = ref<string[]>([...visibleFields.value]);
 const drawerOpen = ref(false);
 const filterExpanded = ref(false);
+/** 搜索面板可见性（原版工具栏的放大镜按钮就是切它）。 */
+const searchVisible = ref(true);
+/** 除 action 外，列上声明的行内插槽名（状态 / MFA 等）。 */
+const columnSlotNames = computed(() =>
+  props.columns
+    .map((c) => c.slot)
+    .filter((s): s is string => Boolean(s) && s !== 'action'),
+);
 const selectedRow = ref<any>(null);
 
 const visibleColumns = computed(() =>
@@ -148,20 +157,32 @@ function onBatchDelete() {
 
 <template>
   <div class="auth-list">
-    <div class="filter-card">
-      <div class="filter-row">
+    <div v-show="searchVisible" class="filter-card">
+      <!-- 过滤项用 el-form-item（原版 TableSearch 就是这个结构，标签落在 .el-form-item__label 上）。 -->
+      <el-form :inline="true" class="filter-row" @submit.prevent>
         <slot name="filters"></slot>
-        <el-button size="small" type="primary" @click="emit('refresh')">
-          查询
-        </el-button>
-        <el-button size="small" @click="emit('reset')">重置</el-button>
-        <el-button size="small" link @click="filterExpanded = !filterExpanded">
-          {{ filterExpanded ? '收起' : '展开' }}
-        </el-button>
-      </div>
-      <div v-if="filterExpanded" class="filter-row filter-extra">
+        <div class="filter-actions">
+          <el-button size="small" type="primary" @click="emit('refresh')">
+            查询
+          </el-button>
+          <el-button size="small" @click="emit('reset')">重置</el-button>
+          <el-button
+            size="small"
+            link
+            @click="filterExpanded = !filterExpanded"
+          >
+            {{ filterExpanded ? '收起' : '展开' }}
+          </el-button>
+        </div>
+      </el-form>
+      <el-form
+        v-if="filterExpanded"
+        :inline="true"
+        class="filter-row filter-extra"
+        @submit.prevent
+      >
         <slot name="filters-extra"></slot>
-      </div>
+      </el-form>
     </div>
 
     <div class="toolbar">
@@ -173,7 +194,26 @@ function onBatchDelete() {
       </el-button>
       <!-- 额外动作插槽（如「+ 预创建 OIDC 用户」）：紧跟新增/批量删除之后 -->
       <slot name="toolbar-extra"></slot>
-      <el-button size="small" @click="drawerOpen = true">列设置</el-button>
+      <div class="toolbar-spacer"></div>
+      <!--
+        工具栏右侧三个圆形图标按钮，对齐原版 ProTable 的 toolButton：
+          刷新（ElIconRefresh）/ 列设置（ElIconOperation）/ 搜索面板开关（ElIconSearch）。
+        原版这三个**没有文案也没有 tooltip**，所以这里同样不加 title。
+      -->
+      <el-button circle size="small" @click="emit('refresh')">
+        <AuthIcon name="refresh" />
+      </el-button>
+      <el-button circle size="small" @click="drawerOpen = true">
+        <AuthIcon name="operation" />
+      </el-button>
+      <el-button
+        circle
+        data-testid="kb-table-search-toggle"
+        size="small"
+        @click="searchVisible = !searchVisible"
+      >
+        <AuthIcon name="search" />
+      </el-button>
     </div>
 
     <div class="content">
@@ -181,6 +221,10 @@ function onBatchDelete() {
         <Grid v-loading="loading">
           <template #action="{ row }">
             <slot name="action" :row="row"></slot>
+          </template>
+          <!-- 其余列的行内插槽（status / mfa …）原样透传给 vxe-grid。 -->
+          <template v-for="name in columnSlotNames" :key="name" #[name]="scope">
+            <slot :name="name" v-bind="scope"></slot>
           </template>
         </Grid>
         <!-- 分页器：原版是表格下方的 el-pagination，文案「共 N 条 N条/页 … 前往 页」 -->
@@ -241,6 +285,26 @@ function onBatchDelete() {
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
+
+  :deep(.el-form-item) {
+    margin: 0 12px 0 0;
+  }
+
+  :deep(.el-form-item__label) {
+    margin-right: 8px;
+    font-size: 13px;
+    color: var(--el-text-color-secondary);
+  }
+}
+
+.filter-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.toolbar-spacer {
+  flex: 1;
 }
 
 .filter-extra {
