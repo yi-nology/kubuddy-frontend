@@ -911,6 +911,34 @@ async function runLayout() {
 }
 
 /**
+ * 画布宽高比（原版 GraphCanvas 的 ResizeObserver → elk.aspectRatio）。
+ *
+ * 写死 1.5 时，宽屏（1920）下 ELK 仍按 3:2 排，画布右侧会空、fit 百分比偏低；
+ * 跟随容器后布局变扁，同样的数据 fit 出来更大（实测 1920×1000 时 13% → 16%）。
+ */
+const canvasAspect = ref(1.5);
+let aspectObserver: null | ResizeObserver = null;
+let aspectTimer: null | ReturnType<typeof setTimeout> = null;
+
+/** 观察画布尺寸，宽高比变化超过阈值才重排（防抖动）。 */
+function observeCanvasAspect() {
+  const el = svgRef.value;
+  if (!el || typeof ResizeObserver === 'undefined') return;
+  aspectObserver?.disconnect();
+  aspectObserver = new ResizeObserver(() => {
+    if (aspectTimer) clearTimeout(aspectTimer);
+    aspectTimer = setTimeout(() => {
+      const r = el.getBoundingClientRect();
+      if (r.width < 40 || r.height < 40) return;
+      const next = Math.round((r.width / r.height) * 100) / 100;
+      if (Math.abs(next - canvasAspect.value) < 0.08) return;
+      canvasAspect.value = next;
+    }, 150);
+  });
+  aspectObserver.observe(el);
+}
+
+/**
  * 布局输入的内容签名。
  *
  * 不能直接 watch(renderSet)：它的引用会随「选中对象」一起变（selectRenderSubset
@@ -1421,33 +1449,6 @@ function nodeStatus(id: string): ObjStatus {
 
 const svgRef = ref<null | SVGSVGElement>(null);
 
-/**
- * 画布宽高比（原版 GraphCanvas 的 ResizeObserver → elk.aspectRatio）。
- *
- * 写死 1.5 时，宽屏（1920）下 ELK 仍按 3:2 排，画布右侧会空、fit 百分比偏低；
- * 跟随容器后布局变扁，同样的数据 fit 出来更大（实测 1920×1000 时 13% → 16%）。
- */
-const canvasAspect = ref(1.5);
-let aspectObserver: null | ResizeObserver = null;
-let aspectTimer: null | ReturnType<typeof setTimeout> = null;
-
-/** 观察画布尺寸，宽高比变化超过阈值才重排（防抖动）。 */
-function observeCanvasAspect() {
-  const el = svgRef.value;
-  if (!el || typeof ResizeObserver === 'undefined') return;
-  aspectObserver?.disconnect();
-  aspectObserver = new ResizeObserver(() => {
-    if (aspectTimer) clearTimeout(aspectTimer);
-    aspectTimer = setTimeout(() => {
-      const r = el.getBoundingClientRect();
-      if (r.width < 40 || r.height < 40) return;
-      const next = Math.round((r.width / r.height) * 100) / 100;
-      if (Math.abs(next - canvasAspect.value) < 0.08) return;
-      canvasAspect.value = next;
-    }, 150);
-  });
-  aspectObserver.observe(el);
-}
 const zoom = ref(0.8);
 const pan = ref({ x: 0, y: 0 });
 /** 视图是否已被用户动过（动过就不再自动「适应屏幕」，避免抢走用户视角）。 */
