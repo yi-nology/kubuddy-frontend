@@ -556,19 +556,33 @@ const expandable = computed(
  *   .kb-op-actions--compact .el-button+.el-button { margin-left: 0 }
  *   .kb-op-actions--compact .el-button .el-icon  { font-size: var(--kb-font-size-base) }
  *
- * 即：空间放不下时原版退化成**纯图标**按钮（文字 font-size:0 不可见、只留图标），
- * 间距改成 4px 的 gap。20 环境实测原版 pods 页正是这个形态（按钮只有 30px 宽、
- * 间距 4px），而 auth / clusters 页放得下 ⇒ 保持「图标+文字 + 12px」。
+ * 即：紧凑时退化成**纯图标**按钮（文字 font-size:0 不可见、只留图标），间距改成 4px。
  *
- * 判定：正常形态下的内容宽 > 可用宽 ⇒ 紧凑形态。
+ * ⚠️ 触发条件（20 环境对原版做二分实测，2026-12-09）：
+ *    视口宽 1200 / 1600 / 1640…1910 ⇒ 紧凑（按钮 30px）；
+ *    视口宽 1920 / 2560      ⇒ 不紧凑（按钮 107px）。
+ *    ⇒ 断点是 **1920**（典型全高清断点），且与侧栏折叠无关（折叠侧栏不改变状态）。
+ *    这也让**中文界面**与原版一致：原版紧凑态是宽度触发，不是文案长短触发
+ *    （中文下原版 pods 的按钮同样只有 30px）。
+ *
+ * 判定：视口宽 < 1920 ⇒ 紧凑；另加一条自研兜底「正常内容宽放不下 ⇒ 紧凑」。
  * ⚠️ 测「正常形态」的宽度要缓存（紧凑态下量到的是图标宽度，会自我误判）⇒
  *    只在非紧凑态时更新缓存。
  */
+
+/** 原版实测的紧凑态视口宽断点（1910 紧凑 / 1920 不紧凑）。 */
+const COMPACT_MAX_VIEWPORT_WIDTH = 1920;
 /** 正常形态下的内容宽缓存（紧凑态下量不到 ⇒ 用缓存避免抖动）。 */
 let actionNormalWidth = 0;
 
-/** 当前是否处于紧凑形态。 */
-const actionCompact = ref(false);
+/**
+ * 当前是否处于紧凑形态。
+ *
+ * 初值按原版断点直接给（视口 < 1920 ⇒ 紧凑）—— 否则首屏会先渲染成文字态再跳变。
+ */
+const actionCompact = ref(
+  typeof window === 'undefined' ? false : window.innerWidth < 1920,
+);
 
 /**
 /**
@@ -641,10 +655,13 @@ let actionWidthTimer: ReturnType<typeof setTimeout> | undefined;
 function syncActionColumnWidth() {
   if (actionWidthTimer) clearTimeout(actionWidthTimer);
   actionWidthTimer = setTimeout(() => {
-    // ① 先定形态：正常形态的内容宽放不下 ⇒ 切紧凑形态（原版 .kb-op-actions--compact）。
+    // ① 先定形态：视口宽 < 1920（原版实测断点）⇒ 紧凑形态；
+    //    另加兜底：正常形态的内容宽放不下 ⇒ 也切紧凑。
     //    ⚠️ 紧凑态量到的是**图标宽度** ⇒ 正常宽度必须缓存，否则会自我误判成「放得下」。
     const normal = actionNormalWidth || measureActionContentWidth();
-    const compact = normal > actionColumnWidth.value - 8;
+    const compact =
+      window.innerWidth < COMPACT_MAX_VIEWPORT_WIDTH ||
+      normal > actionColumnWidth.value - 8;
     if (compact !== actionCompact.value) {
       actionCompact.value = compact;
       // 回到正常态时清缓存（下次重新量正常宽度）；进紧凑态时保留缓存。
@@ -658,10 +675,8 @@ function syncActionColumnWidth() {
 
 /** 按当前形态算列宽并写回（列宽变了要重建列）。 */
 function applyActionColumnWidth() {
-  // 列宽按**正常形态**的内容宽算（紧凑态量到的是图标宽，会让列越算越窄）。
-  const width = computeActionColumnWidth(
-    actionNormalWidth || measureActionContentWidth(),
-  );
+  // 列宽按**当前形态**的实测内容宽算（原版同一口径：紧凑态按图标宽算 ⇒ 列更窄）。
+  const width = computeActionColumnWidth(measureActionContentWidth());
   if (width === actionColumnWidth.value) return;
   actionColumnWidth.value = width;
   // 列宽是列定义的一部分 ⇒ 要重建列（vxe 不支持原地改 width）。
