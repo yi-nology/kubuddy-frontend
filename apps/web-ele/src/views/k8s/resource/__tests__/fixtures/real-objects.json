@@ -1,0 +1,1629 @@
+{
+ "rolebinding": {
+  "apiVersion": "rbac.authorization.k8s.io/v1",
+  "kind": "RoleBinding",
+  "metadata": {
+   "creationTimestamp": "2026-11-24T19:10:25Z",
+   "labels": {
+    "app.kubernetes.io/component": "application-controller",
+    "app.kubernetes.io/name": "argocd-application-controller",
+    "app.kubernetes.io/part-of": "argocd"
+   },
+   "name": "argocd-application-controller",
+   "namespace": "argocd",
+   "resourceVersion": "50154102",
+   "uid": "c4924c56-6c66-45ac-9c7d-f96288b7aa65"
+  },
+  "roleRef": {
+   "apiGroup": "rbac.authorization.k8s.io",
+   "kind": "Role",
+   "name": "argocd-application-controller"
+  },
+  "subjects": [
+   {
+    "kind": "ServiceAccount",
+    "name": "argocd-application-controller"
+   }
+  ]
+ },
+ "role": {
+  "apiVersion": "rbac.authorization.k8s.io/v1",
+  "kind": "Role",
+  "metadata": {
+   "creationTimestamp": "2026-11-24T19:10:22Z",
+   "labels": {
+    "app.kubernetes.io/component": "application-controller",
+    "app.kubernetes.io/name": "argocd-application-controller",
+    "app.kubernetes.io/part-of": "argocd"
+   },
+   "name": "argocd-application-controller",
+   "namespace": "argocd",
+   "resourceVersion": "50154077",
+   "uid": "8b85f78a-fa80-4ab4-91a3-5d6b3ea26ac2"
+  },
+  "rules": [
+   {
+    "apiGroups": [
+     ""
+    ],
+    "resources": [
+     "secrets",
+     "configmaps"
+    ],
+    "verbs": [
+     "get",
+     "list",
+     "watch"
+    ]
+   },
+   {
+    "apiGroups": [
+     "argoproj.io"
+    ],
+    "resources": [
+     "applications",
+     "applicationsets",
+     "appprojects"
+    ],
+    "verbs": [
+     "create",
+     "get",
+     "list",
+     "watch",
+     "update",
+     "patch",
+     "delete"
+    ]
+   },
+   {
+    "apiGroups": [
+     ""
+    ],
+    "resources": [
+     "events"
+    ],
+    "verbs": [
+     "create",
+     "list"
+    ]
+   },
+   {
+    "apiGroups": [
+     "apps"
+    ],
+    "resources": [
+     "deployments"
+    ],
+    "verbs": [
+     "get",
+     "list",
+     "watch"
+    ]
+   }
+  ]
+ },
+ "deployment": {
+  "apiVersion": "apps/v1",
+  "kind": "Deployment",
+  "metadata": {
+   "annotations": {
+    "deployment.kubernetes.io/revision": "1",
+    "meta.helm.sh/release-name": "nfs-subdir-external-provisioner",
+    "meta.helm.sh/release-namespace": "nfs-provisioner"
+   },
+   "creationTimestamp": "2026-09-14T20:10:06Z",
+   "generation": 1,
+   "labels": {
+    "app": "nfs-subdir-external-provisioner",
+    "app.kubernetes.io/managed-by": "Helm",
+    "chart": "nfs-subdir-external-provisioner-4.0.18",
+    "heritage": "Helm",
+    "release": "nfs-subdir-external-provisioner"
+   },
+   "name": "nfs-subdir-external-provisioner",
+   "namespace": "nfs-provisioner",
+   "resourceVersion": "59971500",
+   "uid": "cbde84ec-0e45-4984-8bc5-0d0825b133f0"
+  },
+  "spec": {
+   "progressDeadlineSeconds": 600,
+   "replicas": 1,
+   "revisionHistoryLimit": 10,
+   "selector": {
+    "matchLabels": {
+     "app": "nfs-subdir-external-provisioner",
+     "release": "nfs-subdir-external-provisioner"
+    }
+   },
+   "strategy": {
+    "type": "Recreate"
+   },
+   "template": {
+    "metadata": {
+     "labels": {
+      "app": "nfs-subdir-external-provisioner",
+      "release": "nfs-subdir-external-provisioner"
+     }
+    },
+    "spec": {
+     "containers": [
+      {
+       "env": [
+        {
+         "name": "PROVISIONER_NAME",
+         "value": "cluster.local/nfs-subdir-external-provisioner"
+        },
+        {
+         "name": "NFS_SERVER",
+         "value": "10.10.10.253"
+        },
+        {
+         "name": "NFS_PATH",
+         "value": "/share/NFSv=4/Public"
+        }
+       ],
+       "image": "registry.cn-hangzhou.aliyuncs.com/goodrain/nfs-subdir-external-provisioner:v4.0.2",
+       "imagePullPolicy": "IfNotPresent",
+       "name": "nfs-subdir-external-provisioner",
+       "resources": {},
+       "securityContext": {},
+       "terminationMessagePath": "/dev/termination-log",
+       "terminationMessagePolicy": "File",
+       "volumeMounts": [
+        {
+         "mountPath": "/persistentvolumes",
+         "name": "nfs-subdir-external-provisioner-root"
+        }
+       ]
+      }
+     ],
+     "dnsPolicy": "ClusterFirst",
+     "restartPolicy": "Always",
+     "schedulerName": "default-scheduler",
+     "securityContext": {},
+     "serviceAccount": "nfs-subdir-external-provisioner",
+     "serviceAccountName": "nfs-subdir-external-provisioner",
+     "terminationGracePeriodSeconds": 30,
+     "volumes": [
+      {
+       "name": "nfs-subdir-external-provisioner-root",
+       "persistentVolumeClaim": {
+        "claimName": "pvc-nfs-subdir-external-provisioner"
+       }
+      }
+     ]
+    }
+   }
+  },
+  "status": {
+   "conditions": [
+    {
+     "lastTransitionTime": "2026-09-14T20:10:06Z",
+     "lastUpdateTime": "2026-09-14T20:10:18Z",
+     "message": "ReplicaSet \"nfs-subdir-external-provisioner-5854b79d75\" has successfully progressed.",
+     "reason": "NewReplicaSetAvailable",
+     "status": "True",
+     "type": "Progressing"
+    },
+    {
+     "lastTransitionTime": "2026-12-05T08:43:05Z",
+     "lastUpdateTime": "2026-12-05T08:43:05Z",
+     "message": "Deployment does not have minimum availability.",
+     "reason": "MinimumReplicasUnavailable",
+     "status": "False",
+     "type": "Available"
+    }
+   ],
+   "observedGeneration": 1,
+   "replicas": 1,
+   "terminatingReplicas": 0,
+   "unavailableReplicas": 1,
+   "updatedReplicas": 1
+  }
+ },
+ "daemonset": {
+  "apiVersion": "apps/v1",
+  "kind": "DaemonSet",
+  "metadata": {
+   "annotations": {
+    "deprecated.daemonset.template.generation": "1",
+    "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"apps/v1\",\"kind\":\"DaemonSet\",\"metadata\":{\"annotations\":{},\"labels\":{\"app.kubernetes.io/name\":\"kube-vip-ds\",\"app.kubernetes.io/version\":\"v1.2.3\"},\"name\":\"kube-vip-ds\",\"namespace\":\"kube-system\"},\"spec\":{\"selector\":{\"matchLabels\":{\"name\":\"kube-vip-ds\"}},\"template\":{\"metadata\":{\"labels\":{\"name\":\"kube-vip-ds\"}},\"spec\":{\"affinity\":{\"nodeAffinity\":{\"requiredDuringSchedulingIgnoredDuringExecution\":{\"nodeSelectorTerms\":[{\"matchExpressions\":[{\"key\":\"node-role.kubernetes.io/control-plane\",\"operator\":\"Exists\"}]}]}}},\"containers\":[{\"args\":[\"--address=10.10.10.20\",\"--controlplane\",\"--services\",\"--arp\",\"--interface=eth0\",\"--leaderElection\",\"--port=6443\"],\"command\":[\"/kube-vip\",\"manager\"],\"env\":[{\"name\":\"HTTP_PORT\",\"value\":\"8080\"},{\"name\":\"ENABLE_METRICS\",\"value\":\"true\"}],\"image\":\"ghcr.io/kube-vip/kube-vip:v1.2.3\",\"imagePullPolicy\":\"IfNotPresent\",\"name\":\"kube-vip\",\"securityContext\":{\"capabilities\":{\"add\":[\"NET_ADMIN\",\"NET_RAW\",\"SYS_TIME\"],\"drop\":[\"ALL\"]}}}],\"hostNetwork\":true,\"serviceAccountName\":\"kube-vip\",\"tolerations\":[{\"effect\":\"NoSchedule\",\"operator\":\"Exists\"},{\"effect\":\"NoExecute\",\"operator\":\"Exists\"},{\"key\":\"CriticalAddonsOnly\",\"operator\":\"Exists\"}]}},\"updateStrategy\":{\"rollingUpdate\":{\"maxUnavailable\":1},\"type\":\"RollingUpdate\"}}}\n"
+   },
+   "creationTimestamp": "2026-09-12T21:02:27Z",
+   "generation": 1,
+   "labels": {
+    "app.kubernetes.io/name": "kube-vip-ds",
+    "app.kubernetes.io/version": "v1.2.3"
+   },
+   "name": "kube-vip-ds",
+   "namespace": "kube-system",
+   "resourceVersion": "52504375",
+   "uid": "8353e4c2-f4cd-40c5-ac68-1f51c6ff8313"
+  },
+  "spec": {
+   "revisionHistoryLimit": 10,
+   "selector": {
+    "matchLabels": {
+     "name": "kube-vip-ds"
+    }
+   },
+   "template": {
+    "metadata": {
+     "labels": {
+      "name": "kube-vip-ds"
+     }
+    },
+    "spec": {
+     "affinity": {
+      "nodeAffinity": {
+       "requiredDuringSchedulingIgnoredDuringExecution": {
+        "nodeSelectorTerms": [
+         {
+          "matchExpressions": [
+           {
+            "key": "node-role.kubernetes.io/control-plane",
+            "operator": "Exists"
+           }
+          ]
+         }
+        ]
+       }
+      }
+     },
+     "containers": [
+      {
+       "args": [
+        "--address=10.10.10.20",
+        "--controlplane",
+        "--services",
+        "--arp",
+        "--interface=eth0",
+        "--leaderElection",
+        "--port=6443"
+       ],
+       "command": [
+        "/kube-vip",
+        "manager"
+       ],
+       "env": [
+        {
+         "name": "HTTP_PORT",
+         "value": "8080"
+        },
+        {
+         "name": "ENABLE_METRICS",
+         "value": "true"
+        }
+       ],
+       "image": "ghcr.io/kube-vip/kube-vip:v1.2.3",
+       "imagePullPolicy": "IfNotPresent",
+       "name": "kube-vip",
+       "resources": {},
+       "securityContext": {
+        "capabilities": {
+         "add": [
+          "NET_ADMIN",
+          "NET_RAW",
+          "SYS_TIME"
+         ],
+         "drop": [
+          "ALL"
+         ]
+        }
+       },
+       "terminationMessagePath": "/dev/termination-log",
+       "terminationMessagePolicy": "File"
+      }
+     ],
+     "dnsPolicy": "ClusterFirst",
+     "hostNetwork": true,
+     "restartPolicy": "Always",
+     "schedulerName": "default-scheduler",
+     "securityContext": {},
+     "serviceAccount": "kube-vip",
+     "serviceAccountName": "kube-vip",
+     "terminationGracePeriodSeconds": 30,
+     "tolerations": [
+      {
+       "effect": "NoSchedule",
+       "operator": "Exists"
+      },
+      {
+       "effect": "NoExecute",
+       "operator": "Exists"
+      },
+      {
+       "key": "CriticalAddonsOnly",
+       "operator": "Exists"
+      }
+     ]
+    }
+   },
+   "updateStrategy": {
+    "rollingUpdate": {
+     "maxSurge": 0,
+     "maxUnavailable": 1
+    },
+    "type": "RollingUpdate"
+   }
+  },
+  "status": {
+   "currentNumberScheduled": 3,
+   "desiredNumberScheduled": 3,
+   "numberAvailable": 3,
+   "numberMisscheduled": 0,
+   "numberReady": 3,
+   "observedGeneration": 1,
+   "updatedNumberScheduled": 3
+  }
+ },
+ "pvc": {
+  "apiVersion": "v1",
+  "kind": "PersistentVolumeClaim",
+  "metadata": {
+   "annotations": {
+    "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"v1\",\"kind\":\"PersistentVolumeClaim\",\"metadata\":{\"annotations\":{},\"name\":\"dev-pg-data\",\"namespace\":\"alert-platform\"},\"spec\":{\"accessModes\":[\"ReadWriteOnce\"],\"resources\":{\"requests\":{\"storage\":\"5Gi\"}}}}\n",
+    "pv.kubernetes.io/bind-completed": "yes",
+    "pv.kubernetes.io/bound-by-controller": "yes",
+    "volume.beta.kubernetes.io/storage-provisioner": "rancher.io/local-path",
+    "volume.kubernetes.io/selected-node": "rpi4-011",
+    "volume.kubernetes.io/storage-provisioner": "rancher.io/local-path"
+   },
+   "creationTimestamp": "2026-11-14T16:05:43Z",
+   "finalizers": [
+    "kubernetes.io/pvc-protection"
+   ],
+   "name": "dev-pg-data",
+   "namespace": "alert-platform",
+   "resourceVersion": "42193539",
+   "uid": "e4a0ab7b-f706-42ed-a444-90e5fcf9f928"
+  },
+  "spec": {
+   "accessModes": [
+    "ReadWriteOnce"
+   ],
+   "resources": {
+    "requests": {
+     "storage": "5Gi"
+    }
+   },
+   "storageClassName": "local-path",
+   "volumeMode": "Filesystem",
+   "volumeName": "pvc-e4a0ab7b-f706-42ed-a444-90e5fcf9f928"
+  },
+  "status": {
+   "accessModes": [
+    "ReadWriteOnce"
+   ],
+   "capacity": {
+    "storage": "5Gi"
+   },
+   "conditions": [
+    {
+     "lastProbeTime": null,
+     "lastTransitionTime": "2026-11-14T16:05:46Z",
+     "message": "A pod is currently referencing this PVC",
+     "reason": "PodUsingPVC",
+     "status": "False",
+     "type": "Unused"
+    }
+   ],
+   "phase": "Bound"
+  }
+ },
+ "service": {
+  "apiVersion": "v1",
+  "kind": "Service",
+  "metadata": {
+   "annotations": {
+    "meta.helm.sh/release-name": "ap-dev",
+    "meta.helm.sh/release-namespace": "alert-platform"
+   },
+   "creationTimestamp": "2026-11-14T16:34:43Z",
+   "labels": {
+    "app.kubernetes.io/instance": "ap-dev",
+    "app.kubernetes.io/managed-by": "Helm",
+    "app.kubernetes.io/name": "alert-platform",
+    "app.kubernetes.io/version": "0.3.0"
+   },
+   "name": "ap-dev-alert-platform-api",
+   "namespace": "alert-platform",
+   "resourceVersion": "42209074",
+   "uid": "ed82c654-d641-4ad7-a5ef-ec3753e8705e"
+  },
+  "spec": {
+   "clusterIP": "10.45.164.30",
+   "clusterIPs": [
+    "10.45.164.30"
+   ],
+   "internalTrafficPolicy": "Cluster",
+   "ipFamilies": [
+    "IPv4"
+   ],
+   "ipFamilyPolicy": "SingleStack",
+   "ports": [
+    {
+     "name": "http",
+     "port": 8080,
+     "protocol": "TCP",
+     "targetPort": "http"
+    }
+   ],
+   "selector": {
+    "app.kubernetes.io/component": "api",
+    "app.kubernetes.io/instance": "ap-dev",
+    "app.kubernetes.io/name": "alert-platform"
+   },
+   "sessionAffinity": "None",
+   "type": "ClusterIP"
+  },
+  "status": {
+   "loadBalancer": {}
+  }
+ },
+ "configmap": {
+  "apiVersion": "v1",
+  "data": {
+   "ca.crt": "-----BEGIN CERTIFICATE-----\nMIIBdzCCAR2gAwIBAgIBADAKBggqhkjOPQQDAjAjMSEwHwYDVQQDDBhrM3Mtc2Vy\ndmVyLWNhQDE3ODkyNDUwMjAwHhcNMjYwOTEyMTkzMDIwWhcNMzYwOTA5MTkzMDIw\nWjAjMSEwHwYDVQQDDBhrM3Mtc2VydmVyLWNhQDE3ODkyNDUwMjAwWTATBgcqhkjO\nPQIBBggqhkjOPQMBBwNCAARsRwrrlb1ZMJoryKz20yIAkprU7tvNDHJ2vpmUhtEM\nIkesXWlC5B3xPkQfCqFQch1at37L0eniwMHsdkrDZcd/o0IwQDAOBgNVHQ8BAf8E\nBAMCAqQwDwYDVR0TAQH/BAUwAwEB/zAdBgNVHQ4EFgQUvlOmTILT7fbN5DHZopQ3\nkh0XVcowCgYIKoZIzj0EAwIDSAAwRQIgbYdYUZ0NKoRnkaCFklhCHF3LhcdkIAQu\n+yGtkfpW1pECIQCSjJqCfbSjb8P5SIiCC+N6C+dDDTpVnj71qu5/nUk5kQ==\n-----END CERTIFICATE-----\n"
+  },
+  "kind": "ConfigMap",
+  "metadata": {
+   "annotations": {
+    "kubernetes.io/description": "Contains a CA bundle that can be used to verify the kube-apiserver when using internal endpoints such as the internal service IP or kubernetes.default.svc. No other usage is guaranteed across distributions of Kubernetes clusters."
+   },
+   "creationTimestamp": "2026-11-12T16:29:47Z",
+   "name": "kube-root-ca.crt",
+   "namespace": "alert-platform",
+   "resourceVersion": "40611758",
+   "uid": "6e3b1f65-e406-468c-9fbe-cf4adac2182a"
+  }
+ },
+ "serviceaccount": {
+  "apiVersion": "v1",
+  "kind": "ServiceAccount",
+  "metadata": {
+   "creationTimestamp": "2026-11-12T16:29:47Z",
+   "name": "default",
+   "namespace": "alert-platform",
+   "resourceVersion": "40611759",
+   "uid": "82714e5e-aa04-46cb-94a7-34325bfe769a"
+  }
+ },
+ "node": {
+  "apiVersion": "v1",
+  "kind": "Node",
+  "metadata": {
+   "annotations": {
+    "alpha.kubernetes.io/provided-node-ip": "10.10.10.32,2408:8207:2590:38f2::398",
+    "flannel.alpha.coreos.com/backend-data": "null",
+    "flannel.alpha.coreos.com/backend-type": "host-gw",
+    "flannel.alpha.coreos.com/kube-subnet-manager": "true",
+    "flannel.alpha.coreos.com/public-ip": "10.10.10.32",
+    "k3s.io/hostname": "rk3566-032",
+    "k3s.io/internal-ip": "10.10.10.32,2408:8207:2590:38f2::398",
+    "k3s.io/node-args": "[\"agent\",\"--server\",\"https://10.10.10.20:6443\",\"--token\",\"********\",\"--flannel-iface\",\"eth0\",\"--node-label\",\"kubernetes.io/arch=arm64\"]",
+    "k3s.io/node-config-hash": "MGBXSIF5WV2P2BQOB4OMTRKA2W4PGUMU4P7LM2T5R5VPZQCHPWHA====",
+    "k3s.io/node-env": "{}",
+    "node.alpha.kubernetes.io/ttl": "0",
+    "volumes.kubernetes.io/controller-managed-attach-detach": "true"
+   },
+   "creationTimestamp": "2026-09-12T21:20:36Z",
+   "finalizers": [
+    "wrangler.cattle.io/managed-etcd-controller",
+    "wrangler.cattle.io/node"
+   ],
+   "labels": {
+    "beta.kubernetes.io/arch": "arm64",
+    "beta.kubernetes.io/instance-type": "k3s",
+    "beta.kubernetes.io/os": "linux",
+    "kubernetes.io/arch": "arm64",
+    "kubernetes.io/hostname": "rk3566-032",
+    "kubernetes.io/os": "linux",
+    "node.kubernetes.io/instance-type": "k3s"
+   },
+   "name": "rk3566-032",
+   "resourceVersion": "63511567",
+   "uid": "c2b5c744-2f32-4f17-8df6-727c1062e079"
+  },
+  "spec": {
+   "podCIDR": "10.44.7.0/24",
+   "podCIDRs": [
+    "10.44.7.0/24"
+   ],
+   "providerID": "k3s://rk3566-032"
+  },
+  "status": {
+   "addresses": [
+    {
+     "address": "10.10.10.32",
+     "type": "InternalIP"
+    },
+    {
+     "address": "2408:8207:2590:38f2::398",
+     "type": "InternalIP"
+    },
+    {
+     "address": "rk3566-032",
+     "type": "Hostname"
+    }
+   ],
+   "allocatable": {
+    "cpu": "4",
+    "ephemeral-storage": "477775006960",
+    "memory": "3989576Ki",
+    "pods": "110"
+   },
+   "capacity": {
+    "cpu": "4",
+    "ephemeral-storage": "502921060352",
+    "memory": "3989576Ki",
+    "pods": "110"
+   },
+   "conditions": [
+    {
+     "lastHeartbeatTime": "2026-12-09T18:11:06Z",
+     "lastTransitionTime": "2026-09-24T14:00:25Z",
+     "message": "kubelet has sufficient memory available",
+     "reason": "KubeletHasSufficientMemory",
+     "status": "False",
+     "type": "MemoryPressure"
+    },
+    {
+     "lastHeartbeatTime": "2026-12-09T18:11:06Z",
+     "lastTransitionTime": "2026-09-24T14:00:25Z",
+     "message": "kubelet has no disk pressure",
+     "reason": "KubeletHasNoDiskPressure",
+     "status": "False",
+     "type": "DiskPressure"
+    },
+    {
+     "lastHeartbeatTime": "2026-12-09T18:11:06Z",
+     "lastTransitionTime": "2026-09-24T14:00:25Z",
+     "message": "kubelet has sufficient PID available",
+     "reason": "KubeletHasSufficientPID",
+     "status": "False",
+     "type": "PIDPressure"
+    },
+    {
+     "lastHeartbeatTime": "2026-12-09T18:11:06Z",
+     "lastTransitionTime": "2026-09-24T14:00:25Z",
+     "message": "kubelet is posting ready status",
+     "reason": "KubeletReady",
+     "status": "True",
+     "type": "Ready"
+    }
+   ],
+   "daemonEndpoints": {
+    "kubeletEndpoint": {
+     "Port": 10250
+    }
+   },
+   "declaredFeatures": [
+    "ExtendWebSocketsToKubelet",
+    "InPlacePodLevelResourcesVerticalScaling",
+    "InPlacePodVerticalScalingInitContainers",
+    "RestartAllContainersOnContainerExits"
+   ],
+   "features": {
+    "supplementalGroupsPolicy": true
+   },
+   "images": [
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/ci-tools@sha256:a4401d22841e9e1784ef979de1a34502177dc2be340a1e704880a7597cce1e95",
+      "10.10.10.253:50080/fuxi/ci-tools:2026.11.29"
+     ],
+     "sizeBytes": 1066803019
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/fuxi-engine@sha256:02782650d5ee420fab0330b513426a1f5c0aa1e17e9078d434271f6ddc09b726",
+      "10.10.10.253:50080/fuxi/fuxi-engine:dev-20261125d"
+     ],
+     "sizeBytes": 522197695
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/fuxi-flow@sha256:f13c9ac16e74afe12f826004be67e86abc640654f015645f4bd264fd1f5f8529",
+      "10.10.10.253:50080/fuxi/fuxi-flow:dev-20261125i"
+     ],
+     "sizeBytes": 469972433
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/fuxi-engine@sha256:7a7adeea3929ec1db51cda8b8376815c54c6cd4a5cb290f85b7b18768e08c9a0",
+      "10.10.10.253:50080/fuxi/fuxi-engine:dev-20261125b"
+     ],
+     "sizeBytes": 374081147
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/fuxi-flow@sha256:7212c649976706071f7405732824eb208bc18cf212c7ae8bd3f39c262e926cbf",
+      "10.10.10.253:50080/fuxi/fuxi-flow:dev-20261125g"
+     ],
+     "sizeBytes": 366403954
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/fuxi-engine@sha256:c8cdcea4815c8c20c92a15e4bea4592dca4bc781956aaeff049e97b7087ac28c",
+      "10.10.10.253:50080/fuxi/fuxi-engine:dev-20261124c"
+     ],
+     "sizeBytes": 225976829
+    },
+    {
+     "names": [
+      "quay.io/argoproj/argocd@sha256:bbcc3b6e79c5963439bdc5170f6e20a52365b41878133fac5ce8d6810d2641dc",
+      "quay.io/argoproj/argocd:v3.6.2"
+     ],
+     "sizeBytes": 219785626
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/ci-tools@sha256:2f26c467a1a69c44518e9841d7d700ca62fcb578e68ce82bc07a86619e63b349",
+      "10.10.10.253:50080/fuxi/ci-tools:latest"
+     ],
+     "sizeBytes": 184775561
+    },
+    {
+     "names": [
+      "8gears.container-registry.com/8gcr/harbor-scanner-trivy@sha256:ec5530758132fb9615d52ae9b45b8bb3afffa555690b42a64ddcada06af4e77c",
+      "8gears.container-registry.com/8gcr/harbor-scanner-trivy:latest"
+     ],
+     "sizeBytes": 165769981
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/engine@sha256:0b7f7fbc4b48d914ea3b7b4a34c2467de3c130ae7ffea898fd0307e8e479db08",
+      "10.10.10.253:50080/fuxi/engine:ci-d781d99"
+     ],
+     "sizeBytes": 153314012
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/engine@sha256:c0f02283936f37ef533385b3c85e460099f6e09c576e8b3f803e15bc506328e9",
+      "10.10.10.253:50080/fuxi/engine:ci-e525d6a"
+     ],
+     "sizeBytes": 153170622
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/engine@sha256:7ea82f638bfc8338d3afa390d25187ea13505de5958d5fc59b029d8e1b96f6c4",
+      "10.10.10.253:50080/fuxi/engine:ci-9e0292d"
+     ],
+     "sizeBytes": 153156735
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/engine@sha256:08ca0ee7b09953bee82377bba3a240b8317b26a81320721b9819fc06689f9d9d",
+      "10.10.10.253:50080/fuxi/engine:ci-60f4384"
+     ],
+     "sizeBytes": 153151969
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/engine@sha256:a631e2c769cfee12b2e42f1a641d57776c3109d10c614e81fddba02912f2c599",
+      "10.10.10.253:50080/fuxi/engine:ci-a1f220c"
+     ],
+     "sizeBytes": 153151901
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/engine@sha256:897f72058f535984250b28d84bc753d3b594593ea7d9fad18965ff8a2f47aadf",
+      "10.10.10.253:50080/fuxi/engine:ci-4a7f81d"
+     ],
+     "sizeBytes": 153151884
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/engine@sha256:aa2a2078e229c25bc827acf5624940caaea911b778a24ec4444d9602675c92de",
+      "10.10.10.253:50080/fuxi/engine:ci-6dec6f0"
+     ],
+     "sizeBytes": 153151873
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/engine@sha256:41b9616263a4ee71d288b611a2e3021fdfacd1dc7bf8bbd0e1bc553c8a386ef4",
+      "10.10.10.253:50080/fuxi/engine:ci-d9233e7"
+     ],
+     "sizeBytes": 153150998
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/engine@sha256:3c45204c9b20aae3179685580ac84d2cb77528218e45404461f9e4f2b53b45f1",
+      "10.10.10.253:50080/fuxi/engine:ci-404796c"
+     ],
+     "sizeBytes": 153148592
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/engine@sha256:40e359dbdcb90fce26dfb592743d8da0afbe541e9713533785f427581d5ece3c",
+      "10.10.10.253:50080/fuxi/engine:ci-4a0dff5"
+     ],
+     "sizeBytes": 153107502
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/engine@sha256:3bebbbe4765cb045a21af4065957153a879f6bb78cfa499ca9ffdd2406c5071d",
+      "10.10.10.253:50080/fuxi/engine:ci-301f59b"
+     ],
+     "sizeBytes": 153090537
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/engine@sha256:d3961035324d419b90bb7e5dca4e2d815adb112330524c010b294ab26e3717bd",
+      "10.10.10.253:50080/fuxi/engine:ci-056b008"
+     ],
+     "sizeBytes": 153070851
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/engine@sha256:b100e34fcd3dfee0623d983694dd0ab1b37569d10824ec2dfabe71c092780926",
+      "10.10.10.253:50080/fuxi/engine:ci-27f9c52"
+     ],
+     "sizeBytes": 153003439
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/engine@sha256:77a064564dfe19996a22b40ca1d65db72f13197988a10c79ac9f839e24523b16",
+      "10.10.10.253:50080/fuxi/engine:ci-e9a64e9"
+     ],
+     "sizeBytes": 153002322
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/engine@sha256:574f73867cc9a7f35dc8dec187dc39c936421b8b28738bbfa77b17b0fdd4ddf5",
+      "10.10.10.253:50080/fuxi/engine:ci-6d261d5"
+     ],
+     "sizeBytes": 152998328
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/engine@sha256:e99192ca4f54c2b739df2279eefa55433f2fa32f39da4538089fa9a7c501b273",
+      "10.10.10.253:50080/fuxi/engine:ci-630b33f"
+     ],
+     "sizeBytes": 152971497
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/engine@sha256:cad53d8bbad88f372ffa918f82e398c5f67a2c75d03e6a5219f108e73f5ef613",
+      "10.10.10.253:50080/fuxi/engine:ci-614d33f"
+     ],
+     "sizeBytes": 152606097
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/engine@sha256:4f95a29bb91ffc886f5934b271d72cc505f134146cd4ad8cc75f99630e4cabae",
+      "10.10.10.253:50080/fuxi/engine:ci-f69bbe7"
+     ],
+     "sizeBytes": 152570776
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/engine@sha256:ce5224d86ac8e4116d86882beca001ffe4e0c59ab1570adca6628e151cef65de",
+      "10.10.10.253:50080/fuxi/engine:ci-e38272a"
+     ],
+     "sizeBytes": 152561826
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/fuxi-nexus@sha256:104ef0c023370fe6c352b73ea8f521bf417d8e1cdaaf6db793ee072255369224",
+      "10.10.10.253:50080/fuxi/fuxi-nexus:dev-20261125b"
+     ],
+     "sizeBytes": 132350318
+    },
+    {
+     "names": [
+      "docker.io/library/postgres@sha256:f377d590e5474681d4d7838635031a2b50647923b7abfa803ce9b5ff35d5c663",
+      "docker.io/library/postgres:16-alpine"
+     ],
+     "sizeBytes": 114084295
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/flow@sha256:ee89e6782bce44d607a0959194ced3c4fbfa41eece6e1bec3a73b3eb668e9674",
+      "10.10.10.253:50080/fuxi/flow:ci-f18fd18"
+     ],
+     "sizeBytes": 111078954
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/flow@sha256:9bde8556e44215f85a2991b9fce5aafdbb5ad5fcc9336042fa1e881524e952b0",
+      "10.10.10.253:50080/fuxi/flow:ci-3a94230"
+     ],
+     "sizeBytes": 111078162
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/flow@sha256:c862a79d14e0c3ce2ef6ce07df2a627064181751547acbe9054b59a9e3041a39",
+      "10.10.10.253:50080/fuxi/flow:ci-7bd844f"
+     ],
+     "sizeBytes": 111015334
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/flow@sha256:5df0408c717abb9c0d69d15ecf68b75a26bcfb7dab4b30eb63940687e8181777",
+      "10.10.10.253:50080/fuxi/flow:ci-b4015a8"
+     ],
+     "sizeBytes": 111011869
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/flow@sha256:703e67fe23b02278aa1720b1950961f8e91c1ea9da17a885a8972335649f83d5",
+      "10.10.10.253:50080/fuxi/flow:ci-ed34494"
+     ],
+     "sizeBytes": 111011730
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/flow@sha256:206652a19f8932a7bc1813fb2424ab77d944902fc572eb8b45d2dcf3ceac43be",
+      "10.10.10.253:50080/fuxi/flow:ci-329b1af"
+     ],
+     "sizeBytes": 111007004
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/flow@sha256:64670b159a2ca5da97cb2ddf6e312fd86262dce2b12b0727f89257bb86e3c0a9",
+      "10.10.10.253:50080/fuxi/flow:ci-398a56b"
+     ],
+     "sizeBytes": 111005333
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/flow@sha256:a53d43c3cffb84999d20caeb22af8efff8067c05b304f9eae6a826ab40427d81",
+      "10.10.10.253:50080/fuxi/flow:ci-0e49cbf"
+     ],
+     "sizeBytes": 111002291
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/flow@sha256:c01dafd7bed6c4a0e9b516fd059e8b550081d28119200230e98149bd40c97d82",
+      "10.10.10.253:50080/fuxi/flow:ci-d6cba2b"
+     ],
+     "sizeBytes": 110972776
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/flow@sha256:774e886b1c4216d84c6d3ff641828b2306249696cb562e3db6d48a0dbae5fd31",
+      "10.10.10.253:50080/fuxi/flow:ci-273a780"
+     ],
+     "sizeBytes": 110970521
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/flow@sha256:1e935a797839d468790c5c0e06f36b88b8877c5727ec80d8f2c9d4127a143cfe",
+      "10.10.10.253:50080/fuxi/flow:ci-249a231"
+     ],
+     "sizeBytes": 110936137
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/flow@sha256:80047490cab7a3f5d0424a05774797c97b6fce12de43afd709886716d82f0454",
+      "10.10.10.253:50080/fuxi/flow:ci-fea20d5"
+     ],
+     "sizeBytes": 110878003
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/flow@sha256:8d906d5baf8068231f3ecff56876c6f94c2cf84e31f47d0ba109943cfda4c340",
+      "10.10.10.253:50080/fuxi/flow:ci-382975c"
+     ],
+     "sizeBytes": 110876273
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/flow@sha256:79b61218f33a8b416c5dcb2a4daabc3bbbac8113c1d4c01557d23a651cc59827",
+      "10.10.10.253:50080/fuxi/flow:ci-8f63801"
+     ],
+     "sizeBytes": 110869130
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/flow@sha256:6644f672365ac821472a8243fa0c3ba3d6cf28663d220049eada188f77025cb3",
+      "10.10.10.253:50080/fuxi/flow:ci-c07069d"
+     ],
+     "sizeBytes": 110867257
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/flow@sha256:030bcf93deea4ba708461cece246491804e80696cd508596b8ad17f0f40b89ea",
+      "10.10.10.253:50080/fuxi/flow:ci-5adc63b"
+     ],
+     "sizeBytes": 110785770
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/flow@sha256:1b92f44ad6faf83bed20de2d58a9d38da6bd3dff9832b138b91b2c5209029dc5",
+      "10.10.10.253:50080/fuxi/flow:ci-2d9dbaa"
+     ],
+     "sizeBytes": 110704437
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/flow@sha256:066f6d9a134cf6a6339c364c463e1df81f18fb5f56d6ce5ffc196dd8e26189b0",
+      "10.10.10.253:50080/fuxi/flow:ci-a8a80f6"
+     ],
+     "sizeBytes": 110342437
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/flow@sha256:f4ce45e7b76c7cd8f0ec7c7dc1ce381750d2b9639099d5d1014ec399b822d2c2",
+      "10.10.10.253:50080/fuxi/flow:ci-8e2cce1"
+     ],
+     "sizeBytes": 107965313
+    },
+    {
+     "names": [
+      "10.10.10.253:50080/fuxi/fuxi-flow@sha256:e85c833a6b6c819828c2c4489880488b81d13fbafe72012fc65faaabae046d43",
+      "10.10.10.253:50080/fuxi/fuxi-flow:dev-20261124b"
+     ],
+     "sizeBytes": 107585342
+    }
+   ],
+   "nodeInfo": {
+    "architecture": "arm64",
+    "bootID": "7b77f2cf-18d1-4d61-94cd-e77eec42c332",
+    "containerRuntimeVersion": "containerd://2.3.7-k3s1",
+    "kernelVersion": "6.1.157-rk35xx-ophub",
+    "kubeProxyVersion": "",
+    "kubeletVersion": "v1.37.2+k3s1",
+    "machineID": "c22ab21a40d05e17c756918a6a3611ad",
+    "operatingSystem": "linux",
+    "osImage": "Armbian 26.11.3 trixie",
+    "runningInUserNamespace": false,
+    "systemUUID": "c22ab21a40d05e17c756918a6a3611ad"
+   },
+   "runtimeHandlers": [
+    {
+     "features": {
+      "recursiveReadOnlyMounts": true,
+      "userNamespaces": true
+     },
+     "name": ""
+    },
+    {
+     "features": {
+      "recursiveReadOnlyMounts": true,
+      "userNamespaces": true
+     },
+     "name": "runc"
+    },
+    {
+     "features": {
+      "recursiveReadOnlyMounts": false,
+      "userNamespaces": false
+     },
+     "name": "runhcs-wcow-process"
+    }
+   ]
+  }
+ },
+ "ingress": {
+  "apiVersion": "networking.k8s.io/v1",
+  "kind": "Ingress",
+  "metadata": {
+   "annotations": {
+    "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"networking.k8s.io/v1\",\"kind\":\"Ingress\",\"metadata\":{\"annotations\":{},\"labels\":{\"app\":\"pigeonbox\"},\"name\":\"pigeonbox\",\"namespace\":\"pigeonbox\"},\"spec\":{\"ingressClassName\":\"traefik\",\"rules\":[{\"host\":\"pigeonbox.10.10.10.20.nip.io\",\"http\":{\"paths\":[{\"backend\":{\"service\":{\"name\":\"pigeonbox-frontend\",\"port\":{\"name\":\"http\"}}},\"path\":\"/\",\"pathType\":\"Prefix\"}]}}]}}\n"
+   },
+   "creationTimestamp": "2026-11-30T23:17:45Z",
+   "generation": 1,
+   "labels": {
+    "app": "pigeonbox"
+   },
+   "name": "pigeonbox",
+   "namespace": "pigeonbox",
+   "resourceVersion": "56314767",
+   "uid": "020efe44-30b1-458c-abbc-668cc65ae436"
+  },
+  "spec": {
+   "ingressClassName": "traefik",
+   "rules": [
+    {
+     "host": "pigeonbox.10.10.10.20.nip.io",
+     "http": {
+      "paths": [
+       {
+        "backend": {
+         "service": {
+          "name": "pigeonbox-frontend",
+          "port": {
+           "name": "http"
+          }
+         }
+        },
+        "path": "/",
+        "pathType": "Prefix"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "status": {
+   "loadBalancer": {}
+  }
+ },
+ "networkpolicy": {
+  "apiVersion": "networking.k8s.io/v1",
+  "kind": "NetworkPolicy",
+  "metadata": {
+   "annotations": {
+    "meta.helm.sh/release-name": "ap-dev",
+    "meta.helm.sh/release-namespace": "alert-platform"
+   },
+   "creationTimestamp": "2026-11-14T17:53:55Z",
+   "generation": 1,
+   "labels": {
+    "app.kubernetes.io/instance": "ap-dev",
+    "app.kubernetes.io/managed-by": "Helm",
+    "app.kubernetes.io/name": "alert-platform",
+    "app.kubernetes.io/version": "0.3.0"
+   },
+   "name": "ap-dev-alert-platform-api-np",
+   "namespace": "alert-platform",
+   "resourceVersion": "42251424",
+   "uid": "1e1acdf1-6d8f-4127-9e32-68bcda058709"
+  },
+  "spec": {
+   "egress": [
+    {
+     "to": [
+      {
+       "podSelector": {}
+      }
+     ]
+    },
+    {
+     "to": [
+      {
+       "namespaceSelector": {
+        "matchLabels": {
+         "kubernetes.io/metadata.name": "alert-platform"
+        }
+       }
+      },
+      {
+       "namespaceSelector": {
+        "matchLabels": {
+         "kubernetes.io/metadata.name": "alert-platform"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ports": [
+      {
+       "port": 53,
+       "protocol": "UDP"
+      },
+      {
+       "port": 53,
+       "protocol": "TCP"
+      }
+     ],
+     "to": [
+      {
+       "namespaceSelector": {
+        "matchLabels": {
+         "kubernetes.io/metadata.name": "kube-system"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "podSelector": {
+    "matchLabels": {
+     "app.kubernetes.io/component": "api",
+     "app.kubernetes.io/instance": "ap-dev"
+    }
+   },
+   "policyTypes": [
+    "Egress"
+   ]
+  }
+ },
+ "crd": {
+  "apiVersion": "apiextensions.k8s.io/v1",
+  "kind": "CustomResourceDefinition",
+  "metadata": {
+   "annotations": {
+    "controller-gen.kubebuilder.io/version": "v0.21.0"
+   },
+   "creationTimestamp": "2026-11-21T02:32:18Z",
+   "generation": 1,
+   "name": "accesscontrolpolicies.hub.traefik.io",
+   "resourceVersion": "47127581",
+   "uid": "db23f2b5-1c2a-4ce8-aee2-95d702cf8390"
+  },
+  "spec": {
+   "conversion": {
+    "strategy": "None"
+   },
+   "group": "hub.traefik.io",
+   "names": {
+    "kind": "AccessControlPolicy",
+    "listKind": "AccessControlPolicyList",
+    "plural": "accesscontrolpolicies",
+    "singular": "accesscontrolpolicy"
+   },
+   "scope": "Cluster",
+   "versions": [
+    {
+     "name": "v1alpha1",
+     "schema": {
+      "openAPIV3Schema": {
+       "description": "AccessControlPolicy defines an access control policy.",
+       "properties": {
+        "apiVersion": {
+         "description": "APIVersion defines the versioned schema of this representation of an object.\nServers should convert recognized schemas to the latest internal value, and\nmay reject unrecognized values.\nMore info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources",
+         "type": "string"
+        },
+        "kind": {
+         "description": "Kind is a string value representing the REST resource this object represents.\nServers may infer this from the endpoint the client submits requests to.\nCannot be updated.\nIn CamelCase.\nMore info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds",
+         "type": "string"
+        },
+        "metadata": {
+         "type": "object"
+        },
+        "spec": {
+         "description": "AccessControlPolicySpec configures an access control policy.",
+         "properties": {
+          "apiKey": {
+           "description": "AccessControlPolicyAPIKey configure an APIKey control policy.",
+           "properties": {
+            "forwardHeaders": {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "description": "ForwardHeaders instructs the middleware to forward key metadata as header values upon successful authentication.",
+             "type": "object"
+            },
+            "keySource": {
+             "description": "KeySource defines how to extract API keys from requests.",
+             "properties": {
+              "cookie": {
+               "description": "Cookie is the name of a cookie.",
+               "type": "string"
+              },
+              "header": {
+               "description": "Header is the name of a header.",
+               "type": "string"
+              },
+              "headerAuthScheme": {
+               "description": "HeaderAuthScheme sets an optional auth scheme when Header is set to \"Authorization\".\nIf set, this scheme is removed from the token, and all requests not including it are dropped.",
+               "type": "string"
+              },
+              "query": {
+               "description": "Query is the name of a query parameter.",
+               "type": "string"
+              }
+             },
+             "type": "object"
+            },
+            "keys": {
+             "description": "Keys define the set of authorized keys to access a protected resource.",
+             "items": {
+              "description": "AccessControlPolicyAPIKeyKey defines an API key.",
+              "properties": {
+               "id": {
+                "description": "ID is the unique identifier of the key.",
+                "type": "string"
+               },
+               "metadata": {
+                "additionalProperties": {
+                 "type": "string"
+                },
+                "description": "Metadata holds arbitrary metadata for this key, can be used by ForwardHeaders.",
+                "type": "object"
+               },
+               "value": {
+                "description": "Value is the SHAKE-256 hash (using 64 bytes) of the API key.",
+                "type": "string"
+               }
+              },
+              "required": [
+               "id",
+               "value"
+              ],
+              "type": "object"
+             },
+             "type": "array"
+            }
+           },
+           "required": [
+            "keySource"
+           ],
+           "type": "object"
+          },
+          "basicAuth": {
+           "description": "AccessControlPolicyBasicAuth holds the HTTP basic authentication configuration.",
+           "properties": {
+            "forwardUsernameHeader": {
+             "type": "string"
+            },
+            "realm": {
+             "type": "string"
+            },
+            "stripAuthorizationHeader": {
+             "type": "boolean"
+            },
+            "users": {
+             "items": {
+              "type": "string"
+             },
+             "type": "array"
+            }
+           },
+           "type": "object"
+          },
+          "jwt": {
+           "description": "AccessControlPolicyJWT configures a JWT access control policy.",
+           "properties": {
+            "claims": {
+             "type": "string"
+            },
+            "forwardHeaders": {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            "jwksFile": {
+             "type": "string"
+            },
+            "jwksUrl": {
+             "type": "string"
+            },
+            "publicKey": {
+             "type": "string"
+            },
+            "signingSecret": {
+             "type": "string"
+            },
+            "signingSecretBase64Encoded": {
+             "type": "boolean"
+            },
+            "stripAuthorizationHeader": {
+             "type": "boolean"
+            },
+            "tokenQueryKey": {
+             "type": "string"
+            }
+           },
+           "type": "object"
+          },
+          "oAuthIntro": {
+           "description": "AccessControlOAuthIntro configures an OAuth 2.0 Token Introspection access control policy.",
+           "properties": {
+            "claims": {
+             "type": "string"
+            },
+            "clientConfig": {
+             "description": "AccessControlOAuthIntroClientConfig configures the OAuth 2.0 client for issuing token introspection requests.",
+             "properties": {
+              "headers": {
+               "additionalProperties": {
+                "type": "string"
+               },
+               "description": "Headers to set when sending requests to the Authorization Server.",
+               "type": "object"
+              },
+              "maxRetries": {
+               "default": 3,
+               "description": "MaxRetries defines the maximum number of retry attempts for failed requests.",
+               "type": "integer"
+              },
+              "timeoutSeconds": {
+               "default": 5,
+               "description": "TimeoutSeconds configures the maximum amount of seconds to wait before giving up on requests.",
+               "type": "integer"
+              },
+              "tls": {
+               "description": "TLS configures TLS for the HTTP client.",
+               "properties": {
+                "ca": {
+                 "description": "CA sets the CA bundle used to verify the server certificate.",
+                 "type": "string"
+                },
+                "insecureSkipVerify": {
+                 "description": "InsecureSkipVerify skips the server certificate validation.\nFor testing purposes only, do not use in production.",
+                 "type": "boolean"
+                }
+               },
+               "type": "object"
+              },
+              "tokenTypeHint": {
+               "description": "TokenTypeHint is a hint to pass to the Authorization Server.\nSee https://tools.ietf.org/html/rfc7662#section-2.1 for more information.",
+               "type": "string"
+              },
+              "url": {
+               "description": "URL of the Authorization Server.",
+               "type": "string"
+              }
+             },
+             "required": [
+              "url"
+             ],
+             "type": "object"
+            },
+            "forwardHeaders": {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            "tokenSource": {
+             "description": "TokenSource describes how to extract tokens from HTTP requests.\nIf multiple sources are set, the order is the following: header > query > cookie.",
+             "properties": {
+              "cookie": {
+               "description": "Cookie is the name of a cookie.",
+               "type": "string"
+              },
+              "header": {
+               "description": "Header is the name of a header.",
+               "type": "string"
+              },
+              "headerAuthScheme": {
+               "description": "HeaderAuthScheme sets an optional auth scheme when Header is set to \"Authorization\".\nIf set, this scheme is removed from the token, and all requests not including it are dropped.",
+               "type": "string"
+              },
+              "query": {
+               "description": "Query is the name of a query parameter.",
+               "type": "string"
+              }
+             },
+             "type": "object"
+            }
+           },
+           "required": [
+            "clientConfig",
+            "tokenSource"
+           ],
+           "type": "object"
+          },
+          "oidc": {
+           "description": "AccessControlPolicyOIDC holds the OIDC authentication configuration.",
+           "properties": {
+            "authParams": {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            "claims": {
+             "type": "string"
+            },
+            "clientId": {
+             "type": "string"
+            },
+            "disableAuthRedirectionPaths": {
+             "items": {
+              "type": "string"
+             },
+             "type": "array"
+            },
+            "forwardHeaders": {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            "issuer": {
+             "type": "string"
+            },
+            "logoutUrl": {
+             "type": "string"
+            },
+            "redirectUrl": {
+             "type": "string"
+            },
+            "scopes": {
+             "items": {
+              "type": "string"
+             },
+             "type": "array"
+            },
+            "secret": {
+             "description": "SecretReference represents a Secret Reference. It has enough information to retrieve secret\nin any namespace",
+             "properties": {
+              "name": {
+               "description": "name is unique within a namespace to reference a secret resource.",
+               "type": "string"
+              },
+              "namespace": {
+               "description": "namespace defines the space within which the secret name must be unique.",
+               "type": "string"
+              }
+             },
+             "type": "object",
+             "x-kubernetes-map-type": "atomic"
+            },
+            "session": {
+             "description": "Session holds session configuration.",
+             "properties": {
+              "domain": {
+               "type": "string"
+              },
+              "path": {
+               "type": "string"
+              },
+              "refresh": {
+               "type": "boolean"
+              },
+              "sameSite": {
+               "type": "string"
+              },
+              "secure": {
+               "type": "boolean"
+              }
+             },
+             "type": "object"
+            },
+            "stateCookie": {
+             "description": "StateCookie holds state cookie configuration.",
+             "properties": {
+              "domain": {
+               "type": "string"
+              },
+              "path": {
+               "type": "string"
+              },
+              "sameSite": {
+               "type": "string"
+              },
+              "secure": {
+               "type": "boolean"
+              }
+             },
+             "type": "object"
+            }
+           },
+           "type": "object"
+          },
+          "oidcGoogle": {
+           "description": "AccessControlPolicyOIDCGoogle holds the Google OIDC authentication configuration.",
+           "properties": {
+            "authParams": {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            "clientId": {
+             "type": "string"
+            },
+            "emails": {
+             "description": "Emails are the allowed emails to connect.",
+             "items": {
+              "type": "string"
+             },
+             "minItems": 1,
+             "type": "array"
+            },
+            "forwardHeaders": {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            },
+            "logoutUrl": {
+             "type": "string"
+            },
+            "redirectUrl": {
+             "type": "string"
+            },
+            "secret": {
+             "description": "SecretReference represents a Secret Reference. It has enough information to retrieve secret\nin any namespace",
+             "properties": {
+              "name": {
+               "description": "name is unique within a namespace to reference a secret resource.",
+               "type": "string"
+              },
+              "namespace": {
+               "description": "namespace defines the space within which the secret name must be unique.",
+               "type": "string"
+              }
+             },
+             "type": "object",
+             "x-kubernetes-map-type": "atomic"
+            },
+            "session": {
+             "description": "Session holds session configuration.",
+             "properties": {
+              "domain": {
+               "type": "string"
+              },
+              "path": {
+               "type": "string"
+              },
+              "refresh": {
+               "type": "boolean"
+              },
+              "sameSite": {
+               "type": "string"
+              },
+              "secure": {
+               "type": "boolean"
+              }
+             },
+             "type": "object"
+            },
+            "stateCookie": {
+             "description": "StateCookie holds state cookie configuration.",
+             "properties": {
+              "domain": {
+               "type": "string"
+              },
+              "path": {
+               "type": "string"
+              },
+              "sameSite": {
+               "type": "string"
+              },
+              "secure": {
+               "type": "boolean"
+              }
+             },
+             "type": "object"
+            }
+           },
+           "type": "object"
+          }
+         },
+         "type": "object"
+        },
+        "status": {
+         "description": "The current status of this access control policy.",
+         "properties": {
+          "specHash": {
+           "type": "string"
+          },
+          "syncedAt": {
+           "format": "date-time",
+           "type": "string"
+          },
+          "version": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       },
+       "type": "object"
+      }
+     },
+     "served": true,
+     "storage": true
+    }
+   ]
+  },
+  "status": {
+   "acceptedNames": {
+    "kind": "AccessControlPolicy",
+    "listKind": "AccessControlPolicyList",
+    "plural": "accesscontrolpolicies",
+    "singular": "accesscontrolpolicy"
+   },
+   "conditions": [
+    {
+     "lastTransitionTime": "2026-11-21T02:32:18Z",
+     "message": "no conflicts found",
+     "reason": "NoConflicts",
+     "status": "True",
+     "type": "NamesAccepted"
+    },
+    {
+     "lastTransitionTime": "2026-11-21T02:32:18Z",
+     "message": "the initial names have been accepted",
+     "reason": "InitialNamesAccepted",
+     "status": "True",
+     "type": "Established"
+    }
+   ],
+   "storedVersions": [
+    "v1alpha1"
+   ]
+  }
+ }
+}

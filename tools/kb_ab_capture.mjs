@@ -281,8 +281,19 @@ async function snapshot() {
     const inPager = (el) =>
       !!el.closest('.el-pagination, .vxe-pager, [class*="pagination"]');
 
+    // ⚠️ vxe 的固定列会在 DOM 里**再渲染一整份表**（.vxe-table--fixed-left-wrapper /
+    //    --fixed-right-wrapper）⇒ 行数、表头、分页文案都会被数两遍。
+    //    实测（2026-12-10，20 环境）：复刻侧 nodes 记 14 行 / 原版 7 行，pager 文案也出现两遍。
+    //    采集口径：固定列副本整体排除，只算主表。
+    const FIXED_CLONE =
+      '.vxe-table--fixed-left-wrapper, .vxe-table--fixed-right-wrapper';
+    const notClone = (el) => !el.closest(FIXED_CLONE);
+
     // 表头：保留空列（复选框列），按位置对齐
-    const headerRaw = [...document.querySelectorAll('th')].filter(vis).map(T);
+    const headerRaw = [...document.querySelectorAll('th')]
+      .filter(vis)
+      .filter(notClone)
+      .map(T);
 
     // 数据行：排除 Element UI 固定列（fixed-right 是另一张表，会整份重复）
     const rowEls = [
@@ -291,6 +302,7 @@ async function snapshot() {
       ),
     ]
       .filter(vis)
+      .filter(notClone)
       .filter(
         (el) =>
           !el.closest(
@@ -308,7 +320,7 @@ async function snapshot() {
     //   sortIcon  —— 有排序图标（.caret-wrapper / vxe 的 .vxe-cell--sort）
     //   ariaSort  —— th[aria-sort]
     //   sortLabel —— 排序控件的 aria-label（原版是「按 {列名} 排序」）
-    const headerSort = [...document.querySelectorAll('th')].filter(vis).map((th) => {
+    const headerSort = [...document.querySelectorAll('th')].filter(vis).filter(notClone).map((th) => {
       const icon = th.querySelector('.vxe-cell--sort, .caret-wrapper');
       const btn = th.querySelector('button, [role="button"]');
       const ctl = icon || btn;

@@ -9,6 +9,8 @@
  */
 
 /** 资源列定义。 */
+import { formatRelativeTime } from '#/utils/diagnostics-format'
+
 export interface ResourceColumn {
   field: string;
   /** vxe-table 的插槽声明（default ⇒ 渲染具名插槽）。 */
@@ -505,6 +507,40 @@ function kvText(value: unknown): string {
     .join(', ');
 }
 
+/**
+ * PVC / PV 的 phase 中文。
+ *
+ * 规格来源：原版产物 PvcExpandedRow-Be366X6o.js 与 PvExpandedRow-CPbWVn4U.js 的 zh 字典
+ * （phasePending「等待中」/ phaseBound「已绑定」/ phaseLost「已丢失」；
+ *  PV 侧 phaseAvailable「可用」/ phaseReleased「已释放」/ phaseFailed「失败」/ phaseReserved「已保留」）。
+ * 20 环境活体原版实测（2026-12-10）：PVC 状态列渲染 el-tag「已绑定」。
+ */
+const PVC_PHASE_TEXT: Record<string, string> = {
+  Bound: '已绑定',
+  Lost: '已丢失',
+  Pending: '等待中',
+};
+const PV_PHASE_TEXT: Record<string, string> = {
+  Available: '可用',
+  Bound: '已绑定',
+  Failed: '失败',
+  Released: '已释放',
+  Reserved: '已保留',
+};
+
+/** NetworkPolicy 策略类型中文（活体原版实测：Egress → 「出站」）。 */
+const POLICY_TYPE_TEXT: Record<string, string> = { Egress: '出站', Ingress: '入站' };
+
+/**
+ * 标签/选择器文本：原版用「 · 」分隔（活体实测「a · b」），不是逗号。
+ */
+function kvDotText(value: unknown): string {
+  if (!value || typeof value !== 'object') return '';
+  return Object.entries(value as Record<string, unknown>)
+    .map(([k, v]) => `${k}=${v}`)
+    .join(' · ');
+}
+
 /** 布尔 ⇒ 是/否（与原版中文列值一致）。 */
 function yesNo(value: unknown): string {
   if (value === true) return '是';
@@ -550,6 +586,87 @@ function jobOrPodPhase(obj: any, status: any): string {
   return status.phase ?? '';
 }
 
+
+/**
+ * phase 中文化：**只针对 PVC / PV**（原版这两类用中文 phase）。
+ *
+ * 其余资源（Pod/Job/…）保持原样 —— 原版那些列本来就是英文 phase（实测 Running 两侧一致）。
+ */
+function phaseTextOf(obj: any, status: any): string {
+  const raw = jobOrPodPhase(obj, status);
+  const kind = obj?.kind ?? '';
+  if (kind === 'PersistentVolumeClaim') {
+    return PVC_PHASE_TEXT[raw] ?? raw;
+  }
+  if (kind === 'PersistentVolume') {
+    return PV_PHASE_TEXT[raw] ?? raw;
+  }
+  return raw;
+}
+
+/**
+ * Role 的「权限范围」：规则里出现过的资源去重 + 按字典序排序，最多列 3 个，
+ * 其余记「+N」（原版实测：7 个资源 ⇒ 「applications, applicationsets, appprojects +4」）。
+ */
+function roleScopeText(obj: any): string {
+  const rules = obj?.rules ?? [];
+  const resources = new Set<string>();
+  for (const r of rules) {
+    for (const res of r?.resources ?? []) {
+      if (res) resources.add(String(res));
+    }
+  }
+  const sorted = [...resources].toSorted();
+  if (sorted.length === 0) return '';
+  const head = sorted.slice(0, 3).join(', ');
+  const rest = sorted.length - 3;
+  return rest > 0 ? `${head} +${rest}` : head;
+}
+
+/**
+ * Ingress 的「路径 → 后端」：原版最多列 3 条，多的记「还有 N 条」。
+ * 活体实测：/ → pigeonbox-frontend:http
+ */
+function ingressPathsText(spec: any): string {
+  const paths = (spec?.rules ?? []).flatMap((r: any) => r?.http?.paths ?? []);
+  if (paths.length === 0) return '';
+  const texts = paths.map((p: any) => {
+    const svc = p?.backend?.service;
+    const port = svc?.port?.name ?? svc?.port?.number ?? '';
+    // 注意：这里不要在模板串里再嵌模板串（oxc/tsc 解析器会判 "Unterminated string"），
+    // 先把端口后缀拼好再插值。
+    // 端口后缀先算好再插值：模板串里再嵌模板串会让 oxc/tsc 解析器报
+    // 「Unterminated string」，所以这里只做一次插值。
+    const portText = port === '' ? '' : `:${String(port)}`;
+    return `${String(p?.path ?? '/')} → ${String(svc?.name ?? '')}${portText}`;
+  });
+  const head = texts.slice(0, 3);
+  const rest = texts.length - head.length;
+  return rest > 0 ? `${head.join(' ')} 还有 ${rest} 条` : head.join(' ');
+}
+
+/**
+ * 「就绪」文案：Pod 用容器口径，工作负载用副本口径（活体原版实测：
+ * Deployment nfs-subdir-external-provisioner → 「0/1」，DaemonSet kube-vip-ds → 「3/3」）。
+ */
+function readyTextOf(obj: any, status: any, spec: any): string {
+  const kind = obj?.kind ?? '';
+  if (kind === 'DaemonSet') {
+    return `${String(status.numberReady ?? 0)}/${String(
+      status.desiredNumberScheduled ?? 0,
+    )}`;
+  }
+  if (
+    ['Deployment', 'ReplicaSet', 'StatefulSet'].includes(kind)
+  ) {
+    return `${String(status.readyReplicas ?? 0)}/${String(spec.replicas ?? 0)}`;
+  }
+  return `${arrLen(status.containerStatuses)}/${arrLen([
+    ...(spec.containers ?? []),
+    ...(spec.initContainers ?? []),
+  ])}`;
+}
+
 /** HPA / CRD 等状态列（原版文案）。 */
 function statusTextOf(obj: any, status: any, spec: any): string {
   const kind = obj?.kind ?? '';
@@ -566,6 +683,14 @@ function statusTextOf(obj: any, status: any, spec: any): string {
       (c: any) => c?.type === 'Ready',
     );
     return ready?.status === 'True' ? '就绪' : '未就绪';
+  }
+
+  if (kind === 'CustomResourceDefinition') {
+    // 原版：Established 条件为 True ⇒ 「已建立」，否则「未建立」。
+    const est = (status.conditions ?? []).find(
+      (c: any) => c?.type === 'Established',
+    );
+    return est?.status === 'True' ? '已建立' : '未建立';
   }
   const cond = (status.conditions ?? []).find((c: any) => c?.type === 'Ready');
   if (cond) return cond.status === 'True' ? '就绪' : '未就绪';
@@ -616,38 +741,25 @@ function phaseToneOf(phase: string): string {
   return 'info';
 }
 
+/**
+ * 相对时间：**必须走原版同口径的 dayjs fromNow（zh-cn）**。
+ *
+ * 这里此前是手写阈值（30 天/月、365 天/年、全部向下取整）⇒ 与原版系统性差一档：
+ *    20 环境实测（2026-12-10）：节点创建于 2026-09-12（88 天），
+ *    原版 v4.3.7.1 显示「3 个月前」，复刻显示「2 个月前」。
+ *    原版用 dayjs fromNow（月按 30.44 天取整），手算一律对不齐。
+ *    统一到 #/utils/diagnostics-format 的 formatRelativeTime（与诊断页同一实现）。
+ */
 export function relativeTime(ts: string): string {
-  if (!ts) return '';
-  const t = Date.parse(ts);
-  if (!Number.isFinite(t)) return ts;
-  const diff = Math.max(0, Date.now() - t);
-  const minute = 60_000;
-  const hour = 60 * minute;
-  const day = 24 * hour;
-  if (diff < minute) return '刚刚';
-  if (diff < hour) return `${Math.floor(diff / minute)} 分钟前`;
-  if (diff < day) return `${Math.floor(diff / hour)} 小时前`;
-  if (diff < 30 * day) return `${Math.floor(diff / day)} 天前`;
-  if (diff < 365 * day) return `${Math.floor(diff / (30 * day))} 个月前`;
-  return `${Math.floor(diff / (365 * day))} 年前`;
+  return formatRelativeTime(ts);
 }
 
-/** base64 数据长度（解码后字节数）。 */
-function b64Bytes(v: unknown): number {
-  if (typeof v !== 'string') return 0;
-  // 注：嵌套三元写不成 —— oxfmt 会抹掉括号，而 eslint 的 unicorn/no-nested-ternary
-  // 又要求括号 ⇒ 两个工具互相打架，只能改写成分支。
-  let pad = 0;
-  if (v.endsWith('==')) pad = 2;
-  else if (v.endsWith('=')) pad = 1;
-  return Math.max(0, Math.floor((v.length * 3) / 4) - pad);
-}
-
-function humanSize(bytes: number): string {
-  if (!bytes) return '';
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
+/** 十进制体积（对齐原版：KB=1000、MB=1000²，一位小数）。 */
+function humanSizeDecimal(bytes: number): string {
+  if (!bytes) return '0 B';
+  if (bytes < 1000) return `${bytes} B`;
+  if (bytes < 1000 * 1000) return `${(bytes / 1000).toFixed(1)} KB`;
+  return `${(bytes / (1000 * 1000)).toFixed(1)} MB`;
 }
 
 export function toRow(obj: any, clusterName: string): Record<string, any> {
@@ -655,8 +767,13 @@ export function toRow(obj: any, clusterName: string): Record<string, any> {
   const status = obj?.status ?? {};
   const spec = obj?.spec ?? {};
   const addresses = status.addresses ?? [];
-  const internalIP =
-    addresses.find((a: any) => a?.type === 'InternalIP')?.address ?? '';
+  // 内部 IP：**所有** InternalIP 地址（活体原版实测：一个 span 一个地址，IPv4 + IPv6 都列，
+  // Hostname 不列）。此前只取第一个 ⇒ 原版「10.10.10.32 + 2408:…」复刻只剩「10.10.10.32」。
+  const internalIPs = addresses
+    .filter((a: any) => a?.type === 'InternalIP')
+    .map((a: any) => String(a?.address ?? ''))
+    .filter(Boolean);
+  const internalIP = internalIPs.join('');
   const labels = meta.labels ?? {};
   const involved = obj?.involvedObject ?? {};
   const apiVersion = obj?.apiVersion ?? '';
@@ -678,7 +795,13 @@ export function toRow(obj: any, clusterName: string): Record<string, any> {
     autoMountToken:
       spec.automountServiceAccountToken === false ? '' : '自动挂载',
     bindingMode: spec.volumeBindingMode ?? '',
-    capacity: spec.capacity?.storage ?? status.capacity?.storage ?? '',
+    // 容量：PVC 列是「请求容量 → 实际容量」（活体原版：5Gi → 5Gi；PV 列仍是单值）。
+    capacity:
+      obj?.kind === 'PersistentVolumeClaim'
+        ? `${String(spec.resources?.requests?.storage ?? '-')} → ${String(
+            status.capacity?.storage ?? '-',
+          )}`
+        : (spec.capacity?.storage ?? status.capacity?.storage ?? ''),
     cluster: obj?.cluster || clusterName,
     clusterName: obj?.cluster || clusterName,
     clusterIP: spec.clusterIP ?? '',
@@ -750,23 +873,45 @@ export function toRow(obj: any, clusterName: string): Record<string, any> {
     parentRefs: (spec.parentRefs ?? [])
       .map((p: any) => p?.name ?? '')
       .join(', '),
-    phase: jobOrPodPhase(obj, status),
+    phase: phaseTextOf(obj, status),
     podInfoOnMount: yesNo(spec.podInfoOnMount),
     podIP: status.podIP ?? '',
-    podSelector: kvText(spec.podSelector?.matchLabels),
+    // 容器组选择器：原版用「 · 」分隔（活体实测「a · b」）。
+    podSelector: kvDotText(spec.podSelector?.matchLabels),
     policyName: spec.policyName ?? '',
-    policyTypes: (spec.policyTypes ?? []).join(', '),
+    // 策略类型：原版中文（活体实测 Egress → 「出站」）。
+    policyTypes: (spec.policyTypes ?? [])
+      .map((t: any) => POLICY_TYPE_TEXT[String(t)] ?? String(t))
+      .join(' '),
     preemptionPolicy: spec.preemptionPolicy ?? '',
     priorityLevelConfiguration: spec.priorityLevelConfiguration?.name ?? '',
     provisioner: spec.provisioner ?? '',
-    readyReplicas: status.readyReplicas ?? '',
+    // 就绪数：DaemonSet 没有 spec.replicas ⇒ 用 status.numberReady /
+    // desiredNumberScheduled（活体原版：kube-vip-ds → 「3/3」，复刻此前「0/0」）。
+    readyReplicas:
+      obj?.kind === 'DaemonSet'
+        ? (status.numberReady ?? '')
+        : (status.readyReplicas ?? ''),
     reason: obj?.reason ?? '',
     reclaimPolicy: spec.reclaimPolicy ?? '',
-    replicas: spec.replicas ?? '',
-    roleRef: spec.roleRef?.name ?? '',
+    replicas:
+      obj?.kind === 'DaemonSet'
+        ? (status.desiredNumberScheduled ?? '')
+        : (spec.replicas ?? ''),
+    // 绑定角色：原版是「Kind 名称」（活体实测「Role argocd-application-controller」）。
+    // ⚠️ RoleBinding 的 roleRef 在**顶层**（不在 spec 里）⇒ 只读 spec 永远拿到空。
+    roleRef: (obj?.roleRef ?? spec.roleRef)
+      ? `${String((obj?.roleRef ?? spec.roleRef).kind ?? '')} ${String((obj?.roleRef ?? spec.roleRef).name ?? '')}`.trim()
+      : '',
     ruleCount: arrLen(obj?.rules ?? spec.rules),
     schedule: spec.schedule ?? '',
-    scope: spec.scope ?? '',
+    // 作用范围：CRD 用中文（活体原版：Cluster → 「集群级」，Namespaced → 「命名空间级」）。
+    scope:
+      obj?.kind === 'CustomResourceDefinition'
+        ? spec.scope === 'Namespaced'
+          ? '命名空间级'
+          : '集群级'
+        : (spec.scope ?? ''),
     renewTime: status.renewTime ? relativeTime(status.renewTime) : '',
     secretCount: arrLen(obj?.secrets),
     serviceType: spec.type ?? '',
@@ -793,21 +938,32 @@ export function toRow(obj: any, clusterName: string): Record<string, any> {
     volumeType,
     webhookCount: arrLen(obj?.webhooks),
     // ── 原版表头所需的派生字段（2026-12-05 逐页对拍补齐） ──
-    immutable: spec.immutable === true ? '是' : '否',
+    // 不可修改列：原版是「可以修改 / 不可修改」（活体原版实测），不是「是 / 否」。
+    immutable: spec.immutable === true ? '不可修改' : '可以修改',
     binaryCount: Object.keys(obj?.binaryData ?? {}).length,
-    sizeText: humanSize(
+    //
+    // 大小口径对齐活体原版（20 环境 2026-12-10 实测）：
+    //   · 单位是**十进制**（KB = 1000），原版渲染「570 B」「2.8 KB」「4.0 KB」；
+    //   · 数值是 data/binaryData **原始 base64 字符串长度**之和（kube-root-ca.crt：
+    //     base64 长 570 ⇒ 原版显示 570 B；解码后只有 402，两者不同）。
+    //   复刻此前用解码后长度 + KiB ⇒ 系统性偏小。
+    sizeText: humanSizeDecimal(
       Object.values(obj?.data ?? {}).reduce(
-        (n: number, v) => n + b64Bytes(v),
+        (n: number, v) => n + String(v ?? '').length,
         0,
       ) +
         Object.values(obj?.binaryData ?? {}).reduce(
-          (n: number, v) => n + b64Bytes(v),
+          (n: number, v) => n + String(v ?? '').length,
           0,
         ),
     ),
-    subjectCount: arrLen(spec.subjects),
-    roleScope: meta.namespace ? '命名空间' : '集群',
-    kind: obj?.kind ?? '',
+    // 主体数：RoleBinding 的 subjects 也在**顶层**（活体实测 argocd-application-controller = 1）。
+    subjectCount: arrLen(obj?.subjects ?? spec.subjects),
+    // 权限范围：原版列的是**规则里的资源**（去重 + 排序，最多 3 个，多的记「+N」），
+    // 活体实测 argocd-application-controller →「applications, applicationsets, appprojects +4」。
+    roleScope: roleScopeText(obj),
+    // Kind：CRD 行要的是**定制资源的 Kind**（spec.names.kind），不是 CRD 自己的 kind。
+    kind: spec.names?.kind ?? obj?.kind ?? '',
     statusText: statusTextOf(obj, status, spec),
     reference: spec.scaleTargetRef
       ? `${String(spec.scaleTargetRef.kind ?? '')} / ${String(
@@ -820,29 +976,31 @@ export function toRow(obj: any, clusterName: string): Record<string, any> {
       spec.replicas ??
         (status.desiredReplicas === undefined ? '' : status.desiredReplicas),
     )}`,
+    // 端口：原版是「端口→目标端口(或端口名)/协议」，NodePort 追加「 [节点端口]」。
+    // 活体实测：8080→http/TCP、5432→5432/TCP [30543]、5556→5557/TCP 5558→5558/TCP。
     portsText: (spec.ports ?? [])
-      .map(
-        (p: any) => `${String(p?.port ?? '')}/${String(p?.protocol ?? 'TCP')}`,
-      )
-      .join(', '),
-    addresses: [
-      ...(status.addresses ?? []).map((a: any) => a?.value ?? a?.address ?? ''),
-      ...(spec.addresses ?? []).map((a: any) => a?.value ?? ''),
-      ...((status.loadBalancer?.ingress ?? []).map(
-        (a: any) => a?.ip ?? a?.hostname ?? '',
-      ) as string[]),
-    ]
-      .filter(Boolean)
-      .join(', '),
-    pathsText: arrLen(spec.rules)
-      ? (spec.rules ?? [])
-          .flatMap((r: any) => r?.http?.paths ?? [])
-          .map((p: any) => {
-            const svc = p?.backend?.service;
-            return `${String(p?.path ?? '/')} → ${String(svc?.name ?? '')}`;
-          })
-          .join(', ')
-      : '',
+      .map((p: any) => {
+        const target = p?.targetPort ?? p?.name ?? '';
+        const base = `${String(p?.port ?? '')}→${String(target)}/${String(
+          p?.protocol ?? 'TCP',
+        )}`;
+        return p?.nodePort ? `${base} [${String(p.nodePort)}]` : base;
+      })
+      .join(' '),
+    // 入口地址：原版没有值时显示「-」（活体实测：Ingress 无 LB 地址 ⇒ 「-」）。
+    addresses:
+      [
+        ...(status.addresses ?? []).map((a: any) => a?.value ?? a?.address ?? ''),
+        ...(spec.addresses ?? []).map((a: any) => a?.value ?? ''),
+        ...((status.loadBalancer?.ingress ?? []).map(
+          (a: any) => a?.ip ?? a?.hostname ?? '',
+        ) as string[]),
+      ]
+        .filter(Boolean)
+        .join(', ') || '-',
+    // 路径 → 后端：原版是「路径 → 服务:端口名/端口」，最多列 3 条，多的记「还有 N 条」。
+    // 活体实测：/ → pigeonbox-frontend:http
+    pathsText: ingressPathsText(spec),
     ingressRules: arrLen(spec.ingress),
     egressRules: arrLen(spec.egress),
     /** 角色数组（模板里逐个渲染 el-tag；原版是徽章而不是逗号文本）。 */
@@ -878,14 +1036,15 @@ export function toRow(obj: any, clusterName: string): Record<string, any> {
     })(),
     /** 状态列语义色（原版 KbStatusPill 的 tone；Running → success）。 */
     phaseTone: phaseToneOf(jobOrPodPhase(obj, status)),
-    readyText: `${arrLen(status.containerStatuses)}/${arrLen([
-      ...(spec.containers ?? []),
-      ...(spec.initContainers ?? []),
-    ])}`,
-    secretRefs: (obj?.secrets ?? []).map((s: any) => s?.name ?? '').join(', '),
-    imagePullSecrets: (spec.imagePullSecrets ?? [])
-      .map((s: any) => s?.name ?? '')
-      .join(', '),
+    // 就绪文案：**按工作负载类型分别取数**。
+    //   · Pod：就绪容器数 / 容器总数；
+    //   · Deployment/StatefulSet/ReplicaSet：status.readyReplicas / spec.replicas；
+    //   · DaemonSet：status.numberReady / status.desiredNumberScheduled。
+    // ⚠️ 此前一律用 Pod 的容器口径 ⇒ Deployment 显示「0/0」（原版是「0/1」）。
+    readyText: readyTextOf(obj, status, spec),
+    // 引用的 Secret / 镜像拉取 Secret：原版列的是**个数**（没有时显示 0），不是名字列表。
+    secretRefs: String(arrLen(obj?.secrets)),
+    imagePullSecrets: String(arrLen(spec.imagePullSecrets)),
     listenerCount: arrLen(spec.listeners),
     claimRef: spec.claimRef?.name ?? '',
     defaultClass:

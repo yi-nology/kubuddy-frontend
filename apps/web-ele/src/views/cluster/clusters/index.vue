@@ -91,9 +91,16 @@ const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
         title: '描述',
       },
       { field: 'k8sVersion', sortable: true, title: '集群版本', width: 160 },
-      // ⚠️ 「导入方式」不作为**列表列**：活体原版（v4.3.7.1，2026-12-07 实测 :30895）的
-      //    /cluster/clusters 表头是 编号|集群名称|描述|集群版本|导入状态|集群状态|创建时间|操作，
-      //    没有「导入方式」。该字段仍保留在详情面板与创建/编辑表单里（原版那两处有）。
+      // 「导入方式」**是列表列**：活体原版（20 环境 Java 原版 v4.3.7.1，NodePort 30896，
+      // 2026-12-10 实测）表头 = 编号|集群名称|描述|集群版本|导入方式|导入状态|集群状态|创建时间|操作
+      //（9 列），单元格文案「Secret Token 导入」/「kubeconfig 文件导入」。
+      // ⚠️ 此前这里按「原版没有该列」把列删了（依据是 2026-12-07 的旧实测），与活体原版不符 ⇒ 已按实测恢复。
+      {
+        field: 'importType',
+        slots: { default: 'importType' },
+        title: '导入方式',
+        width: 150,
+      },
       {
         field: 'importStatus',
         slots: { default: 'importStatus' },
