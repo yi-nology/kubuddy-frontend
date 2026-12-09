@@ -3247,10 +3247,6 @@ onMounted(async () => {
   margin-right: 0;
 }
 
-.kb-op-actions > * + *,
-.kb-op-actions > .el-button:not(:first-child) {
-  margin-left: 0;
-}
 
 .kb-op-actions .el-button {
   margin-bottom: 0;
