@@ -1,28 +1,39 @@
 /**
- * vxe-table 可访问性补丁 —— 对齐原版（Element Plus）自带的 aria 口径。
+ * vxe-table 可访问性与排序控件形态补丁 —— 对齐原版（Element Plus）。
  *
  * 原版实测（20 环境 + 原版 dist 双向取证）：
  *   · 行展开控件是 `<button class="el-table__expand-icon" aria-label="展开当前行|收起当前行"
  *     aria-expanded="true|false">`（EP 2.14 `table/src/config.mjs` 的 `expand.renderCell`）——差异 C1；
- *   · 表头排序控件是 `<button class="caret-wrapper" aria-label="按 {列名} 排序">`
+ *   · 表头排序控件是 `<button class="caret-wrapper" aria-label="按 {列名} 排序">`，
+ *     内含 `<i class="sort-caret ascending">` + `<i class="sort-caret descending">`
  *     （EP 2.14 `table/src/table-header/index.mjs`），且 `th[aria-sort]` 随排序态更新——差异 C2。
  *
- * vxe-table 4.18 两者都不带任何 aria：
+ * vxe-table 4.18 两者都不带：
  *   · 展开 = `span.vxe-table--expanded[.is--active] > i.vxe-table--expand-btn`
  *     ——**展开态在父级 span 的 `is--active` 类上**，按钮自身没有任何状态属性；
- *   · 排序 = `span.vxe-cell--sort` > `i.vxe-sort--asc-btn` / `i.vxe-sort--desc-btn`
- *     ——类名里没有 aria。
+ *   · 排序 = `span.vxe-cell--sort` > `i.vxe-sort--asc-btn` / `i.vxe-sort--desc-btn`（图标字体）。
  *
- * ⚠️ 因此不能只看按钮自身（既没有 `aria-expanded` 也没有 `is-expanded`），必须向父级
- * `span.vxe-table--expanded` 取 `is--active`。可交互元素也应是那个 span（vxe 把 onClick
- * 挂在 span 上），所以 `role="button"` / `aria-expanded` 都落在 span；按钮同时补
- * `aria-label`，便于按「图标」粒度取值的探针也能读到。
+ * ⇒ 本模块做三件事：
+ *   1. 展开控件补 role/aria-label/aria-expanded（展开态从父级 span 取）；
+ *   2. **把 `span.vxe-cell--sort` 换成原版同构的 `button.caret-wrapper`**（含自绘 EP 同款三角），
+ *      这样 DOM 标签名、类名、aria 全与原版一致（残差「排序标签名」）；
+ *   3. 排序高亮与 `th[aria-sort]` 由**页面自己的排序三态**驱动（服务端排序页拿不到 vxe 内部实例）。
  *
- * 页面每页 ≤100 行、不触发 vxe 虚拟滚动，所以「写完数据补一次」就够。
+ * ⚠️ 页面每页 ≤100 行、不触发 vxe 虚拟滚动；替换由一个全局 MutationObserver 兜住
+ *    （vxe 每次重绘表头都会重建 `span.vxe-cell--sort` ⇒ 替换必须能自动重做）。
  */
 
+/** 展开控件文案（照 EP 的 el.table.expandRowLabel / collapseRowLabel）。 */
 const EXPAND_LABEL = '展开当前行';
 const COLLAPSE_LABEL = '收起当前行';
+
+/** 排序态：某列的标题 + 方向。 */
+export interface SortState {
+  /** 列标题（与表头文案一致）。 */
+  title: string;
+  /** 排序方向。 */
+  order: 'ascending' | 'descending' | 'none';
+}
 
 /** 找补丁作用域：默认整页。 */
 function resolveRoot(root?: ParentNode | null): ParentNode | null {
@@ -73,10 +84,120 @@ export function patchExpandAriaLabel(root?: ParentNode | null): void {
     });
 }
 
+/** 该表头列的标题文本。 */
+function headerTitle(th: Element | null): string {
+  if (!th) return '';
+  const titleEl = th.querySelector<HTMLElement>('.vxe-cell--title');
+  return (titleEl?.textContent ?? th.textContent ?? '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * 把 vxe 的 `span.vxe-cell--sort` 换成原版同构的 `button.caret-wrapper`。
+ *
+ * 替换后：
+ *   · DOM 标签名 = button（原版也是 button）——残差「排序标签名」消除；
+ *   · 类名 = caret-wrapper，内含 `i.sort-caret.ascending` / `i.sort-caret.descending`（原版同款）；
+ *   · `aria-label` = 「按 {列名} 排序」（原版同款）；
+ *   · 点击冒泡到 th ⇒ vxe 的 `sortConfig.trigger:'cell'` 照旧触发排序（不另接事件）。
+ *
+ * ⚠️ 三角是自绘的（vxe 自己的图标是图标字体，类名对不上原版），高亮由页面三态驱动。
+ */
+export function patchSortButton(root?: ParentNode | null): void {
+  const scope = resolveRoot(root);
+  if (!scope) return;
+  scope
+    .querySelectorAll<HTMLElement>('th span.vxe-cell--sort')
+    .forEach((span) => {
+      const th = span.closest<HTMLElement>('th');
+      const title = headerTitle(th);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'caret-wrapper';
+      const asc = document.createElement('i');
+      asc.className = 'sort-caret ascending';
+      const desc = document.createElement('i');
+      desc.className = 'sort-caret descending';
+      btn.appendChild(asc);
+      btn.appendChild(desc);
+      if (title) btn.setAttribute('aria-label', `按 ${title} 排序`);
+      btn.setAttribute('data-kb-sort-btn', '1');
+      span.replaceWith(btn);
+    });
+}
+
+/**
+ * 按**已知状态**给各列表头写排序态：`th[aria-sort]` + `button.caret-wrapper` 的高亮类。
+ *
+ * 适用场景：页面自己持有排序三态（服务端排序、每次写数据都重建列的表格），
+ * vxe 的 `column.order` 会随列重建丢失 ⇒ 从图标推导不出排序态，
+ * 此时以**页面状态**为准（比从 DOM 猜更可靠）。
+ *
+ * @param states 当前生效的排序（可多列；未列出的列按 'none' 处理）
+ */
+export function markSortStates(
+  states: SortState[],
+  root?: ParentNode | null,
+): void {
+  const scope = resolveRoot(root);
+  if (!scope) return;
+  const byTitle = new Map(states.map((s) => [s.title, s.order]));
+  scope.querySelectorAll<HTMLElement>('th').forEach((th) => {
+    const title = headerTitle(th);
+    const order = byTitle.get(title) ?? 'none';
+    if (th.getAttribute('aria-sort') !== order) {
+      th.setAttribute('aria-sort', order);
+    }
+    const btn = th.querySelector<HTMLElement>('button.caret-wrapper');
+    if (!btn) return;
+    // 原版 EP 的激活口径：button 上加 ascending / descending。
+    btn.classList.toggle('ascending', order === 'ascending');
+    btn.classList.toggle('descending', order === 'descending');
+  });
+}
+
+/**
+ * 注册排序态来源并启动全局观察器。
+ *
+ * 观察器负责两件事：
+ *   1. vxe 重绘表头后把新的 `span.vxe-cell--sort` 再替换成 `button.caret-wrapper`；
+ *   2. 每次 DOM 变化后按页面三态刷新高亮与 `aria-sort`。
+ *
+ * provider 是闭包（读页面的 ref）⇒ 排序状态一变，高亮自动跟上。
+ */
+let sortObserver: MutationObserver | null = null;
+let sortStateProvider: (() => SortState[]) | null = null;
+
+export function watchSortStates(
+  getStates: () => SortState[],
+  root?: ParentNode | null,
+): void {
+  sortStateProvider = getStates;
+  const scope = resolveRoot(root);
+  if (!scope || typeof MutationObserver === 'undefined') return;
+  if (sortObserver) {
+    sortObserver.disconnect();
+  }
+  const apply = () => {
+    patchSortButton(scope);
+    if (sortStateProvider) markSortStates(sortStateProvider(), scope);
+  };
+  sortObserver = new MutationObserver(() => apply());
+  sortObserver.observe(scope, {
+    attributes: true,
+    childList: true,
+    subtree: true,
+    attributeFilter: ['class'],
+  });
+  apply();
+}
+
 /**
  * 给 vxe 表头排序控件补 `role="button"` + `aria-label="按 {列名} 排序"`。
  *
  * 列名取同一 `th` 里的 `.vxe-cell--title`（取不到就退回 `th` 自身文本）。
+ * ⚠️ 排序控件被 `patchSortButton` 换成 button 后，这里只补 aria-label，不再动结构。
  */
 export function patchSortAriaLabel(root?: ParentNode | null): void {
   const scope = resolveRoot(root);
@@ -87,10 +208,7 @@ export function patchSortAriaLabel(root?: ParentNode | null): void {
     )
     .forEach((el) => {
       const th = el.closest<HTMLElement>('th, .vxe-header--column');
-      const titleEl = th?.querySelector<HTMLElement>('.vxe-cell--title');
-      const title = (titleEl?.textContent ?? th?.textContent ?? '')
-        .replace(/\s+/g, ' ')
-        .trim();
+      const title = headerTitle(th);
       if (!title) return;
       const label = `按 ${title} 排序`;
       if (el.getAttribute('aria-label') !== label) {
@@ -99,112 +217,12 @@ export function patchSortAriaLabel(root?: ParentNode | null): void {
       if (el.getAttribute('role') !== 'button') {
         el.setAttribute('role', 'button');
       }
-      // 原版是真正的 <button> ⇒ 可聚焦、可回车/空格触发。vxe 给的是 span + i 图标，
-      // 这里补 tabindex 与键盘激活，让 role=button 不是空壳。
-      if (!el.hasAttribute('tabindex')) {
-        el.setAttribute('tabindex', '0');
-      }
-      if (!el.dataset['kbSortKeybound']) {
-        el.dataset['kbSortKeybound'] = '1';
-        el.addEventListener('keydown', (ev) => {
-          if (ev.key !== 'Enter' && ev.key !== ' ') return;
-          ev.preventDefault();
-          const asc = el.querySelector<HTMLElement>('.vxe-sort--asc-btn');
-          const desc = el.querySelector<HTMLElement>('.vxe-sort--desc-btn');
-          const target =
-            asc?.classList.contains('sort--active') && desc
-              ? desc
-              : (asc ?? desc);
-          target?.click();
-        });
-      }
-
-      // 排序态：原版 EP 在 th 上写 aria-sort（ascending / descending），vxe 没有。
-      // vxe 的当前排序态只体现在图标类上：i.vxe-sort--asc-btn.sort--active / desc 同构。
-      if (th) {
-        const asc = !!th.querySelector('.vxe-sort--asc-btn.sort--active');
-        const desc = !!th.querySelector('.vxe-sort--desc-btn.sort--active');
-        const ariaSort = asc ? 'ascending' : desc ? 'descending' : 'none';
-        if (th.getAttribute('aria-sort') !== ariaSort) {
-          th.setAttribute('aria-sort', ariaSort);
-        }
-      }
     });
 }
 
-/**
- * 按**已知状态**给某一列的表头写排序态：`aria-sort` + 排序箭头高亮。
- *
- * 适用场景：页面自己持有排序三态（服务端排序、每次写数据都重建列的表格）。
- * 这类表格里 vxe 的 `column.order` 会被列重建冲掉 ⇒ ① 图标推导不出排序态，
- * ② `i.vxe-sort--asc-btn.sort--active` 也不会点亮。此时以**页面状态**为准，
- * 比从 DOM 猜更可靠：既补上 `th[aria-sort]`（原版 EP 由组件维护该属性），
- * 也补上 vxe 自己用的高亮类，让箭头与语义一致。
- *
- * @param title 列标题（与表头文案一致，按 `按 {title} 排序` 定位到同一控件）
- * @param order 'ascending' | 'descending' | 'none'
- */
-export function markSortState(
-  title: string,
-  order: 'ascending' | 'descending' | 'none',
-  root?: ParentNode | null,
-): void {
-  const scope = resolveRoot(root);
-  if (!scope || !title) return;
-  scope.querySelectorAll<HTMLElement>('th').forEach((th) => {
-    const titleEl = th.querySelector<HTMLElement>('.vxe-cell--title');
-    const text = (titleEl?.textContent ?? th.textContent ?? '')
-      .replace(/\s+/g, ' ')
-      .trim();
-    if (text !== title) return;
-    if (th.getAttribute('aria-sort') !== order) {
-      th.setAttribute('aria-sort', order);
-    }
-    // 点亮 vxe 的排序箭头（类名与 vxe 渲染时一致）。
-    th
-      .querySelectorAll<HTMLElement>('.vxe-sort--asc-btn, .vxe-sort--desc-btn')
-      .forEach((icon) => {
-        const asc = icon.classList.contains('vxe-sort--asc-btn');
-        const active =
-          order === 'ascending' ? asc : order === 'descending' ? !asc : false;
-        icon.classList.toggle('sort--active', active);
-      });
-  });
-}
-
-/**
- * 持续保持排序箭头高亮：vxe 每次重绘表头都会把图标 class 重置
- * （图标高亮由内部 `column.order` 决定，而服务端排序页拿不到 vxe 的内部实例）。
- * ⇒ 用 MutationObserver 盯住表头，重绘后立即按页面状态补回高亮与 aria-sort。
- *
- * @param getState 返回当前排序态（标题 + 方向）；返回 null 表示没有排序。
- */
-let sortStateObserver: MutationObserver | null = null;
-
-export function watchSortState(
-  root: ParentNode | null,
-  getState: () => { title: string; order: 'ascending' | 'descending' | 'none' } | null,
-): void {
-  sortStateObserver?.disconnect();
-  const scope = resolveRoot(root);
-  if (!scope || typeof MutationObserver === 'undefined') return;
-  const apply = () => {
-    const state = getState();
-    if (!state) return;
-    markSortState(state.title, state.order, scope);
-  };
-  sortStateObserver = new MutationObserver(() => apply());
-  sortStateObserver.observe(scope, {
-    attributes: true,
-    childList: true,
-    subtree: true,
-    attributeFilter: ['class'],
-  });
-  apply();
-}
-
-/** 一次补齐（展开 + 排序）。表格数据写完 / 展开态变化后各调用一次。 */
+/** 一次补齐（展开 + 排序控件形态）。表格数据写完 / 展开态变化后各调用一次。 */
 export function patchVxeA11y(root?: ParentNode | null): void {
   patchExpandAriaLabel(root);
+  patchSortButton(root);
   patchSortAriaLabel(root);
 }

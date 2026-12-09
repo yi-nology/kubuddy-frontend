@@ -1,0 +1,55 @@
+/**
+ * 表头排序控件的视觉 —— 逐字对齐 Element Plus 2.14 的 `table.scss`：
+ *
+ *   .el-table .caret-wrapper {
+ *     display: inline-flex; position: relative; align-items: center;
+ *     justify-content: center; width: 24px; height: 24px; cursor: pointer;
+ *     .sort-caret { position: absolute; width: 0; height: 0; border: 5px solid transparent; }
+ *     &.ascending .sort-caret.ascending { top: 0; border-bottom-color: <边框色>; border-top-color: transparent; }
+ *     &.descending .sort-caret.descending { bottom: 0; border-top-color: <边框色>; border-bottom-color: transparent; }
+ *     &.ascending .sort-caret.ascending, &.descending .sort-caret.descending {
+ *       border-bottom-color: <主色>; border-top-color: <主色>;
+ *     }
+ *   }
+ *
+ * ⚠️ EP 的选择器带 `.el-table` 祖先，而复刻用的是 vxe-table（没有这个祖先类）
+ *    ⇒ 这里自写等价规则，类名保持 `caret-wrapper` / `sort-caret` 与原版一致。
+ */
+
+.caret-wrapper {
+  display: inline-flex;
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+
+.caret-wrapper .sort-caret {
+  position: absolute;
+  width: 0;
+  height: 0;
+  border: 5px solid transparent;
+}
+
+.caret-wrapper .sort-caret.ascending {
+  top: 0;
+  border-bottom-color: var(--el-table-border-color, var(--el-border-color));
+  border-top-color: transparent;
+}
+
+.caret-wrapper .sort-caret.descending {
+  bottom: 0;
+  border-top-color: var(--el-table-border-color, var(--el-border-color));
+  border-bottom-color: transparent;
+}
+
+.caret-wrapper.ascending .sort-caret.ascending,
+.caret-wrapper.descending .sort-caret.descending {
+  border-bottom-color: var(--el-color-primary);
+  border-top-color: var(--el-color-primary);
+}

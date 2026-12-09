@@ -463,19 +463,14 @@ onMounted(() => {
   align-items: center;
 }
 
-/* 差异 C6：行内动作容器。本页动作已是 el-button，间距本源就是 EP 的 12px；
-   这里额外兜一层 column-gap 不改变视觉（已把组内 el-button 的 margin 清零）。 */
+/* 差异 C6：行内动作容器（对齐原版 div.kb-op-actions）。
+   间距**不由容器承担**：原版是 EP 的 .el-button + .el-button{margin-left:12px}，
+   这里保持 EP 默认 margin，不再额外加 column-gap（否则变成 24px）。 */
 .kb-op-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   min-width: 0;
-  column-gap: 12px;
-}
-
-.kb-op-actions :deep(.el-button) {
-  margin-right: 0;
-  margin-left: 0;
 }
 
 .endpoint-text {

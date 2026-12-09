@@ -28,6 +28,7 @@ import {
 import { getLoginConfig } from '#/api/core/oidc';
 import AuthIcon from '#/components/AuthIcon.vue';
 import AuthListPage from '#/components/AuthListPage.vue';
+import KbRowAction from '#/components/KbRowAction.vue';
 import { OIDC_PREBIND_BUTTON } from '#/constants/oidc';
 
 import {
@@ -458,19 +459,19 @@ onMounted(async () => {
     -->
     <template #action="{ row }">
       <!--
-        差异 C6（间距）：原版行内动作是 `button.el-button.is-link`，间距**不在容器上**，
-        而是 EP 自带的 `.el-button + .el-button { margin-left: 12px }`——
-        20 环境实测：编辑→重置密码 gap=12px、clusters 编辑→查看 gap=12px，
-        三项的 `margin-right` 全为 `0px`，且单元格内**没有** `.kb-op-actions`
-        （那个类名在 dist 里是工具栏动作组）。
-        本仓动作是 `span.link`、`.link{margin-right:10px}` ⇒ 这里用等价的
-        flex + column-gap:12px 承担间距，并把 margin-right 去掉（否则 10+12 翻倍）。
+        差异 C6：原版行内动作是 button.el-button.is-link，容器 div.kb-op-actions，
+        间距来自 EP 的 .el-button + .el-button{margin-left:12px}（容器上没有 gap）。
+        这里改用 KbRowAction（el-button link + 内联 svg）⇒ 元素类型、间距来源
+        与原版同构（原版「重置密码」是 el-button--warning）。
       -->
       <div class="kb-op-actions">
-        <span class="link" @click.stop="openEdit(row)">编辑</span>
-        <!-- 原版「重置密码」是 el-button--warning（dist ListDao-j6sq5PdD.js：
-             {`auth-op`:"user.reset-password", type:"warning", link:"", text:重置密码}）⇒ 用 warning 色。 -->
-        <span class="link warning" @click.stop="onResetPassword(row)">重置密码</span>
+        <KbRowAction icon="edit" label="编辑" @click.stop="openEdit(row)" />
+        <KbRowAction
+          icon="key"
+          label="重置密码"
+          type="warning"
+          @click.stop="onResetPassword(row)"
+        />
         <el-popover
           v-if="row.accountLocked"
           placement="bottom-end"
@@ -479,7 +480,7 @@ onMounted(async () => {
           width="240"
         >
           <template #reference>
-            <span class="link" @click.stop>解锁</span>
+            <KbRowAction icon="key" label="解锁" @click.stop />
           </template>
           <el-button size="small" type="primary" @click="onUnlock(row)">
             解锁
@@ -687,7 +688,6 @@ onMounted(async () => {
   flex-wrap: wrap;
   align-items: center;
   min-width: 0;
-  column-gap: 12px;
 }
 
 .link {

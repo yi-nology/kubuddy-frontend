@@ -17,7 +17,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import AuthIcon from '#/components/AuthIcon.vue';
-import { patchVxeA11y } from '#/utils/vxe-a11y';
+import { patchVxeA11y, watchSortStates } from '#/utils/vxe-a11y';
 import { AUTH_PAGE_SIZE_DEFAULT, AUTH_PAGE_SIZES } from '#/views/auth/query';
 
 const props = defineProps<{
@@ -212,7 +212,28 @@ onMounted(() => {
   });
   // 首帧（空格子 + 表头）也要带上 aria-label。
   syncTableA11y();
+  // 注册排序态来源 ⇒ 排序控件换成原版同构的 button.caret-wrapper，并按三态刷新高亮。
+  watchSortStates(() => sortStates(), tableRoot.value);
 });
+
+/** 当前排序态（列标题 + 方向），供排序控件高亮与 aria-sort 用。 */
+function sortStates() {
+  if (!sortField.value) return [];
+  const title =
+    props.columns.find((c) => c.field === sortField.value)?.title ?? '';
+  if (!title) return [];
+  return [
+    {
+      order:
+        sortDir.value === 'asc'
+          ? ('ascending' as const)
+          : sortDir.value === 'desc'
+            ? ('descending' as const)
+            : ('none' as const),
+      title,
+    },
+  ];
+}
 
 /** 「确定」⇒ 应用列设置。 */
 function applyColumns() {

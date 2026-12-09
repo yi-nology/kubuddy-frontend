@@ -15,6 +15,7 @@ import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from '#/adapter/element-plus';
 import { deleteUserGroups, listUserGroups } from '#/api/core/auth';
 import AuthListPage from '#/components/AuthListPage.vue';
+import KbRowAction from '#/components/KbRowAction.vue';
 
 import {
   AUTH_PAGE_SIZE_DEFAULT,
@@ -287,14 +288,15 @@ onMounted(load);
     </template>
 
     <template #action="{ row }">
-      <!-- 行内动作（差异 C6）：间距对齐原版实测 12px。
-           原版动作是 button.el-button.is-link，间距来自 EP 的 `.el-button + .el-button{margin-left:12px}`，
-           单元格内**没有** .kb-op-actions（那个类名在 dist 里是工具栏动作组）。 -->
+      <!-- 行内动作（差异 C6）：原版是 button.el-button.is-link + div.kb-op-actions，
+           间距来自 EP 的 .el-button + .el-button{margin-left:12px}。 -->
       <div class="kb-op-actions">
-        <span class="link" @click.stop="router.push(`/auth/groups/${row.uid}`)"
-          >编辑</span
-        >
-        <span class="link danger" @click.stop="onDelete(row)">删除</span>
+        <KbRowAction
+          icon="edit"
+          label="编辑"
+          @click.stop="router.push(`/auth/groups/${row.uid}`)"
+        />
+        <KbRowAction icon="delete" label="删除" type="danger" @click.stop="onDelete(row)" />
       </div>
     </template>
 
@@ -376,7 +378,6 @@ onMounted(load);
   flex-wrap: wrap;
   align-items: center;
   min-width: 0;
-  column-gap: 12px;
 }
 
 .link {

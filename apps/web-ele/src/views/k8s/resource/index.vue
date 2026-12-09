@@ -61,7 +61,8 @@ import { restartWorkload } from '#/api/core/k8s-ops';
 import { useClusterStore } from '#/store/cluster';
 import { useMenuStore } from '#/store/menu';
 import { useScopeStore } from '#/store/scope';
-import { markSortState, patchVxeA11y, watchSortState } from '#/utils/vxe-a11y';
+import KbRowAction from '#/components/KbRowAction.vue';
+import { markSortStates, patchVxeA11y, watchSortStates } from '#/utils/vxe-a11y';
 
 import {
   apiRefUrl,
@@ -120,6 +121,8 @@ import {
 import { guessTimeZone, toRfc3339InZone } from './timeRange';
 
 import './styles/list.css';
+// 表头排序控件（button.caret-wrapper，EP 同款视觉）—— 全局样式。
+import '#/styles/kb-sort.css';
 
 defineOptions({ name: 'K8sResourceList' });
 
@@ -741,21 +744,7 @@ const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
       applyingSort = false;
       // 箭头高亮 + aria-sort 立即按新状态写一次（不等数据回来，交互无延迟感）。
       void nextTick(() => {
-        markSortState(
-          '创建时间',
-          next === 'asc' ? 'ascending' : next === 'desc' ? 'descending' : 'none',
-          document.querySelector('.kb-list'),
-        );
-        // vxe 重绘表头会把箭头 class 重置 ⇒ 持续观察，按页面三态补回。
-        watchSortState(document.querySelector('.kb-list'), () => ({
-          order:
-            sortDir.value === 'asc'
-              ? 'ascending'
-              : sortDir.value === 'desc'
-                ? 'descending'
-                : 'none',
-          title: '创建时间',
-        }));
+        markSortStates(sortStates(), document.querySelector('.kb-list'));
       });
       pageNum.value = 1;
       void loadItems(true);
@@ -991,18 +980,30 @@ function applyFilter() {
   void nextTick(() => {
     const root = document.querySelector('.kb-list');
     patchVxeA11y(root);
-    // 该页是服务端排序 + 每次写数据重建列：vxe 不会点亮 sort--active，
-    // 图标推导不出排序态 ⇒ aria-sort 按页面自己的三态写（原版 EP 也由组件维护该属性）。
-    if (sortDir.value) {
-      markSortState(
-        '创建时间',
-        sortDir.value === 'asc' ? 'ascending' : 'descending',
-        root,
-      );
-    } else {
-      markSortState('创建时间', 'none', root);
-    }
+    // 该页是服务端排序 + 每次写数据重建列：vxe 不会点亮排序箭头，
+    // 图标推导不出排序态 ⇒ aria-sort 与高亮按页面自己的三态写
+    // （原版 EP 也由组件维护该属性）。
+    markSortStates(sortStates(), root);
   });
+}
+
+/**
+ * 当前排序态（供排序控件高亮 + aria-sort 用）。
+ *
+ * 该页只有「创建时间」可排（原版口径），所以只有一列需要报状态。
+ */
+function sortStates() {
+  return [
+    {
+      order:
+        sortDir.value === 'asc'
+          ? ('ascending' as const)
+          : sortDir.value === 'desc'
+            ? ('descending' as const)
+            : ('none' as const),
+      title: '创建时间',
+    },
+  ];
 }
 
 /**
@@ -1750,6 +1751,9 @@ onBeforeUnmount(stopRefresh);
 // 窗口尺寸变化会影响动作可用宽度 ⇒ 重测操作列宽（原版用 ResizeObserver 观察表格容器）。
 onMounted(() => {
   window.addEventListener('resize', syncActionColumnWidth);
+  // 注册排序态来源 ⇒ 全局观察器持续把 vxe 的排序控件换成原版同构的
+  // button.caret-wrapper，并按页面三态刷新高亮与 aria-sort。
+  watchSortStates(() => sortStates(), document.querySelector('.kb-list'));
 });
 onBeforeUnmount(() => {
   window.removeEventListener('resize', syncActionColumnWidth);
@@ -2909,18 +2913,18 @@ onMounted(async () => {
             </template>
             <template #action="{ row }">
               <!--
-                差异 C6（间距）：原版行内动作是 button.el-button.is-link，间距来自 EP 的
-                `.el-button + .el-button{margin-left:12px}`（实测 12px、margin-right 全 0px），
-                单元格内**没有** .kb-op-actions。这里用等价 flex + column-gap:12px 复现，
-                元素类型仍保持 <a class="row-action">（只对齐间距，不改标签）。
+                差异 C6：原版行内动作是 button.el-button.is-link，容器是 div.kb-op-actions
+                （flex-wrap: wrap），间距来自 EP 的 .el-button + .el-button{margin-left:12px}
+                ——不是容器上的 gap。这里改用 KbRowAction（el-button link + 内联 svg 图标），
+                元素类型与间距来源都与原版同构（残差「动作间距」）。
               -->
               <div class="kb-op-actions">
-                <a
+                <KbRowAction
                   v-if="ctx.resource === 'customresourcedefinitions'"
-                  class="row-action"
+                  icon="list"
+                  label="定制资源列表"
                   @click.stop="goCrList(row)"
-                  >定制资源列表</a
-                >
+                />
                 <el-popover
                   v-if="
                     ctx.resource === 'services' && servicePorts(row).length > 0
@@ -2930,7 +2934,7 @@ onMounted(async () => {
                   :width="260"
                 >
                   <template #reference>
-                    <a class="row-action row-action--success" @click.stop>访问</a>
+                    <KbRowAction icon="link" label="访问" type="success" @click.stop />
                   </template>
                   <div class="svc-proxy-port-list">
                     <div
@@ -2949,31 +2953,39 @@ onMounted(async () => {
                     </div>
                   </div>
                 </el-popover>
-                <a
+                <KbRowAction
                   v-if="LOGGABLE_RESOURCES.has(ctx.resource)"
-                  class="row-action row-action--success"
+                  icon="terminal"
+                  label="日志/终端"
+                  type="success"
                   @click.stop="openLogs(row)"
-                  >日志/终端</a
-                >
-                <a
+                />
+                <KbRowAction
                   v-if="!NO_COPY.has(ctx.resource)"
-                  class="row-action"
+                  icon="copy"
+                  label="创建副本"
                   @click.stop="copyOne(row)"
-                  >创建副本</a
-                >
-                <a
+                />
+                <KbRowAction
                   v-if="!NO_EDIT.has(ctx.resource)"
-                  class="row-action"
+                  icon="edit"
+                  label="编辑"
                   @click.stop="goEdit(row)"
-                  >编辑</a
-                >
-                <a class="row-action" @click.stop="openYaml(row)">YAML</a>
-                <a
-                  class="row-action row-action--danger"
-                  :class="{ disabled: deleting === String(row?.name ?? '') }"
+                />
+                <KbRowAction
+                  icon="document"
+                  label="YAML"
+                  @click.stop="openYaml(row)"
+                />
+                <KbRowAction
+                  icon="delete"
+                  label="删除"
+                  type="danger"
+                  :class="{
+                    'is-deleting': deleting === String(row?.name ?? ''),
+                  }"
                   @click.stop="removeRow(row)"
-                  >删除</a
-                >
+                />
               </div>
             </template>
           </Grid>
@@ -3131,12 +3143,18 @@ onMounted(async () => {
  * 原版行内动作外层 flex 组（dist index-D03_FiXU.css 的 .kb-op-actions 逐字）—— 差异 C6。
  * 间距改由 column-gap 负责（--kb-space-3 = 12px），组内 .row-action 不再带 margin-right。
  */
+/*
+ * 行内动作容器（差异 C6）：对齐原版 div.flx-center.kb-op-actions（flex-wrap: wrap）。
+ *
+ * ⚠️ **不设 column-gap**：原版的间距来自 EP 的
+ *    `.el-button + .el-button { margin-left: 12px }`（容器上没有 gap）⇒
+ *    两侧同时设 gap 与 margin 会变成 24px。
+ */
 .kb-op-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   min-width: 0;
-  column-gap: var(--kb-space-3);
 }
 
 .kb-op-actions > * + *,
@@ -3167,6 +3185,13 @@ onMounted(async () => {
 
 .row-action--danger {
   color: var(--el-color-danger);
+}
+
+/* 删除中的行：原版按钮转 danger + 删除线（对齐 .kb-deleting-row 语义）。 */
+.kb-op-actions .is-deleting {
+  color: var(--el-color-danger);
+  text-decoration: line-through;
+  pointer-events: none;
 }
 
 /* 角色徽章组（原版：多个 el-tag 横向排列，标签之间留 4px） */

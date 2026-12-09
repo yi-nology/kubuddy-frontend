@@ -54,7 +54,7 @@ describe('auth 列表页的活体原版口径', () => {
     }
   });
 
-  it('行内动作包在 .kb-op-actions 里，间距由 column-gap 承担（C6）', () => {
+  it('行内动作包在 .kb-op-actions 里，元素形态为 el-button link（C6）', () => {
     for (const file of [
       'apps/web-ele/src/views/auth/users/index.vue',
       'apps/web-ele/src/views/auth/groups/index.vue',
@@ -62,19 +62,22 @@ describe('auth 列表页的活体原版口径', () => {
     ]) {
       const code = src(file);
       expect(code).toContain('<div class="kb-op-actions">');
-      expect(code).toContain('column-gap: 12px;');
-      // 间距改由 column-gap 承担 ⇒ 组内动作不再留 margin-right（否则视觉间距翻倍）。
+      // 原版动作是 button.el-button.is-link ⇒ 复刻统一走 KbRowAction。
+      expect(code).toContain('KbRowAction');
+      // 间距由 EP 的 .el-button + .el-button{margin-left:12px} 承担 ⇒ 容器不设 column-gap。
+      expect(code).not.toContain('column-gap: 12px;');
       expect(code).not.toContain('margin-right: 10px;');
     }
   });
 
   it('表格渲染后补 vxe 可访问性标签（C1 行展开 / C2 表头排序）', () => {
-    expect(listPage).toContain(
-      "import { patchVxeA11y } from '#/utils/vxe-a11y';",
-    );
+    expect(listPage).toContain("from '#/utils/vxe-a11y';");
     expect(listPage).toContain('patchVxeA11y(root)');
     // 展开态变化时也要重打（vxe 的展开态在父级 .is--active 上）。
     expect(listPage).toContain('toggleRowExpand');
+    // 排序控件换成原版同构的 button.caret-wrapper，并按页面三态刷新高亮。
+    expect(listPage).toContain('watchSortStates');
+    expect(listPage).toContain('function sortStates()');
   });
 
   it('分页器是 el-pagination（与原版同一组件与文案）', () => {

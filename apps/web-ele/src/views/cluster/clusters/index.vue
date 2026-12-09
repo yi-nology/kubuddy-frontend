@@ -18,7 +18,8 @@ import { useRouter } from 'vue-router';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { listClusters } from '#/api/core/cluster';
-import { patchVxeA11y } from '#/utils/vxe-a11y';
+import KbRowAction from '#/components/KbRowAction.vue';
+import { patchVxeA11y, watchSortStates } from '#/utils/vxe-a11y';
 
 import {
   ageText,
@@ -248,6 +249,33 @@ function toggleExpandAll() {
 }
 
 onMounted(load);
+// 注册排序态来源 ⇒ 排序控件换成原版同构的 button.caret-wrapper，并按三态刷新高亮。
+watchSortStates(() => sortStates(), tableRoot.value);
+
+/** 当前排序态（列标题 + 方向），供排序控件高亮与 aria-sort 用。 */
+function sortStates() {
+  if (!sortField.value) return [];
+  const title =
+    [
+      { field: 'createdAt', title: '创建时间' },
+      { field: 'importStatus', title: '导入状态' },
+      { field: 'k8sVersion', title: '集群版本' },
+      { field: 'name', title: '集群名称' },
+      { field: 'status', title: '集群状态' },
+    ].find((c) => c.field === sortField.value)?.title ?? '';
+  if (!title) return [];
+  return [
+    {
+      order:
+        sortDir.value === 'asc'
+          ? ('ascending' as const)
+          : sortDir.value === 'desc'
+            ? ('descending' as const)
+            : ('none' as const),
+      title,
+    },
+  ];
+}
 </script>
 
 <template>
@@ -339,11 +367,11 @@ onMounted(load);
       </template>
 
       <template #action="{ row }">
-        <!-- 行内动作（差异 C6）：间距对齐原版实测 12px（原版是 button.el-button.is-link，
-             间距来自 EP 的 `.el-button + .el-button{margin-left:12px}`；单元格内无 .kb-op-actions）。 -->
+        <!-- 行内动作（差异 C6）：原版是 button.el-button.is-link + div.kb-op-actions，
+             间距来自 EP 的 .el-button + .el-button{margin-left:12px}。 -->
         <div class="kb-op-actions">
-          <a class="row-action" @click.stop="goEdit(row)">编辑</a>
-          <a class="row-action" @click.stop="goDetail(row)">查看</a>
+          <KbRowAction icon="edit" label="编辑" @click.stop="goEdit(row)" />
+          <KbRowAction icon="eye" label="查看" @click.stop="goDetail(row)" />
         </div>
       </template>
 
@@ -447,7 +475,6 @@ onMounted(load);
   flex-wrap: wrap;
   align-items: center;
   min-width: 0;
-  column-gap: 12px;
 }
 
 .row-action {
