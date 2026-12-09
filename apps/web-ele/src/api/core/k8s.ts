@@ -97,12 +97,37 @@ export function k8sPutPath(clusterId: string, path: string, body: any) {
  * 会把 method 与请求体原样转给 apiserver，Content-Type 用默认的 application/json
  * （apiserver 对 JSON 体按 merge patch 处理）。
  */
-export function k8sPatchPath(clusterId: string, path: string, body: any) {
-  return requestClient.request<any>({
+/**
+ * PATCH 的请求配置（把两个易踩点集中在一处，便于单测锁住）。
+ *
+ * ① apiserver **不接受** `application/json` 的 PATCH（回 415），
+ *    merge patch 必须显式 `application/merge-patch+json`（43 实测：带了对 scale 子资源 200）；
+ * ② method 固定小写 `patch`（axios 会规范成 PATCH）。
+ */
+export function mergePatchConfig(body: any) {
+  return {
     data: body,
-    method: 'patch',
-    url: `/k8s-api/${clusterId}${path}`,
-  });
+    headers: { 'Content-Type': 'application/merge-patch+json' as const },
+    method: 'patch' as const,
+  };
+}
+
+/** 拼出 /k8s-api 代理下的对象路径（单独导出以便单测断言）。 */
+export function k8sApiPath(clusterId: string, path: string): string {
+  return `/k8s-api/${clusterId}${path}`;
+}
+
+export function k8sPatchPath(clusterId: string, path: string, body: any) {
+  // ⚠️ 两个易踩点（都实测踩过）：
+  //   ① request 的签名是 (url, config)：url 单独传，method/data 放 config，
+  //      写成 request({url, ...}) 会 TS 报错、运行时把对象当 url；
+  //   ② PATCH 必须带 **patch 专用 Content-Type**：apiserver 不接受
+  //      `application/json` 的 PATCH（415），merge patch 要显式写
+  //      `application/merge-patch+json`（43 实测：带了对 scale 子资源 200）。
+  return requestClient.request<any>(
+    k8sApiPath(clusterId, path),
+    mergePatchConfig(body),
+  );
 }
 
 /** DELETE 一个对象。 */

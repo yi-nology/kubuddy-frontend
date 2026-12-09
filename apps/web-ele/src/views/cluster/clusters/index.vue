@@ -21,9 +21,13 @@ import { listClusters } from '#/api/core/cluster';
 import KbRowAction from '#/components/KbRowAction.vue';
 import { patchVxeA11y, watchSortStates } from '#/utils/vxe-a11y';
 
+import { createdAtBounds, filterClusterRows } from './filters';
 import {
   ageText,
+  HEALTH_STATUS_MAP,
   healthStatusOf,
+  IMPORT_STATUS_MAP,
+  IMPORT_TYPE_TEXT,
   importStatusOf,
   importTypeText,
   infoItems,
@@ -35,6 +39,25 @@ defineOptions({ name: 'ClusterList' });
 const router = useRouter();
 const uidKeyword = ref('');
 const keyword = ref('');
+/**
+ * 后四项筛选（原版 43 首屏就有：导入方式 / 导入状态 / 集群状态 / 创建时间）。
+ * 取值直接复用 helpers 里的枚举映射，避免文案与表格里的标签两套。
+ */
+const importTypeFilter = ref('');
+const importStatusFilter = ref('');
+const healthStatusFilter = ref('');
+const createdAtRange = ref<[number, number] | null>(null);
+
+/** 下拉选项（顺序与原版枚举一致）。 */
+const IMPORT_TYPE_OPTIONS = Object.entries(IMPORT_TYPE_TEXT).map(
+  ([value, label]) => ({ label, value }),
+);
+const IMPORT_STATUS_OPTIONS = Object.entries(IMPORT_STATUS_MAP).map(
+  ([value, meta]) => ({ label: meta.text, value }),
+);
+const HEALTH_STATUS_OPTIONS = Object.entries(HEALTH_STATUS_MAP).map(
+  ([value, meta]) => ({ label: meta.text, value }),
+);
 const loading = ref(false);
 const expandAll = ref(false);
 
@@ -201,11 +224,15 @@ async function load() {
       sortOrder: sortDir.value || undefined,
     });
     const rows = (res?.list ?? []).map((item: any) => toRow(item));
-    const uid = uidKeyword.value.trim();
-    const kw = keyword.value.trim();
-    let filtered = rows;
-    if (uid) filtered = filtered.filter((r: any) => r.uid.includes(uid));
-    if (kw) filtered = filtered.filter((r: any) => r.name.includes(kw));
+    // 六项筛选统一走纯计算层（编号/名称包含匹配、三个枚举精确匹配、创建时间区间）。
+    const filtered = filterClusterRows(rows, {
+      ...createdAtBounds(createdAtRange.value),
+      healthStatus: healthStatusFilter.value,
+      importStatus: importStatusFilter.value,
+      importType: importTypeFilter.value,
+      name: keyword.value,
+      uid: uidKeyword.value,
+    });
     filteredRows.value = filtered;
     total.value = filtered.length;
     const maxPage = Math.max(1, Math.ceil(filtered.length / pageSize.value));
@@ -225,6 +252,10 @@ async function load() {
 function reset() {
   uidKeyword.value = '';
   keyword.value = '';
+  importTypeFilter.value = '';
+  importStatusFilter.value = '';
+  healthStatusFilter.value = '';
+  createdAtRange.value = null;
   load();
 }
 
@@ -303,6 +334,62 @@ function sortStates() {
             clearable
             placeholder="请输入集群名称"
             @keyup.enter="load"
+          />
+        </el-form-item>
+        <!-- 原版 43 首屏的另外四项（导入方式 / 导入状态 / 集群状态 / 创建时间） -->
+        <el-form-item label="导入方式">
+          <el-select
+            v-model="importTypeFilter"
+            class="w-44"
+            clearable
+            placeholder="全部"
+          >
+            <el-option
+              v-for="item in IMPORT_TYPE_OPTIONS"
+              :key="item.value"
+              :label="item.label"
+              :value="item.value"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="导入状态">
+          <el-select
+            v-model="importStatusFilter"
+            class="w-36"
+            clearable
+            placeholder="全部"
+          >
+            <el-option
+              v-for="item in IMPORT_STATUS_OPTIONS"
+              :key="item.value"
+              :label="item.label"
+              :value="item.value"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="集群状态">
+          <el-select
+            v-model="healthStatusFilter"
+            class="w-32"
+            clearable
+            placeholder="全部"
+          >
+            <el-option
+              v-for="item in HEALTH_STATUS_OPTIONS"
+              :key="item.value"
+              :label="item.label"
+              :value="item.value"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="创建时间">
+          <el-date-picker
+            v-model="createdAtRange"
+            class="w-72"
+            end-placeholder="结束时间"
+            range-separator="至"
+            start-placeholder="开始时间"
+            type="datetimerange"
           />
         </el-form-item>
       </el-form>

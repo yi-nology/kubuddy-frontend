@@ -415,7 +415,8 @@ onMounted(async () => {
       所以来源、用户状态、创建时间都放折叠区，别再摆回首行。
     -->
     <template #filters-extra>
-      <el-form-item label="来源">
+      <!-- 来源筛选只在启用 OIDC 时出现（43 原版实测：enableOidc=false 的首屏没有该筛选项）。 -->
+      <el-form-item v-if="oidcEnabled" label="来源">
         <el-select v-model="source" class="w-200" size="small">
           <el-option label="内建用户库" value="dao" />
           <el-option label="OIDC" value="oidc" />
