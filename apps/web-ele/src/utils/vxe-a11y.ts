@@ -133,16 +133,18 @@ export function patchSortAriaLabel(root?: ParentNode | null): void {
 }
 
 /**
- * 按**已知状态**给某一列的表头写 `aria-sort`（原版 EP 由组件自己维护该属性）。
+ * 按**已知状态**给某一列的表头写排序态：`aria-sort` + 排序箭头高亮。
  *
- * 适用场景：页面自己持有排序三态（服务端排序、每次写数据都重建列的表格），
- * vxe 不会点亮 `i.vxe-sort--*--btn.sort--active` ⇒ 图标推导不出排序态，
- * 此时以页面状态为准，比从 DOM 猜更可靠。
+ * 适用场景：页面自己持有排序三态（服务端排序、每次写数据都重建列的表格）。
+ * 这类表格里 vxe 的 `column.order` 会被列重建冲掉 ⇒ ① 图标推导不出排序态，
+ * ② `i.vxe-sort--asc-btn.sort--active` 也不会点亮。此时以**页面状态**为准，
+ * 比从 DOM 猜更可靠：既补上 `th[aria-sort]`（原版 EP 由组件维护该属性），
+ * 也补上 vxe 自己用的高亮类，让箭头与语义一致。
  *
  * @param title 列标题（与表头文案一致，按 `按 {title} 排序` 定位到同一控件）
  * @param order 'ascending' | 'descending' | 'none'
  */
-export function markSortAriaSort(
+export function markSortState(
   title: string,
   order: 'ascending' | 'descending' | 'none',
   root?: ParentNode | null,
@@ -158,6 +160,14 @@ export function markSortAriaSort(
     if (th.getAttribute('aria-sort') !== order) {
       th.setAttribute('aria-sort', order);
     }
+    // 点亮 vxe 的排序箭头（类名与 vxe 渲染时一致）。
+    th
+      .querySelectorAll<HTMLElement>('.vxe-sort--asc-btn, .vxe-sort--desc-btn')
+      .forEach((icon) => {
+        const asc = icon.classList.contains('vxe-sort--asc-btn');
+        const active = order === 'ascending' ? asc : order === 'descending' ? !asc : false;
+        icon.classList.toggle('sort--active', active);
+      });
   });
 }
 

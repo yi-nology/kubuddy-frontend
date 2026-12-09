@@ -61,7 +61,7 @@ import { restartWorkload } from '#/api/core/k8s-ops';
 import { useClusterStore } from '#/store/cluster';
 import { useMenuStore } from '#/store/menu';
 import { useScopeStore } from '#/store/scope';
-import { markSortAriaSort, patchVxeA11y } from '#/utils/vxe-a11y';
+import { markSortState, patchVxeA11y } from '#/utils/vxe-a11y';
 
 import {
   apiRefUrl,
@@ -739,6 +739,14 @@ const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
       if (next) grid?.sort?.(params.column, next);
       else grid?.clearSort?.();
       applyingSort = false;
+      // 箭头高亮 + aria-sort 立即按新状态写一次（不等数据回来，交互无延迟感）。
+      void nextTick(() => {
+        markSortState(
+          '创建时间',
+          next === 'asc' ? 'ascending' : next === 'desc' ? 'descending' : 'none',
+          document.querySelector('.kb-list'),
+        );
+      });
       pageNum.value = 1;
       void loadItems(true);
     },
@@ -976,11 +984,13 @@ function applyFilter() {
     // 该页是服务端排序 + 每次写数据重建列：vxe 不会点亮 sort--active，
     // 图标推导不出排序态 ⇒ aria-sort 按页面自己的三态写（原版 EP 也由组件维护该属性）。
     if (sortDir.value) {
-      markSortAriaSort(
+      markSortState(
         '创建时间',
         sortDir.value === 'asc' ? 'ascending' : 'descending',
         root,
       );
+    } else {
+      markSortState('创建时间', 'none', root);
     }
   });
 }
