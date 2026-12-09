@@ -642,16 +642,14 @@ function syncActionColumnWidth() {
   if (actionWidthTimer) clearTimeout(actionWidthTimer);
   actionWidthTimer = setTimeout(() => {
     // ① 先定形态：正常形态的内容宽放不下 ⇒ 切紧凑形态（原版 .kb-op-actions--compact）。
+    //    ⚠️ 紧凑态量到的是**图标宽度** ⇒ 正常宽度必须缓存，否则会自我误判成「放得下」。
     const normal = actionNormalWidth || measureActionContentWidth();
     const compact = normal > actionColumnWidth.value - 8;
     if (compact !== actionCompact.value) {
       actionCompact.value = compact;
-      // 形态变了要重新量（紧凑态量到的是图标宽）。
-      actionNormalWidth = 0;
-      void nextTick(() => {
-        measureActionContentWidth();
-        applyActionColumnWidth();
-      });
+      // 回到正常态时清缓存（下次重新量正常宽度）；进紧凑态时保留缓存。
+      if (!compact) actionNormalWidth = 0;
+      void nextTick(() => applyActionColumnWidth());
       return;
     }
     applyActionColumnWidth();
@@ -660,7 +658,10 @@ function syncActionColumnWidth() {
 
 /** 按当前形态算列宽并写回（列宽变了要重建列）。 */
 function applyActionColumnWidth() {
-  const width = computeActionColumnWidth(measureActionContentWidth());
+  // 列宽按**正常形态**的内容宽算（紧凑态量到的是图标宽，会让列越算越窄）。
+  const width = computeActionColumnWidth(
+    actionNormalWidth || measureActionContentWidth(),
+  );
   if (width === actionColumnWidth.value) return;
   actionColumnWidth.value = width;
   // 列宽是列定义的一部分 ⇒ 要重建列（vxe 不支持原地改 width）。
@@ -3212,6 +3213,14 @@ onMounted(async () => {
   flex-wrap: wrap;
   align-items: center;
   min-width: 0;
+}
+
+/*
+ * 放不下时**换行**（原版 .kb-op-actions 是 flex-wrap: wrap），
+ * 不让按钮被 flex 压扁（压扁会让相邻按钮重叠、间距出现负值）。
+ */
+.kb-op-actions > * {
+  flex: none;
 }
 
 /*
