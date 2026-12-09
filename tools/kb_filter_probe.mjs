@@ -74,6 +74,25 @@ if (process.argv.includes('--toggle')) {
   }
 }
 
+// `--add-filter`：点「添加筛选」，把弹出的选项集合 dump 出来（原版 chip 式筛选的字段清单）。
+if (process.argv.includes('--add-filter')) {
+  const btn = page.getByRole('button', { name: '添加筛选' }).first();
+  if (await btn.count()) {
+    await btn.click().catch(() => {});
+    await page.waitForTimeout(900);
+    const menu = await page.evaluate(() => {
+      const visible = [...document.querySelectorAll('.el-dropdown-menu, .el-select-dropdown, .el-popover, .el-popper')]
+        .filter((el) => el.getBoundingClientRect().height > 2)
+        .map((el) => (el.innerText || '').replace(/\s+/g, ' ').trim())
+        .filter(Boolean);
+      return [...new Set(visible)].slice(0, 6);
+    });
+    console.log(JSON.stringify({ addFilterMenu: menu }));
+  } else {
+    console.log(JSON.stringify({ addFilterMenu: '(无「添加筛选」按钮)' }));
+  }
+}
+
 const info = await page.evaluate(() => {
   const text = (document.body.innerText || '').replace(/\s+/g, ' ').trim();
   const labels = [...document.querySelectorAll('.el-form-item__label')]

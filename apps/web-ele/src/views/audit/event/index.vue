@@ -76,7 +76,15 @@ function onSortChange({ order, prop }: { order: null | string; prop: string }) {
   load();
 }
 
-const advancedOpen = ref(false);
+/**
+ * 高级筛选是否展开。
+ *
+ * ⚠️ 43 原版实测（2026-12-09）：审计页首屏即渲染 15 个筛选项
+ * （发起时间 / 会话 ID / 用户 ID / 客户端类型 / 状态码 / 客户端 / 关联 Plan /
+ * 访问密钥 ID / 作用域 / 集群 / 名称空间 / 资源分组 / 资源类型 / ID·名称 / 操作）
+ * ⇒ **默认展开**（旧值折叠是按 20 环境定的）。
+ */
+const advancedOpen = ref(true);
 const accessKeyId = ref('');
 const apiGroup = ref('');
 const clientKind = ref('');

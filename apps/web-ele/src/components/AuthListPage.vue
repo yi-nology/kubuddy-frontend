@@ -5,7 +5,7 @@ import type { AuthColumn } from './auth-column';
  * auth 三类列表页（用户 / 用户组 / 角色）的共用壳。
  *
  * 原版版式（实测 DOM，见 kuboard-web/src/views/auth/*）：
- *   过滤卡：若干筛选项 + 查询 / 重置 / 展开（筛选区默认折叠）
+ *   过滤卡：若干筛选项 + 查询 / 重置 / 展开（**筛选区默认展开**，43 原版实测）
  *   工具栏：新增X / 批量删除X / 列设置
  *   表格：多列 + 行内操作（编辑 / 删除 / …）
  *   常驻详情面板：选中行的概览 + 更新时间 + 编辑 / 删除
@@ -70,7 +70,14 @@ const visibleFields = ref<string[]>(
 /** 列设置抽屉里的勾选项。 */
 const checkedFields = ref<string[]>([...visibleFields.value]);
 const drawerOpen = ref(false);
-const filterExpanded = ref(false);
+/**
+ * 筛选区是否展开。
+ *
+ * ⚠️ 43 原版实测（2026-12-09，全新 localStorage 会话）：auth 三页首屏
+ * `.el-form-item__label` 可见集就包含「来源 / 用户状态 / 创建时间」⇒ **默认展开**。
+ * 旧值按 20 环境实测定成折叠，与 43 不一致；以 43 为准。
+ */
+const filterExpanded = ref(true);
 /** 搜索面板可见性（原版工具栏的放大镜按钮就是切它）。 */
 const searchVisible = ref(true);
 /** 除 action 外，列上声明的行内插槽名（状态 / MFA 等）。 */
