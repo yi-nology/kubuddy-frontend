@@ -289,8 +289,8 @@ onMounted(load);
     <template #action="{ row }">
       <!-- 行内动作（差异 C6）：间距对齐原版实测 12px。
            原版动作是 button.el-button.is-link，间距来自 EP 的 `.el-button + .el-button{margin-left:12px}`，
-           单元格内**没有** .kb-table-action-group（那个类名在 dist 里是工具栏动作组）。 -->
-      <div class="kb-table-action-group">
+           单元格内**没有** .kb-op-actions（那个类名在 dist 里是工具栏动作组）。 -->
+      <div class="kb-op-actions">
         <span class="link" @click.stop="router.push(`/auth/groups/${row.uid}`)"
           >编辑</span
         >
@@ -371,7 +371,7 @@ onMounted(load);
 }
 
 /* 行内动作容器（差异 C6）：间距数字 = 原版实测 12px（EP .el-button + .el-button）。 */
-.kb-table-action-group {
+.kb-op-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

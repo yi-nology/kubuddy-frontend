@@ -54,14 +54,14 @@ describe('auth 列表页的活体原版口径', () => {
     }
   });
 
-  it('行内动作包在 .kb-table-action-group 里，间距由 column-gap 承担（C6）', () => {
+  it('行内动作包在 .kb-op-actions 里，间距由 column-gap 承担（C6）', () => {
     for (const file of [
       'apps/web-ele/src/views/auth/users/index.vue',
       'apps/web-ele/src/views/auth/groups/index.vue',
       'apps/web-ele/src/views/auth/roles/index.vue',
     ]) {
       const code = src(file);
-      expect(code).toContain('<div class="kb-table-action-group">');
+      expect(code).toContain('<div class="kb-op-actions">');
       expect(code).toContain('column-gap: 12px;');
       // 间距改由 column-gap 承担 ⇒ 组内动作不再留 margin-right（否则视觉间距翻倍）。
       expect(code).not.toContain('margin-right: 10px;');

@@ -136,7 +136,15 @@ const timeZone = ref(guessTimeZone());
 /** 「异常负载优先显示」开关（原版默认「是」）。 */
 const abnormalFirst = ref(true);
 /** 高级筛选区：原版「展开 / 合并」按钮控制，展开后多出 时区 + 异常负载优先显示。 */
-const advancedOpen = ref(false);
+/**
+ * 高级筛选区（时区 + 异常负载优先显示）是否展开。
+ *
+ * ⚠️ 原版**默认就是展开态**：20 环境用全新无痕浏览器会话（chromedriver 每次
+ *    newSession ⇒ localStorage 全新）首采资源页，筛选项直接是 4 项
+ *    「名称 / 创建时间 / 时区 / 异常负载优先显示」，刷新后仍是 4 项
+ *    ⇒ 不是持久化出来的状态，而是默认值。复刻此前默认收起 ⇒ 与原版不一致。
+ */
+const advancedOpen = ref(true);
 /** 原版 datetimerange 的 defaultTime（选日期时补的时分秒）。 */
 const CREATE_TIME_DEFAULT = [
   new Date(2000, 1, 1, 0, 0, 0),
@@ -618,7 +626,8 @@ function buildColumns() {
     field: 'action',
     slots: { default: 'action' },
     title: '操作',
-    width: 220,
+    // 操作列宽按原版算法动态算（见 computeActionColumnWidth）：不再写死 220。
+    width: actionColumnWidth.value,
   });
   return cols;
 }
@@ -882,6 +891,8 @@ function applyFilter() {
       total: totalRows.value,
     },
   });
+  // 操作列宽按内容实测（原版同款算法）⇒ 数据写完后再量一次。
+  syncActionColumnWidth();
   // 列在每次写数据时都重建（buildColumns）⇒ vxe 的排序态（column.order）随之丢失，
   // 表现为「数据已按创建时间排好、但表头箭头不亮、aria-sort 恒 none」。
   // 这里按页面自己的三态（sortBy/sortDir）把 order 回写给 vxe，再补 a11y。
@@ -903,18 +914,92 @@ function applyFilter() {
 }
 
 /**
+ * 操作列宽 —— 逐字复刻原版 dist 的 columnBudget chunk 里的 D() 算法：
+ *
+ *   D({ contentWidth, fallbackWidth, hardMaxWidth, minWidth: 96, cellPadding: 24, slack: 12 })
+ *     ⇒ contentWidth <= 0  => fallbackWidth（240）
+ *     ⇒ min(max(ceil(contentWidth) + 24 + 12, 96), max(hardMaxWidth, 96))
+ *
+ * contentWidth 由原版同款测量得出：取所有 .kb-op-actions 组里
+ * 「子元素宽度之和 + 相邻最大水平间距 ×(n-1)」的最大值（原版 dist 的 Q()）。
+ *
+ * ⚠️ 原版这个测量量的是**已被列宽挤压后**的按钮宽度，所以原版 pods 页三个按钮
+ *    只剩 30px、间距被压到 4px；复刻动作是文本链接（不会被挤压）⇒ 复刻的
+ *    contentWidth 更大、列宽更宽、间距恒为 12px。这属原版挤压的副作用，
+ *    复刻不复制该缺陷。
+ */
+const ACTION_COL_FALLBACK = 240;
+const ACTION_COL_MIN = 96;
+const ACTION_COL_MAX = 480;
+const ACTION_CELL_PADDING = 24;
+const ACTION_SLACK = 12;
+
+/** 操作列宽（响应式；测量后写回）。 */
+const actionColumnWidth = ref(ACTION_COL_FALLBACK);
+
+/** 按原版 D() 算列宽。 */
+function computeActionColumnWidth(contentWidth: number): number {
+  if (!Number.isFinite(contentWidth) || contentWidth <= 0) {
+    return ACTION_COL_FALLBACK;
+  }
+  const want = Math.ceil(contentWidth) + ACTION_CELL_PADDING + ACTION_SLACK;
+  const hardMax = Math.max(ACTION_COL_MAX, ACTION_COL_MIN);
+  return Math.min(Math.max(want, ACTION_COL_MIN), hardMax);
+}
+
+/** 按原版 Q() 测量动作内容宽（DOM 量 ⇒ 只能在渲染后调）。 */
+function measureActionContentWidth(): number {
+  const root = document.querySelector('.kb-list');
+  if (!root) return 0;
+  let max = 0;
+  root.querySelectorAll('.kb-op-actions').forEach((group) => {
+    const boxes = [...group.children]
+      .map((c) => c.getBoundingClientRect())
+      .filter((r) => r.width > 0);
+    if (!boxes.length) return;
+    let gap = 0;
+    for (let i = 1; i < boxes.length; i++) {
+      const prev = boxes[i - 1]!;
+      const cur = boxes[i]!;
+      if (cur.left >= prev.right - 0.5) {
+        gap = Math.max(gap, cur.left - prev.right);
+      }
+    }
+    const total =
+      boxes.reduce((sum, r) => sum + r.width, 0) + gap * (boxes.length - 1);
+    if (total > max) max = total;
+  });
+  return max;
+}
+
+/** 测量动作内容宽 → 更新操作列宽（列宽变了要重建列）。 */
+let actionWidthTimer: ReturnType<typeof setTimeout> | undefined;
+function syncActionColumnWidth() {
+  if (actionWidthTimer) clearTimeout(actionWidthTimer);
+  actionWidthTimer = setTimeout(() => {
+    const width = computeActionColumnWidth(measureActionContentWidth());
+    if (width === actionColumnWidth.value) return;
+    actionColumnWidth.value = width;
+    // 列宽是列定义的一部分 ⇒ 要重建列（vxe 不支持原地改 width）。
+    gridApi.setGridOptions({ columns: buildColumns() });
+    void nextTick(() => patchVxeA11y(document.querySelector('.kb-list')));
+  }, 120);
+}
+/**
  * 把页面的排序三态回写给 vxe（列重建后 order 会丢）。
  *
- * ⚠️ 必须在 setGridOptions 之后调用：vxe 的 `sort(column, order)` 作用于当前 column 实例，
- *    而 buildColumns() 每次都会换一批新实例。
+ * ⚠️ 必须用 `grid.sort({ field, order })` 而不是 `grid.sort(column, order)`：
+ *    vxe 的 sort() 收到**字符串 field** 时会自己 `getColumnByField(field)` 取内部列实例
+ *    再写 `column.order`（vxe 4.18 es/table/src/table.js 的 sort(sortConfs)）；
+ *    传列对象则要求对象就是内部实例，而 buildColumns() 每次都换新实例 ⇒ 写不进去。
+ *    `column.order` 是响应式字段，写完表头的 `sort--active` 类会随之更新。
  */
 function restoreSortState() {
   const grid: any = (gridApi as any).grid;
   if (!grid) return;
-  const column = grid.getColumnByField?.('createdAt');
   applyingSort = true;
   try {
-    if (column && sortDir.value) grid.sort?.(column, sortDir.value);
+    if (sortDir.value) grid.sort?.({ field: 'createdAt', order: sortDir.value });
     else grid.clearSort?.();
   } finally {
     applyingSort = false;
@@ -1641,6 +1726,14 @@ watch(refreshOption, (raw) => {
 });
 
 onBeforeUnmount(stopRefresh);
+
+// 窗口尺寸变化会影响动作可用宽度 ⇒ 重测操作列宽（原版用 ResizeObserver 观察表格容器）。
+onMounted(() => {
+  window.addEventListener('resize', syncActionColumnWidth);
+});
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', syncActionColumnWidth);
+});
 
 /** 分页器翻页（原版 el-pagination 的 current-change）。 */
 function onPageChange(next: number) {
@@ -2798,10 +2891,10 @@ onMounted(async () => {
               <!--
                 差异 C6（间距）：原版行内动作是 button.el-button.is-link，间距来自 EP 的
                 `.el-button + .el-button{margin-left:12px}`（实测 12px、margin-right 全 0px），
-                单元格内**没有** .kb-table-action-group。这里用等价 flex + column-gap:12px 复现，
+                单元格内**没有** .kb-op-actions。这里用等价 flex + column-gap:12px 复现，
                 元素类型仍保持 <a class="row-action">（只对齐间距，不改标签）。
               -->
-              <div class="kb-table-action-group">
+              <div class="kb-op-actions">
                 <a
                   v-if="ctx.resource === 'customresourcedefinitions'"
                   class="row-action"
@@ -3015,10 +3108,10 @@ onMounted(async () => {
 }
 
 /*
- * 原版行内动作外层 flex 组（dist index-D03_FiXU.css 的 .kb-table-action-group 逐字）—— 差异 C6。
+ * 原版行内动作外层 flex 组（dist index-D03_FiXU.css 的 .kb-op-actions 逐字）—— 差异 C6。
  * 间距改由 column-gap 负责（--kb-space-3 = 12px），组内 .row-action 不再带 margin-right。
  */
-.kb-table-action-group {
+.kb-op-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -3026,12 +3119,12 @@ onMounted(async () => {
   column-gap: var(--kb-space-3);
 }
 
-.kb-table-action-group > * + *,
-.kb-table-action-group > .el-button:not(:first-child) {
+.kb-op-actions > * + *,
+.kb-op-actions > .el-button:not(:first-child) {
   margin-left: 0;
 }
 
-.kb-table-action-group .el-button {
+.kb-op-actions .el-button {
   margin-bottom: 0;
 }
 

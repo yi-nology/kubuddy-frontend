@@ -461,12 +461,12 @@ onMounted(async () => {
         差异 C6（间距）：原版行内动作是 `button.el-button.is-link`，间距**不在容器上**，
         而是 EP 自带的 `.el-button + .el-button { margin-left: 12px }`——
         20 环境实测：编辑→重置密码 gap=12px、clusters 编辑→查看 gap=12px，
-        三项的 `margin-right` 全为 `0px`，且单元格内**没有** `.kb-table-action-group`
+        三项的 `margin-right` 全为 `0px`，且单元格内**没有** `.kb-op-actions`
         （那个类名在 dist 里是工具栏动作组）。
         本仓动作是 `span.link`、`.link{margin-right:10px}` ⇒ 这里用等价的
         flex + column-gap:12px 承担间距，并把 margin-right 去掉（否则 10+12 翻倍）。
       -->
-      <div class="kb-table-action-group">
+      <div class="kb-op-actions">
         <span class="link" @click.stop="openEdit(row)">编辑</span>
         <!-- 原版「重置密码」是 el-button--warning（dist ListDao-j6sq5PdD.js：
              {`auth-op`:"user.reset-password", type:"warning", link:"", text:重置密码}）⇒ 用 warning 色。 -->
@@ -682,7 +682,7 @@ onMounted(async () => {
  * 本仓动作是行内 `span.link` ⇒ 用 flex + column-gap:12px 复现同一视觉间距，
  * 并去掉旧的 `margin-right: 10px`（否则 10+12 翻倍）。
  */
-.kb-table-action-group {
+.kb-op-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

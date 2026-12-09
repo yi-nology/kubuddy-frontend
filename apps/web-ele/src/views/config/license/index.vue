@@ -331,7 +331,7 @@ onMounted(() => {
             <template #default="{ row }">
               <!-- 差异 C6：间距对齐原版实测 12px（原版动作是 el-button.is-link，
                    间距来自 EP 的 .el-button + .el-button；本页已是 el-button ⇒ 由 EP 自身承担）。 -->
-              <div class="kb-table-action-group">
+              <div class="kb-op-actions">
                 <el-button link type="primary">查看</el-button>
                 <el-button link type="danger" @click="remove(row)">
                   删除
@@ -465,7 +465,7 @@ onMounted(() => {
 
 /* 差异 C6：行内动作容器。本页动作已是 el-button，间距本源就是 EP 的 12px；
    这里额外兜一层 column-gap 不改变视觉（已把组内 el-button 的 margin 清零）。 */
-.kb-table-action-group {
+.kb-op-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -473,7 +473,7 @@ onMounted(() => {
   column-gap: 12px;
 }
 
-.kb-table-action-group :deep(.el-button) {
+.kb-op-actions :deep(.el-button) {
   margin-right: 0;
   margin-left: 0;
 }

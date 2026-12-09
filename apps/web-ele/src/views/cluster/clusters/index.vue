@@ -340,8 +340,8 @@ onMounted(load);
 
       <template #action="{ row }">
         <!-- 行内动作（差异 C6）：间距对齐原版实测 12px（原版是 button.el-button.is-link，
-             间距来自 EP 的 `.el-button + .el-button{margin-left:12px}`；单元格内无 .kb-table-action-group）。 -->
-        <div class="kb-table-action-group">
+             间距来自 EP 的 `.el-button + .el-button{margin-left:12px}`；单元格内无 .kb-op-actions）。 -->
+        <div class="kb-op-actions">
           <a class="row-action" @click.stop="goEdit(row)">编辑</a>
           <a class="row-action" @click.stop="goDetail(row)">查看</a>
         </div>
@@ -442,7 +442,7 @@ onMounted(load);
 }
 
 /* 行内动作容器（差异 C6）：间距数字 = 原版实测 12px（EP .el-button + .el-button）。 */
-.kb-table-action-group {
+.kb-op-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

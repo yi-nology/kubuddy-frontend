@@ -99,6 +99,25 @@ export function patchSortAriaLabel(root?: ParentNode | null): void {
       if (el.getAttribute('role') !== 'button') {
         el.setAttribute('role', 'button');
       }
+      // 原版是真正的 <button> ⇒ 可聚焦、可回车/空格触发。vxe 给的是 span + i 图标，
+      // 这里补 tabindex 与键盘激活，让 role=button 不是空壳。
+      if (!el.hasAttribute('tabindex')) {
+        el.setAttribute('tabindex', '0');
+      }
+      if (!el.dataset['kbSortKeybound']) {
+        el.dataset['kbSortKeybound'] = '1';
+        el.addEventListener('keydown', (ev) => {
+          if (ev.key !== 'Enter' && ev.key !== ' ') return;
+          ev.preventDefault();
+          const asc = el.querySelector<HTMLElement>('.vxe-sort--asc-btn');
+          const desc = el.querySelector<HTMLElement>('.vxe-sort--desc-btn');
+          const target =
+            asc?.classList.contains('sort--active') && desc
+              ? desc
+              : (asc ?? desc);
+          target?.click();
+        });
+      }
 
       // 排序态：原版 EP 在 th 上写 aria-sort（ascending / descending），vxe 没有。
       // vxe 的当前排序态只体现在图标类上：i.vxe-sort--asc-btn.sort--active / desc 同构。
