@@ -278,7 +278,12 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
       width: 120,
     },
     { field: 'storageClass', title: '存储类', width: 160 },
-    { field: 'capacity', title: '容量', width: 120 },
+    {
+      field: 'capacity',
+      slots: { default: 'pvcStorage' },
+      title: '容量',
+      width: 120,
+    },
     { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   persistentvolumes: [
@@ -857,6 +862,9 @@ export function toRow(obj: any, clusterName: string): Record<string, any> {
             status.capacity?.storage ?? '-',
           )}`
         : (spec.capacity?.storage ?? status.capacity?.storage ?? ''),
+    // PVC 容量的两段取值（页面插槽按原版的两段布局渲染）。
+    capacityActual: String(status.capacity?.storage ?? ''),
+    capacityRequest: String(spec.resources?.requests?.storage ?? ''),
     cluster: obj?.cluster || clusterName,
     clusterName: obj?.cluster || clusterName,
     clusterIP: spec.clusterIP ?? '',

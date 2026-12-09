@@ -1141,3 +1141,45 @@
   margin-left: 4px;
   vertical-align: middle;
 }
+
+/*
+ * 原版单元格的排版类（逐字对齐原版 CSS：index-W0mf4D0o.css / index-BZaJVdFF.css / index-35imgs6v.css）。
+ *
+ * · secret-type-wrap / secret-type-raw：Secret「类型」列 = 未知类型标签 + 原始类型并排；
+ * · np-selector：NetworkPolicy 选择器文本的单行省略；
+ * · pvc-storage-cell：PVC「容量」= 请求 → 实际的行内布局。
+ */
+.secret-type-wrap {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+
+.secret-type-raw {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.np-selector {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+.pvc-storage-cell {
+  display: inline-flex;
+  gap: 4px;
+  align-items: baseline;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}

@@ -3100,6 +3100,17 @@ onMounted(async () => {
                 </span>
               </span>
             </template>
+            <!--
+              PVC「容量」：原版是两段布局（次级色「请求 → 」+ 实际容量），
+              不是一整串纯文本（活体实测 class="pvc-storage-cell"）。
+            -->
+            <template #pvcStorage="{ row }">
+              <span v-if="row.capacityRequest" class="text-mono pvc-storage-cell">
+                <span class="text-color-secondary">{{ row.capacityRequest }} → </span>
+                <span>{{ row.capacityActual }}</span>
+              </span>
+              <span v-else class="text-mono">{{ row.capacity }}</span>
+            </template>
             <template #phaseTag="{ row }">
               <el-tag
                 v-if="row.phaseTag"
