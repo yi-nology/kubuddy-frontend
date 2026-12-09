@@ -4,6 +4,12 @@
  * 处理：剥掉 [data-v-*]，所有选择器加 .kb-list 前缀（令牌落在 .kb-list 作用域内）。
  */
 .kb-list {
+  /*
+   * 原版 .el-main 的内边距（dist css 逐字）：
+   *   padding: var(--kb-space-4) var(--kb-space-5)  =  16px 20px
+   * 复刻此前是 0 ⇒ 卡片与表格整体左移 20px（实测卡片 x 211 对原版 231）。
+   */
+  padding: 16px 20px;
   --kb-color-bg-base: #f6f7f9;
   --kb-color-bg-elevated: #fff;
   --kb-color-bg-overlay: #fff;
@@ -918,7 +924,14 @@
   display: flex;
   flex: none;
   flex-direction: column;
-  width: 230px;
+  /*
+   * 原版实测（20 环境 1600 视口）：卡片 x=231 / w=220 / padding 12 / margin-right 10。
+   * 内边距 12 + 边框 1 ⇒ 卡片内 .kb-scope-bar 宽 194（与原版一致）；
+   * 右外边距 10 就是「卡片 → 表格」那道间隙（原版 461 - 451 = 10）。
+   */
+  width: 220px;
+  padding: 12px;
+  margin-right: 10px;
   overflow: hidden;
 }
 
@@ -965,6 +978,15 @@
   width: auto;
   min-width: 0;
   overflow-x: auto;
+}
+
+/*
+ * 表格容器的内边距 —— 对齐原版的 `.card.table-main`（dist 实测 padding 20px + border 1px）。
+ * 复刻此前是 vben 默认的 p-2（8px）⇒ 表格四周留白比原版少 12px、列宽多出 24px。
+ * （外框那一圈 1px 边框复刻已经有 —— 在 `.resource-pane.table-box` 上，不重复加。）
+ */
+.kb-list .vxe-grid {
+  padding: 20px;
 }
 
 /* 表格用的是 vxe-grid（.vxe-table），上面 .el-table 那套密度规则对它不生效 ⇒ 单列一份 */

@@ -1,0 +1,24 @@
+/*
+ * 页面级滚动条不占宽度 —— 对齐原版。
+ *
+ * 原版 body / html 都是 overflow:hidden ⇒ **没有页面滚动条**，内容区宽度 = 视口宽
+ * （20 环境实测：html/body 1600、main 1389 = 1600 - 侧栏 211）。
+ *
+ * 复刻的内容区比原版窄 10px（实测 main 1379 / 表格 1067 对原版 1389 / 1077），
+ * 根因是设计基座给滚动条设了 10px 宽
+ * （`html:not([data-platform=macOs]) ::-webkit-scrollbar { width: calc(var(--spacing) * 2.5) }`，
+ *  --spacing=.25rem ⇒ 0.625rem = 10px），页面纵向滚动条吃掉了这 10px。
+ *
+ * 这里只隐藏 **html 自身** 的滚动条（`html::-webkit-scrollbar` 不含后代组合器）：
+ * 表格 / 抽屉 / 对话框等内部滚动条仍走设计基座的 10px 样式，不受影响；
+ * 滚轮与键盘滚动照常可用（原版本来就不显示页面滚动条）。
+ */
+html::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+/* Firefox 同口径。 */
+html {
+  scrollbar-width: none;
+}

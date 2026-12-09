@@ -1,6 +1,7 @@
 import { initPreferences } from '@kubuddy/preferences';
 import { unmountGlobalLoading } from '@kubuddy/utils';
 
+import './styles/global.css';
 import { overridesPreferences } from './preferences';
 
 /**
