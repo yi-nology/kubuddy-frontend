@@ -545,6 +545,78 @@ const expandable = computed(
   () => !isCrRoute.value && EXPANDABLE_RESOURCES.has(ctx.value.resource),
 );
 
+/**
+ * 操作列宽 —— 逐字复刻原版 dist 的 columnBudget chunk 里的 D() 算法：
+ *
+ *   D({ contentWidth, fallbackWidth, hardMaxWidth, minWidth: 96, cellPadding: 24, slack: 12 })
+ *     ⇒ contentWidth <= 0  => fallbackWidth（240）
+ *     ⇒ min(max(ceil(contentWidth) + 24 + 12, 96), max(hardMaxWidth, 96))
+ *
+ * contentWidth 由原版同款测量得出：取所有 .kb-op-actions 组里
+ * 「子元素宽度之和 + 相邻最大水平间距 ×(n-1)」的最大值（原版 dist 的 Q()）。
+ *
+ * ⚠️ 原版这个测量量的是**已被列宽挤压后**的按钮宽度，所以原版 pods 页三个按钮
+ *    只剩 30px、间距被压到 4px；复刻动作是文本链接（不会被挤压）⇒ 复刻的
+ *    contentWidth 更大、列宽更宽、间距恒为 12px。这属原版挤压的副作用，
+ *    复刻不复制该缺陷。
+ */
+const ACTION_COL_FALLBACK = 240;
+const ACTION_COL_MIN = 96;
+const ACTION_COL_MAX = 480;
+const ACTION_CELL_PADDING = 24;
+const ACTION_SLACK = 12;
+
+/** 操作列宽（响应式；测量后写回）。 */
+const actionColumnWidth = ref(ACTION_COL_FALLBACK);
+
+/** 按原版 D() 算列宽。 */
+function computeActionColumnWidth(contentWidth: number): number {
+  if (!Number.isFinite(contentWidth) || contentWidth <= 0) {
+    return ACTION_COL_FALLBACK;
+  }
+  const want = Math.ceil(contentWidth) + ACTION_CELL_PADDING + ACTION_SLACK;
+  const hardMax = Math.max(ACTION_COL_MAX, ACTION_COL_MIN);
+  return Math.min(Math.max(want, ACTION_COL_MIN), hardMax);
+}
+
+/** 按原版 Q() 测量动作内容宽（DOM 量 ⇒ 只能在渲染后调）。 */
+function measureActionContentWidth(): number {
+  const root = document.querySelector('.kb-list');
+  if (!root) return 0;
+  let max = 0;
+  root.querySelectorAll('.kb-op-actions').forEach((group) => {
+    const boxes = [...group.children]
+      .map((c) => c.getBoundingClientRect())
+      .filter((r) => r.width > 0);
+    if (!boxes.length) return;
+    let gap = 0;
+    for (let i = 1; i < boxes.length; i++) {
+      const prev = boxes[i - 1]!;
+      const cur = boxes[i]!;
+      if (cur.left >= prev.right - 0.5) {
+        gap = Math.max(gap, cur.left - prev.right);
+      }
+    }
+    const total =
+      boxes.reduce((sum, r) => sum + r.width, 0) + gap * (boxes.length - 1);
+    if (total > max) max = total;
+  });
+  return max;
+}
+
+/** 测量动作内容宽 → 更新操作列宽（列宽变了要重建列）。 */
+let actionWidthTimer: ReturnType<typeof setTimeout> | undefined;
+function syncActionColumnWidth() {
+  if (actionWidthTimer) clearTimeout(actionWidthTimer);
+  actionWidthTimer = setTimeout(() => {
+    const width = computeActionColumnWidth(measureActionContentWidth());
+    if (width === actionColumnWidth.value) return;
+    actionColumnWidth.value = width;
+    // 列宽是列定义的一部分 ⇒ 要重建列（vxe 不支持原地改 width）。
+    gridApi.setGridOptions({ columns: buildColumns() });
+    void nextTick(() => patchVxeA11y(document.querySelector('.kb-list')));
+  }, 120);
+}
 /** 
  * 列定义 = 逐资源列 +（已删除态）删除时间 + CRD 打印列 + 操作列。
  *
@@ -913,78 +985,6 @@ function applyFilter() {
   });
 }
 
-/**
- * 操作列宽 —— 逐字复刻原版 dist 的 columnBudget chunk 里的 D() 算法：
- *
- *   D({ contentWidth, fallbackWidth, hardMaxWidth, minWidth: 96, cellPadding: 24, slack: 12 })
- *     ⇒ contentWidth <= 0  => fallbackWidth（240）
- *     ⇒ min(max(ceil(contentWidth) + 24 + 12, 96), max(hardMaxWidth, 96))
- *
- * contentWidth 由原版同款测量得出：取所有 .kb-op-actions 组里
- * 「子元素宽度之和 + 相邻最大水平间距 ×(n-1)」的最大值（原版 dist 的 Q()）。
- *
- * ⚠️ 原版这个测量量的是**已被列宽挤压后**的按钮宽度，所以原版 pods 页三个按钮
- *    只剩 30px、间距被压到 4px；复刻动作是文本链接（不会被挤压）⇒ 复刻的
- *    contentWidth 更大、列宽更宽、间距恒为 12px。这属原版挤压的副作用，
- *    复刻不复制该缺陷。
- */
-const ACTION_COL_FALLBACK = 240;
-const ACTION_COL_MIN = 96;
-const ACTION_COL_MAX = 480;
-const ACTION_CELL_PADDING = 24;
-const ACTION_SLACK = 12;
-
-/** 操作列宽（响应式；测量后写回）。 */
-const actionColumnWidth = ref(ACTION_COL_FALLBACK);
-
-/** 按原版 D() 算列宽。 */
-function computeActionColumnWidth(contentWidth: number): number {
-  if (!Number.isFinite(contentWidth) || contentWidth <= 0) {
-    return ACTION_COL_FALLBACK;
-  }
-  const want = Math.ceil(contentWidth) + ACTION_CELL_PADDING + ACTION_SLACK;
-  const hardMax = Math.max(ACTION_COL_MAX, ACTION_COL_MIN);
-  return Math.min(Math.max(want, ACTION_COL_MIN), hardMax);
-}
-
-/** 按原版 Q() 测量动作内容宽（DOM 量 ⇒ 只能在渲染后调）。 */
-function measureActionContentWidth(): number {
-  const root = document.querySelector('.kb-list');
-  if (!root) return 0;
-  let max = 0;
-  root.querySelectorAll('.kb-op-actions').forEach((group) => {
-    const boxes = [...group.children]
-      .map((c) => c.getBoundingClientRect())
-      .filter((r) => r.width > 0);
-    if (!boxes.length) return;
-    let gap = 0;
-    for (let i = 1; i < boxes.length; i++) {
-      const prev = boxes[i - 1]!;
-      const cur = boxes[i]!;
-      if (cur.left >= prev.right - 0.5) {
-        gap = Math.max(gap, cur.left - prev.right);
-      }
-    }
-    const total =
-      boxes.reduce((sum, r) => sum + r.width, 0) + gap * (boxes.length - 1);
-    if (total > max) max = total;
-  });
-  return max;
-}
-
-/** 测量动作内容宽 → 更新操作列宽（列宽变了要重建列）。 */
-let actionWidthTimer: ReturnType<typeof setTimeout> | undefined;
-function syncActionColumnWidth() {
-  if (actionWidthTimer) clearTimeout(actionWidthTimer);
-  actionWidthTimer = setTimeout(() => {
-    const width = computeActionColumnWidth(measureActionContentWidth());
-    if (width === actionColumnWidth.value) return;
-    actionColumnWidth.value = width;
-    // 列宽是列定义的一部分 ⇒ 要重建列（vxe 不支持原地改 width）。
-    gridApi.setGridOptions({ columns: buildColumns() });
-    void nextTick(() => patchVxeA11y(document.querySelector('.kb-list')));
-  }, 120);
-}
 /**
  * 把页面的排序三态回写给 vxe（列重建后 order 会丢）。
  *
