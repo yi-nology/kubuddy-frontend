@@ -165,10 +165,42 @@ export function markSortState(
       .querySelectorAll<HTMLElement>('.vxe-sort--asc-btn, .vxe-sort--desc-btn')
       .forEach((icon) => {
         const asc = icon.classList.contains('vxe-sort--asc-btn');
-        const active = order === 'ascending' ? asc : order === 'descending' ? !asc : false;
+        const active =
+          order === 'ascending' ? asc : order === 'descending' ? !asc : false;
         icon.classList.toggle('sort--active', active);
       });
   });
+}
+
+/**
+ * 持续保持排序箭头高亮：vxe 每次重绘表头都会把图标 class 重置
+ * （图标高亮由内部 `column.order` 决定，而服务端排序页拿不到 vxe 的内部实例）。
+ * ⇒ 用 MutationObserver 盯住表头，重绘后立即按页面状态补回高亮与 aria-sort。
+ *
+ * @param getState 返回当前排序态（标题 + 方向）；返回 null 表示没有排序。
+ */
+let sortStateObserver: MutationObserver | null = null;
+
+export function watchSortState(
+  root: ParentNode | null,
+  getState: () => { title: string; order: 'ascending' | 'descending' | 'none' } | null,
+): void {
+  sortStateObserver?.disconnect();
+  const scope = resolveRoot(root);
+  if (!scope || typeof MutationObserver === 'undefined') return;
+  const apply = () => {
+    const state = getState();
+    if (!state) return;
+    markSortState(state.title, state.order, scope);
+  };
+  sortStateObserver = new MutationObserver(() => apply());
+  sortStateObserver.observe(scope, {
+    attributes: true,
+    childList: true,
+    subtree: true,
+    attributeFilter: ['class'],
+  });
+  apply();
 }
 
 /** 一次补齐（展开 + 排序）。表格数据写完 / 展开态变化后各调用一次。 */

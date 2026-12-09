@@ -61,7 +61,7 @@ import { restartWorkload } from '#/api/core/k8s-ops';
 import { useClusterStore } from '#/store/cluster';
 import { useMenuStore } from '#/store/menu';
 import { useScopeStore } from '#/store/scope';
-import { markSortState, patchVxeA11y } from '#/utils/vxe-a11y';
+import { markSortState, patchVxeA11y, watchSortState } from '#/utils/vxe-a11y';
 
 import {
   apiRefUrl,
@@ -746,6 +746,16 @@ const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
           next === 'asc' ? 'ascending' : next === 'desc' ? 'descending' : 'none',
           document.querySelector('.kb-list'),
         );
+        // vxe 重绘表头会把箭头 class 重置 ⇒ 持续观察，按页面三态补回。
+        watchSortState(document.querySelector('.kb-list'), () => ({
+          order:
+            sortDir.value === 'asc'
+              ? 'ascending'
+              : sortDir.value === 'desc'
+                ? 'descending'
+                : 'none',
+          title: '创建时间',
+        }));
       });
       pageNum.value = 1;
       void loadItems(true);
