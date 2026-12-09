@@ -487,7 +487,7 @@ onMounted(async () => {
           </el-button>
         </el-popover>
         <UserMfaActions :user="row.__raw" @refresh="load" />
-        <span class="link danger" @click.stop="onDelete(row)">删除</span>
+        <KbRowAction icon="delete" label="删除" type="danger" @click.stop="onDelete(row)" />
       </div>
     </template>
 

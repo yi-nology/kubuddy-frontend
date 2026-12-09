@@ -27,6 +27,8 @@ const props = withDefaults(
     icon?: string;
     /** 原版非紧凑形态下的 title 提示（紧凑形态下原版 title 为空）。 */
     title?: string;
+    /** 紧凑形态：原版此时 title 为空（只留图标）。 */
+    noTitle?: boolean;
   }>(),
   { label: '', type: 'primary' },
 );
@@ -45,10 +47,16 @@ const ICON_PATHS: Record<string, string> = {
 };
 
 const path = computed(() => (props.icon ? (ICON_PATHS[props.icon] ?? '') : ''));
+
+/** 悬停提示：默认取文案；紧凑形态（noTitle）下按原版置空。 */
+const titleText = computed(() => {
+  if (props.noTitle) return undefined;
+  return props.title ?? props.label ?? undefined;
+});
 </script>
 
 <template>
-  <el-button class="kb-row-action" link :type="type" :title="title">
+  <el-button class="kb-row-action" link :type="type" :title="titleText">
     <svg
       v-if="icon"
       aria-hidden="true"

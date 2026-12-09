@@ -549,6 +549,29 @@ const expandable = computed(
 );
 
 /**
+ * 行内动作的「紧凑形态」—— 对齐原版 `.kb-op-actions--compact`（原版 dist 的 CSS）：
+ *
+ *   .kb-op-actions--compact            { gap: var(--kb-space-1) }   // 4px
+ *   .kb-op-actions--compact .el-button  { padding-inline: var(--kb-space-1); font-size: 0 }
+ *   .kb-op-actions--compact .el-button+.el-button { margin-left: 0 }
+ *   .kb-op-actions--compact .el-button .el-icon  { font-size: var(--kb-font-size-base) }
+ *
+ * 即：空间放不下时原版退化成**纯图标**按钮（文字 font-size:0 不可见、只留图标），
+ * 间距改成 4px 的 gap。20 环境实测原版 pods 页正是这个形态（按钮只有 30px 宽、
+ * 间距 4px），而 auth / clusters 页放得下 ⇒ 保持「图标+文字 + 12px」。
+ *
+ * 判定：正常形态下的内容宽 > 可用宽 ⇒ 紧凑形态。
+ * ⚠️ 测「正常形态」的宽度要缓存（紧凑态下量到的是图标宽度，会自我误判）⇒
+ *    只在非紧凑态时更新缓存。
+ */
+/** 正常形态下的内容宽缓存（紧凑态下量不到 ⇒ 用缓存避免抖动）。 */
+let actionNormalWidth = 0;
+
+/** 当前是否处于紧凑形态。 */
+const actionCompact = ref(false);
+
+/**
+/**
  * 操作列宽 —— 逐字复刻原版 dist 的 columnBudget chunk 里的 D() 算法：
  *
  *   D({ contentWidth, fallbackWidth, hardMaxWidth, minWidth: 96, cellPadding: 24, slack: 12 })
@@ -582,7 +605,12 @@ function computeActionColumnWidth(contentWidth: number): number {
   return Math.min(Math.max(want, ACTION_COL_MIN), hardMax);
 }
 
-/** 按原版 Q() 测量动作内容宽（DOM 量 ⇒ 只能在渲染后调）。 */
+/**
+ * 按原版 Q() 测量动作内容宽（DOM 量 ⇒ 只能在渲染后调）。
+ *
+ * ⚠️ 紧凑形态下量到的是**图标宽度**（文字 font-size:0）⇒ 会自我误判成「放得下」。
+ *    所以只在非紧凑态时把结果写进缓存（actionNormalWidth），判定一律用缓存。
+ */
 function measureActionContentWidth(): number {
   const root = document.querySelector('.kb-list');
   if (!root) return 0;
@@ -604,6 +632,7 @@ function measureActionContentWidth(): number {
       boxes.reduce((sum, r) => sum + r.width, 0) + gap * (boxes.length - 1);
     if (total > max) max = total;
   });
+  if (!actionCompact.value && max > 0) actionNormalWidth = max;
   return max;
 }
 
@@ -612,13 +641,31 @@ let actionWidthTimer: ReturnType<typeof setTimeout> | undefined;
 function syncActionColumnWidth() {
   if (actionWidthTimer) clearTimeout(actionWidthTimer);
   actionWidthTimer = setTimeout(() => {
-    const width = computeActionColumnWidth(measureActionContentWidth());
-    if (width === actionColumnWidth.value) return;
-    actionColumnWidth.value = width;
-    // 列宽是列定义的一部分 ⇒ 要重建列（vxe 不支持原地改 width）。
-    gridApi.setGridOptions({ columns: buildColumns() });
-    void nextTick(() => patchVxeA11y(document.querySelector('.kb-list')));
+    // ① 先定形态：正常形态的内容宽放不下 ⇒ 切紧凑形态（原版 .kb-op-actions--compact）。
+    const normal = actionNormalWidth || measureActionContentWidth();
+    const compact = normal > actionColumnWidth.value - 8;
+    if (compact !== actionCompact.value) {
+      actionCompact.value = compact;
+      // 形态变了要重新量（紧凑态量到的是图标宽）。
+      actionNormalWidth = 0;
+      void nextTick(() => {
+        measureActionContentWidth();
+        applyActionColumnWidth();
+      });
+      return;
+    }
+    applyActionColumnWidth();
   }, 120);
+}
+
+/** 按当前形态算列宽并写回（列宽变了要重建列）。 */
+function applyActionColumnWidth() {
+  const width = computeActionColumnWidth(measureActionContentWidth());
+  if (width === actionColumnWidth.value) return;
+  actionColumnWidth.value = width;
+  // 列宽是列定义的一部分 ⇒ 要重建列（vxe 不支持原地改 width）。
+  gridApi.setGridOptions({ columns: buildColumns() });
+  void nextTick(() => patchVxeA11y(document.querySelector('.kb-list')));
 }
 /** 
  * 列定义 = 逐资源列 +（已删除态）删除时间 + CRD 打印列 + 操作列。
@@ -2918,8 +2965,12 @@ onMounted(async () => {
                 ——不是容器上的 gap。这里改用 KbRowAction（el-button link + 内联 svg 图标），
                 元素类型与间距来源都与原版同构（残差「动作间距」）。
               -->
-              <div class="kb-op-actions">
+              <div
+                class="kb-op-actions"
+                :class="{ 'kb-op-actions--compact': actionCompact }"
+              >
                 <KbRowAction
+                  :no-title="actionCompact"
                   v-if="ctx.resource === 'customresourcedefinitions'"
                   icon="list"
                   label="定制资源列表"
@@ -2934,7 +2985,8 @@ onMounted(async () => {
                   :width="260"
                 >
                   <template #reference>
-                    <KbRowAction icon="link" label="访问" type="success" @click.stop />
+                    <KbRowAction
+                  :no-title="actionCompact" icon="link" label="访问" type="success" @click.stop />
                   </template>
                   <div class="svc-proxy-port-list">
                     <div
@@ -2954,6 +3006,7 @@ onMounted(async () => {
                   </div>
                 </el-popover>
                 <KbRowAction
+                  :no-title="actionCompact"
                   v-if="LOGGABLE_RESOURCES.has(ctx.resource)"
                   icon="terminal"
                   label="日志/终端"
@@ -2961,23 +3014,27 @@ onMounted(async () => {
                   @click.stop="openLogs(row)"
                 />
                 <KbRowAction
+                  :no-title="actionCompact"
                   v-if="!NO_COPY.has(ctx.resource)"
                   icon="copy"
                   label="创建副本"
                   @click.stop="copyOne(row)"
                 />
                 <KbRowAction
+                  :no-title="actionCompact"
                   v-if="!NO_EDIT.has(ctx.resource)"
                   icon="edit"
                   label="编辑"
                   @click.stop="goEdit(row)"
                 />
                 <KbRowAction
+                  :no-title="actionCompact"
                   icon="document"
                   label="YAML"
                   @click.stop="openYaml(row)"
                 />
                 <KbRowAction
+                  :no-title="actionCompact"
                   icon="delete"
                   label="删除"
                   type="danger"
@@ -3155,6 +3212,30 @@ onMounted(async () => {
   flex-wrap: wrap;
   align-items: center;
   min-width: 0;
+}
+
+/*
+ * 紧凑形态（对齐原版 .kb-op-actions--compact，原版 dist 的 CSS 逐字）：
+ * 空间放不下时退化成纯图标按钮（文字 font-size:0 不可见），间距改 4px gap。
+ */
+.kb-op-actions--compact {
+  gap: 4px;
+}
+
+.kb-op-actions--compact .el-button {
+  padding-inline: 4px;
+  font-size: 0;
+}
+
+.kb-op-actions--compact .el-button + .el-button {
+  margin-left: 0;
+}
+
+/* 图标不受 font-size:0 影响（按原版 .kb-op-actions--compact .el-icon 口径固定字号）。 */
+.kb-op-actions--compact .kb-row-action__icon {
+  width: 14px;
+  height: 14px;
+  margin-right: 0;
 }
 
 .kb-op-actions > * + *,
