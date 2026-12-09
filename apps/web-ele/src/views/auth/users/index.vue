@@ -466,16 +466,10 @@ onMounted(async () => {
       -->
       <div class="kb-op-actions">
         <KbRowAction icon="edit" label="编辑" @click.stop="openEdit(row)" />
-        <!--
-          原版「重置密码」用的是独立组件 KbButtonRefresh（不是裸 el-button）⇒ EP 的
-          `.el-button + .el-button{margin-left:12px}` 匹配不到它后面的「删除」按钮
-          ⇒ 原版实测「重置密码 → 删除」间距为 **0**。这里用 wrapper 复现同一结构。
-        -->
         <KbRowAction
           icon="key"
           label="重置密码"
           type="warning"
-          wrapper
           @click.stop="onResetPassword(row)"
         />
         <el-popover
@@ -493,7 +487,19 @@ onMounted(async () => {
           </el-button>
         </el-popover>
         <UserMfaActions :user="row.__raw" @refresh="load" />
-        <KbRowAction icon="delete" label="删除" type="danger" @click.stop="onDelete(row)" />
+        <!--
+          原版「删除」被包在别的元素里（编辑 / 重置密码 是相邻的裸 .el-button）
+          ⇒ EP 的 `.el-button + .el-button{margin-left:12px}` 匹配不到它
+          ⇒ 原版实测「重置密码 → 删除」间距为 **0**、「编辑 → 重置密码」为 12px。
+          这里用 wrapper 复现同一结构。
+        -->
+        <KbRowAction
+          icon="delete"
+          label="删除"
+          type="danger"
+          wrapper
+          @click.stop="onDelete(row)"
+        />
       </div>
     </template>
 
