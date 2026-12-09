@@ -683,6 +683,17 @@ function measureActionContentWidth(): number {
 
 /** 测量动作内容宽 → 更新操作列宽（列宽变了要重建列）。 */
 let actionWidthTimer: ReturnType<typeof setTimeout> | undefined;
+/*
+ * 是否已经历过窗口尺寸变化。
+ *
+ * ⚠️ 原版的测量（Q()）只挂在 ResizeObserver / 宽度 watch 上，**首次加载量不到内容**
+ *    （be=0）⇒ 直接走 fallback（非宽屏 202）。20 环境实测佐证：pods 与 configmaps
+ *    首次加载的操作列都是 202，而两页的按钮数不同（3 vs 2）—— 若按内容算不可能同值。
+ *    复刻此前在数据加载后就测量（量到紧凑态 78 ⇒ 列宽 114、名称列被撑到 253），
+ *    与原版不符 ⇒ 改成「只有窗口尺寸变化后才按内容算」。
+ */
+let actionColumnResized = false;
+
 function syncActionColumnWidth() {
   if (actionWidthTimer) clearTimeout(actionWidthTimer);
   actionWidthTimer = setTimeout(() => {
@@ -693,6 +704,16 @@ function syncActionColumnWidth() {
     const compact =
       window.innerWidth < COMPACT_MAX_VIEWPORT_WIDTH ||
       normal > actionColumnWidth.value - 8;
+    if (!actionColumnResized) {
+      // 未经历尺寸变化 ⇒ 与原版一样用 fallback（非宽屏 202 / 宽屏 240）。
+      const fb = actionColLimits().fallback;
+      if (fb !== actionColumnWidth.value) {
+        actionColumnWidth.value = fb;
+        gridApi.setGridOptions({ columns: buildColumns() });
+        void nextTick(() => patchVxeA11y(document.querySelector('.kb-list')));
+      }
+      return;
+    }
     if (compact !== actionCompact.value) {
       actionCompact.value = compact;
       // 回到正常态时清缓存（下次重新量正常宽度）；进紧凑态时保留缓存。
@@ -741,7 +762,9 @@ function buildColumns() {
   }
   const cols: Record<string, any>[] = [
     // 原版勾选列实测 56（20 环境 1600 视口，pods / configmaps 两页一致）。
-    { field: '__check', title: '', type: 'checkbox', width: 56 },
+    // fixed:left —— vxe 会把 fixed 列提到最前，不加它展开列会跑到勾选列前面
+    // （原版列序是 勾选 → 展开 → 名称）。
+    { field: '__check', fixed: 'left', title: '', type: 'checkbox', width: 56 },
   ];
   // 原版列序：勾选 → 展开 → 名称 …（index-BQlyqNJs.js：`[{type:"selection"},...expand]`，
   // 展开列恒为 {type:"expand",width:48,fixed:"left"}）。
@@ -1866,7 +1889,10 @@ onBeforeUnmount(stopRefresh);
 
 // 窗口尺寸变化会影响动作可用宽度 ⇒ 重测操作列宽（原版用 ResizeObserver 观察表格容器）。
 onMounted(() => {
-  window.addEventListener('resize', syncActionColumnWidth);
+  window.addEventListener('resize', () => {
+    actionColumnResized = true;
+    syncActionColumnWidth();
+  });
   // 注册排序态来源 ⇒ 全局观察器持续把 vxe 的排序控件换成原版同构的
   // button.caret-wrapper，并按页面三态刷新高亮与 aria-sort。
   watchSortStates(() => sortStates(), document.querySelector('.kb-list'));
