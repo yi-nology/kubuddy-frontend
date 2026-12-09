@@ -114,6 +114,41 @@ export function isUnauthorizedError(error: unknown): boolean {
   return false;
 }
 
+/**
+ * 是否**原生 Kubernetes Status 体**（apiserver 的错误响应）。
+ *
+ * 形态（43 实测，坏集群凭据）：
+ *   { "kind": "Status", "status": "Failure", "message": "Unauthorized", "code": 401 }
+ *
+ * ⚠️ 为什么必须与 KuBuddy 信封分开：apiserver 的 Status 里**也有** `code: 401`，
+ *   若不识别，它会被当成 KuBuddy 的信封 code 401（会话失效）⇒ 见 `isClusterProxyAuthFailure`。
+ */
+export function isKubernetesStatusBody(body: unknown): boolean {
+  if (!body || typeof body !== 'object') return false;
+  const record = body as Record<string, unknown>;
+  return record.kind === 'Status' || record.status === 'Failure';
+}
+
+/**
+ * 是否「**集群侧**鉴权失败」——而不是「**KuBuddy 会话**失效」。
+ *
+ * ⚠️ 这是 2026-12-09 用户报「有的页面会把我直接踢出去」的根因：
+ *   k8s 列表页会对**每个集群**探一次 `/k8s-api/<clusterId>/api/v1/namespaces`
+ *   （范围树的名称空间预载）。只要有一个集群的**导入凭据坏了**，apiserver 就回
+ *   原生 Status 401；旧实现在拦截器里见 401 就 `notifyUnauthorized`
+ *   ⇒ 清令牌、回登录页 ⇒ **一个坏集群把整个控制台的会话打掉**。
+ *
+ * 两种 401 的判别（43 实测）：集群侧是原生 Status、带 `Kb-Cluster-Name` 头；
+ * 会话侧是 KuBuddy 信封（`{code,message,timestamp}`）+ `WWW-Authenticate: Bearer error="invalid_token"`。
+ * 这里用「/k8s-api 代理 + 原生 Status 体」两个条件同时成立来判定，
+ * 使 KuBuddy 自己在 /k8s-api 上回的会话 401（信封）仍然按会话失效处理。
+ */
+export function isClusterProxyAuthFailure(url: unknown, body: unknown): boolean {
+  const path = typeof url === 'string' ? url : '';
+  if (!path.includes('/k8s-api/')) return false;
+  return isKubernetesStatusBody(body);
+}
+
 /** 判断是否为「业务错误」（有信封 code 的语义失败，区别于网络/HTTP 失败）。 */
 export function isKubuddyApiError(error: unknown): error is KubuddyApiError {
   return error instanceof KubuddyApiError;

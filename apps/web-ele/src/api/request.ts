@@ -33,6 +33,8 @@ import { nowMs } from '#/utils/logger';
 
 import { notifyUnauthorized, setUnauthorizedHandler } from './auth-refresh';
 import {
+  isClusterProxyAuthFailure,
+  isKubernetesStatusBody,
   KubuddyApiError,
   KubuddyHttpError,
   normalizeHttpError,
@@ -118,7 +120,10 @@ export function createRequestClient(
       if (status >= 200 && status < 300) {
         const envelope = body as KubuddyResponse;
         const code = envelope?.code;
-        if (code === undefined || code === null) {
+        // ⚠️ 原生 Kubernetes **Status 体**（apiserver 错误）也带 `code`（如 401），
+        // 但它不是 KuBuddy 信封 ⇒ 必须走下面这条「非信封」分支，否则
+        // apiserver 的 401 会被当成会话失效（43 实测：坏集群把用户踢出登录）。
+        if (code === undefined || code === null || isKubernetesStatusBody(body)) {
           // ⚠️ **非 KuBuddy 信封**：/k8s-api/:clusterId/* 代理把请求原样转给 apiserver，
           // 返回的是**原生 Kubernetes JSON**（{ kind: 'NodeList', items: [...] }），
           // 没有 code 字段 ⇒ 不能按信封拆（否则整页取数静默失败、表格永远空）。
@@ -173,8 +178,11 @@ export function createRequestClient(
         status,
       });
 
-      // HTTP 401 ⇒ 令牌无效/过期
-      if (status === 401) {
+      // HTTP 401 ⇒ 令牌无效/过期。
+      // ⚠️ 例外：**集群侧 401**（/k8s-api 代理把 apiserver 的原生 Status 401 原样带回）
+      // 表示「该集群的导入凭据失效」，与本控制台会话无关。旧实现不加区分地清令牌，
+      // 于是一个集群凭据坏掉 ⇒ 用户在任何 k8s 列表页（会探测所有集群的名称空间）被踢回登录页。
+      if (status === 401 && !isClusterProxyAuthFailure(traced?.url, error?.response?.data)) {
         await notifyUnauthorized('http-401');
       }
       // 归一 HTTP 失败（见 KubuddyHttpError 注释）：
