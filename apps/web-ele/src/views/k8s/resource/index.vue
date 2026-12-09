@@ -3255,12 +3255,7 @@ onMounted(async () => {
   margin-left: 0;
 }
 
-/* 图标不受 font-size:0 影响（按原版 .kb-op-actions--compact .el-icon 口径固定字号）。 */
-.kb-op-actions--compact .kb-row-action__icon {
-  width: 14px;
-  height: 14px;
-  margin-right: 0;
-}
+/* 图标尺寸由 KbRowAction 组件自身固定（14px），紧凑形态下不会被 font-size:0 压没。 */
 
 
 .kb-op-actions .el-button {

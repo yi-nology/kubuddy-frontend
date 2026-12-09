@@ -111,9 +111,11 @@ const titleText = computed(() => {
 }
 
 .kb-row-action__icon {
-  width: 1em;
-  height: 1em;
+  /* 固定 px（不用 1em）：紧凑形态下父级是 font-size:0 ⇒ 1em 会算成 0，图标会被压没。 */
+  width: 14px;
+  height: 14px;
   margin-right: 2px;
   vertical-align: -0.125em;
+  flex: none;
 }
 </style>
