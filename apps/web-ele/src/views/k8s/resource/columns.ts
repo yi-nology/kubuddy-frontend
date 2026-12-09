@@ -9,7 +9,15 @@
  */
 
 /** 资源列定义。 */
-import { formatRelativeTime } from '#/utils/diagnostics-format'
+import { formatRelativeTime } from '#/utils/diagnostics-format';
+
+import {
+  crdStatusOf,
+  hpaStatusOf,
+  networkPolicyTypeOf,
+  pvcPhaseOf,
+  secretTypeOf,
+} from './cellFormat';
 
 export interface ResourceColumn {
   field: string;
@@ -50,7 +58,12 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
   configmaps: [
     { field: 'name', minWidth: 120, title: '名称' },
     { field: 'namespace', title: '名称空间', width: 140 },
-    { field: 'immutable', title: '不可修改', width: 100 },
+    {
+      field: 'immutable',
+      slots: { default: 'immutableTag' },
+      title: '不可修改',
+      width: 100,
+    },
     { field: 'dataCount', title: '数据条目', width: 120 },
     { field: 'binaryCount', title: '二进制', width: 100 },
     { field: 'sizeText', title: '大小', width: 120 },
@@ -80,10 +93,20 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
   ],
   customresourcedefinitions: [
     { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'statusText', title: '状态', width: 120 },
+    {
+      field: 'statusText',
+      slots: { default: 'crdStatusTag' },
+      title: '状态',
+      width: 120,
+    },
     { field: 'group', title: 'API 组', width: 220 },
     { field: 'kind', title: 'Kind', width: 200 },
-    { field: 'scope', title: '作用范围', width: 120 },
+    {
+      field: 'scope',
+      slots: { default: 'crdScopeTag' },
+      title: '作用范围',
+      width: 120,
+    },
     { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   daemonsets: [
@@ -143,9 +166,19 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
   horizontalpodautoscalers: [
     { field: 'name', minWidth: 120, title: '名称' },
     { field: 'namespace', title: '名称空间', width: 140 },
-    { field: 'statusText', title: '状态', width: 120 },
+    {
+      field: 'statusText',
+      slots: { default: 'hpaStatusTag' },
+      title: '状态',
+      width: 120,
+    },
     { field: 'reference', title: 'Reference', width: 200 },
-    { field: 'replicasText', title: '副本', width: 110 },
+    {
+      field: 'replicasText',
+      slots: { default: 'hpaReplicasTag' },
+      title: '副本',
+      width: 110,
+    },
     { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   httproutes: [
@@ -204,7 +237,12 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
   networkpolicies: [
     { field: 'name', minWidth: 120, title: '名称' },
     { field: 'namespace', title: '名称空间', width: 140 },
-    { field: 'policyTypes', title: '策略类型', width: 160 },
+    {
+      field: 'policyTypes',
+      slots: { default: 'policyTypeTag' },
+      title: '策略类型',
+      width: 160,
+    },
     { field: 'podSelector', title: '容器组选择器', width: 200 },
     { field: 'ingressRules', title: '入站规则', width: 110 },
     { field: 'egressRules', title: '出站规则', width: 110 },
@@ -222,13 +260,23 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
     { field: 'phase', title: '状态', width: 120 },
     { field: 'unschedulable', title: '调度', width: 100 },
     { field: 'kubeletVersion', title: '版本', width: 140 },
-    { field: 'internalIP', title: '内部 IP', width: 150 },
+    {
+      field: 'internalIP',
+      slots: { default: 'internalIpTag' },
+      title: '内部 IP',
+      width: 150,
+    },
     { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   persistentvolumeclaims: [
     { field: 'name', minWidth: 120, title: '名称' },
     { field: 'namespace', title: '名称空间', width: 140 },
-    { field: 'phase', title: '状态', width: 120 },
+    {
+      field: 'phase',
+      slots: { default: 'phaseTag' },
+      title: '状态',
+      width: 120,
+    },
     { field: 'storageClass', title: '存储类', width: 160 },
     { field: 'capacity', title: '容量', width: 120 },
     { field: 'createdAt', title: '创建时间', width: 100 },
@@ -332,8 +380,18 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
   secrets: [
     { field: 'name', minWidth: 120, title: '名称' },
     { field: 'namespace', title: '名称空间', width: 140 },
-    { field: 'type', title: '类型', width: 160 },
-    { field: 'immutable', title: '不可修改', width: 100 },
+    {
+      field: 'type',
+      slots: { default: 'secretTypeTag' },
+      title: '类型',
+      width: 160,
+    },
+    {
+      field: 'immutable',
+      slots: { default: 'immutableTag' },
+      title: '不可修改',
+      width: 100,
+    },
     { field: 'dataCount', title: '数据条目', width: 120 },
     { field: 'createdAt', title: '创建时间', width: 100 },
   ],
@@ -527,9 +585,6 @@ const PV_PHASE_TEXT: Record<string, string> = {
   Released: '已释放',
   Reserved: '已保留',
 };
-
-/** NetworkPolicy 策略类型中文（活体原版实测：Egress → 「出站」）。 */
-const POLICY_TYPE_TEXT: Record<string, string> = { Egress: '出站', Ingress: '入站' };
 
 /**
  * 标签/选择器文本：原版用「 · 」分隔（活体实测「a · b」），不是逗号。
@@ -849,6 +904,8 @@ export function toRow(obj: any, clusterName: string): Record<string, any> {
      *    原版该列只显示 InternalIP 一个地址 ⇒ 直接用它，别再拼接。
      */
     internalIP,
+    // 原版节点内部 IP 是**每个地址一个 span**（活体实测 IPv4 与 IPv6 并排两段）。
+    internalIPList: internalIPs,
     involvedObject: [involved.kind, involved.name].filter(Boolean).join(' / '),
     isDefault:
       meta.annotations?.['ingressclass.kubernetes.io/is-default-class'] ===
@@ -879,10 +936,8 @@ export function toRow(obj: any, clusterName: string): Record<string, any> {
     // 容器组选择器：原版用「 · 」分隔（活体实测「a · b」）。
     podSelector: kvDotText(spec.podSelector?.matchLabels),
     policyName: spec.policyName ?? '',
-    // 策略类型：原版中文（活体实测 Egress → 「出站」）。
-    policyTypes: (spec.policyTypes ?? [])
-      .map((t: any) => POLICY_TYPE_TEXT[String(t)] ?? String(t))
-      .join(' '),
+    // 策略类型：原版中文（活体实测 Egress → 「出站」；双向 → 「双向」）。
+    policyTypes: networkPolicyTypeOf(obj).text,
     preemptionPolicy: spec.preemptionPolicy ?? '',
     priorityLevelConfiguration: spec.priorityLevelConfiguration?.name ?? '',
     provisioner: spec.provisioner ?? '',
@@ -964,18 +1019,34 @@ export function toRow(obj: any, clusterName: string): Record<string, any> {
     roleScope: roleScopeText(obj),
     // Kind：CRD 行要的是**定制资源的 Kind**（spec.names.kind），不是 CRD 自己的 kind。
     kind: spec.names?.kind ?? obj?.kind ?? '',
-    statusText: statusTextOf(obj, status, spec),
+    // 状态列：HPA / CRD 各自用原版的判定（见 cellFormat.ts），其余走通用口径。
+    statusText:
+      obj?.kind === 'HorizontalPodAutoscaler'
+        ? hpaStatusOf(obj).text
+        : obj?.kind === 'CustomResourceDefinition'
+          ? crdStatusOf(obj).text
+          : statusTextOf(obj, status, spec),
     reference: spec.scaleTargetRef
       ? `${String(spec.scaleTargetRef.kind ?? '')} / ${String(
           spec.scaleTargetRef.name ?? '',
         )}`
       : '',
+    // HPA 副本列：原版是「当前 / 期望」标签（伸缩中=primary，否则=success）。
     replicasText: `${String(
       status.currentReplicas ?? status.replicas ?? 0,
     )} / ${String(
       spec.replicas ??
         (status.desiredReplicas === undefined ? '' : status.desiredReplicas),
     )}`,
+    // 是否正在伸缩（原版：currentReplicas ≠ desiredReplicas 且条件不异常）。
+    hpaScaling: (() => {
+      const cur = status.currentReplicas;
+      const des = status.desiredReplicas;
+      if (cur === undefined || des === undefined || cur === des) {
+        return false;
+      }
+      return hpaStatusOf(obj).tagType !== 'danger';
+    })(),
     // 端口：原版是「端口→目标端口(或端口名)/协议」，NodePort 追加「 [节点端口]」。
     // 活体实测：8080→http/TCP、5432→5432/TCP [30543]、5556→5557/TCP 5558→5558/TCP。
     portsText: (spec.ports ?? [])
@@ -1036,6 +1107,18 @@ export function toRow(obj: any, clusterName: string): Record<string, any> {
     })(),
     /** 状态列语义色（原版 KbStatusPill 的 tone；Running → success）。 */
     phaseTone: phaseToneOf(jobOrPodPhase(obj, status)),
+    //
+    // 原版标签形态的取值（标签类型 + 文本），页面插槽据此渲染 el-tag：
+    //   · PVC 状态：Bound → success 已绑定 / Pending → warning 等待中 / Lost → danger 已丢失
+    //   · NetworkPolicy 策略类型：双向/入站（primary）/ 出站（warning）
+    //   · CRD 状态：已建立(success)/终止中(warning)/未建立(danger)/无状态条件(info)
+    //   · HPA 状态：按 conditions 判定（正常/已达副本上限/已缩到下限/状态待确认/异常/未知）
+    //   · Secret 类型：已知类型深色标签，未知类型「typeUnknown」浅色标签 + 原始类型
+    crdStatusTag: crdStatusOf(obj),
+    hpaStatusTag: hpaStatusOf(obj),
+    phaseTag: pvcPhaseOf(obj),
+    policyTypeTag: networkPolicyTypeOf(obj),
+    secretTypeCell: secretTypeOf(obj),
     // 就绪文案：**按工作负载类型分别取数**。
     //   · Pod：就绪容器数 / 容器总数；
     //   · Deployment/StatefulSet/ReplicaSet：status.readyReplicas / spec.replicas；

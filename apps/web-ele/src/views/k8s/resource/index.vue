@@ -3079,6 +3079,133 @@ onMounted(async () => {
               </span>
             </template>
             <!--
+              原版标签形态（活体原版 2026-12-10 实测 + 原版产物 chunk 核对）：
+              · PVC 状态：el-tag effect=dark（已绑定 success / 等待中 warning / 已丢失 danger）
+              · NetworkPolicy 策略类型：el-tag effect=dark（双向·入站 primary / 出站 warning）
+              · CRD 状态：el-tag effect=dark（已建立 success / 终止中 warning / 未建立 danger / 无状态条件 info）
+              · CRD 作用范围：el-tag effect=dark（集群级 warning / 命名空间级 primary）
+              · HPA 状态：el-tag effect=dark（正常 success / 已达副本上限 info / 状态待确认 warning / 异常 danger）
+              · ConfigMap/Secret「不可修改」：el-tag（不可修改 warning dark / 可以修改 primary plain）
+              · Secret「类型」：已知类型 el-tag effect=dark；未知类型是「typeUnknown」plain 标签 + 原始类型
+            -->
+            <!-- 内部 IP：原版每个地址一个 span（IPv4 / IPv6 并排）。 -->
+            <template #internalIpTag="{ row }">
+              <span>
+                <span
+                  v-for="addr in row.internalIPList ?? []"
+                  :key="addr"
+                  class="text-mono"
+                >
+                  {{ addr }}
+                </span>
+              </span>
+            </template>
+            <template #phaseTag="{ row }">
+              <el-tag
+                v-if="row.phaseTag"
+                class="text-mono"
+                effect="dark"
+                :type="row.phaseTag.tagType"
+              >
+                {{ row.phaseTag.text }}
+              </el-tag>
+              <span v-else class="text-mono text-color-secondary">-</span>
+            </template>
+            <template #policyTypeTag="{ row }">
+              <el-tag
+                v-if="row.policyTypeTag && row.policyTypeTag.text !== '-'"
+                class="text-mono"
+                effect="dark"
+                :type="row.policyTypeTag.tagType"
+              >
+                {{ row.policyTypeTag.text }}
+              </el-tag>
+              <span v-else class="text-mono text-color-secondary">-</span>
+            </template>
+            <template #crdStatusTag="{ row }">
+              <el-tag
+                v-if="row.crdStatusTag"
+                class="text-mono"
+                effect="dark"
+                :type="row.crdStatusTag.tagType"
+              >
+                {{ row.crdStatusTag.text }}
+              </el-tag>
+              <span v-else class="text-mono text-color-secondary">-</span>
+            </template>
+            <template #crdScopeTag="{ row }">
+              <el-tag
+                v-if="row.scope"
+                class="text-mono expand-strategy-tag"
+                effect="dark"
+                :type="row.scope === '集群级' ? 'warning' : 'primary'"
+              >
+                {{ row.scope }}
+              </el-tag>
+              <span v-else class="text-mono text-color-secondary">-</span>
+            </template>
+            <template #immutableTag="{ row }">
+              <el-tag
+                v-if="row.immutable === '不可修改'"
+                class="text-mono"
+                effect="dark"
+                type="warning"
+              >
+                不可修改
+              </el-tag>
+              <el-tag v-else class="text-mono" effect="plain" type="primary">
+                可以修改
+              </el-tag>
+            </template>
+            <template #secretTypeTag="{ row }">
+              <!--
+                未知类型：原版把 i18n **key 原文**「typeUnknown」渲染成 plain 标签，
+                右边再并排原始 type（活体实测「typeUnknown helm.sh/release.v1」）。
+              -->
+              <div v-if="row.secretTypeCell?.unknown" class="secret-type-wrap">
+                <el-tag
+                  class="text-mono"
+                  effect="plain"
+                  size="small"
+                  :type="row.secretTypeCell.tagType"
+                >
+                  {{ row.secretTypeCell.text }}
+                </el-tag>
+                <span class="text-mono secret-type-raw">
+                  {{ row.secretTypeCell.raw }}
+                </span>
+              </div>
+              <el-tag
+                v-else-if="row.secretTypeCell"
+                class="text-mono"
+                effect="dark"
+                :type="row.secretTypeCell.tagType"
+              >
+                {{ row.secretTypeCell.text }}
+              </el-tag>
+            </template>
+            <!-- HPA 副本列：原版是标签（伸缩中=primary，否则=success）。 -->
+            <template #hpaReplicasTag="{ row }">
+              <el-tag
+                class="text-mono"
+                effect="dark"
+                :type="row.hpaScaling ? 'primary' : 'success'"
+              >
+                {{ row.replicasText }}
+              </el-tag>
+            </template>
+            <template #hpaStatusTag="{ row }">
+              <el-tag
+                v-if="row.hpaStatusTag"
+                class="text-mono"
+                effect="dark"
+                :type="row.hpaStatusTag.tagType"
+              >
+                {{ row.hpaStatusTag.text }}
+              </el-tag>
+              <span v-else class="text-mono text-color-secondary">-</span>
+            </template>
+            <!--
               重启列：原版实测 15 (7 小时前)（warning 色）；次数为 0 时只显示 0（次级色）。
               时间取各容器最近一次重启（lastState.terminated.finishedAt）。
             -->
