@@ -51,6 +51,7 @@ import {
 } from '#/api/core/cluster-cache-ext';
 import {
   k8sDeletePath,
+  k8sPatchPath,
   k8sGetPath,
   k8sList,
   k8sNamespaces,
@@ -85,6 +86,7 @@ import ResourceExpandedRow from './expand/index.vue';
 import ScopeTree from './components/ScopeTree.vue';
 import ServiceProxyDialog from './components/ServiceProxyDialog.vue';
 import { kindToResource } from './detailHelpers';
+import { labelPatchBody, labelPatchPath, parseLabelLines } from './labelBatch';
 import {
   fullApiVersion,
   objectDetailPath,
@@ -2098,6 +2100,68 @@ function reportBatch(ok: number, failed: string[], verb: string) {
   );
 }
 
+/**
+ * 「批量打标签」弹窗（原版**节点**列表工具条的中间动作）。
+ *
+ * 原版实测（43，2026-12-09）：nodes 工具条 = 删除 / 批量打标签 / 导出 CSV；
+ * 其它资源列表没有这一项，所以这里也只在节点页出现。
+ */
+const batchLabelVisible = ref(false);
+/** 输入框内容（每行 键=值）。 */
+const batchLabelText = ref('');
+/** 提交中。 */
+const batchLabelRunning = ref(false);
+
+/** 该资源是否支持「批量打标签」（原版只有节点页有）。 */
+const canBatchLabel = computed(() => ctx.value.resource === 'nodes');
+
+/** 打开弹窗（清空上一次输入）。 */
+function openBatchLabel() {
+  if (selectedCount.value === 0) {
+    ElMessage.warning('请先选择要打标签的节点');
+    return;
+  }
+  batchLabelText.value = '';
+  batchLabelVisible.value = true;
+}
+
+/** 提交：对每个勾选节点 PATCH metadata.labels（合并语义）。 */
+async function submitBatchLabel() {
+  const { errors, labels } = parseLabelLines(batchLabelText.value);
+  if (errors.length > 0) {
+    ElMessage.error(`以下行格式不对（要 键=值）：${errors.join('、')}`);
+    return;
+  }
+  if (Object.keys(labels).length === 0) {
+    ElMessage.warning('请至少输入一个 键=值');
+    return;
+  }
+  const rows = pickedRows();
+  batchLabelVisible.value = false;
+  batchLabelRunning.value = true;
+  let ok = 0;
+  const failed: string[] = [];
+  for (const row of rows) {
+    const clusterId =
+      String(row?.__clusterId ?? '') ||
+      ctx.value.clusterId ||
+      clusterStore.currentId;
+    try {
+      await k8sPatchPath(
+        clusterId,
+        labelPatchPath(collectionPathOf(row), String(row?.name ?? '')),
+        labelPatchBody(labels),
+      );
+      ok += 1;
+    } catch {
+      failed.push(String(row?.name ?? ''));
+    }
+  }
+  batchLabelRunning.value = false;
+  reportBatch(ok, failed, '打标签');
+  await loadItems(true);
+}
+
 /** 批量删除（工具条「删除」：对勾选对象逐个删）。 */
 async function batchDelete() {
   const rows = pickedRows();
@@ -2775,9 +2839,9 @@ onMounted(async () => {
                 class="search-isOpen"
                 link
                 type="primary"
-                @click="advancedOpen = !advancedOpen"
+                @click="showAbnormalFirst && (advancedOpen = !advancedOpen)"
               >
-                {{ advancedOpen ? '合并' : '展开' }}
+                {{ advancedOpen && showAbnormalFirst ? '合并' : '展开' }}
                 <svg
                   class="kb-search-arrow"
                   viewBox="0 0 16 16"
@@ -2786,7 +2850,11 @@ onMounted(async () => {
                   aria-hidden="true"
                 >
                   <path
-                    :d="advancedOpen ? 'M4 10l4-4 4 4' : 'M4 6l4 4 4-4'"
+                    :d="
+                      advancedOpen && showAbnormalFirst
+                        ? 'M4 10l4-4 4 4'
+                        : 'M4 6l4 4 4-4'
+                    "
                     fill="none"
                     stroke="currentColor"
                     stroke-width="1.6"
@@ -2818,6 +2886,17 @@ onMounted(async () => {
                 @click="batchCopy"
               >
                 批量创建副本
+              </el-button>
+              <!-- 批量打标签：原版只有节点页有（43 实测：删除 / 批量打标签 / 导出 CSV） -->
+              <el-button
+                v-if="canBatchLabel"
+                type="primary"
+                :disabled="selectedCount === 0"
+                :loading="batchLabelRunning"
+                data-testid="btn-batch-label"
+                @click="openBatchLabel"
+              >
+                批量打标签
               </el-button>
               <el-button @click="exportVisible = true">导出 CSV</el-button>
               <el-button
@@ -3208,6 +3287,39 @@ onMounted(async () => {
         </div>
       </section>
     </div>
+
+    <!-- 批量打标签（原版节点页工具条）：每行 键=值，PATCH metadata.labels（合并语义） -->
+    <el-dialog
+      v-model="batchLabelVisible"
+      title="批量打标签"
+      width="520px"
+      :close-on-click-modal="false"
+    >
+      <el-alert
+        class="mb-3"
+        :closable="false"
+        type="info"
+        title="每行一个「键=值」。提交后合并到所选对象的标签：同名键被覆盖，未提及的键保持原样。"
+      />
+      <el-input
+        v-model="batchLabelText"
+        type="textarea"
+        :rows="6"
+        placeholder="env=prod&#10;role=worker"
+        data-testid="batch-label-input"
+      />
+      <template #footer>
+        <el-button @click="batchLabelVisible = false"> 取消 </el-button>
+        <el-button
+          type="primary"
+          :loading="batchLabelRunning"
+          data-testid="batch-label-ok"
+          @click="submitBatchLabel"
+        >
+          确定
+        </el-button>
+      </template>
+    </el-dialog>
 
     <ExportCsvDialog
       v-model="exportVisible"

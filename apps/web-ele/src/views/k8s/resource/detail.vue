@@ -20,6 +20,7 @@ import { getCluster } from '#/api/core/cluster';
 import {
   k8sDeletePath,
   k8sGetPath,
+  k8sPatchPath,
   k8sPostPath,
   k8sPutPath,
 } from '#/api/core/k8s';
@@ -125,6 +126,53 @@ const isWorkload = computed(
       target.value.resource,
     ),
 );
+
+/**
+ * 头部副本数步进器（原版 Deployment/StatefulSet 详情头部的 `2 / 2 ▲▼`）。
+ *
+ * 原版口径：只对**可伸缩**工作负载出现（deployments / statefulsets）；
+ * 左侧是就绪数，右侧是期望副本数；上下箭头各 ±1，走 scale 子资源的 PATCH。
+ * DaemonSet 没有 spec.replicas（副本数由节点数决定）⇒ 不出现。
+ */
+const canScale = computed(
+  () =>
+    target.value.apiGroup === 'apps' &&
+    ['deployments', 'statefulsets'].includes(target.value.resource),
+);
+
+/** 期望副本数（spec.replicas）。 */
+const scaleDesired = computed(() => Number(detail.value?.spec?.replicas ?? 0));
+/** 就绪副本数（status.readyReplicas；未就绪时为 undefined ⇒ 0）。 */
+const scaleReady = computed(() => Number(detail.value?.status?.readyReplicas ?? 0));
+/** 伸缩请求进行中。 */
+const scaling = ref(false);
+
+/**
+ * 伸缩到指定副本数（PATCH scale 子资源）。
+ *
+ * 原版走 `PATCH .../scale`（body 只带 spec.replicas），这样不会像 PUT 整对象那样
+ * 覆盖并发修改；这里逐字对齐。成功后就地刷新对象（发布进度条随之更新）。
+ */
+async function scaleTo(next: number) {
+  const { clusterId, name, namespace, resource } = target.value;
+  if (!clusterId || !namespace || !name) return;
+  const replicas = Math.max(0, Math.trunc(next));
+  scaling.value = true;
+  try {
+    await k8sPatchPath(
+      clusterId,
+      `/apis/apps/v1/namespaces/${namespace}/${resource}/${encodeURIComponent(name)}/scale`,
+      { spec: { replicas } },
+    );
+    ElMessage.success(`已伸缩到 ${replicas} 个副本`);
+    await load();
+  } catch (error_) {
+    const message = (error_ as any)?.message;
+    ElMessage.error(message ?? '伸缩失败');
+  } finally {
+    scaling.value = false;
+  }
+}
 
 /** 该命名空间的副本集（原始 apiserver 响应）。 */
 const replicaSets = ref<any[]>([]);
@@ -862,6 +910,9 @@ function onMoreCommand(command: string) {
   }
 }
 
+/** 「更多」下拉的项数（原版按钮上的数量徽标：更多 6）。 */
+const MORE_MENU_COUNT = 6;
+
 /** 「更多细节」块是否收起（原版「展开或收起元信息」）。 */
 const metaCollapsed = ref(false);
 
@@ -1085,6 +1136,35 @@ watch(
       <div class="head">
         <div class="head__main">
           <h2 class="head__name">{{ target.name }}</h2>
+          <!-- 副本数步进器（原版头部 `2 / 2 ▲▼`；仅 Deployment / StatefulSet） -->
+          <span
+            v-if="canScale"
+            class="head__scale"
+            data-testid="replica-stepper"
+            :title="`就绪 ${scaleReady} / 期望 ${scaleDesired}`"
+          >
+            <span class="head__scale-num">{{ scaleReady }} / {{ scaleDesired }}</span>
+            <el-button
+              class="head__scale-btn"
+              :disabled="scaling"
+              size="small"
+              text
+              data-testid="replica-step-up"
+              @click="scaleTo(scaleDesired + 1)"
+            >
+              ▲
+            </el-button>
+            <el-button
+              class="head__scale-btn"
+              :disabled="scaling || scaleDesired <= 0"
+              size="small"
+              text
+              data-testid="replica-step-down"
+              @click="scaleTo(scaleDesired - 1)"
+            >
+              ▼
+            </el-button>
+          </span>
           <div class="head__tags">
             <el-tag type="info">
               集群 {{ clusterName || target.clusterId }}
@@ -1168,7 +1248,12 @@ watch(
             操作历史
           </el-button>
           <el-dropdown trigger="click" @command="onMoreCommand">
-            <el-button type="primary" plain> 更多 </el-button>
+            <el-button type="primary" plain>
+              更多
+              <span class="more__count" data-testid="more-count">{{
+                MORE_MENU_COUNT
+              }}</span>
+            </el-button>
             <template #dropdown>
               <el-dropdown-menu>
                 <el-dropdown-item command="docs">官方文档</el-dropdown-item>
@@ -1879,6 +1964,39 @@ watch(
   gap: 12px;
   align-items: flex-start;
   justify-content: space-between;
+}
+
+/* 副本数步进器（原版头部 2 / 2 ▲▼） */
+.head__scale {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: 8px;
+}
+
+.head__scale-num {
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+}
+
+.head__scale-btn {
+  padding: 0 2px;
+  min-width: 18px;
+  height: 18px;
+  font-size: 10px;
+  line-height: 1;
+}
+
+/* 「更多」按钮上的项数徽标（原版：更多 6） */
+.more__count {
+  margin-left: 4px;
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 16px;
+  border-radius: 8px;
+  background: var(--el-fill-color);
+  color: var(--el-text-color-secondary);
 }
 
 .head__name {

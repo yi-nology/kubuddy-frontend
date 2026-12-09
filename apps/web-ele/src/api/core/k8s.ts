@@ -88,6 +88,23 @@ export function k8sPutPath(clusterId: string, path: string, body: any) {
   return requestClient.put<any>(`/k8s-api/${clusterId}${path}`, body);
 }
 
+/**
+ * PATCH 一个对象（局部更新 / 子树更新）。
+ *
+ * 用途：详情页头部的**副本数步进器**走的是 scale 子资源
+ *   `PATCH /apis/apps/v1/namespaces/<ns>/<kind>/<name>/scale`，body `{ spec: { replicas } }`。
+ * 后端 /k8s-api/:clusterId/*path 支持 PATCH（service/k8s_proxy_controller.go 的 patch 分支），
+ * 会把 method 与请求体原样转给 apiserver，Content-Type 用默认的 application/json
+ * （apiserver 对 JSON 体按 merge patch 处理）。
+ */
+export function k8sPatchPath(clusterId: string, path: string, body: any) {
+  return requestClient.request<any>({
+    data: body,
+    method: 'patch',
+    url: `/k8s-api/${clusterId}${path}`,
+  });
+}
+
 /** DELETE 一个对象。 */
 export function k8sDeletePath(clusterId: string, path: string) {
   return requestClient.delete<any>(`/k8s-api/${clusterId}${path}`);

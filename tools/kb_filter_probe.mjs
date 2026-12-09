@@ -1,0 +1,105 @@
+#!/usr/bin/env node
+/**
+ * KuBuddy —— 列表页筛选区形态探针（原版 ↔ 复刻）。
+ *
+ * 为什么需要它：点击对拍只能看到「按钮标签有没有」，看不出**默认展开态**与
+ * **筛选项集合**（原版高级筛选展开/收起时，标签集合会变，且折叠态多一个「添加筛选」入口）。
+ * 这里直接 dump：表单标签集合、可见按钮、是否出现「添加筛选 / 批量打标签」。
+ *
+ * 用法：
+ *   KB_PASS=xxx node tools/kb_filter_probe.mjs --base http://…:30895 --path /k8s/api/nodes
+ */
+import { existsSync, readdirSync } from 'node:fs';
+
+import { chromium } from 'playwright';
+
+function arg(name, def) {
+  const i = process.argv.indexOf('--' + name);
+  return i >= 0 ? process.argv[i + 1] : def;
+}
+
+/** 浏览器解析：--exe > 系统 Chrome > playwright 缓存里最新的 chromium-XXXX。 */
+function resolveExe() {
+  const cands = [arg('exe', ''), '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', chromium.executablePath()];
+  try {
+    const cache = process.env.HOME + '/Library/Caches/ms-playwright';
+    for (const d of readdirSync(cache).filter((n) => /^chromium-\d+$/.test(n)).sort().reverse()) {
+      cands.push(cache + '/' + d + '/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing');
+    }
+  } catch {}
+  return cands.find((c) => c && existsSync(c)) || undefined;
+}
+
+const BASE = (arg('base', 'http://10.60.226.43:30893') || '').replace(/\/$/, '');
+const PASS = arg('pass', process.env.KB_PASS || '');
+const PATH = arg('path', '/k8s/api/nodes');
+const USER = arg('user', 'admin');
+const SETTLE = Number(arg('settle', '6000'));
+
+const browser = await chromium.launch({ headless: true, ...(resolveExe() ? { executablePath: resolveExe() } : {}) });
+const page = await browser.newPage({ viewport: { width: 1600, height: 900 }, locale: 'zh-CN' });
+
+await page.goto(BASE + '/login', { waitUntil: 'domcontentloaded' }).catch(() => {});
+await page.evaluate(() => {
+  try {
+    localStorage.clear();
+  } catch {}
+});
+await page.goto(BASE + '/login', { waitUntil: 'domcontentloaded' });
+await page.locator('input[type="password"]').first().waitFor({ state: 'visible', timeout: 60000 });
+await page.locator('input[type="text"], input:not([type])').first().fill(USER);
+await page.locator('input[type="password"]').first().fill(PASS);
+await page.locator('button[type="submit"], button:has-text("登录")').first().click();
+await page.waitForURL((u) => !/\/login/.test(String(u)), { timeout: 30000 }).catch(() => {});
+await page.waitForTimeout(1200);
+await page.goto(BASE + PATH, { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(SETTLE);
+
+// `--toggle`：先点一次高级筛选开关，再取样（用于判定「展开 ↔ ?」的对侧文案）。
+if (process.argv.includes('--toggle')) {
+  const toggle = page.locator('.search-isOpen').first();
+  if (await toggle.count()) {
+    const before = (await toggle.innerText()).replace(/\s+/g, ' ').trim();
+    await toggle.click().catch(() => {});
+    await page.waitForTimeout(1200);
+    const after = await page
+      .locator('.search-isOpen')
+      .first()
+      .innerText()
+      .then((t) => t.replace(/\s+/g, ' ').trim())
+      .catch(() => '');
+    console.log(JSON.stringify({ toggleBefore: before, toggleAfter: after }));
+  } else {
+    console.log(JSON.stringify({ toggleBefore: '(无开关)', toggleAfter: '' }));
+  }
+}
+
+const info = await page.evaluate(() => {
+  const text = (document.body.innerText || '').replace(/\s+/g, ' ').trim();
+  const labels = [...document.querySelectorAll('.el-form-item__label')]
+    .map((e) => (e.textContent || '').trim())
+    .filter(Boolean);
+  const buttons = [
+    ...new Set(
+      [...document.querySelectorAll('button')]
+        .filter((e) => e.getBoundingClientRect().width > 2)
+        .map((e) => (e.innerText || '').replace(/\s+/g, ' ').trim())
+        .filter(Boolean),
+    ),
+  ];
+  const links = [
+    ...new Set(
+      [...document.querySelectorAll('.search-isOpen')].map((e) => (e.innerText || '').replace(/\s+/g, ' ').trim()),
+    ),
+  ];
+  return {
+    labels,
+    buttons: buttons.slice(0, 40),
+    advancedToggle: links,
+    hasAddFilter: text.includes('添加筛选'),
+    hasBatchLabel: text.includes('批量打标签'),
+    hasExportCsv: text.includes('导出 CSV'),
+  };
+});
+console.log(JSON.stringify({ base: BASE, path: PATH, ...info }, null, 1));
+await browser.close();

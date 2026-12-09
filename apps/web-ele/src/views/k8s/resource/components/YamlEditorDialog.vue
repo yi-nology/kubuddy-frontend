@@ -11,13 +11,15 @@
  *   · 编辑前保留原对象的 resourceVersion / uid / managedFields。
  *
  * 本仓：编辑器用 CodeMirror 6（与只读的 YamlViewer 同一套依赖），
- * 保存时由调用方解析 YAML 并 PUT（对比确认省略，见差距报告）。
+ * 保存时先弹「对比 YAML」确认（行级 diff，见 `../yamlDiff`），确认后由调用方解析并 PUT。
  */
-import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 
 import { yaml } from '@codemirror/lang-yaml';
 import { EditorView } from '@codemirror/view';
 import { basicSetup } from 'codemirror';
+
+import { diffLines, diffSummary, isSameYaml } from '../yamlDiff';
 
 const props = withDefaults(
   defineProps<{
@@ -41,6 +43,16 @@ const emit = defineEmits<{
 
 const host = ref<HTMLDivElement>();
 let view: EditorView | null = null;
+
+/** 「对比 YAML」确认框。 */
+const compareVisible = ref(false);
+/** 待保存的文本（确认框里做 diff 的右值）。 */
+const pendingText = ref('');
+
+/** 行级 diff（上下文 3 行，与原版确认框一致）。 */
+const diffRows = computed(() => diffLines(props.value, pendingText.value, 3));
+/** 改动计数。 */
+const summary = computed(() => diffSummary(diffRows.value));
 
 /** 等宽 + 撑满容器。 */
 const THEME = EditorView.theme({
@@ -68,15 +80,34 @@ function replace(value: string) {
   view.dispatch({ changes: { from: 0, insert: value, to: current.length } });
 }
 
+/**
+ * 保存：先算 diff。
+ *
+ * 原版同样是「改了就弹对比、确认后才发请求」；没改则直接保存（等价于空操作，
+ * 仍走一次 PUT 以保持与原版一致的提交路径）。
+ */
 function onSave() {
   const text = view?.state.doc.toString() ?? props.value;
-  emit('save', text);
+  if (isSameYaml(text, props.value)) {
+    emit('save', text);
+    return;
+  }
+  pendingText.value = text;
+  compareVisible.value = true;
+}
+
+function confirmSave() {
+  compareVisible.value = false;
+  emit('save', pendingText.value);
 }
 
 watch(
   () => props.modelValue,
   async (next) => {
-    if (!next) return;
+    if (!next) {
+      compareVisible.value = false;
+      return;
+    }
     await nextTick();
     ensure();
     replace(props.value);
@@ -106,6 +137,40 @@ onBeforeUnmount(() => {
       </el-button>
     </template>
   </el-dialog>
+
+  <!-- 对比 YAML（原版保存前的确认框） -->
+  <el-dialog
+    v-model="compareVisible"
+    title="对比 YAML"
+    top="8vh"
+    width="820px"
+    append-to-body
+    :close-on-click-modal="false"
+  >
+    <div class="compare__summary" data-testid="yaml-diff-summary">
+      新增 <b>{{ summary.added }}</b> 行，删除
+      <b>{{ summary.removed }}</b> 行（仅显示改动附近 3 行）
+    </div>
+    <div class="compare__body">
+      <div
+        v-for="(line, index) in diffRows"
+        :key="index"
+        :class="['compare__line', 'compare__line--' + line.kind]"
+        :data-kind="line.kind"
+      >
+        <span class="compare__sign">{{
+          line.kind === 'add' ? '+' : line.kind === 'del' ? '-' : ' '
+        }}</span>
+        <span class="compare__text">{{ line.text }}</span>
+      </div>
+    </div>
+    <template #footer>
+      <el-button @click="compareVisible = false"> 取消 </el-button>
+      <el-button type="primary" :loading="saving" @click="confirmSave">
+        确认保存
+      </el-button>
+    </template>
+  </el-dialog>
 </template>
 
 <style scoped>
@@ -114,5 +179,43 @@ onBeforeUnmount(() => {
   overflow: hidden;
   border: 1px solid var(--el-border-color);
   border-radius: 4px;
+}
+
+.compare__summary {
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+}
+
+.compare__body {
+  max-height: calc(90vh - 300px);
+  overflow: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  border: 1px solid var(--el-border-color);
+  border-radius: 4px;
+}
+
+.compare__line {
+  display: flex;
+  padding: 0 8px;
+  white-space: pre;
+}
+
+.compare__line--add {
+  background: var(--el-color-success-light-9);
+  color: var(--el-color-success);
+}
+
+.compare__line--del {
+  background: var(--el-color-danger-light-9);
+  color: var(--el-color-danger);
+}
+
+.compare__sign {
+  width: 12px;
+  flex: none;
+  user-select: none;
 }
 </style>

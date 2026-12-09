@@ -54,7 +54,15 @@ describe('B2 高级筛选区', () => {
 
   it('展开 / 合并按钮（原版 el-button--primary is-link + search-isOpen）', () => {
     expect(page).toContain('class="search-isOpen"');
-    expect(page).toContain("{{ advancedOpen ? '合并' : '展开' }}");
+    // ⚠️ 43 原版实测（2026-12-09，nodes 页）：可折叠项（异常负载优先显示）不存在时，
+    //    原版开关显示「展开」而不是「合并」⇒ 文案必须与 showAbnormalFirst 联动，
+    //    不能只按 advancedOpen 判定。点开/收起也只在有可折叠项时生效。
+    expect(page).toContain(
+      "{{ advancedOpen && showAbnormalFirst ? '合并' : '展开' }}",
+    );
+    expect(page).toContain(
+      '@click="showAbnormalFirst && (advancedOpen = !advancedOpen)"',
+    );
   });
 
   it('请求参数：异常负载优先显示 + 创建时间范围都进缓存族列表请求', () => {
