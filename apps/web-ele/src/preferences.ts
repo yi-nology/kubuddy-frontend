@@ -48,6 +48,11 @@ export const overridesPreferences = defineOverridesPreferences({
     split: false,
     styleType: 'rounded',
   },
+  sidebar: {
+    // 原版侧栏实测 211（20 环境 pods / configmaps 两页一致），
+    // vben 默认 224 ⇒ 复刻此前内容区整体右移 13px。
+    width: 211,
+  },
   tabbar: {
     enable: true,
     persist: true,

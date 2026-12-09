@@ -96,7 +96,7 @@ import {
 } from './helpers';
 import { createInflightGate } from './inflight';
 import { isDirectListPage, listPageKey } from './listFamily';
-import { LIST_PAGE_SIZE, LIST_PAGE_SIZES } from './listPageSize';
+import { LIST_PAGE_SIZES, listPageSize } from './listPageSize';
 import { resolvePageCluster } from './pageCluster';
 import {
   buildPrinterColumns,
@@ -179,7 +179,7 @@ const loading = ref(false);
  * （69 个 Secret 全量 data），请求在慢链路上被丢弃 ⇒ 页面落到「已加载 0 条」
  * 且等 120 秒仍是空。改服务端分页后同样一页降到 1.7 MB 以内（2026-12-04 实测）。
  */
-const PAGE_SIZE = LIST_PAGE_SIZE;
+const PAGE_SIZE = listPageSize();
 const pageNum = ref(1);
 const pageSize = ref(PAGE_SIZE);
 /**
@@ -600,23 +600,35 @@ const actionCompact = ref(
  *    contentWidth 更大、列宽更宽、间距恒为 12px。这属原版挤压的副作用，
  *    复刻不复制该缺陷。
  */
-const ACTION_COL_FALLBACK = 240;
 const ACTION_COL_MIN = 96;
-const ACTION_COL_MAX = 480;
 const ACTION_CELL_PADDING = 24;
 const ACTION_SLACK = 12;
 
+/**
+ * 原版列宽预算（dist `columnBudget` chunk 的 `d()` + `D()`）：
+ *
+ *   非宽屏（视口 < 1920）：fallback = hardMax = **202**
+ *   宽屏（视口 >= 1920）：fallback = 240（`operationColumnWidth` 默认）、hardMax = 480
+ *
+ * 20 环境实测（原版 pods，1600 视口）：操作列 = 202；1920 视口（重测后）= 297
+ * ⇒ 与该模型一致（297 = 正常形态内容 261 + 24 + 12，未触 hardMax 480）。
+ */
+function actionColLimits(): { fallback: number; max: number } {
+  const wide = typeof window !== 'undefined' && window.innerWidth >= 1920;
+  return wide ? { fallback: 240, max: 480 } : { fallback: 202, max: 202 };
+}
+
 /** 操作列宽（响应式；测量后写回）。 */
-const actionColumnWidth = ref(ACTION_COL_FALLBACK);
+const actionColumnWidth = ref(actionColLimits().fallback);
 
 /** 按原版 D() 算列宽。 */
 function computeActionColumnWidth(contentWidth: number): number {
+  const { fallback, max } = actionColLimits();
   if (!Number.isFinite(contentWidth) || contentWidth <= 0) {
-    return ACTION_COL_FALLBACK;
+    return fallback;
   }
   const want = Math.ceil(contentWidth) + ACTION_CELL_PADDING + ACTION_SLACK;
-  const hardMax = Math.max(ACTION_COL_MAX, ACTION_COL_MIN);
-  return Math.min(Math.max(want, ACTION_COL_MIN), hardMax);
+  return Math.min(Math.max(want, ACTION_COL_MIN), Math.max(max, ACTION_COL_MIN));
 }
 
 /**
@@ -628,25 +640,44 @@ function computeActionColumnWidth(contentWidth: number): number {
 function measureActionContentWidth(): number {
   const root = document.querySelector('.kb-list');
   if (!root) return 0;
-  let max = 0;
-  root.querySelectorAll('.kb-op-actions').forEach((group) => {
-    const boxes = [...group.children]
-      .map((c) => c.getBoundingClientRect())
-      .filter((r) => r.width > 0);
-    if (!boxes.length) return;
-    let gap = 0;
-    for (let i = 1; i < boxes.length; i++) {
-      const prev = boxes[i - 1]!;
-      const cur = boxes[i]!;
-      if (cur.left >= prev.right - 0.5) {
-        gap = Math.max(gap, cur.left - prev.right);
-      }
+  const groups = [...root.querySelectorAll('.kb-op-actions')];
+  /*
+   * 必须量**正常形态**的宽度：紧凑态下按钮是 font-size:0 的纯图标（每钮约 26px），
+   * 量出来会让操作列越算越窄（复刻此前 122 对原版 202 就是这么来的）。
+   * 原版量的也是正常形态：1600 视口下操作列 202 = 正常内容 179 + 24 + 12，
+   * 再被非宽屏 hardMax 202 夹住。
+   * 做法：量之前同步摘掉紧凑类、量完立刻装回去（同步执行，Vue 不会在这中间重渲染）。
+   */
+  const stripped: Element[] = [];
+  for (const g of groups) {
+    if (g.classList.contains('kb-op-actions--compact')) {
+      g.classList.remove('kb-op-actions--compact');
+      stripped.push(g);
     }
-    const total =
-      boxes.reduce((sum, r) => sum + r.width, 0) + gap * (boxes.length - 1);
-    if (total > max) max = total;
-  });
-  if (!actionCompact.value && max > 0) actionNormalWidth = max;
+  }
+  let max = 0;
+  try {
+    for (const group of groups) {
+      const boxes = [...group.children]
+        .map((c) => c.getBoundingClientRect())
+        .filter((r) => r.width > 0);
+      if (!boxes.length) continue;
+      let gap = 0;
+      for (let i = 1; i < boxes.length; i++) {
+        const prev = boxes[i - 1]!;
+        const cur = boxes[i]!;
+        if (cur.left >= prev.right - 0.5) {
+          gap = Math.max(gap, cur.left - prev.right);
+        }
+      }
+      const total =
+        boxes.reduce((sum, r) => sum + r.width, 0) + gap * (boxes.length - 1);
+      if (total > max) max = total;
+    }
+  } finally {
+    for (const g of stripped) g.classList.add('kb-op-actions--compact');
+  }
+  if (max > 0) actionNormalWidth = max;
   return max;
 }
 
@@ -709,7 +740,8 @@ function buildColumns() {
     ];
   }
   const cols: Record<string, any>[] = [
-    { field: '__check', title: '', type: 'checkbox', width: 44 },
+    // 原版勾选列实测 56（20 环境 1600 视口，pods / configmaps 两页一致）。
+    { field: '__check', title: '', type: 'checkbox', width: 56 },
   ];
   // 原版列序：勾选 → 展开 → 名称 …（index-BQlyqNJs.js：`[{type:"selection"},...expand]`，
   // 展开列恒为 {type:"expand",width:48,fixed:"left"}）。
@@ -742,7 +774,8 @@ function buildColumns() {
   base.splice(Math.min(1, base.length), 0, {
     field: 'clusterName',
     title: '集群',
-    width: 180,
+    // 原版实测 120（20 环境 1600 视口，pods / configmaps 两页一致）。
+    width: 120,
   });
   cols.push(...base);
   if (aliveType.value === 'dead') {
@@ -1740,15 +1773,35 @@ function openClusterSync(clusterId: string) {
   });
 }
 
-/** 就绪文案（原版「就绪」列：ready/replicas）。 */
-function readyText(row: any): string {
-  return `${row?.readyReplicas ?? 0}/${row?.replicas ?? 0}`;
+/**
+ * 就绪列的两个数字（原版「就绪」列：ready/replicas）。
+ *
+ * ⚠️ 两类数据源（20 环境实测，2026-12-09）：
+ *   · 工作负载类（deployments / daemonsets / statefulsets / jobs…）：
+ *     `status.readyReplicas` + `spec.replicas`；
+ *   · **pods 没有这两个字段**（行映射里是空串）⇒ 直接拼会得到 `/`
+ *     （复刻此前就是这个 bug，原版显示 `1/1`）。pods 用 columns.ts 按
+ *     `containerStatuses` 算好的 `readyText`（形如 `1/1`）。
+ */
+function readyParts(row: any): [number, number] {
+  const rr = row?.readyReplicas;
+  if (rr !== undefined && rr !== null && rr !== '') {
+    return [Number(rr), Number(row?.replicas ?? 0)];
+  }
+  const m = /^(\d+)\s*\/\s*(\d+)$/.exec(String(row?.readyText ?? ''));
+  if (m) return [Number(m[1]), Number(m[2])];
+  return [Number(rr ?? 0), Number(row?.replicas ?? 0)];
 }
 
-/** 就绪判定（决定「就绪」列的强调色）。 */
+/** 就绪文案。 */
+function readyText(row: any): string {
+  const [ready, total] = readyParts(row);
+  return `${ready}/${total}`;
+}
+
+/** 就绪判定（决定「就绪」标签的语义色）。 */
 function isReady(row: any): boolean {
-  const ready = Number(row?.readyReplicas ?? 0);
-  const total = Number(row?.replicas ?? 0);
+  const [ready, total] = readyParts(row);
   return total > 0 && ready >= total;
 }
 
@@ -2902,10 +2955,44 @@ onMounted(async () => {
                 </template>
               </KbEmptyState>
             </template>
-            <template #ready="{ row }">
-              <span class="ready-cell" :class="{ 'is-bad': !isReady(row) }">
-                {{ readyText(row) }}
+            <!--
+              就绪列：原版是 el-tag--success + el-tag--dark + text-mono 的标签
+              （20 环境实测 HTML：class="el-tag el-tag--success el-tag--default el-tag--dark text-mono"），
+              不是纯文本。就绪 → success，未就绪 → danger。
+            -->
+            <!--
+              状态列：原版是 KbStatusPill（20 环境实测 Running →
+              class="kb-status-pill kb-status-pill--success kb-status-pill--sm text-mono"），
+              不是纯文本。
+            -->
+            <template #phasePill="{ row }">
+              <span
+                class="kb-status-pill text-mono"
+                :class="'kb-status-pill--' + (row.phaseTone || 'neutral') + ' kb-status-pill--sm'"
+              >
+                {{ row.phase }}
               </span>
+            </template>
+            <!--
+              重启列：原版实测 15 (7 小时前)（warning 色）；次数为 0 时只显示 0（次级色）。
+              时间取各容器最近一次重启（lastState.terminated.finishedAt）。
+            -->
+            <template #restartCell="{ row }">
+              <span
+                class="restart-cell text-mono"
+                :class="Number(row.restarts) > 0 ? 'is-restarted' : 'is-zero'"
+              >
+                {{ row.restartsText ?? row.restarts }}
+              </span>
+            </template>
+            <template #ready="{ row }">
+              <el-tag
+                class="text-mono"
+                :type="isReady(row) ? 'success' : 'danger'"
+                effect="dark"
+              >
+                {{ readyText(row) }}
+              </el-tag>
             </template>
             <template #nameLink="{ row }">
               <!--

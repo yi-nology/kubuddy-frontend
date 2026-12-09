@@ -781,10 +781,85 @@
 
 .kb-list .kb-status-pill {
   display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  max-width: 100%;
   padding: 0 var(--kb-space-2);
   font-size: var(--kb-font-size-xs);
+  font-weight: var(--kb-font-weight-medium);
   line-height: 20px;
+  white-space: nowrap;
+  /* 原版基座带 1px 透明边框，tone 档位才靠 border-color 上色。 */
+  border: 1px solid transparent;
   border-radius: var(--kb-radius-full);
+}
+
+/*
+ * 原版 KbStatusPill 的 tone / size 档位（dist css 逐字）。
+ * 20 环境实测：pods 状态列 Running → kb-status-pill--success + kb-status-pill--sm。
+ */
+.kb-list .kb-status-pill--success {
+  color: var(--kb-color-success-text);
+  background-color: var(--el-color-success-light-9);
+  border-color: var(--el-color-success-light-7);
+}
+
+.kb-list .kb-status-pill--warning {
+  color: var(--kb-color-warning-text);
+  background-color: var(--el-color-warning-light-9);
+  border-color: var(--el-color-warning-light-7);
+}
+
+.kb-list .kb-status-pill--danger {
+  color: var(--kb-color-danger-text);
+  background-color: var(--el-color-danger-light-9);
+  border-color: var(--el-color-danger-light-7);
+}
+
+.kb-list .kb-status-pill--info {
+  color: var(--kb-color-info-text);
+  background-color: var(--el-color-info-light-9);
+  border-color: var(--el-color-info-light-7);
+}
+
+.kb-list .kb-status-pill--neutral {
+  color: var(--kb-color-text-regular);
+  background-color: var(--kb-color-bg-subtle);
+  border-color: var(--kb-color-border-light);
+}
+
+.kb-list .kb-status-pill--sm {
+  padding: 2px var(--kb-space-2);
+  font-size: var(--kb-font-size-xs);
+}
+
+.kb-list .kb-status-pill--md {
+  padding: var(--kb-space-1) var(--kb-space-3);
+  font-size: var(--kb-font-size-sm);
+}
+
+/*
+ * 原版 .text-mono 是**全局**规则：
+ *   .text-mono,.text-mono input,.text-mono textarea,.text-mono span
+ *   { font-family: var(--kb-font-family-mono) !important }
+ * 复刻没有全局样式入口 ⇒ 在资源页作用域内补齐：就绪标签 / 状态药丸 / 重启 / 名称都带它。
+ */
+.kb-list .text-mono,
+.kb-list .text-mono span,
+.kb-list .text-mono input,
+.kb-list .text-mono textarea {
+  font-family: var(--kb-font-family-mono) !important;
+}
+
+/*
+ * 重启列（原版实测）：有重启次数 → warning 色 + 相对时间；0 → 次级灰。
+ */
+.kb-list .restart-cell.is-restarted {
+  color: var(--el-color-warning);
+}
+
+.kb-list .restart-cell.is-zero {
+  color: var(--kb-color-text-secondary);
 }
 
 .kb-list .kb-status-pill.is-ok {

@@ -15,191 +15,198 @@ export interface ResourceColumn {
   slots?: Record<string, string>;
   title: string;
   width?: number;
+  /**
+   * 最小宽度（不写死 width ⇒ 弹性列，吃掉剩余空间）。
+   *
+   * 原版「名称」列就是这种：20 环境实测 1600 视口下 120（撑到 min）、
+   * 1920 视口下 336（吃掉剩余空间）⇒ 不能写死 width。
+   */
+  minWidth?: number;
 }
 
 /** 默认列（未登记的资源类型）。 */
 export const DEFAULT_COLUMNS: ResourceColumn[] = [
-  { field: 'name', title: '名称', width: 240 },
-  { field: 'namespace', title: '名称空间', width: 160 },
-  { field: 'createdAt', title: '创建时间', width: 200 },
+  { field: 'name', minWidth: 120, title: '名称' },
+  { field: 'namespace', title: '名称空间', width: 140 },
+  { field: 'createdAt', title: '创建时间', width: 100 },
 ];
 
 /** 各资源类型的列定义（与后端 menu-k8s.yaml 的 56 类资源一一对应）。 */
 export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
   clusterrolebindings: [
-    { field: 'name', title: '名称', width: 240 },
+    { field: 'name', minWidth: 120, title: '名称' },
     { field: 'roleRef', title: '绑定角色', width: 220 },
     { field: 'subjectCount', title: '主体数', width: 100 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   clusterroles: [
-    { field: 'name', title: '名称', width: 240 },
+    { field: 'name', minWidth: 120, title: '名称' },
     { field: 'ruleCount', title: '规则数', width: 110 },
     { field: 'roleScope', title: '权限范围', width: 120 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   configmaps: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'namespace', title: '名称空间', width: 140 },
     { field: 'immutable', title: '不可修改', width: 100 },
     { field: 'dataCount', title: '数据条目', width: 120 },
     { field: 'binaryCount', title: '二进制', width: 100 },
     { field: 'sizeText', title: '大小', width: 120 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   cronjobs: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'namespace', title: '名称空间', width: 140 },
     { field: 'phase', title: '状态', width: 120 },
     { field: 'schedule', title: '调度计划', width: 180 },
     { field: 'active', title: '活跃任务', width: 100 },
     { field: 'lastScheduleTime', title: '上次调度', width: 180 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   csidrivers: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   csinodes: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   csistoragecapacities: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '名称空间', width: 160 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'namespace', title: '名称空间', width: 140 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   customresourcedefinitions: [
-    { field: 'name', title: '名称', width: 240 },
+    { field: 'name', minWidth: 120, title: '名称' },
     { field: 'statusText', title: '状态', width: 120 },
     { field: 'group', title: 'API 组', width: 220 },
     { field: 'kind', title: 'Kind', width: 200 },
     { field: 'scope', title: '作用范围', width: 120 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   daemonsets: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'namespace', title: '名称空间', width: 140 },
     { field: 'ready', slots: { default: 'ready' }, title: '就绪', width: 100 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   deployments: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'namespace', title: '名称空间', width: 140 },
     { field: 'ready', slots: { default: 'ready' }, title: '就绪', width: 100 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   endpointslices: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '名称空间', width: 160 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'namespace', title: '名称空间', width: 140 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   events: [
     { field: 'name', title: '名称', width: 220 },
-    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'namespace', title: '名称空间', width: 140 },
     { field: 'type', title: '类型', width: 110 },
     { field: 'involvedObject', title: '关联对象', width: 200 },
     { field: 'reason', title: '原因', width: 160 },
     { field: 'count', title: '次数', width: 90 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
     { field: 'aliveText', title: '存活状态', width: 120 },
     { field: 'expireTime', title: '失效时间', width: 180 },
   ],
   flowschemas: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   gatewayclasses: [
-    { field: 'name', title: '名称', width: 240 },
+    { field: 'name', minWidth: 120, title: '名称' },
     { field: 'controllerName', title: '控制器', width: 220 },
     { field: 'description', title: '描述', width: 240 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   gateways: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'namespace', title: '名称空间', width: 140 },
     { field: 'gatewayClassName', title: '网关类', width: 200 },
     { field: 'listenerCount', title: '监听器', width: 120 },
     { field: 'addresses', title: '地址', width: 220 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   grpcroutes: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'namespace', title: '名称空间', width: 140 },
     { field: 'hostnames', title: '主机名', width: 200 },
     { field: 'parentRefs', title: '父引用', width: 200 },
     { field: 'rules', title: '规则数', width: 100 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   horizontalpodautoscalers: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'namespace', title: '名称空间', width: 140 },
     { field: 'statusText', title: '状态', width: 120 },
     { field: 'reference', title: 'Reference', width: 200 },
     { field: 'replicasText', title: '副本', width: 110 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   httproutes: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'namespace', title: '名称空间', width: 140 },
     { field: 'hostnames', title: '主机名', width: 200 },
     { field: 'parentRefs', title: '父引用', width: 200 },
     { field: 'rules', title: '规则数', width: 100 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   ingressclasses: [
-    { field: 'name', title: '名称', width: 240 },
+    { field: 'name', minWidth: 120, title: '名称' },
     { field: 'isDefault', title: '默认类', width: 120 },
     { field: 'controller', title: '控制器', width: 220 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   ingresses: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'namespace', title: '名称空间', width: 140 },
     { field: 'addresses', title: '入口地址', width: 200 },
     { field: 'pathsText', title: '路径 → 后端', width: 260 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   jobs: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'namespace', title: '名称空间', width: 140 },
     { field: 'phase', title: '状态', width: 120 },
     { field: 'succeeded', title: '完成', width: 100 },
     { field: 'duration', title: '时长', width: 120 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   leases: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'namespace', title: '名称空间', width: 140 },
     // 列头逐字对齐活体原版（2026-12-07 全量对拍实测：原版带空格/括号，复刻此前是驼峰无空格）
     { field: 'holderIdentity', title: 'Holder Identity', width: 220 },
     { field: 'leaseDuration', title: 'Lease Duration (s)', width: 150 },
     { field: 'renewTime', title: 'Renew Time', width: 200 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   limitranges: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '名称空间', width: 160 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'namespace', title: '名称空间', width: 140 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   mutatingwebhookconfigurations: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   namespaces: [
     { field: 'name', title: '名称', width: 220 },
     { field: 'phase', title: '状态', width: 120 },
     { field: 'labels', title: '标签', width: 200 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   networkpolicies: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'namespace', title: '名称空间', width: 140 },
     { field: 'policyTypes', title: '策略类型', width: 160 },
     { field: 'podSelector', title: '容器组选择器', width: 200 },
     { field: 'ingressRules', title: '入站规则', width: 110 },
     { field: 'egressRules', title: '出站规则', width: 110 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   nodes: [
     { field: 'name', title: '名称', width: 200 },
@@ -214,182 +221,195 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
     { field: 'unschedulable', title: '调度', width: 100 },
     { field: 'kubeletVersion', title: '版本', width: 140 },
     { field: 'internalIP', title: '内部 IP', width: 150 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   persistentvolumeclaims: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'namespace', title: '名称空间', width: 140 },
     { field: 'phase', title: '状态', width: 120 },
     { field: 'storageClass', title: '存储类', width: 160 },
     { field: 'capacity', title: '容量', width: 120 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   persistentvolumes: [
-    { field: 'name', title: '名称', width: 240 },
+    { field: 'name', minWidth: 120, title: '名称' },
     { field: 'phase', title: '状态', width: 120 },
     { field: 'capacity', title: '容量', width: 120 },
     { field: 'storageClass', title: '存储类', width: 160 },
     { field: 'claimRef', title: '绑定到 PVC', width: 200 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   poddisruptionbudgets: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '名称空间', width: 160 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'namespace', title: '名称空间', width: 140 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
+  // 列宽取自 20 环境原版实测（1600 视口，2026-12-09）：
+  //   勾选 56 / 展开 48 / 名称 120（**弹性列，min 120**）/ 集群 120 / 名称空间 140 /
+  //   就绪 90 / 状态 100 / 重启 110 / 创建时间 100 / 操作 202（内容自适应，见 index.vue）
   pods: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '名称空间', width: 160 },
-    { field: 'ready', slots: { default: 'ready' }, title: '就绪', width: 100 },
-    { field: 'phase', title: '状态', width: 120 },
-    { field: 'restarts', title: '重启', width: 100 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'namespace', title: '名称空间', width: 140 },
+    { field: 'ready', slots: { default: 'ready' }, title: '就绪', width: 90 },
+    {
+      field: 'phase',
+      slots: { default: 'phasePill' },
+      title: '状态',
+      width: 100,
+    },
+    {
+      field: 'restarts',
+      slots: { default: 'restartCell' },
+      title: '重启',
+      width: 110,
+    },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   podschedulingreadiness: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   priorityclasses: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   prioritylevelconfigurations: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   referencegrants: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'namespace', title: '名称空间', width: 140 },
     { field: 'from', title: '来源', width: 200 },
     { field: 'to', title: '目标', width: 200 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   replicasets: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'namespace', title: '名称空间', width: 140 },
     { field: 'ready', slots: { default: 'ready' }, title: '就绪', width: 100 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   resourceclaims: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '名称空间', width: 160 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'namespace', title: '名称空间', width: 140 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   resourceclaimtemplates: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '名称空间', width: 160 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'namespace', title: '名称空间', width: 140 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   resourcequotas: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '名称空间', width: 160 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'namespace', title: '名称空间', width: 140 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   resourceslices: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   rolebindings: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'namespace', title: '名称空间', width: 140 },
     { field: 'roleRef', title: '绑定角色', width: 220 },
     { field: 'subjectCount', title: '主体数', width: 100 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   roles: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'namespace', title: '名称空间', width: 140 },
     { field: 'ruleCount', title: '规则数', width: 110 },
     { field: 'roleScope', title: '权限范围', width: 120 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   runtimeclasses: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   secrets: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'namespace', title: '名称空间', width: 140 },
     { field: 'type', title: '类型', width: 160 },
     { field: 'immutable', title: '不可修改', width: 100 },
     { field: 'dataCount', title: '数据条目', width: 120 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   serviceaccounts: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'namespace', title: '名称空间', width: 140 },
     { field: 'secretRefs', title: '引用的 Secret', width: 200 },
     { field: 'imagePullSecrets', title: '镜像拉取 Secret', width: 180 },
     { field: 'autoMountToken', title: '自动挂载 Token', width: 160 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   services: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'namespace', title: '名称空间', width: 140 },
     { field: 'serviceType', title: '类型', width: 110 },
     { field: 'clusterIP', title: '集群IP', width: 160 },
     { field: 'portsText', title: '端口', width: 180 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   statefulsets: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'namespace', title: '名称空间', width: 140 },
     { field: 'ready', slots: { default: 'ready' }, title: '就绪', width: 100 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   storageclasses: [
-    { field: 'name', title: '名称', width: 240 },
+    { field: 'name', minWidth: 120, title: '名称' },
     { field: 'defaultClass', title: '默认存储类', width: 120 },
     { field: 'provisioner', title: '制备器', width: 200 },
     { field: 'reclaimPolicy', title: '回收策略', width: 140 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   tcproutes: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'namespace', title: '名称空间', width: 140 },
     { field: 'parentRefs', title: '父引用', width: 200 },
     { field: 'rules', title: '规则数', width: 100 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   tlsroutes: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'namespace', title: '名称空间', width: 140 },
     { field: 'hostnames', title: '主机名', width: 200 },
     { field: 'parentRefs', title: '父引用', width: 200 },
     { field: 'rules', title: '规则数', width: 100 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   udproutes: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '名称空间', width: 160 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'namespace', title: '名称空间', width: 140 },
     { field: 'parentRefs', title: '父引用', width: 200 },
     { field: 'rules', title: '规则数', width: 100 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   validatingadmissionpolicies: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   validatingadmissionpolicybindings: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   validatingwebhookconfigurations: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   volumeattachments: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   volumesnapshotclasses: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   volumesnapshots: [
-    { field: 'name', title: '名称', width: 240 },
-    { field: 'namespace', title: '名称空间', width: 160 },
-    { field: 'createdAt', title: '创建时间', width: 180 },
+    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'namespace', title: '名称空间', width: 140 },
+    { field: 'createdAt', title: '创建时间', width: 100 },
   ],
 };
 
@@ -562,6 +582,38 @@ function jobDuration(status: any): string {
   if (sec < 60) return `${sec}s`;
   const m = Math.floor(sec / 60);
   return `${m}m${sec % 60}s`;
+}
+
+/**
+ * 状态列的语义色 —— 对齐原版 `KbStatusPill` 的 `tone` 取值
+ * （CSS 只有 success / warning / danger / info / neutral 五档）。
+ *
+ * ⚠️ 原版的映射表在 minified 里没直接给出，这里按 K8s phase 的语义归类；
+ *    20 环境实测的 pods 全是 `Running` ⇒ 原版渲染 `kb-status-pill--success`，
+ *    本函数对 Running/Succeeded 同样给 success（实测项已对齐）。
+ */
+function phaseToneOf(phase: string): string {
+  const p = String(phase ?? '');
+  if (!p) return 'neutral';
+  if (
+    ['Running', 'Succeeded', 'Active', 'Bound', 'Available', 'True'].includes(p)
+  ) {
+    return 'success';
+  }
+  if (
+    [
+      'Pending',
+      'ContainerCreating',
+      'Terminating',
+      'Progressing',
+      'ContainerWaiting',
+      'Unknown',
+    ].includes(p)
+  ) {
+    return 'warning';
+  }
+  if (['Failed', 'Error', 'CrashLoopBackOff'].includes(p)) return 'danger';
+  return 'info';
 }
 
 export function relativeTime(ts: string): string {
@@ -805,6 +857,27 @@ export function toRow(obj: any, clusterName: string): Record<string, any> {
       (n: number, c: any) => n + Number(c?.restartCount ?? 0),
       0,
     ),
+    /**
+     * 重启列文案 —— 原版实测 `15 (7 小时前)`（20 环境 pods 行）：
+     * 次数 + **最近一次容器重启**的时间；次数为 0 时原版只显示 `0`（不带括号）。
+     * 时间取各容器 `lastState.terminated.finishedAt` 的最大值。
+     */
+    restartsText: (() => {
+      const cs = status.containerStatuses ?? [];
+      const n = cs.reduce(
+        (sum: number, c: any) => sum + Number(c?.restartCount ?? 0),
+        0,
+      );
+      if (n <= 0) return '0';
+      let latest = '';
+      for (const c of cs) {
+        const t = c?.lastState?.terminated?.finishedAt ?? '';
+        if (t && (!latest || Date.parse(t) > Date.parse(latest))) latest = t;
+      }
+      return latest ? `${n} (${relativeTime(latest)})` : String(n);
+    })(),
+    /** 状态列语义色（原版 KbStatusPill 的 tone；Running → success）。 */
+    phaseTone: phaseToneOf(jobOrPodPhase(obj, status)),
     readyText: `${arrLen(status.containerStatuses)}/${arrLen([
       ...(spec.containers ?? []),
       ...(spec.initContainers ?? []),
