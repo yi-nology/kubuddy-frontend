@@ -73,14 +73,27 @@ export interface ExecStreamParams {
   clusterId: string;
   /** 目标容器（留空则由 apiserver 选默认容器）。 */
   container?: string;
+  /**
+   * 显式命令参数（**多值**）。
+   *
+   * apiserver 的 exec 把 command 当 argv 数组：`['/bin/sh','-c','ls -l']`
+   * 才是「用 sh 执行这条命令」；给一个带空格的串会被当成单个可执行文件名。
+   * 后端 execws_server.go 逐个透传 `r.URL.Query()["command"]`，支持多值。
+   * 给了它就不再用 `shell`。
+   */
+  commands?: string[];
   /** 命名空间。 */
   namespace: string;
   /** Pod 名。 */
   podName: string;
   /** 交互 shell（bash / sh / …）。 */
   shell?: string;
+  /** 是否开 stdin（交互终端 true；一次性命令 false）。 */
+  stdin?: boolean;
   /** 访问令牌（JWT）；缺省从 vben 令牌 store 取。 */
   token?: string;
+  /** 是否开 tty（交互终端 true；一次性命令 false）。 */
+  tty?: boolean;
 }
 
 /** 后端帧类型。 */
@@ -199,20 +212,30 @@ export function buildExecWsUrl(params: ExecStreamParams): string {
     charset = 'UTF-8',
     clusterId,
     container,
+    commands,
     namespace,
     podName,
     shell = 'bash',
+    stdin,
     token,
+    tty,
   } = params;
   const accessToken = token ?? resolveAccessToken();
   const query = new URLSearchParams({
     charset,
-    command: shellCommand(shell),
     stderr: 'true',
-    stdin: 'true',
+    stdin: stdin === false ? 'false' : 'true',
     stdout: 'true',
-    tty: 'true',
+    tty: tty === false ? 'false' : 'true',
   });
+  if (commands && commands.length > 0) {
+    // 多值 command ⇒ argv 数组（后端逐个透传）。
+    for (const one of commands) {
+      query.append('command', one);
+    }
+  } else {
+    query.set('command', shellCommand(shell));
+  }
   if (container) {
     query.set('container', container);
   }

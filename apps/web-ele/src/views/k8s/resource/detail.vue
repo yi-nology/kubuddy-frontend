@@ -15,34 +15,52 @@ import type { OwnerRef } from './detailHelpers';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
+import { ElMessage, ElMessageBox } from '#/adapter/element-plus';
 import { getCluster } from '#/api/core/cluster';
-import { k8sGetPath } from '#/api/core/k8s';
+import {
+  k8sDeletePath,
+  k8sGetPath,
+  k8sPostPath,
+  k8sPutPath,
+} from '#/api/core/k8s';
 import { formatRelativeTime } from '#/utils/diagnostics-format';
 
+import { resolveBatchScope } from './batchExec';
 import DebugContainerDialog from './components/DebugContainerDialog.vue';
 import DeleteK8sObjectDialog from './components/DeleteK8sObjectDialog.vue';
 import MetricsPanel from './components/MetricsPanel.vue';
+import PodBatchExecDialog from './components/PodBatchExecDialog.vue';
+import PodConditionTimeline from './components/PodConditionTimeline.vue';
 import PodFilesDialog from './components/PodFilesDialog.vue';
 import RelationGraph from './components/RelationGraph.vue';
 import ResourceHistory from './components/ResourceHistory.vue';
 import RestartWorkloadDialog from './components/RestartWorkloadDialog.vue';
 import ServiceProxyDialog from './components/ServiceProxyDialog.vue';
 import UpdateImageTagDialog from './components/UpdateImageTagDialog.vue';
+import WorkloadNetworkPanel from './components/WorkloadNetworkPanel.vue';
+import WorkloadReplicaSets from './components/WorkloadReplicaSets.vue';
+import WorkloadRevisions from './components/WorkloadRevisions.vue';
+import WorkloadStatusStrip from './components/WorkloadStatusStrip.vue';
+import YamlEditorDialog from './components/YamlEditorDialog.vue';
 import YamlViewer from './components/YamlViewer.vue';
 import {
   conditionRows,
   containerRows,
   DETAIL_TAB_LABELS,
-  DETAIL_TABS,
+  detailTabsOf,
   eventRows,
   eventsPath,
   kindToResource,
+  metaFinalizers,
+  metaKvEntries,
+  metaTechRows,
   objectApiPath,
   objectYaml,
   ownerApiPath,
   ownerDetailRoute,
   ownerRefs,
   parseDetailTarget,
+  parseYamlObject,
   resolveDetailTab,
   volumeRows,
 } from './detailHelpers';
@@ -84,10 +102,104 @@ const resourceLabel = computed(() =>
 /** 当前页签（URL 参数 kb-tab-name，非法值回落 detail）。 */
 const tab = computed(() => resolveDetailTab(route.query['kb-tab-name']));
 
-const tabs = DETAIL_TABS.map((name) => ({
-  label: DETAIL_TAB_LABELS[name],
-  name,
-}));
+/**
+ * 页签列表（按原版动态判定：apps 组的三种工作负载才有「网络」页签，
+ * 且 network 插在 yaml 之前）。
+ */
+const tabs = computed(() =>
+  detailTabsOf(target.value.apiGroup, target.value.resource).map((name) => ({
+    label: DETAIL_TAB_LABELS[name],
+    name,
+  })),
+);
+
+// ---------------------------------------------------------------------------
+// 工作负载：发布进度 / 版本历史 / 副本集 / 网络关系
+// ---------------------------------------------------------------------------
+
+/** 是否是工作负载（apps 组的三种）。 */
+const isWorkload = computed(
+  () =>
+    target.value.apiGroup === 'apps' &&
+    ['daemonsets', 'deployments', 'statefulsets'].includes(
+      target.value.resource,
+    ),
+);
+
+/** 该命名空间的副本集（原始 apiserver 响应）。 */
+const replicaSets = ref<any[]>([]);
+/** 该命名空间的容器组（原始 apiserver 响应）。 */
+const workloadPods = ref<any[]>([]);
+/** 该命名空间的 Service。 */
+const networkServices = ref<any[]>([]);
+/** 该命名空间的 Endpoints。 */
+const networkEndpoints = ref<any[]>([]);
+/** 网络面板加载中。 */
+const networkLoading = ref(false);
+/** 回滚中。 */
+const rollingBack = ref(false);
+
+/**
+ * 拉取副本集（工作负载详情要用）。
+ *
+ * 原版取数（ReplicaSets.js 的 refresh()）：
+ *   GET apps/v1 replicasets?labelSelector=<workload 的 selector>
+ * 然后**再按 ownerReferences 里 workload 的 uid 过滤**——只靠 labelSelector
+ * 会把同标签的其它 workload 的副本集也拉进来。
+ */
+async function loadReplicaSets() {
+  const { clusterId, namespace } = target.value;
+  if (!clusterId || !namespace || !isWorkload.value) return;
+  const selector = detail.value?.spec?.selector?.matchLabels ?? {};
+  const labelSelector = Object.keys(selector)
+    .map((k) => `${k}=${selector[k]}`)
+    .join(',');
+  try {
+    const res: any = await k8sGetPath(
+      clusterId,
+      `/apis/apps/v1/namespaces/${namespace}/replicasets${labelSelector ? `?labelSelector=${encodeURIComponent(labelSelector)}` : ''}`,
+    );
+    replicaSets.value = res?.items ?? [];
+  } catch {
+    replicaSets.value = [];
+  }
+}
+
+/** 拉取该命名空间的容器组（副本集明细要按选择器匹配）。 */
+async function loadWorkloadPods() {
+  const { clusterId, namespace } = target.value;
+  if (!clusterId || !namespace || !isWorkload.value) return;
+  try {
+    const res: any = await k8sGetPath(
+      clusterId,
+      `/api/v1/namespaces/${namespace}/pods`,
+    );
+    workloadPods.value = res?.items ?? [];
+  } catch {
+    workloadPods.value = [];
+  }
+}
+
+/** 拉取网络关系数据（Service / Endpoints）。 */
+async function loadNetwork() {
+  const { clusterId, namespace } = target.value;
+  if (!clusterId || !namespace || !isWorkload.value) return;
+  networkLoading.value = true;
+  try {
+    const [svc, ep] = await Promise.all([
+      k8sGetPath(clusterId, `/api/v1/namespaces/${namespace}/services`).catch(
+        () => null,
+      ),
+      k8sGetPath(clusterId, `/api/v1/namespaces/${namespace}/endpoints`).catch(
+        () => null,
+      ),
+    ]);
+    networkServices.value = svc?.items ?? [];
+    networkEndpoints.value = ep?.items ?? [];
+  } finally {
+    networkLoading.value = false;
+  }
+}
 
 /** 拉取对象，然后拉事件。 */
 async function load() {
@@ -100,7 +212,14 @@ async function load() {
   error.value = '';
   try {
     detail.value = await k8sGetPath(clusterId, objectPath.value);
-    await Promise.all([loadClusterName(), loadEvents(), loadOwnerChain()]);
+    await Promise.all([
+      loadClusterName(),
+      loadEvents(),
+      loadOwnerChain(),
+      loadReplicaSets(),
+      loadWorkloadPods(),
+      loadNetwork(),
+    ]);
   } catch (error_: any) {
     error.value = error_?.message ?? '加载失败';
     detail.value = null;
@@ -155,17 +274,48 @@ const rows = computed(() => {
   ] as { label: string; value: string }[];
 });
 
-/** 更多细节（原版收在「更多细节」里；本仓直接平铺，信息不丢）。 */
-const extraRows = computed(() => {
-  const obj = detail.value;
-  if (!obj) return [];
-  const meta = obj.metadata ?? {};
-  return [
-    { label: 'API 版本', value: obj.apiVersion ?? '' },
-    { label: '标签', value: JSON.stringify(meta.labels ?? {}) },
-    { label: '注解', value: JSON.stringify(meta.annotations ?? {}) },
-  ] as { label: string; value: string }[];
-});
+/**
+ * 元信息的「更多细节」块（原版 K8sMetadata 的口径）。
+ *
+ * 原版逐字：
+ *   · 折叠态只有一个「更多细节」按钮（**默认收起**）；
+ *   · 展开后依次是 UID / resourceVersion / generation、
+ *     标签块、注解块（默认各显示前 3 条，超过给「展开全部 N 项」）。
+ * 本仓额外保留「API 版本」一行（原版的类型行只展示 kind + resource）。
+ */
+const techExpanded = ref(false);
+
+/** 标签是否展开全部。 */
+const showAllLabels = ref(false);
+
+/** 注解是否展开全部。 */
+const showAllAnnotations = ref(false);
+
+/** 技术字段行（UID / 资源版本 / 代数 / API 版本）。 */
+const techRows = computed(() => metaTechRows(detail.value));
+
+/** 标签键值对。 */
+const labelEntries = computed(() => metaKvEntries(detail.value, 'labels'));
+
+/** 注解键值对。 */
+const annotationEntries = computed(() =>
+  metaKvEntries(detail.value, 'annotations'),
+);
+
+/** finalizers（原版 metadata.finalizers 的标签组，空则不渲染）。 */
+const finalizers = computed(() => metaFinalizers(detail.value));
+
+/** 展示的标签（原版默认前 3 条）。 */
+const shownLabels = computed(() =>
+  showAllLabels.value ? labelEntries.value : labelEntries.value.slice(0, 3),
+);
+
+/** 展示的注解（原版默认前 3 条）。 */
+const shownAnnotations = computed(() =>
+  showAllAnnotations.value
+    ? annotationEntries.value
+    : annotationEntries.value.slice(0, 3),
+);
 
 // ---------------------------------------------------------------------------
 // 结构化区块（容器 / 条件 / 卷）
@@ -328,14 +478,14 @@ async function loadEvents() {
       eventsPath(target.value, detail.value),
     );
     events.value = res?.items ?? [];
+    // 换对象 ⇒ 分页回到第一页（原版重新 mount 时 pageNum 归 1）。
+    eventLoaded.value = EVENT_PAGE_SIZE;
   } catch {
     events.value = [];
   } finally {
     eventsLoading.value = false;
   }
 }
-
-const eventList = computed(() => eventRows(events.value));
 
 // ---------------------------------------------------------------------------
 // 运维动作（上游 cd.kuboard.cn + 调试容器）
@@ -387,6 +537,494 @@ function openContainerLogs(row: any) {
       query: { container },
     })
     .catch(() => undefined);
+}
+
+// ---------------------------------------------------------------------------
+// 动作：回滚 / 删除副本集 / 删除容器组 / 容器终端 / 事件档位
+// ---------------------------------------------------------------------------
+
+/**
+ * 回滚到某个发布版本。
+ *
+ * 原版口径（ReplicaSetsItem 的 ht()）：
+ *   · 确认后 PUT 整个 workload（body 是「workload + 副本集模板」的合并体）；
+ *   · 成功提示「已回滚到 #N」（原版 i18n undo / rollbackDone）。
+ */
+async function onRollback(payload: { body: any; revision: number }) {
+  const { clusterId, namespace, resource } = target.value;
+  if (!clusterId || !namespace) return;
+  // 原版有二次确认（ReplicaSetsItem 的 ht()：confirmRollbackMsg）。
+  try {
+    await ElMessageBox.confirm(
+      `确定要回滚到 #${payload.revision} 吗？`,
+      '回滚确认',
+      { cancelButtonText: '取消', confirmButtonText: '确定', type: 'warning' },
+    );
+  } catch {
+    return;
+  }
+  const apiGroup = target.value.apiGroup;
+  const base = apiGroup ? `/apis/${apiGroup}/v1` : '/api/v1';
+  rollingBack.value = true;
+  try {
+    await k8sPutPath(
+      clusterId,
+      `${base}/namespaces/${namespace}/${resource}/${encodeURIComponent(
+        target.value.name,
+      )}`,
+      payload.body,
+    );
+    ElMessage.success(`已回滚到 #${payload.revision}`);
+    await load();
+  } catch (error_: any) {
+    ElMessage.error(error_?.message ?? '回滚失败');
+  } finally {
+    rollingBack.value = false;
+  }
+}
+
+/** 删除某个版本的副本集（原版 removeReplicaSet：DELETE apps/v1 replicasets/<name>）。 */
+async function onRemoveReplicaSet(payload: { name: string }) {
+  const { clusterId, namespace } = target.value;
+  if (!clusterId || !namespace) return;
+  try {
+    await k8sDeletePath(
+      clusterId,
+      `/apis/apps/v1/namespaces/${namespace}/replicasets/${encodeURIComponent(
+        payload.name,
+      )}`,
+    );
+    ElMessage.success('副本集已删除');
+    await Promise.all([loadReplicaSets(), loadWorkloadPods()]);
+  } catch (error_: any) {
+    ElMessage.error(error_?.message ?? '删除副本集失败');
+  }
+}
+
+/** 删除容器组（原版 DeletePodsInRs）。 */
+async function onRemovePod(payload: { name: string; namespace: string }) {
+  const { clusterId } = target.value;
+  if (!clusterId) return;
+  try {
+    await k8sDeletePath(
+      clusterId,
+      `/api/v1/namespaces/${payload.namespace}/pods/${encodeURIComponent(
+        payload.name,
+      )}`,
+    );
+    ElMessage.success('容器组已删除');
+    await loadWorkloadPods();
+  } catch (error_: any) {
+    ElMessage.error(error_?.message ?? '删除容器组失败');
+  }
+}
+
+/** 查看副本集 YAML（弹窗展示）。 */
+const replicaSetYamlVisible = ref(false);
+const replicaSetYaml = ref('');
+
+function onViewReplicaSetYaml(payload: { replicaSet: any }) {
+  replicaSetYaml.value = objectYaml(payload.replicaSet);
+  replicaSetYamlVisible.value = true;
+}
+
+/** 终端可选的 shell（原版下拉逐字：bash / sh / cmd / powershell）。 */
+const TERMINAL_SHELLS = ['bash', 'sh', 'cmd', 'powershell'] as const;
+
+/**
+ * 容器级终端。
+ *
+ * 原版口径（ContainerDetails 的 K(shell)）：跳终端页并带上容器名与 shell，
+ * 终端页再用 pods/exec 进容器。原版的下拉提供 bash / sh / cmd / powershell。
+ */
+function openContainerTerminal(row: any, shell = 'bash') {
+  const container = String(row?.name ?? '');
+  const t = target.value;
+  if (!container || !isPod.value || !t.name) return;
+  void router
+    .push({
+      path: `/k8s/${encodeURIComponent(t.clusterId)}/api/v1/namespaces/${encodeURIComponent(
+        t.namespace,
+      )}/pods/${encodeURIComponent(t.name)}/exec`,
+      query: { container, shell },
+    })
+    .catch(() => undefined);
+}
+
+/** 事件区档位：全部事件 / 仅看告警（原版 show-filter 的两档）。 */
+const eventFilter = ref<'all' | 'warning'>('all');
+
+/**
+ * 事件分页（原版 EventsRegardingObject 的 pageSize=10 ＋「查看更多」）。
+ *
+ * 原版是**服务端**分页（listK8sObjectInCache 带 pageNum / pageSize，
+ * orderBy=creationTimestamp），本仓一次性取回全部事件 ⇒ 在前端按同样的
+ * 页大小切片，「已显示 N 条，共 M 条」与「查看更多」的判定口径与原版一致。
+ */
+const EVENT_PAGE_SIZE = 10;
+
+/** 已加载的原始事件条数（原版 = pageNum * pageSize）。 */
+const eventLoaded = ref(EVENT_PAGE_SIZE);
+
+/** 事件总数（原版「已显示 N 条，共 M 条」的 M = 服务端 total）。 */
+const eventTotal = computed(() => eventRows(events.value).length);
+
+/** 当前已加载页内的事件（先切片，再按档位过滤，与原版一致）。 */
+const eventList = computed(() => {
+  const rows = eventRows(events.value).slice(0, eventLoaded.value);
+  if (eventFilter.value === 'all') return rows;
+  return rows.filter((r: any) => r.type === 'Warning');
+});
+
+/** 还有更多事件可加载（原版 total > events.length 时显示「查看更多」）。 */
+const eventHasMore = computed(() => eventLoaded.value < eventTotal.value);
+
+/**
+ * 空态文案（原版 EventsRegardingObject 的两条 i18n 逐字）。
+ *
+ *   · 无事件：「没有与 <对象名> 关联的事件」；
+ *   · 「仅看告警」档下无告警：「没有告警事件」。
+ */
+const eventEmptyText = computed(() =>
+  eventFilter.value === 'warning'
+    ? '没有告警事件'
+    : `没有与 ${target.value.name} 关联的事件`,
+);
+
+/**
+ * 滚动到同页的事件区（发布进度条的「查看事件」）。
+ *
+ * 原版 WorkloadStatusStrip 只 emit `view-events`，而在已取证的 chunk
+ * （index.js / Pods / ReplicaSets / PodsItem）里**找不到监听方** ⇒ 原版点按
+ * 实际无效果。本仓把它接成「滚到同页事件区」，属于展示增强，已记入差距报告。
+ */
+function scrollToEvents() {
+  if (typeof document === 'undefined') return;
+  const el = document.querySelector('.events');
+  if (el) {
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
+/** 「查看更多」：再加载一页。 */
+function loadMoreEvents() {
+  eventLoaded.value = Math.min(
+    eventTotal.value,
+    eventLoaded.value + EVENT_PAGE_SIZE,
+  );
+}
+
+/**
+ * 切到「仅看告警」且当前页没有告警时自动再翻一页（原版 u()）。
+ *
+ * 原版逐字：warningOnly 且过滤后为空、但还有未加载的事件 ⇒ 继续加载。
+ */
+function onEventFilterChange() {
+  if (
+    eventFilter.value === 'warning' &&
+    eventList.value.length === 0 &&
+    eventHasMore.value
+  ) {
+    loadMoreEvents();
+  }
+}
+
+/** 编辑 ⇒ 跳编辑页（复刻既有 /edit 路由，与列表页「编辑」同一条路）。 */
+function onEdit() {
+  const t = target.value;
+  if (!t.clusterId || !t.resource || !t.name) return;
+  void router
+    .push(
+      `/k8s/${encodeURIComponent(t.clusterId)}/${t.apiGroup || 'api'}/${t.version}` +
+        `${t.namespace ? `/namespaces/${encodeURIComponent(t.namespace)}` : ''}` +
+        `/${t.resource}/${encodeURIComponent(t.name)}/edit`,
+    )
+    .catch(() => undefined);
+}
+
+/**
+ * YAML 弹窗（原版头部的独立 YAML 按钮）。
+ *
+ * 原版口径（K8sPageFormView 的 `re()`）：打开 **可编辑** 的 YAML 对话框，
+ * 保存时 PUT 回 apiserver。本仓同构：编辑 → 解析 YAML → PUT。
+ */
+const yamlDialogVisible = ref(false);
+
+/** YAML 保存中。 */
+const yamlSaving = ref(false);
+
+function onOpenYaml() {
+  yamlDialogVisible.value = true;
+}
+
+/** 保存 YAML（解析失败不写回）。 */
+async function onSaveYaml(text: string) {
+  const body = parseYamlObject(text);
+  if (!body) {
+    ElMessage.error('YAML 解析失败');
+    return;
+  }
+  yamlSaving.value = true;
+  try {
+    await k8sPutPath(target.value.clusterId, objectPath.value, body);
+    ElMessage.success('已保存');
+    yamlDialogVisible.value = false;
+    await load();
+  } catch (error_: any) {
+    ElMessage.error(error_?.message ?? '保存失败');
+  } finally {
+    yamlSaving.value = false;
+  }
+}
+
+/**
+ * 创建副本（原版「创建副本」）。
+ *
+ * 原版口径：复制当前对象，新名 = 原名 + '-copy'，并清掉不该复制的字段
+ *（uid / resourceVersion / creationTimestamp / 管理字段）。
+ */
+async function onCreateCopy() {
+  const t = target.value;
+  if (!t.clusterId || !t.resource || !t.name || !detail.value) return;
+  // ⚠️ 用 JSON 往返做深拷贝：detail.value 是 Vue 响应式代理，
+  // structuredClone 对 Proxy 会抛 DataCloneError。
+  // eslint-disable-next-line unicorn/prefer-structured-clone -- 响应式 Proxy 不能 structuredClone
+  const body = JSON.parse(JSON.stringify(detail.value));
+  body.metadata = body.metadata ?? {};
+  body.metadata.name = `${t.name}-copy`;
+  delete body.metadata.uid;
+  delete body.metadata.resourceVersion;
+  delete body.metadata.generation;
+  delete body.metadata.creationTimestamp;
+  delete body.metadata.selfLink;
+  delete body.metadata.managedFields;
+  delete body.metadata.ownerReferences;
+  delete body.metadata.finalizers;
+  const apiGroup = t.apiGroup;
+  const base = apiGroup ? `/apis/${apiGroup}/v1` : '/api/v1';
+  const ns = t.namespace
+    ? `/namespaces/${encodeURIComponent(t.namespace)}`
+    : '';
+  try {
+    await k8sPostPath(t.clusterId, `${base}${ns}/${t.resource}`, body);
+    ElMessage.success('副本已创建');
+  } catch (error_: any) {
+    ElMessage.error(error_?.message ?? '创建副本失败');
+  }
+}
+
+/** 刷新（重新取数）。 */
+function onRefresh() {
+  void load();
+}
+
+/**
+ * 「更多」菜单（原版 dropdown 的 6 项）。
+ *
+ * 原版实测（43，Deployment 详情，2026-12-09）：
+ *   官方文档 / API 参考 / 删除 / 返回列表 / 展开或收起元信息 / 分享。
+ */
+function onMoreCommand(command: string) {
+  switch (command) {
+    case 'apiRef': {
+      window.open(
+        'https://kubernetes.io/docs/reference/generated/kubernetes-api/',
+        '_blank',
+      );
+      break;
+    }
+    case 'back': {
+      if (listPath.value) {
+        void router.push({ path: listPath.value });
+      }
+      break;
+    }
+    case 'delete': {
+      deleteVisible.value = true;
+      break;
+    }
+    case 'docs': {
+      window.open('https://kuboard.cn/docs', '_blank');
+      break;
+    }
+    case 'meta': {
+      metaCollapsed.value = !metaCollapsed.value;
+      break;
+    }
+    case 'share': {
+      // 原版「分享」= 复制当前页面链接（不跳转）。此前误写成「先跳列表再提示已复制」。
+      void copyPageLink();
+      break;
+    }
+    default: {
+      break;
+    }
+  }
+}
+
+/** 「更多细节」块是否收起（原版「展开或收起元信息」）。 */
+const metaCollapsed = ref(false);
+
+/**
+ * 复制当前页面链接（原版「分享」）。
+ *
+ * 剪贴板 API 在非安全上下文（http + 非 localhost）不可用 ⇒ 失败时明确提示，
+ * 不要谎报「已复制」。
+ */
+async function copyPageLink() {
+  const url = typeof window === 'undefined' ? '' : window.location.href;
+  if (!url) return;
+  try {
+    await navigator.clipboard.writeText(url);
+    ElMessage.success('已复制当前页面链接');
+  } catch {
+    ElMessage.warning('浏览器不允许自动复制，请手动复制地址栏');
+  }
+}
+
+/**
+ * 容器级文件浏览器（原版 ContainerFileBrowser）。
+ *
+ * 原版口径：每个容器一个「文件浏览器」入口，弹窗内做上传/下载/编辑。
+ * 本仓复刻已有容器文件对话框（PodFilesDialog，按容器列表选），
+ * 这里把选中容器带进去即可。
+ */
+const filesContainer = ref('');
+
+function openContainerFiles(row: any) {
+  filesContainer.value = String(row?.name ?? '');
+  filesVisible.value = true;
+}
+
+/** CI/CD 集成面板（弹窗）。 */
+const cicdVisible = ref(false);
+
+/**
+ * CI/CD 脚本内容。
+ *
+ * 原版 CICD 面板给出的是**可直接执行的 curl 脚本**（改镜像 tag / 重启工作负载），
+ * 需要先选 AccessKey。本仓给同源脚本：把对象路径与动作写清楚，
+ * 集群地址取当前实例的 origin。
+ */
+const cicdScripts = computed(() => {
+  const t = target.value;
+  const origin = typeof window === 'undefined' ? '' : window.location.origin;
+  const apiGroup = t.apiGroup ? `/apis/${t.apiGroup}/v1` : '/api/v1';
+  const ns = t.namespace ? `/namespaces/${t.namespace}` : '';
+  const base = `${origin}/k8s-api/${t.clusterId}${apiGroup}${ns}/${t.resource}`;
+  return {
+    image: [
+      '# 1) 取当前工作负载的镜像 tag',
+      `curl -s '${base}/${t.name}' | jq -r '.spec.template.spec.containers[].image'`,
+      '',
+      '# 2) 改镜像 tag 后整体 PUT 回 apiserver（同原版 K8sMethodEnum.put）',
+      "curl -s -X PUT -H 'Content-Type: application/json' \\",
+      `  --data @deployment.json '${base}/${t.name}'`,
+    ].join('\n'),
+    restart: [
+      '# 重启工作负载：删掉当前副本集，让 Deployment 按模板重建',
+      `curl -s -X DELETE '${base}/replicasets/<replicaSetName>'`,
+    ].join('\n'),
+  };
+});
+
+/** 复制 CI/CD 脚本到剪贴板。 */
+async function copyCicdScript(kind: 'image' | 'restart') {
+  const text = cicdScripts.value[kind];
+  try {
+    await navigator.clipboard.writeText(text);
+    ElMessage.success('已复制');
+  } catch {
+    ElMessage.warning('浏览器不允许自动复制，请手动选中脚本复制');
+  }
+}
+
+/**
+ * 追踪日志：跳日志页并带上容器名（原版 tailLogs 入口）。
+ *
+ * 原版口径（ContainerDetails 的 Q()）：跳 /log?container=<name>，
+ * 日志页默认就是跟随模式。
+ */
+function openContainerTailLogs(row: any) {
+  const container = String(row?.name ?? '');
+  const t = target.value;
+  if (!container || !isPod.value || !t.name) return;
+  void router
+    .push({
+      path: `/k8s/${encodeURIComponent(t.clusterId)}/api/v1/namespaces/${encodeURIComponent(
+        t.namespace,
+      )}/pods/${encodeURIComponent(t.name)}/log`,
+      query: { container },
+    })
+    .catch(() => undefined);
+}
+
+/**
+ * 下载日志：原版是弹窗（可设时长与百分比），本仓用**同源下载**直取日志文件。
+ *
+ * ⚠️ 与原版的差异：原版走 apiserver 的 log 接口并按时间窗聚合；
+ * 本仓取当前容器的日志流直接存文件（内容等价，聚合窗口不可选）。
+ */
+async function openContainerDownloadLogs(row: any) {
+  const container = String(row?.name ?? '');
+  const t = target.value;
+  if (!container || !isPod.value || !t.name) return;
+  try {
+    const res: any = await k8sGetPath(
+      t.clusterId,
+      `/api/v1/namespaces/${encodeURIComponent(t.namespace)}/pods/${encodeURIComponent(
+        t.name,
+      )}/log?container=${encodeURIComponent(container)}&tailLines=2000`,
+    );
+    const text = typeof res === 'string' ? res : JSON.stringify(res ?? '');
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${t.namespace}_${t.name}_${container}.log`;
+    a.click();
+    URL.revokeObjectURL(url);
+  } catch (error_: any) {
+    ElMessage.error(error_?.message ?? '下载日志失败');
+  }
+}
+
+/**
+ * 「批量执行」（原版容器块的批量执行按钮）。
+ *
+ * 原版口径（ContainerDetails 的 W()）：先用 resolvePods 解析**同一工作负载**
+ * 的全部容器组（controller → selector → 列容器组），再打开批量执行弹窗。
+ */
+const batchExecVisible = ref(false);
+
+/** 批量执行的目标容器组（原始 apiserver 响应）。 */
+const batchExecPods = ref<any[]>([]);
+
+/** 批量执行的容器名。 */
+const batchExecContainer = ref('');
+
+/** 批量执行的工作负载名。 */
+const batchExecWorkload = ref('');
+
+/** 打开批量执行弹窗（先解析目标容器组）。 */
+async function openBatchExec(row: any) {
+  const t = target.value;
+  const container = String(row?.name ?? '');
+  if (!t.clusterId || !t.namespace || !t.name || !container) return;
+  try {
+    const scope = await resolveBatchScope(
+      t.clusterId,
+      t.namespace,
+      t.name,
+      container,
+    );
+    batchExecPods.value = scope.pods;
+    batchExecContainer.value = scope.containerName || container;
+    batchExecWorkload.value = scope.workloadName;
+    batchExecVisible.value = true;
+  } catch (error_: any) {
+    ElMessage.error(error_?.message ?? '解析批量执行目标失败');
+  }
 }
 
 const restartVisible = ref(false);
@@ -466,6 +1104,84 @@ watch(
           </div>
         </div>
         <div class="head__actions">
+          <!--
+            头部动作区（原版 K8sPageFormView 的 actions 插槽）。
+            原版实测（43，Deployment 详情，2026-12-08）：
+            编辑 / 调整镜像版本 / 重启 / CI/CD 集成 / YAML / 创建副本 / 更多(6) / 删除。
+            本仓保留可等价实现的：编辑、调整镜像版本（=修改镜像 tag）、
+            重启（=重启工作负载）、CI/CD 集成、创建副本、删除。
+          -->
+          <el-button
+            v-if="workloadKind || target.resource"
+            type="primary"
+            plain
+            @click="onEdit"
+          >
+            编辑
+          </el-button>
+          <el-button
+            v-if="workloadKind"
+            type="primary"
+            plain
+            @click="imageTagVisible = true"
+          >
+            调整镜像版本
+          </el-button>
+          <el-button
+            v-if="workloadKind"
+            type="primary"
+            plain
+            @click="restartVisible = true"
+          >
+            重启
+          </el-button>
+          <el-button
+            v-if="workloadKind"
+            type="primary"
+            plain
+            @click="cicdVisible = true"
+          >
+            CI/CD 集成
+          </el-button>
+          <!--
+            YAML（原版头部的独立 YAML 按钮：打开可编辑的 YAML 对话框）。
+            原版顺序：编辑 / 调整镜像版本 / 重启 / CI/CD 集成 / YAML / 创建副本。
+          -->
+          <el-button
+            v-if="target.resource"
+            type="info"
+            plain
+            @click="onOpenYaml"
+          >
+            YAML
+          </el-button>
+          <el-button
+            v-if="target.resource"
+            type="primary"
+            plain
+            @click="onCreateCopy"
+          >
+            创建副本
+          </el-button>
+          <el-button type="primary" plain @click="onRefresh"> 刷新 </el-button>
+          <el-button type="primary" plain @click="historyVisible = true">
+            操作历史
+          </el-button>
+          <el-dropdown trigger="click" @command="onMoreCommand">
+            <el-button type="primary" plain> 更多 </el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="docs">官方文档</el-dropdown-item>
+                <el-dropdown-item command="apiRef"> API 参考 </el-dropdown-item>
+                <el-dropdown-item command="delete">删除</el-dropdown-item>
+                <el-dropdown-item command="back">返回列表</el-dropdown-item>
+                <el-dropdown-item command="meta">
+                  展开或收起元信息
+                </el-dropdown-item>
+                <el-dropdown-item command="share">分享</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
           <el-button
             data-testid="btn-delete-object"
             type="danger"
@@ -498,7 +1214,17 @@ watch(
 
       <!-- 详情 -->
       <template v-if="tab === 'detail'">
-        <el-descriptions :column="2" border>
+        <!--
+          发布进度条（原版 WorkloadStatusStrip）。
+          原版只对工作负载渲染，且放在**详情页签内的最上方**。
+        -->
+        <WorkloadStatusStrip
+          v-if="isWorkload"
+          :data="detail"
+          @view-events="scrollToEvents"
+        />
+
+        <el-descriptions v-if="!metaCollapsed" :column="2" border>
           <el-descriptions-item
             v-for="row in rows"
             :key="row.label"
@@ -509,7 +1235,7 @@ watch(
         </el-descriptions>
 
         <el-descriptions
-          v-if="podRows.length > 0"
+          v-if="!metaCollapsed && podRows.length > 0"
           class="mt-3"
           :column="2"
           border
@@ -523,15 +1249,124 @@ watch(
           </el-descriptions-item>
         </el-descriptions>
 
-        <el-descriptions class="mt-3" :column="2" border title="更多细节">
-          <el-descriptions-item
-            v-for="row in extraRows"
-            :key="row.label"
-            :label="row.label"
+        <!--
+          更多细节（原版 K8sMetadata 的折叠块，**默认收起**）。
+
+          原版口径：折叠态只有一个「更多细节」按钮；展开后是
+          UID / resourceVersion / generation ＋ 标签块 ＋ 注解块
+          （标签与注解默认各显示前 3 条，超过给「展开全部 N 项」）。
+        -->
+        <div v-if="!metaCollapsed" class="meta-tech">
+          <el-button
+            text
+            type="primary"
+            size="small"
+            @click="techExpanded = !techExpanded"
           >
-            <pre class="raw">{{ row.value }}</pre>
-          </el-descriptions-item>
-        </el-descriptions>
+            {{ techExpanded ? '收起' : '更多细节' }}
+          </el-button>
+
+          <template v-if="techExpanded">
+            <el-descriptions class="mt-3" :column="2" border>
+              <el-descriptions-item
+                v-for="row in techRows"
+                :key="row.label"
+                :label="row.label"
+              >
+                <pre class="raw">{{ row.value }}</pre>
+              </el-descriptions-item>
+            </el-descriptions>
+
+            <div class="meta-kv">
+              <div class="meta-kv__label">
+                标签 <span class="text-mono">{{ labelEntries.length }}</span>
+              </div>
+              <div v-if="shownLabels.length === 0" class="meta-kv__empty">
+                无
+              </div>
+              <div v-else class="meta-kv__list">
+                <div
+                  v-for="kv in shownLabels"
+                  :key="kv.key"
+                  class="meta-kv__item"
+                >
+                  <span class="meta-kv__key">{{ kv.key }}</span>
+                  <span class="meta-kv__val text-mono">{{ kv.value }}</span>
+                </div>
+                <el-button
+                  v-if="labelEntries.length > 3"
+                  text
+                  type="primary"
+                  size="small"
+                  @click="showAllLabels = !showAllLabels"
+                >
+                  {{
+                    showAllLabels
+                      ? '收起'
+                      : `展开全部 ${labelEntries.length} 项`
+                  }}
+                </el-button>
+              </div>
+            </div>
+
+            <div class="meta-kv">
+              <div class="meta-kv__label">
+                注解
+                <span class="text-mono">{{ annotationEntries.length }}</span>
+              </div>
+              <div v-if="shownAnnotations.length === 0" class="meta-kv__empty">
+                无
+              </div>
+              <div v-else class="meta-kv__list">
+                <div
+                  v-for="kv in shownAnnotations"
+                  :key="kv.key"
+                  class="meta-kv__item"
+                >
+                  <span class="meta-kv__key">{{ kv.key }}</span>
+                  <el-tooltip
+                    :content="kv.value"
+                    placement="top"
+                    :show-after="200"
+                    :disabled="kv.value.length < 40"
+                  >
+                    <span class="meta-kv__val meta-kv__val--wrap text-mono">
+                      {{ kv.value }}
+                    </span>
+                  </el-tooltip>
+                </div>
+                <el-button
+                  v-if="annotationEntries.length > 3"
+                  text
+                  type="primary"
+                  size="small"
+                  @click="showAllAnnotations = !showAllAnnotations"
+                >
+                  {{
+                    showAllAnnotations
+                      ? '收起'
+                      : `展开全部 ${annotationEntries.length} 项`
+                  }}
+                </el-button>
+              </div>
+            </div>
+
+            <!-- finalizers（原版 K8sMetadata 尾部的标签组） -->
+            <div v-if="finalizers.length > 0" class="meta-kv">
+              <div class="meta-kv__label">Finalizers</div>
+              <div class="meta-kv__list meta-kv__list--row">
+                <el-tag
+                  v-for="one in finalizers"
+                  :key="one"
+                  size="small"
+                  class="text-mono"
+                >
+                  {{ one }}
+                </el-tag>
+              </div>
+            </div>
+          </template>
+        </div>
 
         <!--
           关联事件：原版把这块放在**头部身份块下方**（不是页面底部的页签），
@@ -541,7 +1376,30 @@ watch(
           （本仓已有 components/KubuddyNotice.vue），不是本页的页签。
         -->
         <section class="block events">
-          <h3 class="block__title">事件</h3>
+          <div class="block__head">
+            <h3 class="block__title">事件</h3>
+            <!--
+              事件区档位（原版 KbPageEventList 的 show-filter 两档）：
+              「全部事件 / 仅看告警」＋「已显示 N 条，共 M 条」计数。
+            -->
+            <!--
+              原版 EventsRegardingObject 逐字：`showFilter && events.length > 0` 才渲染
+              档位与计数 ⇒ 无事件时整块工具条不出现，只留空态文案。
+            -->
+            <div v-if="eventTotal > 0" class="block__tools">
+              <el-radio-group
+                v-model="eventFilter"
+                size="small"
+                @change="onEventFilterChange"
+              >
+                <el-radio-button value="all">全部事件</el-radio-button>
+                <el-radio-button value="warning">仅看告警</el-radio-button>
+              </el-radio-group>
+              <span class="block__count">
+                已显示 {{ eventList.length }} 条，共 {{ eventTotal }} 条
+              </span>
+            </div>
+          </div>
           <el-table
             v-loading="eventsLoading"
             :data="eventList"
@@ -558,20 +1416,31 @@ watch(
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="时间" prop="lastSeen" width="220" />
+            <el-table-column label="时间" width="220">
+              <template #default="{ row }">
+                {{ formatRelativeTime(row.lastSeen) || '-' }}
+              </template>
+            </el-table-column>
             <el-table-column label="次数" prop="count" width="80" />
             <el-table-column
               label="信息"
               prop="message"
               show-overflow-tooltip
             />
+            <!--
+              空态文案按档位切换（原版 noevents / noWarning 两条）。
+            -->
             <template #empty>
-              <el-empty
-                :description="`没有与 ${target.name} 关联的事件`"
-                :image-size="60"
-              />
+              <el-empty :description="eventEmptyText" :image-size="60" />
             </template>
           </el-table>
+
+          <!-- 「查看更多」（原版 pageSize=10 的翻页按钮） -->
+          <div v-if="eventHasMore && eventTotal > 0" class="block__more">
+            <el-button type="primary" size="small" @click="loadMoreEvents">
+              查看更多
+            </el-button>
+          </div>
         </section>
 
         <section v-if="containers.length > 0" class="block">
@@ -583,7 +1452,12 @@ watch(
             <el-table-column label="端口" prop="ports" width="140" />
             <el-table-column label="就绪" prop="ready" width="80" />
             <el-table-column label="重启次数" prop="restartCount" width="100" />
-            <el-table-column v-if="isPod" label="操作" width="90">
+            <!--
+              容器级动作（原版 ContainerDetails 的口径）：
+              日志 / 终端(bash) / 追踪日志 / 下载日志。
+              原版按权限门控（pods/exec create / pods/log get），本仓沿用既有入口。
+            -->
+            <el-table-column v-if="isPod" label="操作" width="230">
               <template #default="{ row }">
                 <el-button
                   text
@@ -593,14 +1467,71 @@ watch(
                 >
                   日志
                 </el-button>
+                <!--
+                  终端（原版是分裂下拉：bash / sh / cmd / powershell）。
+                -->
+                <el-dropdown
+                  trigger="click"
+                  @command="(cmd: string) => openContainerTerminal(row, cmd)"
+                >
+                  <el-button text size="small" type="primary"> 终端 </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item
+                        v-for="shell in TERMINAL_SHELLS"
+                        :key="shell"
+                        :command="shell"
+                      >
+                        {{ shell }}
+                      </el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
+                <el-button
+                  text
+                  size="small"
+                  type="primary"
+                  @click="openBatchExec(row)"
+                >
+                  批量执行
+                </el-button>
+                <el-button
+                  text
+                  size="small"
+                  type="primary"
+                  @click="openContainerTailLogs(row)"
+                >
+                  追踪日志
+                </el-button>
+                <el-button
+                  text
+                  size="small"
+                  type="primary"
+                  @click="openContainerDownloadLogs(row)"
+                >
+                  下载日志
+                </el-button>
+                <el-button
+                  text
+                  size="small"
+                  type="primary"
+                  @click="openContainerFiles(row)"
+                >
+                  文件浏览器
+                </el-button>
               </template>
             </el-table-column>
           </el-table>
         </section>
 
+        <!--
+          状态条件：Pod 用**时序行**（原版 PodDetailsCondition），
+          其余资源仍用表格（语义等价，形态不同）。
+        -->
         <section v-if="conditions.length > 0" class="block">
           <h3 class="block__title">状态条件</h3>
-          <el-table :data="conditions" border size="small">
+          <PodConditionTimeline v-if="isPod" :conditions="conditions" />
+          <el-table v-else :data="conditions" border size="small">
             <el-table-column label="类型" prop="type" width="160" />
             <el-table-column label="状态" prop="status" width="90" />
             <el-table-column label="原因" prop="reason" width="180" />
@@ -616,6 +1547,28 @@ watch(
             />
           </el-table>
         </section>
+
+        <!--
+          发布版本历史 + 副本集明细（仅工作负载）。
+          原版实测（43，Deployment 详情）：
+          「发布版本 11 #17 6 天前 当前 …」＋「副本集 xxx 对应的容器组 …」。
+        -->
+        <template v-if="isWorkload">
+          <WorkloadRevisions
+            :workload="detail"
+            :replica-sets="replicaSets"
+            :rolling-back="rollingBack"
+            @rollback="onRollback"
+            @remove="onRemoveReplicaSet"
+            @view-yaml="onViewReplicaSetYaml"
+          />
+
+          <WorkloadReplicaSets
+            :replica-sets="replicaSets"
+            :pods="workloadPods"
+            :remove-pod="onRemovePod"
+          />
+        </template>
 
         <section v-if="volumes.length > 0" class="block">
           <h3 class="block__title">存储卷</h3>
@@ -684,6 +1637,20 @@ watch(
 
       <!-- YAML（只读编辑器，原版 CodeEditor language=yaml readonly） -->
       <YamlViewer v-else-if="tab === 'yaml'" :value="yamlText" />
+
+      <!--
+        网络页签（原版 KbNetworkPanel）。
+        原版只在 apps 组的三种工作负载上出现（networkRelations.js 的 ea()）。
+      -->
+      <WorkloadNetworkPanel
+        v-else-if="tab === 'network'"
+        :workload="detail"
+        :services="networkServices"
+        :endpoints="networkEndpoints"
+        :loading="networkLoading"
+        @refresh="loadNetwork"
+        @open-relation="switchTab('relation')"
+      />
 
       <!-- 关联资源 -->
       <section v-else class="block relation">
@@ -816,6 +1783,7 @@ watch(
       v-model="filesVisible"
       :cluster-id="target.clusterId"
       :containers="containerNames"
+      :initial-container="filesContainer"
       :namespace="target.namespace"
       :pod-name="target.name"
     />
@@ -826,6 +1794,70 @@ watch(
       :namespace="target.namespace"
       :resource="proxyResource"
     />
+
+    <!--
+      CI/CD 集成（原版 CICD 面板）。
+      原版给出可直接复制执行的脚本（改镜像 tag / 重启工作负载）。
+    -->
+    <el-dialog v-model="cicdVisible" title="CI/CD 集成脚本" width="760px">
+      <el-alert
+        type="info"
+        :closable="false"
+        title="以下脚本可由流水线直接执行，用于改镜像 tag 与重启工作负载。"
+      />
+      <div class="cicd-block">
+        <h4 class="cicd-block__title">更新镜像版本的脚本</h4>
+        <pre class="raw">{{ cicdScripts.image }}</pre>
+        <el-button
+          type="primary"
+          plain
+          size="small"
+          @click="copyCicdScript('image')"
+        >
+          复制
+        </el-button>
+      </div>
+      <div class="cicd-block">
+        <h4 class="cicd-block__title">重启 {{ detail?.kind }} 的脚本</h4>
+        <pre class="raw">{{ cicdScripts.restart }}</pre>
+        <el-button
+          type="primary"
+          plain
+          size="small"
+          @click="copyCicdScript('restart')"
+        >
+          复制
+        </el-button>
+      </div>
+    </el-dialog>
+
+    <!-- YAML 编辑（原版头部的 YAML 按钮 → KbCodeEditorDialog） -->
+    <YamlEditorDialog
+      v-model="yamlDialogVisible"
+      :saving="yamlSaving"
+      :title="`编辑 YAML · ${target.name}`"
+      :value="yamlText"
+      @save="onSaveYaml"
+    />
+
+    <!-- 批量执行（原版容器块的 BatchExecDialog） -->
+    <PodBatchExecDialog
+      v-model="batchExecVisible"
+      :cluster-id="target.clusterId"
+      :container-name="batchExecContainer"
+      :namespace="target.namespace"
+      :pods="batchExecPods"
+      :workload-name="batchExecWorkload"
+    />
+
+    <!-- 副本集 YAML（原版「查看副本集 YAML」） -->
+    <el-dialog
+      v-model="replicaSetYamlVisible"
+      title="副本集 YAML"
+      width="760px"
+    >
+      <pre class="raw">{{ replicaSetYaml }}</pre>
+    </el-dialog>
   </div>
 </template>
 
@@ -909,5 +1941,67 @@ watch(
 
 .mt-4 {
   margin-top: 16px;
+}
+
+/* 元信息的「更多细节」块（原版 K8sMetadata 的 kv 布局）。 */
+.meta-tech {
+  margin-top: 8px;
+}
+
+.meta-kv {
+  padding: 8px 12px;
+  margin-top: 12px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
+}
+
+.meta-kv__label {
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.meta-kv__empty {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.meta-kv__list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.meta-kv__list--row {
+  flex-flow: row wrap;
+  gap: 6px;
+}
+
+.meta-kv__item {
+  display: flex;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.meta-kv__key {
+  flex: 0 0 220px;
+  color: var(--el-text-color-secondary);
+  word-break: break-all;
+}
+
+.meta-kv__val {
+  flex: 1;
+  min-width: 0;
+  word-break: break-all;
+}
+
+.meta-kv__val--wrap {
+  white-space: pre-wrap;
+}
+
+/* 事件区的「查看更多」。 */
+.block__more {
+  margin-top: 8px;
+  text-align: center;
 }
 </style>

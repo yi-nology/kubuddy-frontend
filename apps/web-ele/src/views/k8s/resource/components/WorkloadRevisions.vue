@@ -1,0 +1,232 @@
+<script setup lang="ts">
+/**
+ * 工作负载「发布版本」列表（原版 ReplicaSets 的等价实现）。
+ *
+ * 原版真相源：kuboard v4.3.7.1 的 `ReplicaSets-CzMvrres.js`（列表与取数）
+ * ＋ `ReplicaSetsItem-BucRr5r5.js`（单条目 + 回滚体构造）。
+ *
+ * 原版实测（43，Deployment 详情，2026-12-08）：
+ *   「发布版本  11  #17 6 天前 当前  #16 7 天前  #15 7 天前 …」
+ *   每条带「查看副本集 YAML」「删除副本集」「回滚到 #N」。
+ *
+ * ⚠️ 取数口径（原版逐字）：
+ *   GET apps/v1 replicasets?labelSelector=<workload 的 selector>
+ *   → 再按 ownerReferences 里的 workload uid 过滤（只看得到自己的版本）。
+ */
+import { computed } from 'vue';
+
+import {
+  buildRollbackBody,
+  pickRevisions,
+  revisionHealth,
+  revisionHealthText,
+} from '../workloadRelations';
+
+const props = defineProps<{
+  /** 该命名空间下的副本集列表（原始 apiserver 响应）。 */
+  replicaSets: any[];
+  /** 回滚中（禁用按钮用）。 */
+  rollingBack?: boolean;
+  /** 工作负载对象。 */
+  workload: any;
+}>();
+
+const emit = defineEmits<{
+  /** 删除某个版本的副本集。 */
+  remove: [payload: { name: string }];
+  /** 请求回滚到某个版本（携带请求体）。 */
+  rollback: [payload: { body: any; revision: number }];
+  /** 查看副本集 YAML。 */
+  viewYaml: [payload: { replicaSet: any }];
+}>();
+
+/** 版本列表（倒序，当前版本最前）。 */
+const revisions = computed(() =>
+  pickRevisions(props.replicaSets, props.workload),
+);
+
+/** 版本数（原版标题右侧的计数）。 */
+const total = computed(() => revisions.value.length);
+
+/** 相对时间（原版用「N 天前」形态）。 */
+function relativeTime(iso: string): string {
+  if (!iso) return '';
+  const then = new Date(iso).getTime();
+  if (!Number.isFinite(then)) return '';
+  const diff = Date.now() - then;
+  const minutes = Math.floor(diff / 60_000);
+  if (minutes < 1) return '刚刚';
+  if (minutes < 60) return `${minutes} 分钟前`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} 小时前`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${days} 天前`;
+  const months = Math.floor(days / 30);
+  if (months < 12) return `${months} 个月前`;
+  return `${Math.floor(months / 12)} 年前`;
+}
+
+/** 健康度 → el-tag 的 type。 */
+function healthType(
+  health: 'danger' | 'info' | 'success' | 'warning',
+): 'danger' | 'info' | 'success' | 'warning' {
+  return health;
+}
+
+/** 回滚：构造请求体后上抛（由父组件真正发 PUT）。 */
+function onRollback(row: any) {
+  emit('rollback', {
+    body: buildRollbackBody(props.workload, row.replicaSet),
+    revision: row.revision,
+  });
+}
+</script>
+
+<template>
+  <section class="block">
+    <h3 class="block__title">
+      发布版本
+      <span class="block__count">{{ total }}</span>
+    </h3>
+
+    <el-empty v-if="total === 0" description="没有发布版本" :image-size="60" />
+
+    <ul v-else class="revisions">
+      <li v-for="row in revisions" :key="row.revision" class="revision">
+        <div class="revision__head">
+          <span class="revision__no text-mono">#{{ row.revision }}</span>
+          <span class="revision__time">{{
+            relativeTime(row.creationTimestamp)
+          }}</span>
+          <el-tag
+            v-if="row.isCurrent"
+            type="success"
+            size="small"
+            class="revision__current"
+          >
+            当前
+          </el-tag>
+          <el-tag
+            :type="healthType(revisionHealth(row.replicaSet))"
+            size="small"
+          >
+            {{ revisionHealthText(revisionHealth(row.replicaSet)) }}
+          </el-tag>
+        </div>
+
+        <div class="revision__meta">
+          <span class="revision__rs text-mono">{{ row.replicaSetName }}</span>
+          <span
+            v-for="img in row.images"
+            :key="img.name"
+            class="revision__image text-mono"
+          >
+            {{ img.image }}
+            <span v-if="img.digest" class="revision__digest">{{
+              img.digest
+            }}</span>
+          </span>
+        </div>
+
+        <div class="revision__actions">
+          <el-button
+            type="primary"
+            plain
+            size="small"
+            @click="emit('viewYaml', { replicaSet: row.replicaSet })"
+          >
+            查看副本集 YAML
+          </el-button>
+          <el-button
+            type="danger"
+            plain
+            size="small"
+            @click="emit('remove', { name: row.replicaSetName })"
+          >
+            删除副本集
+          </el-button>
+          <el-button
+            v-if="!row.isCurrent"
+            type="warning"
+            plain
+            size="small"
+            :loading="rollingBack"
+            @click="onRollback(row)"
+          >
+            回滚到 #{{ row.revision }}
+          </el-button>
+        </div>
+      </li>
+    </ul>
+  </section>
+</template>
+
+<style scoped>
+.block {
+  margin-top: 16px;
+}
+
+.block__title {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.block__count {
+  font-weight: 400;
+  color: var(--el-text-color-secondary);
+}
+
+.revisions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.revision {
+  padding: 10px 12px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+}
+
+.revision__head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.revision__no {
+  font-weight: 600;
+}
+
+.revision__time {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.revision__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.revision__digest {
+  opacity: 0.7;
+}
+
+.revision__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+</style>

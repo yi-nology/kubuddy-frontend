@@ -14,19 +14,63 @@
  *  · 删除弹窗把 GracePeriod / 波及策略放在 **query 参数**上：
  *    `{...params, propagationPolicy, gracePeriodSeconds}`（HandleDeleteDialog 的 ok()）。
  */
-import { stringify } from 'yaml';
+import { parse, stringify } from 'yaml';
 
-/** 详情页三态页签（原版同序）。 */
-export const DETAIL_TABS = ['detail', 'yaml', 'relation'] as const;
+/**
+ * 详情页页签集合（原版同序）。
+ *
+ * ⚠️ 原版是**动态**的：K8sPageFormView-CPmXjxrf.js 里
+ *   const o = ["detail","yaml","relation"]; ea(apiGroup,resource) && o.push("network")
+ * ⇒ **网络页签插在 YAML 之前**（渲染顺序：详情 / 网络 / YAML / 关联资源），
+ * 而不是排在最后。
+ *
+ * 原版 ea() 的判定（networkRelations-Dd_Y-wb-.js 逐字）：
+ *   apiGroup === "apps" && ["deployments","statefulsets","daemonsets"].includes(resource)
+ * ⇒ 只有 Deployment / StatefulSet / DaemonSet 三种工作负载有网络页签。
+ *
+ * 本仓把三态页签抽成常量后，network 页签按原版顺序插在 yaml 之前。
+ */
+export const DETAIL_TABS = ['detail', 'network', 'yaml', 'relation'] as const;
 
 export type DetailTab = (typeof DETAIL_TABS)[number];
 
 /** 页签文案（原版 layout.objectViewTabs 的 zh 值）。 */
 export const DETAIL_TAB_LABELS: Record<DetailTab, string> = {
   detail: '详情',
+  network: '网络',
   relation: '关联资源',
   yaml: 'YAML',
 };
+
+/** 原版 network 页签适用的资源（原版 networkRelations.js 的 w 数组）。 */
+const NETWORK_TAB_RESOURCES = new Set([
+  'daemonsets',
+  'deployments',
+  'statefulsets',
+]);
+
+/**
+ * 该对象是否有「网络」页签（原版 ea() 的逐字判定）。
+ *
+ * 原版逐字：apiGroup 必须是 'apps'，resource 必须是三种工作负载之一。
+ */
+export function hasNetworkTab(apiGroup: string, resource: string): boolean {
+  if (apiGroup !== 'apps') return false;
+  return NETWORK_TAB_RESOURCES.has(resource);
+}
+
+/**
+ * 该对象的页签列表（按原版顺序，network 插在 yaml 前）。
+ *
+ * @param apiGroup 资源组（空串 = core 组 /api/v1）。
+ * @param resource 资源复数名。
+ */
+export function detailTabsOf(apiGroup: string, resource: string): DetailTab[] {
+  const tabs: DetailTab[] = ['detail'];
+  if (hasNetworkTab(apiGroup, resource)) tabs.push('network');
+  tabs.push('yaml', 'relation');
+  return tabs;
+}
 
 /** 删除时可选的波及策略（原版 PropagationPolicyEnumWrapper 的三个值）。 */
 export const PROPAGATION_POLICIES = [
@@ -124,6 +168,71 @@ export function objectYaml(obj: unknown): string {
       return '';
     }
   }
+}
+
+/**
+ * YAML 文本 ⇒ 对象（编辑 YAML 后回写 apiserver 用）。
+ *
+ * 解析失败返回 null（调用方提示「YAML 解析失败」，不写回）。
+ */
+export function parseYamlObject(text: string): any | null {
+  try {
+    const parsed = parse(text);
+    if (!parsed || typeof parsed !== 'object') return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 元信息的「更多细节」行（原版 K8sMetadata 的 tech-grid）。
+ *
+ * 原版逐字：uid / resourceVersion / generation 三项；
+ * 本仓额外保留 API 版本（原版的类型行只展示 kind + resource）。
+ */
+export function metaTechRows(obj: any): { label: string; value: string }[] {
+  const meta = obj?.metadata ?? {};
+  const rows: { label: string; value: string }[] = [];
+  if (meta.uid) {
+    rows.push({ label: 'UID', value: String(meta.uid) });
+  }
+  if (meta.resourceVersion) {
+    rows.push({ label: '资源版本', value: String(meta.resourceVersion) });
+  }
+  if (meta.generation !== undefined) {
+    rows.push({ label: '代数', value: String(meta.generation) });
+  }
+  if (obj?.apiVersion) {
+    rows.push({ label: 'API 版本', value: String(obj.apiVersion) });
+  }
+  return rows;
+}
+
+/**
+ * 标签 / 注解的键值对（原版 K8sMetadata 的 kv 块）。
+ *
+ * 原版默认只显示前 3 条，超过时给「展开全部 N 项」。
+ */
+export function metaKvEntries(
+  obj: any,
+  field: 'annotations' | 'labels',
+): { key: string; value: string }[] {
+  const source = obj?.metadata?.[field] ?? {};
+  return Object.entries(source).map(([key, value]) => ({
+    key,
+    value: String(value ?? ''),
+  }));
+}
+
+/**
+ * finalizers（原版 K8sMetadata 的 finalizers 标签组）。
+ *
+ * 只有非空时才渲染（原版 `metadata.finalizers?.length` 判定）。
+ */
+export function metaFinalizers(obj: any): string[] {
+  const list = obj?.metadata?.finalizers;
+  return Array.isArray(list) ? list.map(String) : [];
 }
 
 /** 容器行（spec.containers + initContainers + ephemeralContainers）。 */

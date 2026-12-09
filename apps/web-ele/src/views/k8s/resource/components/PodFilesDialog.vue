@@ -31,6 +31,8 @@ const props = defineProps<{
   clusterId: string;
   /** 可选的容器名清单（留空则后端取 Pod 的第一个容器）。 */
   containers?: string[];
+  /** 打开时预选的容器（原版容器级「文件浏览器」入口会带容器）。 */
+  initialContainer?: string;
   modelValue: boolean;
   namespace: string;
   podName: string;
@@ -59,6 +61,8 @@ const probing = ref(false);
 watch(visible, (open) => {
   if (open) {
     probeText.value = '';
+    // 原版的容器级入口会带上容器名 ⇒ 打开即选中该容器。
+    container.value = props.initialContainer ?? '';
   }
 });
 
