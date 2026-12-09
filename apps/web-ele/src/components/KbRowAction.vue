@@ -29,6 +29,14 @@ const props = withDefaults(
     title?: string;
     /** 紧凑形态：原版此时 title 为空（只留图标）。 */
     noTitle?: boolean;
+    /**
+     * 外层再包一层（对齐原版的独立按钮组件）。
+     *
+     * ⚠️ 原版「重置密码」用的是 KbButtonRefresh 组件（不是裸 el-button）⇒ EP 的
+     *    `.el-button + .el-button{margin-left:12px}` **匹配不到**它后面的按钮
+     *    ⇒ 原版实测「重置密码 → 删除」间距为 **0**。这里用同样的结构复现。
+     */
+    wrapper?: boolean;
   }>(),
   { label: '', type: 'primary' },
 );
@@ -56,7 +64,27 @@ const titleText = computed(() => {
 </script>
 
 <template>
-  <el-button class="kb-row-action" link :type="type" :title="titleText">
+  <span v-if="wrapper" class="kb-row-action-wrap">
+    <el-button class="kb-row-action" link :type="type" :title="titleText">
+    <svg
+      v-if="icon"
+      aria-hidden="true"
+      class="kb-row-action__icon"
+      fill="none"
+      viewBox="0 0 24 24"
+    >
+      <path
+        :d="path"
+        stroke="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        stroke-width="1.8"
+      />
+    </svg>
+      <span v-if="label" class="kb-row-action__label">{{ label }}</span>
+    </el-button>
+  </span>
+  <el-button v-else class="kb-row-action" link :type="type" :title="titleText">
     <svg
       v-if="icon"
       aria-hidden="true"

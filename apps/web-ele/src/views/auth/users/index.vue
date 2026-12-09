@@ -466,10 +466,16 @@ onMounted(async () => {
       -->
       <div class="kb-op-actions">
         <KbRowAction icon="edit" label="编辑" @click.stop="openEdit(row)" />
+        <!--
+          原版「重置密码」用的是独立组件 KbButtonRefresh（不是裸 el-button）⇒ EP 的
+          `.el-button + .el-button{margin-left:12px}` 匹配不到它后面的「删除」按钮
+          ⇒ 原版实测「重置密码 → 删除」间距为 **0**。这里用 wrapper 复现同一结构。
+        -->
         <KbRowAction
           icon="key"
           label="重置密码"
           type="warning"
+          wrapper
           @click.stop="onResetPassword(row)"
         />
         <el-popover
