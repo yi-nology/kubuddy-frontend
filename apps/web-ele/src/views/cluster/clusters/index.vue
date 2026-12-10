@@ -19,6 +19,7 @@ import { useRouter } from 'vue-router';
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { listClusters } from '#/api/core/cluster';
 import AuthIcon from '#/components/AuthIcon.vue';
+import { collapsedItemCount, viewportWidth } from '#/utils/searchCollapse';
 import KbRowAction from '#/components/KbRowAction.vue';
 import { patchVxeA11y, watchSortStates } from '#/utils/vxe-a11y';
 
@@ -346,25 +347,19 @@ function measureTableWidth() {
 onMounted(() => {
   load();
   measureTableWidth();
-  measureSearchCardWidth();
   // 初始列集按实测宽度裁一次（否则首帧仍是含「导入方式」的完整列集）。
   gridApi.setGridOptions({ columns: buildClusterColumns() });
-  if (typeof ResizeObserver !== 'undefined') {
-    if (tableRoot.value) {
-      clusterResizeObserver = new ResizeObserver(() => measureTableWidth());
-      clusterResizeObserver.observe(tableRoot.value);
-    }
-    if (searchCardRef.value) {
-      searchCardObserver = new ResizeObserver(() => measureSearchCardWidth());
-      searchCardObserver.observe(searchCardRef.value);
-    }
+  if (typeof ResizeObserver !== 'undefined' && tableRoot.value) {
+    clusterResizeObserver = new ResizeObserver(() => measureTableWidth());
+    clusterResizeObserver.observe(tableRoot.value);
   }
+  // 筛选收起按**窗口宽**断点（原版 Grid 口径，见 utils/searchCollapse）。
+  window.addEventListener('resize', onViewportResize);
 });
 onBeforeUnmount(() => {
   clusterResizeObserver?.disconnect();
   clusterResizeObserver = null;
-  searchCardObserver?.disconnect();
-  searchCardObserver = null;
+  window.removeEventListener('resize', onViewportResize);
 });
 
 /**
@@ -374,8 +369,9 @@ onBeforeUnmount(() => {
  *   · **默认收起**，只显示前 N 个筛选项 +「展开」；点「展开」显示全部并变「合并」；
  *   · N 由 searchCol 断点决定（默认 {xs:1,sm:2,md:2,lg:3,xl:4}，收起态显示 cols-1 项
  *     —— 操作区占第一行最后一个格子）；
- *   · 断点按**筛选卡宽度**判定：实测 1920 视口（卡宽 1669）→ xl → 收起 3 项；
- *     1280 视口（卡宽 1029）→ lg → 收起 2 项；
+ *   · 断点按**窗口宽**（原版 Grid 量 innerWidth），**xl=1920** —— 5 个实测点钉死：
+ *     win1280/1440/1600/1900 → 2 项、win1920 → 3 项（推翻过程见 utils/searchCollapse
+ *     抬头：「按卡宽 + xl=1200」被 1649/1669 两点否决）；
  *   · 工具条的搜索圆钮与表单里的「展开/合并」按钮控制同一个 collapsed 状态。
  *
  * ⚠️ 此前这里实现成「整张筛选卡显隐」（searchVisible），与原版语义不同。
@@ -390,39 +386,21 @@ onBeforeUnmount(() => {
  * 按产品要求恢复成 6 项常驻，收起机制保留在手动「合并」里。
  */
 const filterCollapsed = ref(false);
-const searchCardRef = ref<HTMLElement | null>(null);
-const searchCardWidth = ref(0);
-let searchCardObserver: null | ResizeObserver = null;
+/** 视口宽（原版 Grid 量 window.innerWidth；断点 xl=1920，见 utils/searchCollapse）。 */
+const viewport = ref(viewportWidth());
 
-/**
- * 宽度 ⇒ 筛选区列数（原版 `searchCol` 的断点）。
- *
- * 拆成函数而不是嵌套三元：oxfmt 会抹掉嵌套三元的括号，而 eslint 的
- * `no-nested-ternary` 又要求括号 ⇒ 两个格式化器互斥，只能拆。
- */
-function colsForWidth(width: number): number {
-  if (width >= 1200) return 4;
-  if (width >= 992) return 3;
-  if (width >= 768 || width >= 576) return 2;
-  return 1;
+function onViewportResize() {
+  viewport.value = viewportWidth();
 }
 
-/** 收起时可见的筛选项数（searchCol[bp] - 1，至少 1）。 */
-const collapsedCount = computed(() => {
-  const w = searchCardWidth.value;
-  if (w <= 0) return 3;
-  return Math.max(colsForWidth(w) - 1, 1);
-});
+/** 收起时可见的筛选项数（cols − 1，至少 1；共享断点口径见 utils/searchCollapse）。 */
+const collapsedCount = computed(() => collapsedItemCount(viewport.value, 3));
 
 /** 第 index 个筛选项是否可见（收起时只显示前 collapsedCount 个）。 */
 function showFilterItem(index: number): boolean {
   return !filterCollapsed.value || index < collapsedCount.value;
 }
 
-function measureSearchCardWidth() {
-  const el = searchCardRef.value;
-  searchCardWidth.value = el ? el.clientWidth : 0;
-}
 
 /** 列设置抽屉：可勾选的列（操作列恒在）。 */
 const columnDrawerOpen = ref(false);
@@ -522,7 +500,7 @@ function sortStates() {
     </div>
 
     <!-- 筛选卡（搜索面板）：收起态只显示前 N 项（原版响应式 collapsed 语义） -->
-    <div ref="searchCardRef" class="cluster-search">
+    <div class="cluster-search">
       <!--
         筛选标签走 el-form-item（差异 C3）：原版是 ProTable search ⇒
         el-form + el-form-item，20 环境实测该页 formLabels = ['编号','集群名称']。

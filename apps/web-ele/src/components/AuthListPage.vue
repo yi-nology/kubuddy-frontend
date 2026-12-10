@@ -5,7 +5,7 @@ import type { AuthColumn } from './auth-column';
  * auth 三类列表页（用户 / 用户组 / 角色）的共用壳。
  *
  * 原版版式（实测 DOM，见 kuboard-web/src/views/auth/*）：
- *   过滤卡：若干筛选项 + 查询 / 重置 / 展开（**筛选区默认展开**，43 原版实测）
+ *   过滤卡：若干筛选项 + 查询 / 重置 / 展开（**筛选区默认响应式收起**，20 环境原版）
  *   工具栏：新增X / 批量删除X / 列设置
  *   表格：多列 + 行内操作（编辑 / 删除 / …）
  *   常驻详情面板：选中行的概览 + 更新时间 + 编辑 / 删除
@@ -13,10 +13,21 @@ import type { AuthColumn } from './auth-column';
  *
  * ⚠️ 列名对齐原版表头（语义对拍门按标签比对）⇒ 改列名要同步原版语义。
  */
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from 'vue';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import AuthIcon from '#/components/AuthIcon.vue';
+import {
+  collapsedItemCount,
+  viewportWidth,
+} from '#/utils/searchCollapse';
 import { patchVxeA11y, watchSortStates } from '#/utils/vxe-a11y';
 import { AUTH_PAGE_SIZE_DEFAULT, AUTH_PAGE_SIZES } from '#/views/auth/query';
 
@@ -71,13 +82,61 @@ const visibleFields = ref<string[]>(
 const checkedFields = ref<string[]>([...visibleFields.value]);
 const drawerOpen = ref(false);
 /**
- * 筛选区是否展开。
+ * 筛选区**响应式收起**（原版 SearchForm collapsed 语义，与集群列表同一套断点口径）。
  *
- * ⚠️ 43 原版实测（2026-12-09，全新 localStorage 会话）：auth 三页首屏
- * `.el-form-item__label` 可见集就包含「来源 / 用户状态 / 创建时间」⇒ **默认展开**。
- * 旧值按 20 环境实测定成折叠，与 43 不一致；以 43 为准。
+ * 20 环境活体原版（r9 全量对拍 + 双视口探针）：**默认收起**，按筛选卡宽度裁可见项 ——
+ *   1440 视口（卡宽≈1166 → lg）收起 2 项；1920（卡宽≈1640 → xl）收起 3 项；
+ *   按钮 收起态=「展开」/ 展开态=「合并」。
+ *   r9 基线：users=[编号,用户名]、groups=[名称,状态]、roles=[名称,作用域类型]，按钮=展开。
+ *
+ * ⚠️ 此前按 43 原版实测定成默认展开（776cc98「以43为准」）；本轮按用户指令与
+ *    报告 6.5.10 第 2 项改回 20 环境口径。43 与 20 两环境的原版在此项上行为不同，
+ *    记录见报告 6.5.12。
+ *
+ * 实现：筛选项由页面经 slot 提供 ⇒ 这里用 **DOM 直控**（按文档顺序对 .el-form-item
+ * 逐个显隐），页面无需感知收起态；filter-extra 表单常驻渲染，超出 N 的项被隐藏。
  */
-const filterExpanded = ref(true);
+const filterCollapsed = ref(true);
+const filterCardRef = ref<HTMLElement | null>(null);
+/** 视口宽（原版 Grid 量 window.innerWidth；断点 xl=1920，见 utils/searchCollapse）。 */
+const viewport = ref(viewportWidth());
+
+/** 收起时可见项数（cols − 1，至少 1；与集群列表同一张表）。 */
+const collapsedCount = computed(() => collapsedItemCount(viewport.value, 2));
+
+function onViewportResize() {
+  viewport.value = viewportWidth();
+}
+
+/** 按 first-N 显隐筛选项（文档顺序 = 基础项 → 高级项，与原版视觉顺序一致）。 */
+function applyFilterCollapse() {
+  const card = filterCardRef.value;
+  if (!card) return;
+  const items = [...card.querySelectorAll('.el-form-item')];
+  const n = filterCollapsed.value
+    ? collapsedCount.value
+    : Number.POSITIVE_INFINITY;
+  items.forEach((el, i) => {
+    (el as HTMLElement).style.display = i < n ? '' : 'none';
+  });
+}
+
+
+watch(
+  [filterCollapsed, collapsedCount],
+  () => {
+    void nextTick(applyFilterCollapse);
+  },
+  { flush: 'post' },
+);
+
+onMounted(() => {
+  applyFilterCollapse();
+  window.addEventListener('resize', onViewportResize);
+});
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', onViewportResize);
+});
 /** 搜索面板可见性（原版工具栏的放大镜按钮就是切它）。 */
 const searchVisible = ref(true);
 /** 除 action 外，列上声明的行内插槽名（状态 / MFA 等）。 */
@@ -262,7 +321,7 @@ function onBatchDelete() {
 
 <template>
   <div ref="tableRoot" class="auth-list">
-    <div v-show="searchVisible" class="filter-card">
+    <div ref="filterCardRef" v-show="searchVisible" class="filter-card">
       <!-- 过滤项用 el-form-item（原版 TableSearch 就是这个结构，标签落在 .el-form-item__label 上）。 -->
       <el-form :inline="true" class="filter-row" @submit.prevent>
         <slot name="filters" />
@@ -271,17 +330,21 @@ function onBatchDelete() {
             查询
           </el-button>
           <el-button size="small" @click="emit('reset')">重置</el-button>
+          <!--
+            原版文案：收起态「展开」/ 展开态「合并」（20 环境实测，r9 探针）。
+            控制的是**筛选项 first-N 收起**（不是整卡显隐，那是右侧放大镜圆钮）。
+          -->
           <el-button
             size="small"
             link
-            @click="filterExpanded = !filterExpanded"
+            @click="filterCollapsed = !filterCollapsed"
           >
-            {{ filterExpanded ? '收起' : '展开' }}
+            {{ filterCollapsed ? '展开' : '合并' }}
           </el-button>
         </div>
       </el-form>
+      <!-- 高级项常驻渲染，收起时由 applyFilterCollapse 按 first-N 隐藏（原版同语义） -->
       <el-form
-        v-if="filterExpanded"
         :inline="true"
         class="filter-row filter-extra"
         @submit.prevent

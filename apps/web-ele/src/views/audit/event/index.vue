@@ -79,12 +79,18 @@ function onSortChange({ order, prop }: { order: null | string; prop: string }) {
 /**
  * 高级筛选是否展开。
  *
- * ⚠️ 43 原版实测（2026-12-09）：审计页首屏即渲染 15 个筛选项
- * （发起时间 / 会话 ID / 用户 ID / 客户端类型 / 状态码 / 客户端 / 关联 Plan /
- * 访问密钥 ID / 作用域 / 集群 / 名称空间 / 资源分组 / 资源类型 / ID·名称 / 操作）
- * ⇒ **默认展开**（旧值折叠是按 20 环境定的）。
+ * 20 环境活体原版（r9 基线，1440 视口）：审计页默认**收起** —— 首屏只给前 N 项
+ * （r9 formLabels=[发起时间, 会话 ID]，按钮=「展开」；1920 视口探针收起态 3 项 ⇒
+ * 与集群列表同为响应式 first-N）。
+ *
+ * ⚠️ 此前按 43 原版实测定成默认展开（15 项全见）；本轮按用户指令与报告 6.5.10
+ *    第 2 项改回 20 环境口径（默认收起）。43 与 20 两环境的原版在此项上行为不同，
+ *    记录见报告 6.5.12。
+ *
+ * 注：本页基础区含无标签裸输入（用户 ID / 本页过滤），收起态与原版的可见控件数
+ * 一致（2 标签 + 2 裸控件）；原版 15 项筛选里多数在复刻侧尚无对应字段（下一批）。
  */
-const advancedOpen = ref(true);
+const advancedOpen = ref(false);
 const accessKeyId = ref('');
 const apiGroup = ref('');
 const clientKind = ref('');
@@ -401,8 +407,9 @@ onMounted(load);
       />
       <el-button type="primary" @click="onSearch">查询</el-button>
       <el-button @click="onReset">重置</el-button>
+      <!-- 原版文案：收起态「展开」/ 展开态「合并」（20 环境 r9 探针） -->
       <el-button @click="advancedOpen = !advancedOpen">
-        {{ advancedOpen ? '收起' : '展开' }}
+        {{ advancedOpen ? '合并' : '展开' }}
       </el-button>
 
       <div class="view-switch">
