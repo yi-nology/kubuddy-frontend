@@ -383,14 +383,26 @@ onBeforeUnmount(() => {
 const filterCollapsed = ref(true);
 const searchCardRef = ref<HTMLElement | null>(null);
 const searchCardWidth = ref(0);
-let searchCardObserver: ResizeObserver | null = null;
+let searchCardObserver: null | ResizeObserver = null;
+
+/**
+ * 宽度 ⇒ 筛选区列数（原版 `searchCol` 的断点）。
+ *
+ * 拆成函数而不是嵌套三元：oxfmt 会抹掉嵌套三元的括号，而 eslint 的
+ * `no-nested-ternary` 又要求括号 ⇒ 两个格式化器互斥，只能拆。
+ */
+function colsForWidth(width: number): number {
+  if (width >= 1200) return 4;
+  if (width >= 992) return 3;
+  if (width >= 768 || width >= 576) return 2;
+  return 1;
+}
 
 /** 收起时可见的筛选项数（searchCol[bp] - 1，至少 1）。 */
 const collapsedCount = computed(() => {
   const w = searchCardWidth.value;
   if (w <= 0) return 3;
-  const cols = w >= 1200 ? 4 : w >= 992 ? 3 : w >= 768 || w >= 576 ? 2 : 1;
-  return Math.max(cols - 1, 1);
+  return Math.max(colsForWidth(w) - 1, 1);
 });
 
 /** 第 index 个筛选项是否可见（收起时只显示前 collapsedCount 个）。 */
