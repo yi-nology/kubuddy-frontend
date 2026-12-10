@@ -403,8 +403,18 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
   serviceaccounts: [
     { field: 'name', minWidth: 120, title: '名称' },
     { field: 'namespace', title: '名称空间', width: 140 },
-    { field: 'secretRefs', title: '引用的 Secret', width: 200 },
-    { field: 'imagePullSecrets', title: '镜像拉取 Secret', width: 180 },
+    {
+      field: 'secretRefs',
+      slots: { default: 'countCell' },
+      title: '引用的 Secret',
+      width: 200,
+    },
+    {
+      field: 'imagePullSecrets',
+      slots: { default: 'countCell' },
+      title: '镜像拉取 Secret',
+      width: 180,
+    },
     { field: 'autoMountToken', title: '自动挂载 Token', width: 160 },
     { field: 'createdAt', title: '创建时间', width: 100 },
   ],
@@ -1136,6 +1146,8 @@ export function toRow(obj: any, clusterName: string): Record<string, any> {
     // 引用的 Secret / 镜像拉取 Secret：原版列的是**个数**（没有时显示 0），不是名字列表。
     secretRefs: String(arrLen(obj?.secrets)),
     imagePullSecrets: String(arrLen(spec.imagePullSecrets)),
+    // HPA 的 conditions（状态标签的悬浮提示按原版逐条列条件）。
+    hpaConditions: (obj?.status?.conditions ?? []).filter((c: any) => c?.type),
     listenerCount: arrLen(spec.listeners),
     claimRef: spec.claimRef?.name ?? '',
     defaultClass:

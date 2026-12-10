@@ -86,7 +86,12 @@ import NodeSummaryBar from './components/NodeSummaryBar.vue';
 import ResourceExpandedRow from './expand/index.vue';
 import ScopeTree from './components/ScopeTree.vue';
 import ServiceProxyDialog from './components/ServiceProxyDialog.vue';
+import { getUserAccessRules } from '#/api/core/auth';
+import { useAuthStore } from '#/store/auth';
+
 import { kindToResource } from './detailHelpers';
+import type { AccessRule } from '#/api/core/auth';
+
 import type { FilterConditions } from './nodeFilters';
 import {
   countConditions,
@@ -1555,11 +1560,6 @@ async function removeRow(row: any) {
   }
 }
 
-/** 切换存活状态 ⇒ 重取列表（列也跟着变）。 */
-function onAliveChange() {
-  loadItems();
-}
-
 /** 「查看」⇒ 资源详情页。 */
 function goDetail(row: any) {
   const name = row?.name;
@@ -1925,6 +1925,8 @@ onMounted(() => {
   // 注册排序态来源 ⇒ 全局观察器持续把 vxe 的排序控件换成原版同构的
   // button.caret-wrapper，并按页面三态刷新高亮与 aria-sort。
   watchSortStates(() => sortStates(), document.querySelector('.kb-list'));
+  // 资源级权限（决定「批量打标签」是否显示，对齐原版 le("update")）。
+  void loadAccessRules();
 });
 onBeforeUnmount(() => {
   window.removeEventListener('resize', syncActionColumnWidth);
@@ -2141,6 +2143,56 @@ const batchLabelRunning = ref(false);
 
 /** 该资源是否支持「批量打标签」（原版只有节点页有）。 */
 const canBatchLabel = computed(() => ctx.value.resource === 'nodes');
+
+/**
+ * 当前用户对**当前资源**是否有 update 权限。
+ *
+ * 原版把「批量打标签」按钮的显示挂在资源级权限上（index-BQlyqNJs.js：`showBatchUpdateButton
+ * = le("update")`，le() 走用户的「拥有权限」规则）⇒ 没有 update 权限就**不显示**这个按钮。
+ * 实测（20 环境 2026-12-10）：admin 的拥有权限为空数组 ⇒ 原版节点页**没有**「批量打标签」按钮
+ * （探针 `[data-testid="kb-batch-labels"]` 不存在）。
+ *
+ * 复刻此前无条件显示 ⇒ 与原版不一致。这里按同一规则收敛。
+ *
+ * ⚠️ 取权限失败时**保持显示**（fail-open）：接口不可用不等于没有权限，不能因为一次取数失败
+ *    就把用户能用的功能藏掉。
+ */
+const accessRules = ref<AccessRule[]>([]);
+const accessRulesLoaded = ref(false);
+const canUpdateResource = computed(() => {
+  if (!accessRulesLoaded.value) {
+    return true;
+  }
+  const apiGroup = ctx.value.apiGroup ?? '';
+  const resource = ctx.value.resource ?? '';
+  return accessRules.value.some((entry) =>
+    (entry.rules ?? []).some(
+      (rule) =>
+        (rule.verbs ?? []).includes('update') &&
+        (rule.apiGroup === '*' || rule.apiGroup === apiGroup) &&
+        (rule.resource === '*' || rule.resource === resource),
+    ),
+  );
+});
+
+async function loadAccessRules() {
+  const user = useAuthStore().userInfo;
+  const uid = user?.userId || user?.username || '';
+  if (!uid) {
+    accessRules.value = [];
+    accessRulesLoaded.value = true;
+    return;
+  }
+  try {
+    const rules = await getUserAccessRules(uid, 'dao');
+    accessRules.value = Array.isArray(rules) ? rules : [];
+    accessRulesLoaded.value = true;
+  } catch {
+    // 取不到就按「有权限」处理（fail-open），不隐藏功能。
+    accessRules.value = [];
+    accessRulesLoaded.value = false;
+  }
+}
 
 /** 打开弹窗（清空上一次输入）。 */
 function openBatchLabel() {
@@ -2851,16 +2903,16 @@ onMounted(async () => {
                 :default-time="CREATE_TIME_DEFAULT"
               />
             </el-form-item>
-            <el-form-item label="存活对象">
-              <el-select
-                v-model="aliveType"
-                class="kb-search-alive"
-                @change="onAliveChange"
-              >
-                <el-option label="存活对象" value="alive" />
-                <el-option label="已删除对象" value="dead" />
-              </el-select>
-            </el-form-item>
+            <!--
+              「存活对象」筛选项**已移除**：原版列表页没有这个字段。
+              活体实测（20 环境，Java 原版 v4.3.7.1）：
+              节点页筛选表单 = 名称 / 创建时间 / 时区；工作负载页再加「异常负载优先显示」，
+              全局共 4 项（收起态 2 项：名称 / 创建时间）。
+              复刻此前是 5 项（多一个「存活对象」）⇒ 表单与原版逐项对不上。
+              ⚠️ aliveType 本身仍保留在请求参数里（默认 alive，行为不变）；
+              「已删除对象」视图的入口待另找落点（建议放进「缓存生效」面板，原版该面板
+              展示的是缓存状态明细）。
+            -->
             <!-- 高级筛选区：原版点「展开」才出现（orig-expand2.json：formLabels 2 → 4） -->
             <el-form-item v-if="advancedOpen && !directList" label="时区">
               <div class="kb-search-zone">
@@ -2936,17 +2988,30 @@ onMounted(async () => {
               >
                 批量创建副本
               </el-button>
-              <!-- 批量打标签：原版只有节点页有（43 实测：删除 / 批量打标签 / 导出 CSV） -->
-              <el-button
+              <!--
+                批量打标签：原版只有节点页有，且**按资源级 update 权限决定是否显示**
+                （index-BQlyqNJs.js：showBatchUpdateButton = le("update")）；
+                未勾选时按钮禁用并提示「请先勾选节点」（原版 tooltip）。
+              -->
+              <el-tooltip
                 v-if="canBatchLabel"
-                type="primary"
-                :disabled="selectedCount === 0"
-                :loading="batchLabelRunning"
-                data-testid="btn-batch-label"
-                @click="openBatchLabel"
+                content="请先勾选节点"
+                :disabled="selectedCount > 0"
+                placement="top"
               >
-                批量打标签
-              </el-button>
+                <span>
+                  <el-button
+                    v-if="canUpdateResource"
+                    type="primary"
+                    :disabled="selectedCount === 0"
+                    :loading="batchLabelRunning"
+                    data-testid="btn-batch-label"
+                    @click="openBatchLabel"
+                  >
+                    批量打标签
+                  </el-button>
+                </span>
+              </el-tooltip>
               <el-button @click="exportVisible = true">导出 CSV</el-button>
               <el-button
                 v-if="WORKLOAD_RESOURCES.has(ctx.resource)"
@@ -3254,16 +3319,69 @@ onMounted(async () => {
                 {{ row.replicasText }}
               </el-tag>
             </template>
+            <!--
+              HPA 状态：原版是 el-tooltip（placement=top, show-after=200）里包一个状态标签，
+              提示内容逐条列 conditions（类型标签 + reason + message）。
+            -->
             <template #hpaStatusTag="{ row }">
-              <el-tag
+              <el-tooltip
                 v-if="row.hpaStatusTag"
-                class="text-mono"
-                effect="dark"
-                :type="row.hpaStatusTag.tagType"
+                effect="light"
+                placement="top"
+                :show-after="200"
               >
-                {{ row.hpaStatusTag.text }}
-              </el-tag>
+                <template #content>
+                  <div class="hpa-status-tooltip">
+                    <div
+                      v-for="condition in row.hpaConditions ?? []"
+                      :key="condition.type"
+                      class="hpa-tt-cond"
+                    >
+                      <div class="hpa-tt-row">
+                        <el-tag
+                          size="small"
+                          :type="
+                            condition.type === 'ScalingLimited'
+                              ? condition.status === 'True'
+                                ? 'info'
+                                : 'success'
+                              : condition.status === 'True'
+                                ? 'success'
+                                : 'danger'
+                          "
+                        >
+                          {{ condition.type }}
+                        </el-tag>
+                        <span class="text-mono hpa-tt-reason">
+                          {{ condition.reason || '-' }}
+                        </span>
+                      </div>
+                      <div class="hpa-tt-msg">{{ condition.message || '-' }}</div>
+                    </div>
+                  </div>
+                </template>
+                <el-tag
+                  class="text-mono"
+                  effect="dark"
+                  :type="row.hpaStatusTag.tagType"
+                >
+                  {{ row.hpaStatusTag.text }}
+                </el-tag>
+              </el-tooltip>
               <span v-else class="text-mono text-color-secondary">-</span>
+            </template>
+            <!--
+              计数单元格：原版 0 用次级色（text-color-secondary），非 0 用常规文字色。
+              （Secret 类型列的「数据条目」、ServiceAccount 的两个 Secret 计数同款）
+            -->
+            <template #countCell="{ column, row }">
+              <span
+                v-if="String(row[column.field] ?? '') === '0'"
+                class="text-mono text-color-secondary"
+              >
+                0
+              </span>
+              <span v-else class="text-mono">{{ row[column.field] }}</span>
             </template>
             <!--
               重启列：原版实测 15 (7 小时前)（warning 色）；次数为 0 时只显示 0（次级色）。
@@ -3534,6 +3652,36 @@ onMounted(async () => {
 </template>
 
 <style scoped lang="scss">
+/*
+ * HPA 状态标签的悬浮提示（原版 hpa-status-tooltip）。
+ */
+.hpa-status-tooltip {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 360px;
+}
+
+.hpa-tt-cond {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.hpa-tt-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.hpa-tt-reason {
+  font-size: 12px;
+}
+
+.hpa-tt-msg {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
 .k8s-resource {
   display: flex;
   flex-direction: column;
