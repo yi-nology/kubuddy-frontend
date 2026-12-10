@@ -13,12 +13,20 @@
  *    与这里的筛选收起（窗口宽）不是同一口径，别混用。
  */
 
-/** 视口宽 ⇒ searchCol 列数。 */
+/**
+ * 视口宽 ⇒ searchCol 列数（**原版 ProTable Grid 的断点表**）。
+ *
+ * 原版产物（kuboard:v4 的 ProTable chunk）按 window.innerWidth 分档：
+ *   <768 → xs(1) ｜ 768–991 → sm(2) ｜ 992–1199 → md(2) ｜ 1200–1919 → lg(3) ｜ ≥1920 → xl(4)
+ * ⚠️ md（992–1199）是 **2** 不是 3 —— 原版 chunk 里 md 的 cols 就是 2，
+ *    早期实现写成 3（与本文件抬头注释自相矛盾），会让 992–1199 视口多露一项。
+ */
 export function searchColsForViewport(width: number): number {
-  if (width >= 1920) return 4;
-  if (width >= 992) return 3;
-  if (width >= 768 || width >= 576) return 2;
-  return 1;
+  if (width >= 1920) return 4; // xl
+  if (width >= 1200) return 3; // lg
+  if (width >= 992) return 2; // md
+  if (width >= 768) return 2; // sm
+  return 1; // xs
 }
 
 /**

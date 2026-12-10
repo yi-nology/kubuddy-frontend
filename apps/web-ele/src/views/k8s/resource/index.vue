@@ -64,7 +64,11 @@ import KbRowAction from '#/components/KbRowAction.vue';
 import { useClusterStore } from '#/store/cluster';
 import { useMenuStore } from '#/store/menu';
 import { useScopeStore } from '#/store/scope';
-import { collapsedItemCount, viewportWidth } from '#/utils/searchCollapse';
+import {
+  collapsedItemCount,
+  searchColsForViewport,
+  viewportWidth,
+} from '#/utils/searchCollapse';
 import {
   markSortStates,
   patchVxeA11y,
@@ -187,14 +191,35 @@ onBeforeUnmount(() =>
 const collapsedCount = computed(() => collapsedItemCount(viewport.value, 2));
 
 /**
- * 「展开 / 合并」开关**真的控制折叠**的页面：
- *   · 工作负载页（showAbnormalFirst）：cabbebb 产品口径下项已常驻，开关只翻文案；
- *   · namespaces（directList && cachedUi）：控制「时区」显隐 —— 原版 ProTable
- *     默认收起（r9@1440 可见 = [名称, 创建时间]），展开后时区出现。
+ * 原版搜索区的**列口径**（2026-12-11 从原版 v4.3.7.2 产物反查 + 20 环境活体实测）：
+ *   1. 进入搜索区的列 = 有 `search.el` 或 `search.render` 的列
+ *      （原版 ProTable：`columns.filter(c => c.search?.el || c.search?.render)`）
+ *      ⇒ 名称（el=input）恒在；创建时间 / 时区 / 异常负载优先显示只在**缓存族**有内容
+ *      （原版 u.isCached 门控），直连族页搜索区只有「名称」。
+ *   2. 收起态可见项数 = Grid `cols[断点] − 1`（操作区占第一行最后一格），
+ *      cols = {xs:1,sm:2,md:2,lg:3,xl:4}，断点按 window.innerWidth（xl=1920）。
+ *   3. 「展开 / 合并」按钮出现 ⟺ 搜索列数 ≥ cols[断点]
+ *      （3 项页：lg 有、xl 无；4 项页：lg/xl 都有）。
+ *   4. 点「展开」⇒ collapsed=false ⇒ 全部搜索项可见，按钮文案 展开 ↔ 合并。
  */
-const advancedFoldable = computed(
-  () => showAbnormalFirst.value || (directList.value && cachedUi.value),
+const searchItemCount = computed(() => {
+  let n = 1; // 名称
+  if (cachedUi.value) n += 1; // 创建时间
+  if (cachedUi.value) n += 1; // 时区
+  if (showAbnormalFirst.value) n += 1; // 异常负载优先显示
+  return n;
+});
+/** 「展开 / 合并」按钮是否出现（原版口径：搜索列数 ≥ cols[断点]）。 */
+const searchToggleVisible = computed(
+  () => searchItemCount.value >= searchColsForViewport(viewport.value),
 );
+/**
+ * 某个搜索项在收起态是否可见（按搜索列序号，原版 Grid 的 index 口径）：
+ * 名称=0、创建时间=1、时区=2、异常负载优先显示=3。
+ */
+function searchItemVisible(index: number): boolean {
+  return advancedOpen.value || index < collapsedCount.value;
+}
 
 /**
  * 原版 force-direct 页（只有 namespaces）：原版横幅条件是
@@ -1255,6 +1280,8 @@ const queryKey = computed(() =>
   ]),
 );
 let lastQueryKey = '';
+/** 上次取数的**资源**页键（换资源 ⇒ 筛选折叠态归零，见 loadItems）。 */
+let lastPageKey = '';
 
 function clusterNameOf(cid: string): string {
   return (
@@ -1437,8 +1464,17 @@ async function loadItems(force = false) {
       sortDir.value = '';
       gridApi.grid?.clearSort?.();
     }
-    // 换资源/换范围 ⇒ 筛选折叠态归零（namespaces 展开过的「时区」不能带到下一页）。
-    advancedOpen.value = false;
+  }
+  // 换**资源** ⇒ 筛选折叠态归零（原版：换页 = 新组件实例 ⇒ collapsed 复位）。
+  // ⚠️ 换范围/换集群**不**复位：原版 ProTable 的 collapsed 是组件内状态，
+  //    取数刷新不动它 —— 此前挂在「取数上下文变化」上，慢链路上首屏加载完成得晚，
+  //    会把用户刚点开的「展开」又抹掉（20 环境实测：点开后立即回弹成收起态）。
+  const pageKey = listPageKey(ctx.value.apiGroup, ctx.value.resource);
+  if (pageKey !== lastPageKey) {
+    // ⚠️ 首次取数**不**归零：慢链路上首屏加载完成得晚，若此时无条件归零，
+    //    会把用户刚点开的「展开」抹掉（20 环境实测：点开后回弹成收起态）。
+    if (lastPageKey !== '') advancedOpen.value = false;
+    lastPageKey = pageKey;
   }
   // 同一次取数会被 watch(immediate) / onMounted / clusterId 变化连触发 2–3 次，
   // 密文这类大资源等于把同一个大包并发拉 2–3 份（实测 3 次 ⇒ 首屏被拖死）。
@@ -2992,7 +3028,7 @@ onMounted(async () => {
                 class="kb-search-name"
                 clearable
                 :placeholder="
-                  directList ? '名称（精确匹配）' : '名称（模糊匹配）'
+                  cachedUi ? '名称（模糊匹配）' : '名称（精确匹配）'
                 "
                 @keyup.enter="reload"
               />
@@ -3004,7 +3040,10 @@ onMounted(async () => {
                  name/ownerUid/labelSelector 等；复刻 listK8sObjectDirectly 同）⇒ 直连页
                  上这是不发参的空壳，与原版行为一致（原版前端传了 searchParams 也被
                  Spring 按未声明参数忽略）。 -->
-            <el-form-item v-if="cachedUi" label="创建时间">
+            <el-form-item
+              v-if="cachedUi && searchItemVisible(1)"
+              label="创建时间"
+            >
               <el-date-picker
                 v-model="createTime"
                 class="kb-search-time"
@@ -3033,23 +3072,16 @@ onMounted(async () => {
               开关只切换它自己收起的那部分。此前把这两项挂在 advancedOpen 上，
               导致列表页默认比原版少两项。
             -->
-            <!-- namespaces 的「时区」按原版 ProTable 折叠口径给：收起态只露前
-                 collapsedCount 项（1440→2 项 = [名称, 创建时间]、1920→3 项 +时区），
-                 点「展开」后出现 —— 与 r9 原版实测一致；缓存族（!directList）按
-                 cabbebb 产品口径常驻，不受折叠影响。 -->
-            <el-form-item
-              v-if="
-                !directList ||
-                (cachedUi && (advancedOpen || collapsedCount >= 3))
-              "
-              label="时区"
-            >
+            <!-- 「时区」：原版只对**缓存族**给内容（u.isCached 才渲染选择器），
+                 显隐受原版 ProTable 折叠口径控制（收起态只露前 cols−1 项，
+                 点「展开」全显）—— 序号口径见 searchItemVisible 注释。 -->
+            <el-form-item v-if="cachedUi && searchItemVisible(2)" label="时区">
               <div class="kb-search-zone">
                 <KbTimeZonePicker v-model="timeZone" />
               </div>
             </el-form-item>
             <el-form-item
-              v-if="showAbnormalFirst"
+              v-if="showAbnormalFirst && searchItemVisible(3)"
               label="异常负载优先显示"
               label-width="140px"
             >
@@ -3063,15 +3095,16 @@ onMounted(async () => {
               <el-button type="primary" @click="reload">查询</el-button>
               <el-button @click="onReset">重置</el-button>
               <!-- 原版：el-button--primary is-link（class search-isOpen），
-                   文案 展开 ↔ 合并；只有在有被折叠的筛选项时才出现。 -->
+                   文案 展开 ↔ 合并；出现条件 = 搜索列数 ≥ cols[断点]
+                   （原版 ProTable 口径，见 searchToggleVisible）。 -->
               <el-button
-                v-if="cachedUi"
+                v-if="searchToggleVisible"
                 class="search-isOpen"
                 link
                 type="primary"
-                @click="advancedFoldable && (advancedOpen = !advancedOpen)"
+                @click="advancedOpen = !advancedOpen"
               >
-                {{ advancedOpen && advancedFoldable ? '合并' : '展开' }}
+                {{ advancedOpen ? '合并' : '展开' }}
                 <svg
                   class="kb-search-arrow"
                   viewBox="0 0 16 16"
@@ -3080,11 +3113,7 @@ onMounted(async () => {
                   aria-hidden="true"
                 >
                   <path
-                    :d="
-                      advancedOpen && advancedFoldable
-                        ? 'M4 10l4-4 4 4'
-                        : 'M4 6l4 4 4-4'
-                    "
+                    :d="advancedOpen ? 'M4 10l4-4 4 4' : 'M4 6l4 4 4-4'"
                     fill="none"
                     stroke="currentColor"
                     stroke-width="1.6"

@@ -28,15 +28,18 @@ function src(rel: string): string {
 const page = src('apps/web-ele/src/views/k8s/resource/index.vue');
 
 /**
- * 上游 oxfmt 会把过长的属性拆成多行（2026-12-11 全仓重排版）⇒ 断言较长表达式时
- * 改用「折叠空白」后的源码比对，避免纯格式化漂移把护栏打红。
+ * oxfmt 会把过长的属性拆成多行（2026-12-11 全仓重排版）⇒ 断言跨行表达式时
+ * 用「折叠空白」后的源码比对，避免纯格式化漂移把护栏打红。
  */
 const pageFlat = page.replaceAll(/\s+/g, ' ');
 
 describe('b2 高级筛选区', () => {
-  it('名称占位符按族切换（缓存族模糊 / 直连族精确）', () => {
+  it('名称占位符按缓存族 UI 切换（缓存族模糊 / 直连族精确）', () => {
+    // 原版口径按 u.isCached（服务端 resourceCached）给占位符，不是按取数族：
+    // namespaces 是 force-direct 取数 + 缓存族 UI ⇒ 模糊匹配
+    // （20 环境原版实测：名称（模糊匹配）/ 开始时间 / 结束时间）。
     expect(page).toContain(
-      "directList ? '名称（精确匹配）' : '名称（模糊匹配）'",
+      "cachedUi ? '名称（模糊匹配）' : '名称（精确匹配）'",
     );
   });
 
@@ -53,36 +56,37 @@ describe('b2 高级筛选区', () => {
     // 原版按 u.isCached 门控，与 forceDirect 无关 ⇒ namespaces 也有该字段
     // （r9 原版 formLabels = [名称, 创建时间]）；直连接口不带 createTimeStart/End，
     // 该筛选在直连页不发参（与原版 Spring 忽略未声明参数的行为一致）。
-    expect(page).toContain('v-if="cachedUi" label="创建时间"');
+    expect(pageFlat).toContain(
+      'v-if="cachedUi && searchItemVisible(1)" label="创建时间"',
+    );
   });
 
-  it('时区：缓存族常驻（cabbebb 产品口径）+ namespaces 按折叠口径给', () => {
-    // ⚠️ 43 原版实测（2026-12-10）+ cabbebb 产品决定：缓存族（!directList）的
-    //    「时区」常驻，不受 advancedOpen 控制。
-    // namespaces（r9 20 环境）：收起态 1440 只露 [名称, 创建时间]、1920 露 3 项，
-    //    点「展开」后时区出现 ⇒ advancedOpen || collapsedCount >= 3。
-    expect(pageFlat).toContain(
-      '!directList || (cachedUi && (advancedOpen || collapsedCount >= 3))',
-    );
-    expect(page).toContain('v-if="showAbnormalFirst"');
+  it('时区 / 异常负载优先显示按原版 ProTable 折叠口径给', () => {
+    // 原版（v4.3.7.2 产物反查 + 20 环境活体实测）：搜索区列 = 有 search.el 或
+    // search.render 的列 ⇒ 名称恒在，创建时间/时区/异常负载优先显示只在缓存族有；
+    // 收起态只露前 cols−1 项（lg=2 / xl=3），点「展开」全显。
+    expect(page).toContain('v-if="cachedUi && searchItemVisible(2)"');
+    expect(page).toContain('v-if="showAbnormalFirst && searchItemVisible(3)"');
     expect(page).toContain('active-text="是"');
     expect(page).toContain('inactive-text="否"');
   });
 
+  it('搜索列计数与折叠可见项数按原版 cols 口径', () => {
+    expect(page).toContain(
+      'searchItemCount.value >= searchColsForViewport(viewport.value)',
+    );
+    expect(page).toContain(
+      'advancedOpen.value || index < collapsedCount.value',
+    );
+  });
+
   it('展开 / 合并按钮（原版 el-button--primary is-link + search-isOpen）', () => {
     expect(page).toContain('class="search-isOpen"');
-    // ⚠️ 43 原版实测（2026-12-09，nodes 页）：可折叠项（异常负载优先显示）不存在时，
-    //    原版开关显示「展开」而不是「合并」⇒ 文案不能只按 advancedOpen 判定。
-    // 折叠可控面（advancedFoldable）：工作负载页（文案翻转）+ namespaces（控制时区显隐）；
-    //    纯直连族无按钮、缓存族非工作负载页点开不翻文案（cabbebb 常驻口径）。
-    expect(page).toContain(
-      "{{ advancedOpen && advancedFoldable ? '合并' : '展开' }}",
-    );
-    expect(page).toContain(
-      '@click="advancedFoldable && (advancedOpen = !advancedOpen)"',
-    );
-    // 按钮可见性 = 缓存族 UI（namespaces 也有；纯直连族没有 —— 原版无溢出则不渲染）。
-    expect(page).toContain('v-if="cachedUi"');
+    // 原版口径：按钮出现 ⟺ 搜索列数 ≥ cols[断点]（3 项页 lg 有、xl 无；
+    // 4 项页 lg/xl 都有）⇒ 按钮可见性不按 cachedUi 判。
+    expect(page).toContain('v-if="searchToggleVisible"');
+    expect(page).toContain("{{ advancedOpen ? '合并' : '展开' }}");
+    expect(page).toContain('@click="advancedOpen = !advancedOpen"');
     // force-direct 页不渲染缓存/直查横幅（原版 !forceDirect 条件）。
     expect(page).toContain('v-else-if="!forceDirect"');
   });
