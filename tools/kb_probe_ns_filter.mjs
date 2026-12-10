@@ -70,7 +70,9 @@ for (let round = 1; round <= 5 && !loggedIn; round++) {
     .first()
     .innerText()
     .catch(() => '');
-  console.error('[stage] 登录第 ' + round + ' 轮仍在 /login：' + hint.slice(0, 80));
+  console.error(
+    '[stage] 登录第 ' + round + ' 轮仍在 /login：' + hint.slice(0, 80),
+  );
   await page.waitForTimeout(3000);
 }
 if (!loggedIn) {
@@ -92,7 +94,8 @@ await page.waitForTimeout(4000); // 避开登录成功后的自动跳转抢时�
 const pageErrors = [];
 page.on('pageerror', (e) => pageErrors.push(String(e).slice(0, 300)));
 page.on('console', (m) => {
-  if (m.type() === 'error') pageErrors.push('[console] ' + m.text().slice(0, 300));
+  if (m.type() === 'error')
+    pageErrors.push('[console] ' + m.text().slice(0, 300));
 });
 
 const snap = () =>
@@ -106,7 +109,9 @@ const snap = () =>
       .filter(vis)
       .map(T)
       .filter(Boolean);
-    const toolbar = [...document.querySelectorAll('button, a.el-button, .el-button')]
+    const toolbar = [
+      ...document.querySelectorAll('button, a.el-button, .el-button'),
+    ]
       .filter(vis)
       .filter((el) => !el.closest('.el-pagination, .vxe-pager'))
       .filter((el) => !el.closest('.el-table, .vxe-table'))
@@ -127,7 +132,9 @@ const snap = () =>
       toolbar,
       inputPlaceholders,
       bodyTextLen: (document.body.innerText || '').length,
-      mainChildren: document.querySelector('main, .vxe-table, .el-table') ? 1 : 0,
+      mainChildren: document.querySelector('main, .vxe-table, .el-table')
+        ? 1
+        : 0,
     };
   });
 
@@ -145,14 +152,25 @@ for (const p of PATHS) {
         .catch(() => {});
     } else {
       console.error('[stage] 空白重载第 ' + t + ' 次');
-      await page.reload({ waitUntil: 'domcontentloaded', timeout: 90000 }).catch(() => {});
+      await page
+        .reload({ waitUntil: 'domcontentloaded', timeout: 90000 })
+        .catch(() => {});
     }
     await page.waitForTimeout(waitMs);
     const st = await page.evaluate(() => ({
       kids: document.querySelector('#app')?.childElementCount ?? -1,
       labels: document.querySelectorAll('.el-form-item__label').length,
     }));
-    console.error('[stage] ' + p + ' url=' + page.url() + ' appKids=' + st.kids + ' labels=' + st.labels);
+    console.error(
+      '[stage] ' +
+        p +
+        ' url=' +
+        page.url() +
+        ' appKids=' +
+        st.kids +
+        ' labels=' +
+        st.labels,
+    );
     // 原版（Java）没有 #app（kids=-1），只按「有筛选标签 + 非空壳」判加载。
     if (st.kids !== 0 && st.labels > 0) loaded = true;
   }
