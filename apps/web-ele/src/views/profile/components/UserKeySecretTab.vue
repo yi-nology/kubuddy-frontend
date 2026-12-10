@@ -36,6 +36,7 @@ import {
 
 import KeySecretCreateDialog from './KeySecretCreateDialog.vue';
 import KeySecretShowDialog from './KeySecretShowDialog.vue';
+import McpConfigDialog from './McpConfigDialog.vue';
 
 defineOptions({ name: 'UserKeySecretTab' });
 
@@ -56,6 +57,9 @@ const createVisible = ref(false);
 const editing = ref<KubuddyUserKeySecret | null>(null);
 const showVisible = ref(false);
 const showing = ref<KubuddyUserKeySecret | null>(null);
+/** 「复制 MCP 配置」弹窗：上游入口在工具栏，可预选某把密钥。 */
+const mcpVisible = ref(false);
+const mcpUid = ref('');
 
 const statusOptions: { label: string; value: KeySecretStatus }[] = [
   { label: KEY_SECRET_STATUS_TEXT.active, value: 'active' },
@@ -124,6 +128,12 @@ function onSizeChange(size: number) {
 function openCreate() {
   editing.value = null;
   createVisible.value = true;
+}
+
+/** 工具栏入口：不预选密钥，进弹窗再挑。 */
+function openMcpConfig() {
+  mcpUid.value = '';
+  mcpVisible.value = true;
 }
 
 /**
@@ -241,6 +251,7 @@ onMounted(load);
         新增访问密钥
       </el-button>
       <el-button size="small" :loading="loading" @click="load">刷新</el-button>
+      <el-button size="small" @click="openMcpConfig">复制 MCP 配置</el-button>
       <span class="spacer"></span>
       <span class="total">{{ totalText }}</span>
     </div>
@@ -356,6 +367,7 @@ onMounted(load);
       @saved="load"
     />
     <KeySecretShowDialog v-model="showVisible" :record="showing" />
+    <McpConfigDialog v-model="mcpVisible" :preselect-uid="mcpUid" />
   </div>
 </template>
 

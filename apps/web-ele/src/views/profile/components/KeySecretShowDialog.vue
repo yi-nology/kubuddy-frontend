@@ -27,6 +27,10 @@ import {
   KEY_SECRET_STATUS_TEXT,
 } from '#/api/core/user-key-secret';
 
+import type { McpAgentId } from './mcp-config';
+
+import { buildMcpConfig, MCP_AGENTS } from './mcp-config';
+
 defineOptions({ name: 'KeySecretShowDialog' });
 
 const props = defineProps<{
@@ -65,21 +69,35 @@ const sampleCurl = computed(
     `${window.location.origin}/api/login.kubuddy.cn/v4/login-get-profile`,
 );
 
+/**
+ * MCP 配置片段（补齐上游「复制 MCP 配置」能力）。
+ *
+ * 上游做法：访问密钥列表 → 「复制 MCP 配置」→ 选 Agent → 生成可直接粘贴的片段。
+ * 本仓按常见客户端给出四份等价配置，认证统一用 `Authorization: Bearer <编号>.<密钥>`
+ * （MCP 端点只认这种 AK 形式，不认 JWT）。
+ */
+const mcpClient = ref<McpAgentId>('opencode');
+const mcpCopied = ref(false);
+
+/** MCP 端点与站点同源（后端固定 POST /mcp）。 */
+const mcpUrl = computed(() => `${window.location.origin}/mcp`);
+
+const mcpConfigText = computed(() =>
+  buildMcpConfig(mcpClient.value, mcpUrl.value, accessKey.value),
+);
+
 watch(visible, (open) => {
   if (open) {
     copied.value = false;
+    mcpCopied.value = false;
   }
 });
 
-async function copyAccessKey() {
-  const text = accessKey.value;
-  if (!text) {
-    return;
-  }
+/** 写剪贴板；被禁用（非 https / 无权限）时退回 execCommand。 */
+async function writeClipboard(text: string) {
   try {
     await navigator.clipboard.writeText(text);
   } catch {
-    // 剪贴板被禁用（非 https / 无权限）⇒ 退回 execCommand 的老路子
     const ta = document.createElement('textarea');
     ta.value = text;
     document.body.append(ta);
@@ -87,10 +105,31 @@ async function copyAccessKey() {
     document.execCommand('copy');
     ta.remove();
   }
+}
+
+async function copyAccessKey() {
+  const text = accessKey.value;
+  if (!text) {
+    return;
+  }
+  await writeClipboard(text);
   copied.value = true;
   ElMessage.success('已复制到剪贴板');
   setTimeout(() => {
     copied.value = false;
+  }, 2000);
+}
+
+async function copyMcpConfig() {
+  const text = mcpConfigText.value;
+  if (!text) {
+    return;
+  }
+  await writeClipboard(text);
+  mcpCopied.value = true;
+  ElMessage.success('已复制 MCP 配置');
+  setTimeout(() => {
+    mcpCopied.value = false;
   }, 2000);
 }
 
@@ -143,6 +182,28 @@ function dash(v: unknown): string {
           </el-button>
         </div>
       </el-descriptions-item>
+      <el-descriptions-item label="MCP 配置" :span="2">
+        <div class="mcp-config">
+          <div class="mcp-toolbar">
+            <el-select v-model="mcpClient" size="small" style="width: 200px">
+              <el-option
+                v-for="item in MCP_AGENTS"
+                :key="item.id"
+                :label="item.label"
+                :value="item.id"
+              />
+            </el-select>
+            <el-button size="small" type="primary" @click="copyMcpConfig">
+              {{ mcpCopied ? '已复制' : '复制 MCP 配置' }}
+            </el-button>
+          </div>
+          <pre class="sample mcp-json">{{ mcpConfigText }}</pre>
+          <p class="mcp-hint">
+            先在「系统配置 → MCP Server」打开总开关（默认关闭）；写操作默认需在「Agent
+            变更审批」中批准后执行。
+          </p>
+        </div>
+      </el-descriptions-item>
     </el-descriptions>
 
     <p class="tip">
@@ -183,5 +244,28 @@ function dash(v: unknown): string {
   font-size: 12px;
   background: var(--el-fill-color-light);
   border-radius: 4px;
+}
+
+.mcp-config {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mcp-toolbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.mcp-json {
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.mcp-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 </style>
