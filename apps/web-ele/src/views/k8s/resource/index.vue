@@ -861,7 +861,12 @@ function buildColumns() {
   return cols.filter((c) => {
     if (FIXED_COLUMN_TYPES.has(String(c.type ?? ''))) return true;
     const field = String(c.field ?? '');
-    if (!field || field === '__check' || field === 'action' || field === 'operation') {
+    if (
+      !field ||
+      field === '__check' ||
+      field === 'action' ||
+      field === 'operation'
+    ) {
       return true;
     }
     return !hidden.includes(field);
