@@ -838,7 +838,81 @@ function applyActionColumnWidth() {
  *
  * CRD 打印列只在「未登记资源」上出现（见 isCustomResource + loadPrinterColumns）。
  */
+/**
+ * 列设置：被隐藏的列（原版 ProTable 的 columnsStateMap；这里按资源记在内存里）。
+ *
+ * ⚠️ 原版节点页工具条有 4 个圆形图标按钮（刷新 / 列设置 / 筛选 / 分组），
+ *    其中第 3 个打开「列设置」抽屉；复刻此前只有 3 个、缺列设置入口
+ *    （43 实测：orig 4 个圆钮、index=2 → 列设置抽屉 visible）。
+ */
+const hiddenColumns = ref<string[]>([]);
+/** 列设置抽屉是否打开。 */
+const columnDrawerOpen = ref(false);
+/** 抽屉里勾选的列（字段名）。 */
+const drawerChecked = ref<string[]>([]);
+/** 列设置里「不可关」的列类型（勾选 / 展开 / 操作）。 */
+const FIXED_COLUMN_TYPES = new Set(['checkbox', 'expand']);
+
+/** 对外列集 = 原始列集 − 列设置里被隐藏的列（勾选 / 展开 / 操作列不受影响）。 */
 function buildColumns() {
+  const cols = buildColumnsRaw();
+  const hidden = hiddenColumns.value;
+  if (hidden.length === 0) return cols;
+  return cols.filter((c) => {
+    if (FIXED_COLUMN_TYPES.has(String(c.type ?? ''))) return true;
+    const field = String(c.field ?? '');
+    if (!field || field === '__check' || field === 'action' || field === 'operation') {
+      return true;
+    }
+    return !hidden.includes(field);
+  });
+}
+
+/** 列设置里可勾选的列（去掉勾选 / 展开 / 操作列）。 */
+const columnOptions = computed(() =>
+  buildColumnsRaw()
+    .filter((c) => {
+      const type = String(c.type ?? '');
+      const field = String(c.field ?? '');
+      return (
+        !FIXED_COLUMN_TYPES.has(type) &&
+        Boolean(field) &&
+        field !== '__check' &&
+        // 操作列恒在（原版列设置里不可关闭）
+        field !== 'action' &&
+        field !== 'operation' &&
+        Boolean(c.title)
+      );
+    })
+    .map((c) => ({ field: String(c.field), label: String(c.title) })),
+);
+
+/** 打开列设置：把当前可见列灌进勾选态。 */
+function openColumnDrawer() {
+  const hidden = hiddenColumns.value;
+  drawerChecked.value = columnOptions.value
+    .filter((o) => !hidden.includes(o.field))
+    .map((o) => o.field);
+  columnDrawerOpen.value = true;
+}
+
+/** 应用列设置：未勾选的列进 hiddenColumns，再重建列集。 */
+function applyColumnDrawer() {
+  const checked = new Set(drawerChecked.value);
+  hiddenColumns.value = columnOptions.value
+    .filter((o) => !checked.has(o.field))
+    .map((o) => o.field);
+  columnDrawerOpen.value = false;
+  gridApi.setGridOptions({ columns: buildColumns() });
+}
+
+/** 清空勾选（原版抽屉的「清空」）。 */
+function clearColumnDrawer() {
+  drawerChecked.value = [];
+}
+
+/** 原始列集（不做隐藏过滤）。分组视图有自己的一套列，直接返回。 */
+function buildColumnsRaw() {
   // 分组视图：列集合完全换掉（对齐原版折叠态的四列）
   if (grouped.value) {
     return [
@@ -3101,6 +3175,33 @@ onMounted(async () => {
                   />
                 </svg>
               </el-button>
+              <!--
+                列设置（原版 ProTable toolButton）。43 实测：节点页工具条 4 个圆形按钮，
+                第 3 个（index=2）打开「列设置」抽屉 ⇒ 这里插在「分组」与「刷新」之间。
+              -->
+              <el-button
+                circle
+                title="列设置"
+                data-testid="btn-column-settings"
+                @click="openColumnDrawer"
+              >
+                <svg
+                  viewBox="0 0 16 16"
+                  width="14"
+                  height="14"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M2 4.5h12M2 8h12M2 11.5h12"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.3"
+                  />
+                  <circle cx="6" cy="4.5" r="1.5" fill="currentColor" />
+                  <circle cx="10.5" cy="8" r="1.5" fill="currentColor" />
+                  <circle cx="5" cy="11.5" r="1.5" fill="currentColor" />
+                </svg>
+              </el-button>
               <el-button circle title="刷新" @click="reload">
                 <svg
                   viewBox="0 0 16 16"
@@ -3628,6 +3729,34 @@ onMounted(async () => {
       </template>
     </el-dialog>
 
+    <!-- 列设置抽屉（原版 ProTable 的 columnsState；勾选列，未勾选的列隐藏） -->
+    <el-drawer
+      v-model="columnDrawerOpen"
+      direction="rtl"
+      size="320px"
+      title="列设置"
+    >
+      <el-checkbox-group v-model="drawerChecked">
+        <div
+          v-for="item in columnOptions"
+          :key="item.field"
+          class="column-option"
+        >
+          <el-checkbox :label="item.field">{{ item.label }}</el-checkbox>
+        </div>
+      </el-checkbox-group>
+      <template #footer>
+        <el-button @click="clearColumnDrawer"> 清空 </el-button>
+        <el-button
+          type="primary"
+          data-testid="column-settings-apply"
+          @click="applyColumnDrawer"
+        >
+          确定
+        </el-button>
+      </template>
+    </el-drawer>
+
     <ExportCsvDialog
       v-model="exportVisible"
       :api-group="ctx.apiGroup"
@@ -3654,6 +3783,11 @@ onMounted(async () => {
 </template>
 
 <style scoped lang="scss">
+/* 列设置抽屉里的每行（与集群列表同口径） */
+.column-option {
+  padding: 4px 0;
+}
+
 /*
  * HPA 状态标签的悬浮提示（原版 hpa-status-tooltip）。
  */
