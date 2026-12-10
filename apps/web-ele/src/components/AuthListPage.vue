@@ -24,10 +24,7 @@ import {
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import AuthIcon from '#/components/AuthIcon.vue';
-import {
-  collapsedItemCount,
-  viewportWidth,
-} from '#/utils/searchCollapse';
+import { collapsedItemCount, viewportWidth } from '#/utils/searchCollapse';
 import { patchVxeA11y, watchSortStates } from '#/utils/vxe-a11y';
 import { AUTH_PAGE_SIZE_DEFAULT, AUTH_PAGE_SIZES } from '#/views/auth/query';
 
@@ -120,7 +117,6 @@ function applyFilterCollapse() {
     (el as HTMLElement).style.display = i < n ? '' : 'none';
   });
 }
-
 
 watch(
   [filterCollapsed, collapsedCount],
@@ -344,11 +340,7 @@ function onBatchDelete() {
         </div>
       </el-form>
       <!-- 高级项常驻渲染，收起时由 applyFilterCollapse 按 first-N 隐藏（原版同语义） -->
-      <el-form
-        :inline="true"
-        class="filter-row filter-extra"
-        @submit.prevent
-      >
+      <el-form :inline="true" class="filter-row filter-extra" @submit.prevent>
         <slot name="filters-extra" />
       </el-form>
     </div>

@@ -23,8 +23,6 @@
  */
 import type { AuditEvent, AuditSessionSummary } from '#/api/core/audit';
 
-import { collapsedItemCount, viewportWidth } from '#/utils/searchCollapse';
-
 import {
   computed,
   nextTick,
@@ -38,6 +36,7 @@ import dayjs from 'dayjs';
 
 import { ElMessage } from '#/adapter/element-plus';
 import { listAuditEvents, listAuditSessionSummary } from '#/api/core/audit';
+import { collapsedItemCount, viewportWidth } from '#/utils/searchCollapse';
 
 import AuditEventDialog from './components/AuditEventDialog.vue';
 

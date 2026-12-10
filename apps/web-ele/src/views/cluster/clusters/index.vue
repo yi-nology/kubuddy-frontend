@@ -26,8 +26,8 @@ import { useRouter } from 'vue-router';
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { listClusters } from '#/api/core/cluster';
 import AuthIcon from '#/components/AuthIcon.vue';
-import { collapsedItemCount, viewportWidth } from '#/utils/searchCollapse';
 import KbRowAction from '#/components/KbRowAction.vue';
+import { collapsedItemCount, viewportWidth } from '#/utils/searchCollapse';
 import { patchVxeA11y, watchSortStates } from '#/utils/vxe-a11y';
 
 import { createdAtBounds, filterClusterRows } from './filters';
@@ -404,7 +404,6 @@ const collapsedCount = computed(() => collapsedItemCount(viewport.value, 3));
 function showFilterItem(index: number): boolean {
   return !filterCollapsed.value || index < collapsedCount.value;
 }
-
 
 /** 列设置抽屉：可勾选的列（操作列恒在）。 */
 const columnDrawerOpen = ref(false);
