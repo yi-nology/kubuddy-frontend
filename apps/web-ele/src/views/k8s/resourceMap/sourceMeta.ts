@@ -93,3 +93,65 @@ export function sourceMeta(
     count: countIndex.get(key),
   };
 }
+
+/* ------------------------------------------------------------------ *
+ * 「未缓存」判定的真口径：cluster-cache/cache-status（按 Kind 逐个）
+ *
+ * 2026-12-10 在 demo.kuboard.cn（v4.3.7.2）实测取到的上游行为：
+ *   GET cache-status?apiGroup=&resource=pods
+ *     ⇒ { items: [ { clusterId: '1ud3RKl8LG8', healthStatus: 'ready', … } ] }
+ *   GET cache-status?apiGroup=apps&resource=replicasets
+ *     ⇒ { items: [] }            ← 该集群没缓存这一类
+ * 原版据此在数据源弹层把这一类标成 `Not cached`；而 `cache-resources` 是
+ * **跨集群的全局清单**，用它判定会把别的集群的缓存算进来 ⇒ 换成 cache-status。
+ *
+ * 两次请求（pods / replicasets）在 demo 上就是这么返回的，见
+ * docs/comparison-2026-12-10/resource-map-orig-interaction.md 第 3 节。
+ */
+
+/** `cache-status` 的一行（只取判定要用的字段）。 */
+export interface RawCacheStatusItem {
+  /** 该条缓存属于哪个集群。 */
+  clusterId?: string;
+  /** ready / error / unknown …（判定「有没有这条缓存」时不用它）。 */
+  healthStatus?: string;
+}
+
+/** 某一类源的探测结果。 */
+export interface CacheStatusProbe {
+  /** `sourceKey(apiGroup, resource)`。 */
+  key: string;
+  /** 请求失败 ⇒ 这一类的缓存状态未知。 */
+  failed?: boolean;
+  /** 该 Kind 在各集群上的缓存条目。 */
+  items?: RawCacheStatusItem[];
+}
+
+/**
+ * 由「每类源一次 cache-status 的结果」构造「是否已缓存」的旗标表。
+ *
+ * 返回 `Map<sourceKey, boolean>`：
+ *   · `true`  ⇒ 该 Kind 在本集群有缓存条目；
+ *   · `false` ⇒ 请求成功且 items 里**没有本集群** ⇒ 确认未缓存（原版 `Not cached`）；
+ *   · **缺键** ⇒ 请求失败 / 状态未知 ⇒ 调用侧按「已缓存」处理，不误标。
+ *
+ * 为什么不用 `Set<已缓存>`：那样「请求失败」和「确认未缓存」在集合里都是
+ * 「不存在」，区分不出来 ⇒ 一次接口抖动就会把整张 Kind 表标成未缓存。
+ */
+export function buildCacheStatusFlags(
+  clusterId: string,
+  probes: CacheStatusProbe[],
+): Map<string, boolean> {
+  const out = new Map<string, boolean>();
+  const cid = String(clusterId || '');
+  if (!cid) return out;
+  for (const probe of probes ?? []) {
+    if (!probe?.key || probe.failed) continue;
+    const items = probe.items ?? [];
+    out.set(
+      probe.key,
+      items.some((item) => String(item?.clusterId ?? '') === cid),
+    );
+  }
+  return out;
+}

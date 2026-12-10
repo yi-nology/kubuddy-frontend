@@ -40,8 +40,8 @@ import { refDebounced } from '@vueuse/core';
 
 import { ElMessage } from '#/adapter/element-plus';
 import {
+  getCacheStatus,
   getClusterNamespaceTree,
-  listCachedResources,
   listClusterCache,
   listK8sObjectDirectly,
   selectCluster,
@@ -86,7 +86,12 @@ import {
   RELATION_RULES,
 } from './relations';
 import { canScale } from './scale';
-import { buildCachedSet, sourceKey } from './sourceMeta';
+import {
+  buildCacheStatusFlags,
+  type CacheStatusProbe,
+  type RawCacheStatusItem,
+  sourceKey,
+} from './sourceMeta';
 import { objectStatus, worstStatus } from './status';
 import { GENERIC_HINT, statusDetails } from './statusDetails';
 
@@ -245,7 +250,8 @@ const namespaces = ref<string[]>([]);
  * 两份元信息来自两个接口，任一失败都降级为「不显示数字 / 一律按已缓存」，
  * 不能用失败结果把整张表染成未缓存。
  */
-const cachedSourceKeys = ref<Set<string>>(new Set());
+/** 「是否已缓存」旗标表（缺键 = 未知 ⇒ 按已缓存，不误标「未缓存」）。 */
+const cachedSourceFlags = ref<Map<string, boolean>>(new Map());
 
 /**
  * 只取「未缓存清单」。
@@ -254,13 +260,84 @@ const cachedSourceKeys = ref<Set<string>>(new Set());
  * 服务端计数是集群级的，不随命名空间筛选变化，会和画布上的节点数对不上。
  * 原版口径 = 该源已加载的节点数，这里照做。
  */
-async function loadSourceMeta(cid: string) {
+/** 数据源弹层是否打开（打开时才探「未缓存」，与原版按需拉取一致）。 */
+const sourcePickerVisible = ref(false);
+
+/** cache-status 探测缓存：`${clusterId}|${key}` → 该 Kind 在集群上的缓存条目。 */
+const cacheProbeCache = new Map<string, RawCacheStatusItem[]>();
+
+/** 一次探测的并发上限：源种类可能上百（含 CRD），避免同时打爆后端。 */
+const CACHE_PROBE_CONCURRENCY = 6;
+
+/**
+ * 逐 Kind 探「是否已缓存」。
+ *
+ * 对齐原版（2026-12-10 在 demo v4.3.7.2 实测）：数据源弹层里每个 Kind 各打一次
+ * `cache-status?apiGroup=&resource=<kind>`，返回的 items 里**没有当前集群**
+ * 就把这一类标成 `Not cached`（例：apps/replicasets 回 items:[]）。
+ *
+ * 与旧实现的差别：旧实现用 `cache-resources`（跨集群的全局清单）判定，会把
+ * 别的集群的缓存算成当前集群有缓存 ⇒ 未缓存标记漏报。
+ *
+ * 降级：某类请求失败 ⇒ 这一类不进集合（调用侧按「未知即已缓存」，不误判）；
+ * 全部失败 ⇒ 集合为空 ⇒ 同样全部按已缓存。
+ */
+async function probeUncached(cid: string) {
   if (!cid) {
-    cachedSourceKeys.value = new Set();
+    cachedSourceFlags.value = new Map();
     return;
   }
-  const cached = await listCachedResources().catch(() => []);
-  cachedSourceKeys.value = buildCachedSet((cached ?? []) as any);
+  const queue = allSources.value
+    .filter((s) => s.resource)
+    .map((s) => ({
+      apiGroup: s.apiGroup,
+      key: sourceKey(s.apiGroup, s.resource),
+      resource: s.resource,
+    }));
+  const probes: CacheStatusProbe[] = [];
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < queue.length) {
+      const item = queue[cursor];
+      cursor += 1;
+      // noUncheckedIndexedAccess：取到的可能是 undefined，直接结束这个 worker。
+      if (!item) return;
+      const cacheKey = `${cid}|${item.key}`;
+      const hit = cacheProbeCache.get(cacheKey);
+      if (hit) {
+        probes.push({ items: hit, key: item.key });
+      } else {
+        try {
+          const res: any = await getCacheStatus({
+            apiGroup: item.apiGroup,
+            resource: item.resource,
+          });
+          const items: RawCacheStatusItem[] = Array.isArray(res?.items)
+            ? res.items
+            : [];
+          cacheProbeCache.set(cacheKey, items);
+          probes.push({ items, key: item.key });
+        } catch {
+          probes.push({ failed: true, key: item.key });
+        }
+      }
+    }
+  };
+  const workerCount = Math.min(CACHE_PROBE_CONCURRENCY, queue.length);
+  await Promise.all(Array.from({ length: workerCount }, worker));
+  cachedSourceFlags.value = buildCacheStatusFlags(cid, probes);
+}
+
+/**
+ * 数据源弹层的元信息入口。
+ *
+ * 计数不走服务端（原版弹层计数 = 图上已加载对象数，见下方 loadedCounts）；
+ * 「未缓存」按需探测：弹层打开时（watch sourcePickerVisible）逐 Kind 拉
+ * cache-status，避免每次页面加载都打几十个请求。
+ */
+async function loadSourceMeta(cid: string) {
+  cachedSourceFlags.value = new Map();
+  if (cid && sourcePickerVisible.value) await probeUncached(cid);
 }
 
 /**
@@ -279,10 +356,9 @@ const loadedCounts = computed(() => {
 
 /** 弹层里单个源的元信息（已加载数 + 未缓存）。 */
 function metaOf(s: DataSource) {
+  // 缺键（未探测 / 探测失败）⇒ 按已缓存处理，接口抖一下不该把整表标「未缓存」。
   const cached =
-    cachedSourceKeys.value.size === 0
-      ? true
-      : cachedSourceKeys.value.has(sourceKey(s.apiGroup, s.resource));
+    cachedSourceFlags.value.get(sourceKey(s.apiGroup, s.resource)) ?? true;
   return { cached, count: loadedCounts.value.get(s.resource) ?? 0 };
 }
 
@@ -2098,6 +2174,14 @@ watch(selectedSources, () => {
   load();
 });
 
+/**
+ * 数据源弹层打开时才探「未缓存」（对齐原版按需拉取；见 probeUncached 注释）。
+ * 已探过的 Kind 命中 cacheProbeCache，重复开合不会再发请求。
+ */
+watch(sourcePickerVisible, (visible) => {
+  if (visible) void probeUncached(clusterId.value);
+});
+
 watch(selectedId, (id) => {
   loadEvents(id);
 });
@@ -2164,7 +2248,12 @@ onBeforeUnmount(() => {
 
     <!-- 工具条（顺序对齐原版：数据源 / 集群 / 命名空间 / 分组方式 / 状态 / 关系类别 / 搜索 / 刷新） -->
     <div class="rm-toolbar">
-      <el-popover placement="bottom-start" :width="320" trigger="click">
+      <el-popover
+        v-model:visible="sourcePickerVisible"
+        placement="bottom-start"
+        :width="320"
+        trigger="click"
+      >
         <template #reference>
           <el-button class="toolbar-select">
             数据源
