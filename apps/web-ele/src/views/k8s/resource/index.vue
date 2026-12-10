@@ -78,6 +78,7 @@ import CreateResourceDialog from './components/CreateResourceDialog.vue';
 import ExportCsvDialog from './components/ExportCsvDialog.vue';
 import KbEmptyState from './components/KbEmptyState.vue';
 import KbObjectName from './components/KbObjectName.vue';
+import KbFilterBar from './components/KbFilterBar.vue';
 import KbScopeBar from './components/KbScopeBar.vue';
 import KbTimeZonePicker from './components/KbTimeZonePicker.vue';
 import LabelKeyFilter from './components/LabelKeyFilter.vue';
@@ -86,6 +87,12 @@ import ResourceExpandedRow from './expand/index.vue';
 import ScopeTree from './components/ScopeTree.vue';
 import ServiceProxyDialog from './components/ServiceProxyDialog.vue';
 import { kindToResource } from './detailHelpers';
+import type { FilterConditions } from './nodeFilters';
+import {
+  countConditions,
+  emptyFilterConditions,
+  matchesFilterConditions,
+} from './nodeFilters';
 import { labelPatchBody, labelPatchPath, parseLabelLines } from './labelBatch';
 import {
   fullApiVersion,
@@ -309,6 +316,17 @@ const deleting = ref('');
 const exportVisible = ref(false);
 /** 标签筛选（kubectl -l 语法），由 LabelKeyFilter 上抛。 */
 const labelSelector = ref('');
+
+/**
+ * 节点页「添加筛选」的条件（原版 FilterBar-CBAJqDzA.js）。
+ *
+ * 原版是**服务端**筛选（把条件塞进列表接口 query）；复刻的通用资源页是客户端分页
+ * ⇒ 这里按同一套语义做**客户端**匹配（可见结果一致）。
+ */
+const filterConditions = ref<FilterConditions>(emptyFilterConditions());
+/** 筛选后的行数 / 筛选前的行数（筛选条右侧的计数文案）。 */
+const filteredRowCount = ref(0);
+const unfilteredRowCount = ref(0);
 /** Service 行「访问」代理对话框（原版行级 el-popover 选端口后打开）。 */
 const proxyVisible = ref(false);
 const proxyPort = ref(0);
@@ -1054,6 +1072,14 @@ function applyFilter() {
       return terms.every((t) => pairs.has(t));
     });
   }
+  // 节点页「添加筛选」：标签 / 污点 / 状态条件（原版语义，见 nodeFilters.ts）。
+  // 计数口径对齐原版：命中数 = 筛选后，未命中总数 = 筛选前（⇒ 计数文案「命中 X / 总 Y」）。
+  unfilteredRowCount.value = rows.length;
+  if (countConditions(filterConditions.value) > 0) {
+    rows = rows.filter((r) =>
+      matchesFilterConditions(r.__raw ?? {}, filterConditions.value),
+    );
+  }
   if (grouped.value) {
     // 分组视图（原版「展开」列的折叠态）：按集群聚合，列也换成
     // 集群 / 已缓存对象数 / 最近更新 / 状态。
@@ -1075,6 +1101,7 @@ function applyFilter() {
     void nextTick(() => patchVxeA11y(document.querySelector('.kb-list')));
     return;
   }
+  filteredRowCount.value = rows.length;
   // CRD 打印列的取值按 JSONPath 现算（行对象里的原对象在 __raw）
   const defs = printerColumnDefs.value;
   gridApi.setGridOptions({
@@ -2543,6 +2570,15 @@ async function copyOne(row: any) {
   }
 }
 
+/**
+ * 「添加筛选」条件变化 ⇒ 客户端过滤当前页行（回第 1 页）。
+ */
+function onFilterConditionsChange(next: FilterConditions) {
+  filterConditions.value = next;
+  pageNum.value = 1;
+  applyFilter();
+}
+
 function onReset() {
   keyword.value = '';
   // 原版「重置」只清筛选表单：范围不动（见下方注释），筛选值回到默认。
@@ -2552,6 +2588,8 @@ function onReset() {
   // 重置只清关键字与名称空间限定，**不清范围**：范围是用户在左边树上选的，
   // 被「重置」一起清掉会让人以为选好的范围丢了（上游同样只重置筛选表单）。
   scopeStore.setSingleNode(singleCluster.value, '*');
+  // 「重置」也要清掉「添加筛选」的条件（与原版「重置筛选表单」同口径）。
+  filterConditions.value = emptyFilterConditions();
   loadItems();
 }
 
@@ -2775,6 +2813,17 @@ onMounted(async () => {
         />
       </div>
       <section class="resource-pane table-box">
+        <!--
+          节点页「添加筛选」（原版 FilterBar-CBAJqDzA.js）：位置在筛选表单**上方**，
+          结构 = 标题「筛选」+ 空态/条件标签 + 「添加筛选」下拉 + 右侧计数。
+        -->
+        <KbFilterBar
+          v-if="isNodeResource"
+          :conditions="filterConditions"
+          :total="filteredRowCount"
+          :unfiltered-total="unfilteredRowCount"
+          @change="onFilterConditionsChange"
+        />
         <!-- 筛选卡：原版**默认展开**（实测 display:block），由工具条圆角图标按钮收起/展开 -->
         <div v-show="filterOpen" class="card table-search kb-list__search">
           <el-form class="kb-search-form" label-width="80px" @submit.prevent>

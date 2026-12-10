@@ -15,8 +15,12 @@
  */
 import { computed, ref, watch } from 'vue';
 
-import { getNodeSummary } from '#/api/core/cluster';
+import { getNodeSummary, getPodCountOnNodes } from '#/api/core/cluster';
 import { requestOnNodes } from '#/api/core/cluster-cache-ext';
+import { metricsServerNodes } from '#/api/core/metrics';
+
+import { parseQuantity } from '../quantity';
+import KbCapacityIndicator from './KbCapacityIndicator.vue';
 
 defineOptions({ name: 'NodeSummaryBar' });
 
@@ -51,6 +55,42 @@ const requests = ref({
 });
 /** requests 是否取到（失败时不显示，避免把「没取到」显示成 0）。 */
 const requestsReady = ref(false);
+
+/**
+ * 集群实际用量（metrics-server 的节点用量 + 节点上的容器组数）。
+ *
+ * 原版节点页在表格上方给三条**占用进度条**（CPU / 内存 / 容器组），
+ * 数据 = 实际用量 ÷ 可分配量（活体实测：CPU12.5% [3.495/28]、内存47.1% [25.6/54.4]、
+ * 容器组24% [185/770]）⇒ 这里照同一口径取数与换算。
+ */
+const usage = ref({ cpuCores: 0, memoryBytes: 0, pods: 0 });
+/** 用量是否取到（metrics-server 缺失时整条不显示，不把「没数据」显示成 0%）。 */
+const usageReady = ref(false);
+
+async function loadUsage(clusterId: string) {
+  usageReady.value = false;
+  try {
+    const [metrics, podCounts] = await Promise.all([
+      metricsServerNodes(clusterId),
+      getPodCountOnNodes({ clusterId }),
+    ]);
+    const items = metrics?.response?.items ?? [];
+    let cpuCores = 0;
+    let memoryBytes = 0;
+    for (const item of items) {
+      cpuCores += parseQuantity(item?.usage?.cpu);
+      memoryBytes += parseQuantity(item?.usage?.memory);
+    }
+    let pods = 0;
+    for (const item of Array.isArray(podCounts) ? podCounts : []) {
+      pods += Number(item?.count ?? 0);
+    }
+    usage.value = { cpuCores, memoryBytes, pods };
+    usageReady.value = true;
+  } catch {
+    usage.value = { cpuCores: 0, memoryBytes: 0, pods: 0 };
+  }
+}
 
 /** 集群缓存是否就绪。 */
 const cacheReady = computed(() => cached.value && !errorText.value);
@@ -132,6 +172,7 @@ async function load() {
     const [res] = await Promise.all([
       getNodeSummary({ clusterId: props.clusterId }),
       loadRequests(props.clusterId),
+      loadUsage(props.clusterId),
     ]);
     cached.value = res?.cached ?? false;
     nodePoolGroupName.value = res?.nodePoolGroupName ?? '';
@@ -218,6 +259,31 @@ watch(
           <span class="node-summary__value">{{ requests.podCount }}</span>
         </span>
       </template>
+      <!--
+        紧凑资源占用（原版节点页表格上方的三条进度条；口径 = 实际用量 ÷ 可分配量）。
+      -->
+      <template v-if="usageReady">
+        <div class="node-summary__capacity">
+          <KbCapacityIndicator
+            label="CPU"
+            :precision="1000"
+            :total="totals.allocatableCpuMilli / 1000"
+            :usage="usage.cpuCores"
+          />
+          <KbCapacityIndicator
+            label="内存"
+            :precision="10"
+            :total="totals.allocatableMemoryByte / 1024 ** 3"
+            :usage="usage.memoryBytes / 1024 ** 3"
+          />
+          <KbCapacityIndicator
+            label="容器组"
+            :precision="1"
+            :total="totals.allocatablePods"
+            :usage="usage.pods"
+          />
+        </div>
+      </template>
       <span v-if="nodePoolGroupName" class="node-summary__pool">
         节点池：{{ nodePoolGroupName }}
       </span>
@@ -235,6 +301,14 @@ watch(
   background: var(--el-bg-color);
   border: 1px solid var(--el-border-color-light);
   border-radius: 6px;
+}
+
+.node-summary__capacity {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex: 1 1 420px;
+  min-width: 320px;
 }
 
 .node-summary__item {
