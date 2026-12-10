@@ -82,7 +82,7 @@ import KbFilterBar from './components/KbFilterBar.vue';
 import KbScopeBar from './components/KbScopeBar.vue';
 import KbTimeZonePicker from './components/KbTimeZonePicker.vue';
 import LabelKeyFilter from './components/LabelKeyFilter.vue';
-import NodeSummaryBar from './components/NodeSummaryBar.vue';
+import NodeCapacityStrip from './components/NodeCapacityStrip.vue';
 import ResourceExpandedRow from './expand/index.vue';
 import ScopeTree from './components/ScopeTree.vue';
 import ServiceProxyDialog from './components/ServiceProxyDialog.vue';
@@ -3133,7 +3133,12 @@ onMounted(async () => {
               </el-button>
             </div>
           </div>
-          <NodeSummaryBar
+          <!--
+            节点页的资源占用条（原版节点页表格上方的三条 el-progress）。
+            此前这里还有一整块「可分配 CPU / 请求 / 已调度 Pods」汇总面板 —— 原版没有，
+            已按对齐要求删除（见 NodeCapacityStrip.vue 的说明）。
+          -->
+          <NodeCapacityStrip
             v-if="isNodeResource"
             :cluster-id="ctx.clusterId || clusterStore.currentId"
           />

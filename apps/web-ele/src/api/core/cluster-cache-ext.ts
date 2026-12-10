@@ -214,7 +214,7 @@ export interface NodeRequestOnNode {
  * `cpuRequestMilli / memoryRequestByte / podCount`，与 metrics-server 的
  * **实际用量**合并在同一张节点卡片里；结果按集群缓存 `{fetchedAt, data}`。
  *
- * 复刻端落点：NodeSummaryBar 的 requests KPI 区（与 node-summary 的
+ * 复刻端落点：原版节点页没有这块汇总面板（2026-12-10 按对齐要求删除），
  * allocatable 相除得「已分配占比」）。
  */
 export function requestOnNodes(params: {
