@@ -58,7 +58,7 @@ describe('yamlDiff', () => {
   });
 
   it('CRLF 与行尾差异不被当成改动', () => {
-    const crlf = before.replace(/\n/g, '\r\n');
+    const crlf = before.replaceAll('\n', '\r\n');
     expect(isSameYaml(before, crlf)).toBe(true);
     expect(diffLines(before, crlf)).toEqual([]);
   });

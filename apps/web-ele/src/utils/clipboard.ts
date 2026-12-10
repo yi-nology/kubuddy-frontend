@@ -37,17 +37,18 @@ function writeWithExecCommand(text: string): boolean {
   area.style.top = '-9999px';
   area.style.left = '-9999px';
   area.style.opacity = '0';
-  document.body.appendChild(area);
+  document.body.append(area);
   area.focus();
   area.select();
   area.setSelectionRange(0, text.length);
-  let ok = false;
+  // 两条路径（成功返回 / 抛错）都会赋值 ⇒ 不需要初值。
+  let ok: boolean;
   try {
     ok = document.execCommand('copy');
   } catch {
     ok = false;
   } finally {
-    document.body.removeChild(area);
+    area.remove();
   }
   return ok;
 }
@@ -72,7 +73,7 @@ export async function copyText(text: unknown): Promise<boolean> {
   if (ok) {
     ElMessage.success('复制成功');
   } else {
-    console.error('复制操作不被支持或失败: ', value);
+    console.error('复制操作不被支持或失败:', value);
   }
   return ok;
 }

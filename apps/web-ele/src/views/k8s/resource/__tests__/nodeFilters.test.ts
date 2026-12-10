@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   countConditions,
   emptyFilterConditions,
-  matchLabelCondition,
   matchesFilterConditions,
+  matchLabelCondition,
   matchNodeStatus,
   matchTaintCondition,
 } from '../nodeFilters';

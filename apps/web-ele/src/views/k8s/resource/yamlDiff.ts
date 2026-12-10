@@ -30,7 +30,7 @@ export interface DiffSummary {
 /** 按行切分（保留末尾空行的语义：末尾换行不算一行）。 */
 function splitLines(text: string): string[] {
   if (!text) return [];
-  const normalized = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  const normalized = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
   const lines = normalized.split('\n');
   if (lines.length > 0 && lines.at(-1) === '') lines.pop();
   return lines;
@@ -120,5 +120,5 @@ export function diffSummary(lines: DiffLine[]): DiffSummary {
 
 /** 两份文本是否完全相同（完全相同就不必弹对比确认）。 */
 export function isSameYaml(before: string, after: string): boolean {
-  return before.replace(/\r\n?/g, '\n') === after.replace(/\r\n?/g, '\n');
+  return before.replaceAll(/\r\n?/g, '\n') === after.replaceAll(/\r\n?/g, '\n');
 }

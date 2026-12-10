@@ -71,7 +71,7 @@ export function filterClusterRows<T extends ClusterFilterRow>(
 
 /** 日期区间（el-date-picker 的 [start, end] 毫秒）⇒ 上下界；空则都不限。 */
 export function createdAtBounds(
-  range: null | [number, number] | undefined,
+  range: [number, number] | null | undefined,
 ): { createdFrom?: number; createdTo?: number } {
   if (!range || range.length !== 2) return {};
   const [from, to] = range;

@@ -37,12 +37,12 @@ import {
   upgradeRelease,
   uploadChart,
 } from '#/api/core/helm';
+import { copyText } from '#/utils/clipboard';
 import {
   EDITOR_THEMES,
   editorPalette,
   tokenizeYaml,
 } from '#/utils/yaml-highlight';
-import { copyText } from '#/utils/clipboard';
 
 defineOptions({ name: 'HelmReleaseUpgrade' });
 

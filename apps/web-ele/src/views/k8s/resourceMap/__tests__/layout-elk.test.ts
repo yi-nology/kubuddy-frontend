@@ -160,7 +160,8 @@ describe('eLK 布局：分组折叠（对齐上游 collapsed）', () => {
     expect(alpha.layoutOptions?.['elk.nodeSize.constraints']).toBe(
       'MINIMUM_SIZE',
     );
-    expect(alpha.layoutOptions?.['elk.nodeSize.minimum']).toBe('(280, 96)');
+    // 折叠框要容下「标题行 + 一行 Kind chips」（原版折叠后的形态）。
+    expect(alpha.layoutOptions?.['elk.nodeSize.minimum']).toBe('(300, 132)');
     // 折叠组的成员一个都不许落成顶层散节点。
     const rootLeafIds = (graph.children ?? [])
       .filter((c: any) => !c.children)
@@ -171,15 +172,20 @@ describe('eLK 布局：分组折叠（对齐上游 collapsed）', () => {
     expect((graph.edges ?? []).map((e: any) => e.id)).toEqual([]);
   });
 
-  it('摊平后折叠组带回 collapsed / count，成员不出现在 nodes 里', async () => {
+  it('摊平后折叠组带回 collapsed / count / chips，成员不出现在 nodes 里', async () => {
     const { edges, nodes, tree } = fixture();
     const result = await layoutWithElk(nodes, edges, tree, {
       collapsedGroups: ['group:命名空间-alpha'],
     });
     const alpha = result.groups.find((g) => g.id === 'group:命名空间-alpha');
     const beta = result.groups.find((g) => g.id === 'group:命名空间-beta');
-    expect(alpha).toMatchObject({ collapsed: true, count: 2, h: 96, w: 280 });
+    expect(alpha).toMatchObject({ collapsed: true, count: 2, h: 132, w: 300 });
     expect(beta).toMatchObject({ collapsed: false, count: 2 });
+    // 折叠态 chips：框内渲染 `Kind ×N`（数量降序），这是本轮新增的渲染输入。
+    expect(alpha?.chips).toEqual([
+      { count: 1, kind: 'Pod' },
+      { count: 1, kind: 'Service' },
+    ]);
     expect(result.nodes.map((n) => n.id).toSorted()).toEqual(['b1', 'b2']);
   });
 

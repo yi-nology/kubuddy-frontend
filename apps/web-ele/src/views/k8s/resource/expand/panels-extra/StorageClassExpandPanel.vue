@@ -11,8 +11,8 @@ import { computed } from 'vue';
 
 import ExpandCard from '../blocks/ExpandCard.vue';
 import ExpandField from '../blocks/ExpandField.vue';
+import { flatValue, type PanelProps, rawOf } from '../panels/helpers';
 import PanelIcon from '../panels/PanelIcon.vue';
-import { type PanelProps, flatValue, rawOf } from '../panels/helpers';
 
 defineOptions({ name: 'StorageClassExpandPanel' });
 

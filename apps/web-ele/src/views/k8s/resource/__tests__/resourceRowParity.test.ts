@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import { toRow } from '../columns';
-
 import fixtures from './fixtures/real-objects.json';
 
 /**

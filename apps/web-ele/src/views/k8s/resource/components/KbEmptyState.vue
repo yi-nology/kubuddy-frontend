@@ -32,7 +32,7 @@ withDefaults(
       <div class="kb-empty-state__title">{{ title }}</div>
       <p class="kb-empty-state__desc">{{ description }}</p>
       <div v-if="$slots.default" class="kb-empty-state__actions">
-        <slot></slot>
+        <slot />
       </div>
     </div>
   </div>

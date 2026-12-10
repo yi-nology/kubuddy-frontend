@@ -63,20 +63,20 @@ export function matchLabelCondition(
   const value = has ? String((labels ?? {})[condition.key]) : '';
   const values = condition.values ?? [];
   switch (condition.operator) {
+    case 'equals': {
+      return has && values.includes(value);
+    }
     case 'exists': {
       return has;
     }
-    case 'notExists': {
-      return !has;
-    }
-    case 'equals': {
+    case 'in': {
       return has && values.includes(value);
     }
     case 'notEquals': {
       return has && !values.includes(value);
     }
-    case 'in': {
-      return has && values.includes(value);
+    case 'notExists': {
+      return !has;
     }
     case 'notIn': {
       return has && !values.includes(value);
@@ -89,7 +89,7 @@ export function matchLabelCondition(
 
 /** 污点条件匹配。 */
 export function matchTaintCondition(
-  taints: { effect?: string; key?: string; value?: string }[] | undefined,
+  taints: undefined | { effect?: string; key?: string; value?: string }[],
   condition: TaintCondition,
 ): boolean {
   return (taints ?? []).some((taint) => {
@@ -113,14 +113,14 @@ export function matchNodeStatus(obj: any, status: NodeStatusFilter): boolean {
   const isReady = ready?.status === 'True';
   const cordoned = obj?.spec?.unschedulable === true;
   switch (status) {
-    case 'ready': {
-      return isReady;
+    case 'cordoned': {
+      return cordoned;
     }
     case 'notReady': {
       return !isReady;
     }
-    case 'cordoned': {
-      return cordoned;
+    case 'ready': {
+      return isReady;
     }
     case 'schedulable': {
       return !cordoned;
@@ -159,20 +159,20 @@ export function matchesFilterConditions(
 /** 条件在标签条上的文案（原版 tag-value）。 */
 export function conditionText(condition: FilterConditions['labels'][number]): string {
   switch (condition.operator) {
+    case 'equals': {
+      return `${condition.key}=${condition.values.join(',')}`;
+    }
     case 'exists': {
       return `${condition.key} 存在`;
     }
-    case 'notExists': {
-      return `${condition.key} 不存在`;
-    }
-    case 'equals': {
-      return `${condition.key}=${condition.values.join(',')}`;
+    case 'in': {
+      return `${condition.key} ∈ ${condition.values.join(',')}`;
     }
     case 'notEquals': {
       return `${condition.key}≠${condition.values.join(',')}`;
     }
-    case 'in': {
-      return `${condition.key} ∈ ${condition.values.join(',')}`;
+    case 'notExists': {
+      return `${condition.key} 不存在`;
     }
     case 'notIn': {
       return `${condition.key} ∉ ${condition.values.join(',')}`;

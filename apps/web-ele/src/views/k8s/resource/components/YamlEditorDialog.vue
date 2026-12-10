@@ -155,7 +155,7 @@ onBeforeUnmount(() => {
       <div
         v-for="(line, index) in diffRows"
         :key="index"
-        :class="['compare__line', 'compare__line--' + line.kind]"
+        class="compare__line" :class="[`compare__line--${ line.kind}`]"
         :data-kind="line.kind"
       >
         <span class="compare__sign">{{
