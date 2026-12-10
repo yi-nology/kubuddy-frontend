@@ -731,10 +731,16 @@ function readyTextOf(obj: any, status: any, spec: any): string {
   ) {
     return `${String(status.readyReplicas ?? 0)}/${String(spec.replicas ?? 0)}`;
   }
-  return `${arrLen(status.containerStatuses)}/${arrLen([
-    ...(spec.containers ?? []),
-    ...(spec.initContainers ?? []),
-  ])}`;
+  // Pod 就绪：**按 spec.containers 逐个看 ready**，分母也是 spec.containers。
+  // ⚠️ 此前用 containerStatuses.length 当分子 ⇒ 注入的 sidecar 会被算进去，
+  //    且已 Succeeded 的 Pod 仍显示「1/1」；原版是「0/1」（容器不再 ready）。
+  const specContainers = spec.containers ?? [];
+  const statuses = status.containerStatuses ?? [];
+  const readyCount = specContainers.filter((c: any) =>
+    statuses.find((cs: any) => cs?.name === c?.name)?.ready === true,
+  ).length;
+  const total = specContainers.length || statuses.length;
+  return `${readyCount}/${total}`;
 }
 
 /** HPA / CRD 等状态列（原版文案）。 */
@@ -1067,15 +1073,21 @@ export function toRow(obj: any, clusterName: string): Record<string, any> {
     })(),
     // 端口：原版是「端口→目标端口(或端口名)/协议」，NodePort 追加「 [节点端口]」。
     // 活体实测：8080→http/TCP、5432→5432/TCP [30543]、5556→5557/TCP 5558→5558/TCP。
-    portsText: (spec.ports ?? [])
-      .map((p: any) => {
-        const target = p?.targetPort ?? p?.name ?? '';
-        const base = `${String(p?.port ?? '')}→${String(target)}/${String(
-          p?.protocol ?? 'TCP',
-        )}`;
-        return p?.nodePort ? `${base} [${String(p.nodePort)}]` : base;
-      })
-      .join(' '),
+    portsText: (() => {
+      const ports = spec.ports ?? [];
+      if (ports.length === 0) {
+        return '-';
+      }
+      return ports
+        .map((p: any) => {
+          const target = p?.targetPort ?? p?.name ?? '';
+          const base = `${String(p?.port ?? '')}→${String(target)}/${String(
+            p?.protocol ?? 'TCP',
+          )}`;
+          return p?.nodePort ? `${base} [${String(p.nodePort)}]` : base;
+        })
+        .join(' ');
+    })(),
     // 入口地址：原版没有值时显示「-」（活体实测：Ingress 无 LB 地址 ⇒ 「-」）。
     addresses:
       [

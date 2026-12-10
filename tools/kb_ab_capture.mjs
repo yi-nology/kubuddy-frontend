@@ -377,6 +377,9 @@ async function snapshot() {
       ),
     ]
       .filter(vis)
+      // 外层容器（复刻的 .table-pager 里套着 el-pagination）不再重复计数：
+      // 否则同一段分页文案会出现两遍，表现为「pagerText 有差异」的假差。
+      .filter((el) => !el.querySelector('.el-pagination, .vxe-pager'))
       .map(T)
       .filter(Boolean)
       .join(' | ');

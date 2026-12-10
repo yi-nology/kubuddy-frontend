@@ -51,7 +51,6 @@ import {
 } from '#/api/core/cluster-cache-ext';
 import {
   k8sDeletePath,
-  k8sPatchPath,
   k8sGetPath,
   k8sList,
   k8sNamespaces,
@@ -86,20 +85,14 @@ import NodeCapacityStrip from './components/NodeCapacityStrip.vue';
 import ResourceExpandedRow from './expand/index.vue';
 import ScopeTree from './components/ScopeTree.vue';
 import ServiceProxyDialog from './components/ServiceProxyDialog.vue';
-import { useUserStore } from '@kubuddy/stores';
-
-import { getUserAccessRules } from '#/api/core/auth';
 
 import { kindToResource } from './detailHelpers';
-import type { AccessRule } from '#/api/core/auth';
-
 import type { FilterConditions } from './nodeFilters';
 import {
   countConditions,
   emptyFilterConditions,
   matchesFilterConditions,
 } from './nodeFilters';
-import { labelPatchBody, labelPatchPath, parseLabelLines } from './labelBatch';
 import {
   fullApiVersion,
   objectDetailPath,
@@ -162,7 +155,16 @@ const abnormalFirst = ref(true);
  *    「名称 / 创建时间 / 时区 / 异常负载优先显示」，刷新后仍是 4 项
  *    ⇒ 不是持久化出来的状态，而是默认值。复刻此前默认收起 ⇒ 与原版不一致。
  */
-const advancedOpen = ref(true);
+/**
+ * 高级筛选区默认**收起**（2026-12-10 20 环境活体原版实测修正）。
+ *
+ * 原版资源页默认只显示「名称 / 创建时间」两项，点「展开」才出现「时区」与
+ * 「异常负载优先显示」（探针 kb_probe_filter_controls.mjs：展开前后对比）。
+ *
+ * ⚠️ 此前按 43 环境首采结论设成默认展开（ref(true)）⇒ 20 环境下 14+ 个页面
+ *    比原版多出「时区」「异常负载优先显示」两项，工具条按钮文案也从「展开」变成「合并」。
+ */
+const advancedOpen = ref(false);
 /** 原版 datetimerange 的 defaultTime（选日期时补的时分秒）。 */
 const CREATE_TIME_DEFAULT = [
   new Date(2000, 1, 1, 0, 0, 0),
@@ -1926,8 +1928,6 @@ onMounted(() => {
   // 注册排序态来源 ⇒ 全局观察器持续把 vxe 的排序控件换成原版同构的
   // button.caret-wrapper，并按页面三态刷新高亮与 aria-sort。
   watchSortStates(() => sortStates(), document.querySelector('.kb-list'));
-  // 资源级权限（决定「批量打标签」是否显示，对齐原版 le("update")）。
-  void loadAccessRules();
 });
 onBeforeUnmount(() => {
   window.removeEventListener('resize', syncActionColumnWidth);
@@ -2128,118 +2128,6 @@ function reportBatch(ok: number, failed: string[], verb: string) {
   ElMessage.warning(
     `成功 ${ok} 个，失败 ${failed.length} 个：${failed.join('、')}`,
   );
-}
-
-/**
- * 「批量打标签」弹窗（原版**节点**列表工具条的中间动作）。
- *
- * 原版实测（43，2026-12-09）：nodes 工具条 = 删除 / 批量打标签 / 导出 CSV；
- * 其它资源列表没有这一项，所以这里也只在节点页出现。
- */
-const batchLabelVisible = ref(false);
-/** 输入框内容（每行 键=值）。 */
-const batchLabelText = ref('');
-/** 提交中。 */
-const batchLabelRunning = ref(false);
-
-/** 该资源是否支持「批量打标签」（原版只有节点页有）。 */
-const canBatchLabel = computed(() => ctx.value.resource === 'nodes');
-
-/**
- * 当前用户对**当前资源**是否有 update 权限。
- *
- * 原版把「批量打标签」按钮的显示挂在资源级权限上（index-BQlyqNJs.js：`showBatchUpdateButton
- * = le("update")`，le() 走用户的「拥有权限」规则）⇒ 没有 update 权限就**不显示**这个按钮。
- * 实测（20 环境 2026-12-10）：admin 的拥有权限为空数组 ⇒ 原版节点页**没有**「批量打标签」按钮
- * （探针 `[data-testid="kb-batch-labels"]` 不存在）。
- *
- * 复刻此前无条件显示 ⇒ 与原版不一致。这里按同一规则收敛。
- *
- * ⚠️ 取权限失败时**保持显示**（fail-open）：接口不可用不等于没有权限，不能因为一次取数失败
- *    就把用户能用的功能藏掉。
- */
-const accessRules = ref<AccessRule[]>([]);
-const accessRulesLoaded = ref(false);
-const canUpdateResource = computed(() => {
-  if (!accessRulesLoaded.value) {
-    return true;
-  }
-  const apiGroup = ctx.value.apiGroup ?? '';
-  const resource = ctx.value.resource ?? '';
-  return accessRules.value.some((entry) =>
-    (entry.rules ?? []).some(
-      (rule) =>
-        (rule.verbs ?? []).includes('update') &&
-        (rule.apiGroup === '*' || rule.apiGroup === apiGroup) &&
-        (rule.resource === '*' || rule.resource === resource),
-    ),
-  );
-});
-
-async function loadAccessRules() {
-  const user = useUserStore().userInfo;
-  const uid = user?.userId || user?.username || '';
-  if (!uid) {
-    accessRules.value = [];
-    accessRulesLoaded.value = true;
-    return;
-  }
-  try {
-    const rules = await getUserAccessRules(uid, 'dao');
-    accessRules.value = Array.isArray(rules) ? rules : [];
-    accessRulesLoaded.value = true;
-  } catch {
-    // 取不到就按「有权限」处理（fail-open），不隐藏功能。
-    accessRules.value = [];
-    accessRulesLoaded.value = false;
-  }
-}
-
-/** 打开弹窗（清空上一次输入）。 */
-function openBatchLabel() {
-  if (selectedCount.value === 0) {
-    ElMessage.warning('请先选择要打标签的节点');
-    return;
-  }
-  batchLabelText.value = '';
-  batchLabelVisible.value = true;
-}
-
-/** 提交：对每个勾选节点 PATCH metadata.labels（合并语义）。 */
-async function submitBatchLabel() {
-  const { errors, labels } = parseLabelLines(batchLabelText.value);
-  if (errors.length > 0) {
-    ElMessage.error(`以下行格式不对（要 键=值）：${errors.join('、')}`);
-    return;
-  }
-  if (Object.keys(labels).length === 0) {
-    ElMessage.warning('请至少输入一个 键=值');
-    return;
-  }
-  const rows = pickedRows();
-  batchLabelVisible.value = false;
-  batchLabelRunning.value = true;
-  let ok = 0;
-  const failed: string[] = [];
-  for (const row of rows) {
-    const clusterId =
-      String(row?.__clusterId ?? '') ||
-      ctx.value.clusterId ||
-      clusterStore.currentId;
-    try {
-      await k8sPatchPath(
-        clusterId,
-        labelPatchPath(collectionPathOf(row), String(row?.name ?? '')),
-        labelPatchBody(labels),
-      );
-      ok += 1;
-    } catch {
-      failed.push(String(row?.name ?? ''));
-    }
-  }
-  batchLabelRunning.value = false;
-  reportBatch(ok, failed, '打标签');
-  await loadItems(true);
 }
 
 /** 批量删除（工具条「删除」：对勾选对象逐个删）。 */
@@ -2989,30 +2877,6 @@ onMounted(async () => {
               >
                 批量创建副本
               </el-button>
-              <!--
-                批量打标签：原版只有节点页有，且**按资源级 update 权限决定是否显示**
-                （index-BQlyqNJs.js：showBatchUpdateButton = le("update")）；
-                未勾选时按钮禁用并提示「请先勾选节点」（原版 tooltip）。
-              -->
-              <el-tooltip
-                v-if="canBatchLabel"
-                content="请先勾选节点"
-                :disabled="selectedCount > 0"
-                placement="top"
-              >
-                <span>
-                  <el-button
-                    v-if="canUpdateResource"
-                    type="primary"
-                    :disabled="selectedCount === 0"
-                    :loading="batchLabelRunning"
-                    data-testid="btn-batch-label"
-                    @click="openBatchLabel"
-                  >
-                    批量打标签
-                  </el-button>
-                </span>
-              </el-tooltip>
               <el-button @click="exportVisible = true">导出 CSV</el-button>
               <el-button
                 v-if="WORKLOAD_RESOURCES.has(ctx.resource)"
@@ -3598,39 +3462,6 @@ onMounted(async () => {
         </div>
       </section>
     </div>
-
-    <!-- 批量打标签（原版节点页工具条）：每行 键=值，PATCH metadata.labels（合并语义） -->
-    <el-dialog
-      v-model="batchLabelVisible"
-      title="批量打标签"
-      width="520px"
-      :close-on-click-modal="false"
-    >
-      <el-alert
-        class="mb-3"
-        :closable="false"
-        type="info"
-        title="每行一个「键=值」。提交后合并到所选对象的标签：同名键被覆盖，未提及的键保持原样。"
-      />
-      <el-input
-        v-model="batchLabelText"
-        type="textarea"
-        :rows="6"
-        placeholder="env=prod&#10;role=worker"
-        data-testid="batch-label-input"
-      />
-      <template #footer>
-        <el-button @click="batchLabelVisible = false"> 取消 </el-button>
-        <el-button
-          type="primary"
-          :loading="batchLabelRunning"
-          data-testid="batch-label-ok"
-          @click="submitBatchLabel"
-        >
-          确定
-        </el-button>
-      </template>
-    </el-dialog>
 
     <ExportCsvDialog
       v-model="exportVisible"
