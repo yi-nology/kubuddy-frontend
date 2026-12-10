@@ -380,7 +380,16 @@ onBeforeUnmount(() => {
  *
  * ⚠️ 此前这里实现成「整张筛选卡显隐」（searchVisible），与原版语义不同。
  */
-const filterCollapsed = ref(true);
+/**
+ * 是否处于「收起」态。
+ *
+ * ⚠️ 默认 **展开**：43 原版实测（2026-12-10，1600 视口全新会话）
+ * /cluster/clusters 首屏 6 个筛选项（编号 / 集群名称 / 导入方式 / 导入状态 /
+ * 集群状态 / 创建时间）全部可见，工具条上的「展开/合并」并不隐藏它们。
+ * 此前按 20 环境的 ProTable collapsed 语义默认收起（只显 3 项），与 43 不符；
+ * 按产品要求恢复成 6 项常驻，收起机制保留在手动「合并」里。
+ */
+const filterCollapsed = ref(false);
 const searchCardRef = ref<HTMLElement | null>(null);
 const searchCardWidth = ref(0);
 let searchCardObserver: null | ResizeObserver = null;
