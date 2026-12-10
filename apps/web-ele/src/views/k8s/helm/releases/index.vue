@@ -16,6 +16,8 @@ import { listClusters } from '#/api/core/cluster';
 import { listReleases } from '#/api/core/helm';
 import { k8sNamespaces } from '#/api/core/k8s';
 
+import { releasePagerConfig } from './pager';
+
 defineOptions({ name: 'HelmReleaseList' });
 
 const router = useRouter();
@@ -48,9 +50,24 @@ const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
     ],
     data: [],
     height: 'auto',
-    pagerConfig: { pageSize: 20, pageSizes: [10, 20, 50, 100] },
+    // 0 行时不渲染页脚（对齐原版，见 ./pager.ts 的实测记录）；有行时保持原档位
+    pagerConfig: releasePagerConfig(0),
   },
 });
+
+/**
+ * 统一的「设行 + 同步页脚」入口。
+ *
+ * 原版 `/helm/releases/list` 在 0 条时**整个页脚不渲染**，而复刻此前始终画
+ * `.vxe-pager`「共 0 条记录 1」⇒ 所有写 data 的地方必须一起更新分页器，
+ * 否则会重新出现空页脚。
+ */
+function applyRows(rows: any[]) {
+  gridApi.setGridOptions({
+    data: rows,
+    pagerConfig: releasePagerConfig(rows.length),
+  });
+}
 
 /** 集群 uid ⇒ 集群名（列表里的 clusterId 就是 metadata.uid）。 */
 function clusterNameOf(uid: string): string {
@@ -94,7 +111,7 @@ async function loadNamespaces() {
 
 async function loadReleases() {
   if (!clusterId.value || !namespace.value) {
-    gridApi.setGridOptions({ data: [] });
+    applyRows([]);
     return;
   }
   loading.value = true;
@@ -114,11 +131,9 @@ async function loadReleases() {
       updated: item.updated ?? '',
     }));
     const kw = keyword.value.trim();
-    gridApi.setGridOptions({
-      data: kw ? rows.filter((row: any) => row.name.includes(kw)) : rows,
-    });
+    applyRows(kw ? rows.filter((row: any) => row.name.includes(kw)) : rows);
   } catch (error: any) {
-    gridApi.setGridOptions({ data: [] });
+    applyRows([]);
     ElMessage.error(error?.message ?? '加载 Release 列表失败');
   } finally {
     loading.value = false;
