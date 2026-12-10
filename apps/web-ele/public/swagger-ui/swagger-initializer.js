@@ -10,7 +10,10 @@
  */
 window.onload = function () {
   window.ui = SwaggerUIBundle({
-    url: '/v3/api-docs/swagger-config',
+    // ⚠️ 多文档必须用 configUrl（而不是 url）：url 会被当作**单个 OpenAPI 文档**去解析，
+    //   把 swagger-config 的 {urls:[...]} 当 spec 读 ⇒ 页面报
+    //   「The provided definition does not specify a valid version field」（实测踩到）。
+    configUrl: '/v3/api-docs/swagger-config',
     dom_id: '#swagger-ui',
     deepLinking: true,
     presets: [SwaggerUIBundle.presets.apis, SwaggerUIStandalonePreset],
