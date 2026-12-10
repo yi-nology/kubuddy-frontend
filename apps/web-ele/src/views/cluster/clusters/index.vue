@@ -60,7 +60,6 @@ const HEALTH_STATUS_OPTIONS = Object.entries(HEALTH_STATUS_MAP).map(
   ([value, meta]) => ({ label: meta.text, value }),
 );
 const loading = ref(false);
-const expandAll = ref(false);
 
 
 /**
@@ -327,12 +326,6 @@ function clusterInfoItems(row: Record<string, any>) {
   return infoItems(row as ClusterRow);
 }
 
-/** 展开 / 收起全部（原版工具条「展开」同语义）。 */
-function toggleExpandAll() {
-  expandAll.value = !expandAll.value;
-  (gridApi.grid as any)?.setAllRowExpand?.(expandAll.value);
-  syncTableA11y();
-}
 
 /**
  * 表格可用宽度 ⇒ 决定「导入方式」这个可选列是否出现（原版自适应规则）。
@@ -353,20 +346,62 @@ function measureTableWidth() {
 onMounted(() => {
   load();
   measureTableWidth();
+  measureSearchCardWidth();
   // 初始列集按实测宽度裁一次（否则首帧仍是含「导入方式」的完整列集）。
   gridApi.setGridOptions({ columns: buildClusterColumns() });
-  if (typeof ResizeObserver !== 'undefined' && tableRoot.value) {
-    clusterResizeObserver = new ResizeObserver(() => measureTableWidth());
-    clusterResizeObserver.observe(tableRoot.value);
+  if (typeof ResizeObserver !== 'undefined') {
+    if (tableRoot.value) {
+      clusterResizeObserver = new ResizeObserver(() => measureTableWidth());
+      clusterResizeObserver.observe(tableRoot.value);
+    }
+    if (searchCardRef.value) {
+      searchCardObserver = new ResizeObserver(() => measureSearchCardWidth());
+      searchCardObserver.observe(searchCardRef.value);
+    }
   }
 });
 onBeforeUnmount(() => {
   clusterResizeObserver?.disconnect();
   clusterResizeObserver = null;
+  searchCardObserver?.disconnect();
+  searchCardObserver = null;
 });
 
-/** 搜索面板（筛选卡）是否展开 —— 原版 ProTable 的第三个圆钮（搜索）控制。 */
-const searchVisible = ref(true);
+/**
+ * 筛选区响应式收起（原版 ProTable SearchForm 的 collapsed 语义）。
+ *
+ * 原版规则（20 环境活体实测 + ProTable 产物反编译）：
+ *   · **默认收起**，只显示前 N 个筛选项 +「展开」；点「展开」显示全部并变「合并」；
+ *   · N 由 searchCol 断点决定（默认 {xs:1,sm:2,md:2,lg:3,xl:4}，收起态显示 cols-1 项
+ *     —— 操作区占第一行最后一个格子）；
+ *   · 断点按**筛选卡宽度**判定：实测 1920 视口（卡宽 1669）→ xl → 收起 3 项；
+ *     1280 视口（卡宽 1029）→ lg → 收起 2 项；
+ *   · 工具条的搜索圆钮与表单里的「展开/合并」按钮控制同一个 collapsed 状态。
+ *
+ * ⚠️ 此前这里实现成「整张筛选卡显隐」（searchVisible），与原版语义不同。
+ */
+const filterCollapsed = ref(true);
+const searchCardRef = ref<HTMLElement | null>(null);
+const searchCardWidth = ref(0);
+let searchCardObserver: ResizeObserver | null = null;
+
+/** 收起时可见的筛选项数（searchCol[bp] - 1，至少 1）。 */
+const collapsedCount = computed(() => {
+  const w = searchCardWidth.value;
+  if (w <= 0) return 3;
+  const cols = w >= 1200 ? 4 : w >= 992 ? 3 : w >= 768 || w >= 576 ? 2 : 1;
+  return Math.max(cols - 1, 1);
+});
+
+/** 第 index 个筛选项是否可见（收起时只显示前 collapsedCount 个）。 */
+function showFilterItem(index: number): boolean {
+  return !filterCollapsed.value || index < collapsedCount.value;
+}
+
+function measureSearchCardWidth() {
+  const el = searchCardRef.value;
+  searchCardWidth.value = el ? el.clientWidth : 0;
+}
 
 /** 列设置抽屉：可勾选的列（操作列恒在）。 */
 const columnDrawerOpen = ref(false);
@@ -459,21 +494,21 @@ function sortStates() {
         circle
         data-testid="kb-table-search-toggle"
         size="small"
-        @click="searchVisible = !searchVisible"
+        @click="filterCollapsed = !filterCollapsed"
       >
         <AuthIcon name="search" />
       </el-button>
     </div>
 
-    <!-- 筛选卡（搜索面板）：可被上面的搜索圆钮收起 -->
-    <div v-show="searchVisible" class="cluster-search">
+    <!-- 筛选卡（搜索面板）：收起态只显示前 N 项（原版响应式 collapsed 语义） -->
+    <div ref="searchCardRef" class="cluster-search">
       <!--
         筛选标签走 el-form-item（差异 C3）：原版是 ProTable search ⇒
         el-form + el-form-item，20 环境实测该页 formLabels = ['编号','集群名称']。
         旧实现只有 placeholder，指纹口径（只采 .el-form-item__label）判成「缺筛选标签」。
       -->
       <el-form class="cluster-filter" :inline="true" @submit.prevent>
-        <el-form-item label="编号">
+        <el-form-item v-if="showFilterItem(0)" label="编号">
           <el-input
             v-model="uidKeyword"
             class="w-56"
@@ -482,7 +517,7 @@ function sortStates() {
             @keyup.enter="load"
           />
         </el-form-item>
-        <el-form-item label="集群名称">
+        <el-form-item v-if="showFilterItem(1)" label="集群名称">
           <el-input
             v-model="keyword"
             class="w-56"
@@ -492,7 +527,7 @@ function sortStates() {
           />
         </el-form-item>
         <!-- 原版 43 首屏的另外四项（导入方式 / 导入状态 / 集群状态 / 创建时间） -->
-        <el-form-item label="导入方式">
+        <el-form-item v-if="showFilterItem(2)" label="导入方式">
           <el-select
             v-model="importTypeFilter"
             class="w-44"
@@ -507,7 +542,7 @@ function sortStates() {
             />
           </el-select>
         </el-form-item>
-        <el-form-item label="导入状态">
+        <el-form-item v-if="showFilterItem(3)" label="导入状态">
           <el-select
             v-model="importStatusFilter"
             class="w-36"
@@ -522,7 +557,7 @@ function sortStates() {
             />
           </el-select>
         </el-form-item>
-        <el-form-item label="集群状态">
+        <el-form-item v-if="showFilterItem(4)" label="集群状态">
           <el-select
             v-model="healthStatusFilter"
             class="w-32"
@@ -537,7 +572,7 @@ function sortStates() {
             />
           </el-select>
         </el-form-item>
-        <el-form-item label="创建时间">
+        <el-form-item v-if="showFilterItem(5)" label="创建时间">
           <el-date-picker
             v-model="createdAtRange"
             class="w-72"
@@ -550,8 +585,9 @@ function sortStates() {
       </el-form>
       <el-button type="primary" @click="load">查询</el-button>
       <el-button @click="reset">重置</el-button>
-      <el-button @click="toggleExpandAll">
-        {{ expandAll ? '收起' : '展开' }}
+      <!-- 原版表单里的「展开/合并」控制的是**筛选项收起**（不是行展开） -->
+      <el-button @click="filterCollapsed = !filterCollapsed">
+        {{ filterCollapsed ? '展开' : '合并' }}
       </el-button>
     </div>
 
@@ -578,6 +614,46 @@ function sortStates() {
     </el-drawer>
 
     <Grid>
+      <!--
+        空态对齐原版 ProTable 的默认空槽（index-BQlyqNJs.js：`empty` 插槽默认渲染
+        KbEmptyState compact + 暂无数据）：圆形图标底（64/48px，border-radius 全圆，
+        primary-soft 底色）+ 24px glyph + 标题。原版图标是内联 sprite `#icon-empty-state`，
+        路径逐字复刻自原版主 chunk。
+      -->
+      <template #empty>
+        <div
+          class="kb-empty kb-empty--neutral kb-empty--compact"
+          role="status"
+          data-testid="kb-empty-state"
+        >
+          <div class="kb-empty__art" aria-hidden="true">
+            <svg aria-hidden="true" class="kb-empty__glyph" fill="none" viewBox="0 0 24 24">
+              <path
+                d="M3.75 13.5h4l1.2 2.1h6.1l1.2-2.1h4"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="1.5"
+              />
+              <path
+                d="M5.6 13.5 7 6.2a1.8 1.8 0 0 1 1.77-1.45h6.46A1.8 1.8 0 0 1 17 6.2l1.4 7.3v4.05a1.7 1.7 0 0 1-1.7 1.7H7.3a1.7 1.7 0 0 1-1.7-1.7V13.5Z"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="1.5"
+              />
+              <path
+                d="M10 8.6h4"
+                opacity=".55"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-width="1.5"
+              />
+            </svg>
+          </div>
+          <p class="kb-empty__title">暂无数据</p>
+        </div>
+      </template>
       <!--
         编号列：对齐原版 renderMetadataUid —— el-link（primary + text-mono），
         点编号跳集群详情页 /cluster/clusters/:uid（原版是 push(location.pathname + '/' + uid)）。
@@ -739,6 +815,63 @@ function sortStates() {
 
 .column-option {
   padding: 4px 0;
+}
+
+/*
+ * 空态（逐字对齐原版 index-BE1sUuAM.css 的 .kb-empty 族）：
+ *   art = 48px 圆（compact），primary-soft 底 + primary 前景；glyph 24px。
+ *   原版变量换算：--kb-space-4=16px / -3=12px / -2=8px；
+ *   --kb-color-primary-soft=var(--el-color-primary-light-9)、--kb-color-primary-text=var(--el-color-primary)。
+ */
+.kb-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 240px;
+  padding: 24px 16px;
+  text-align: center;
+}
+
+.kb-empty--compact {
+  min-height: 120px;
+  padding: 16px;
+}
+
+.kb-empty__art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 12px;
+  color: var(--el-color-primary);
+  background-color: var(--el-color-primary-light-9);
+  border-radius: 9999px;
+}
+
+.kb-empty--compact .kb-empty__art {
+  width: 48px;
+  height: 48px;
+  margin-bottom: 8px;
+}
+
+.kb-empty__glyph {
+  width: 32px;
+  height: 32px;
+}
+
+.kb-empty--compact .kb-empty__glyph {
+  width: 24px;
+  height: 24px;
+}
+
+.kb-empty__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: #1f2329;
 }
 
 .w-56 {
