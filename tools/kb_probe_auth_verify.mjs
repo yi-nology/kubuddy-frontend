@@ -13,7 +13,7 @@ await page.locator('input[type="text"], input:not([type])').first().fill('admin'
 await page.locator('input[type="password"]').first().fill(PASS);
 await page.locator('button[type="submit"], button:has-text("登录")').first().click({ timeout: 20000 });
 await page.waitForURL((u) => !/\/login/.test(String(u)), { timeout: 30000 }).catch(() => {});
-await page.waitForTimeout(1500);
+await page.waitForTimeout(4000);
 const snap = () =>
   page.evaluate(() => {
     const vis = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
@@ -24,14 +24,14 @@ const snap = () =>
 const out = {};
 for (const p of ['/auth/users', '/auth/groups', '/auth/roles', '/audit/event']) {
   await page.goto(BASE + p, { waitUntil: 'domcontentloaded' }).catch(() => {});
-  await page.waitForTimeout(14000);
+  await page.waitForTimeout(32000);
   out[p + '@1440'] = await snap();
 }
 // users 的响应式：切 1920（默认仍收起，N 应变 3）
 await page.goto(BASE + '/auth/users', { waitUntil: 'domcontentloaded' }).catch(() => {});
-await page.waitForTimeout(14000);
+await page.waitForTimeout(32000);
 await page.setViewportSize({ width: 1920, height: 1080 });
-await page.waitForTimeout(1500);
+await page.waitForTimeout(4000);
 out['users@1920-collapsed'] = await snap();
 const t = page.getByRole('button', { name: /^(展开|收起|合并)$/ }).first();
 if (await t.count()) {

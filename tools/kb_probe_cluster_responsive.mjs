@@ -9,7 +9,7 @@ const browser = await chromium.launch({ headless: true, ...(EXE ? { executablePa
 const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 }, locale: 'zh-CN' });
 const page = await ctx.newPage();
 await page.goto(BASE + '/login', { waitUntil: 'domcontentloaded' }).catch(() => {});
-await page.locator('input[type="password"]').first().waitFor({ state: 'visible', timeout: 90000 });
+await page.locator('input[type="password"]').first().waitFor({ state: 'visible', timeout: 150000 });
 await page.locator('input[type="text"], input:not([type])').first().fill('admin');
 await page.locator('input[type="password"]').first().fill(PASS);
 await page.locator('button[type="submit"], button:has-text("登录")').first().click({ timeout: 20000 });
@@ -37,7 +37,7 @@ const snap = async () =>
 
 const out = {};
 await page.goto(BASE + '/cluster/clusters', { waitUntil: 'domcontentloaded' }).catch(() => {});
-await page.waitForTimeout(15000);
+await page.waitForTimeout(32000);
 out.w1920 = await snap();
 // 点展开（如果有）
 const tog = page.getByRole('button', { name: /^(展开|合并)$/ }).first();

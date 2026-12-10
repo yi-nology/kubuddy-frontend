@@ -14,7 +14,7 @@ await page.locator('input[type="text"], input:not([type])').first().fill('admin'
 await page.locator('input[type="password"]').first().fill(PASS);
 await page.locator('button[type="submit"], button:has-text("登录")').first().click({ timeout: 20000 });
 await page.waitForURL((u) => !/\/login/.test(String(u)), { timeout: 30000 }).catch(() => {});
-await page.waitForTimeout(1500);
+await page.waitForTimeout(4000);
 const out = {};
 for (const p of PATHS) {
   await page.goto(BASE + p, { waitUntil: 'domcontentloaded' }).catch(() => {});
