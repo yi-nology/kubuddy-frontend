@@ -23,7 +23,16 @@
  */
 import type { AuditEvent, AuditSessionSummary } from '#/api/core/audit';
 
-import { computed, onMounted, ref } from 'vue';
+import { collapsedItemCount, viewportWidth } from '#/utils/searchCollapse';
+
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from 'vue';
 
 import dayjs from 'dayjs';
 
@@ -38,7 +47,6 @@ type ViewMode = 'event' | 'session';
 
 const viewMode = ref<ViewMode>('event');
 
-const keyword = ref('');
 const sessionId = ref('');
 const userId = ref('');
 const loading = ref(false);
@@ -77,20 +85,54 @@ function onSortChange({ order, prop }: { order: null | string; prop: string }) {
 }
 
 /**
- * 高级筛选是否展开。
+ * 筛选区**响应式收起**（原版 SearchForm collapsed 语义；断点见 utils/searchCollapse）。
  *
- * 20 环境活体原版（r9 基线，1440 视口）：审计页默认**收起** —— 首屏只给前 N 项
- * （r9 formLabels=[发起时间, 会话 ID]，按钮=「展开」；1920 视口探针收起态 3 项 ⇒
- * 与集群列表同为响应式 first-N）。
+ * r9 基线（20 环境原版）：1440 收起态 = [发起时间, 会话 ID] +「展开」；1920 = 3 项；
+ * 展开态 = 全部 15 项 +「合并」（探针 kb_probe_audit_fields / kb_probe_audit_types 实测）。
  *
- * ⚠️ 此前按 43 原版实测定成默认展开（15 项全见）；本轮按用户指令与报告 6.5.10
- *    第 2 项改回 20 环境口径（默认收起）。43 与 20 两环境的原版在此项上行为不同，
- *    记录见报告 6.5.12。
- *
- * 注：本页基础区含无标签裸输入（用户 ID / 本页过滤），收起态与原版的可见控件数
- * 一致（2 标签 + 2 裸控件）；原版 15 项筛选里多数在复刻侧尚无对应字段（下一批）。
+ * ⚠️ 15 项结构是本轮补齐的：此前用户 ID 是裸输入、12 项藏在无标签的 advanced 块里、
+ *    顺序与原版不同、且多一个原版没有的「本页过滤」关键字输入（已移除 ——
+ *    「ID/名称」字段已走服务端 name 参数）。
  */
-const advancedOpen = ref(false);
+const filterCollapsed = ref(true);
+const filterCardRef = ref<HTMLElement | null>(null);
+const viewport = ref(viewportWidth());
+
+/** 收起时可见项数（cols − 1，至少 1）。 */
+const collapsedCount = computed(() => collapsedItemCount(viewport.value, 2));
+
+function onViewportResize() {
+  viewport.value = viewportWidth();
+}
+
+/** 按 first-N 显隐筛选项（文档顺序 = 原版顺序）。 */
+function applyFilterCollapse() {
+  const card = filterCardRef.value;
+  if (!card) return;
+  const items = [...card.querySelectorAll('.el-form-item')];
+  const n = filterCollapsed.value
+    ? collapsedCount.value
+    : Number.POSITIVE_INFINITY;
+  items.forEach((el, i) => {
+    (el as HTMLElement).style.display = i < n ? '' : 'none';
+  });
+}
+
+watch(
+  [filterCollapsed, collapsedCount],
+  () => {
+    void nextTick(applyFilterCollapse);
+  },
+  { flush: 'post' },
+);
+
+onMounted(() => {
+  applyFilterCollapse();
+  window.addEventListener('resize', onViewportResize);
+});
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', onViewportResize);
+});
 const accessKeyId = ref('');
 const apiGroup = ref('');
 const clientKind = ref('');
@@ -215,6 +257,66 @@ function checkCrossMonth() {
 }
 
 /** 事件视图与会话视图共用的筛选条件（会话视图再固定 clientKind=mcp）。 */
+/** 客户端类型固定枚举（原版下拉实测：browser / mcp / helm / cli / internal）。 */
+const CLIENT_KINDS = ['browser', 'mcp', 'helm', 'cli', 'internal'];
+
+/**
+ * 操作固定枚举（原版下拉实测：查看 / 列表 / 创建 / 修改 / 删除）。
+ * 标签用中文、值用后端 verb（get / list / create / update / delete）。
+ */
+const VERB_OPTIONS = [
+  { label: '查看', value: 'get' },
+  { label: '列表', value: 'list' },
+  { label: '创建', value: 'create' },
+  { label: '修改', value: 'update' },
+  { label: '删除', value: 'delete' },
+];
+
+/**
+ * 数据驱动下拉的选项：从当前视图**已加载的行**里取去重值（原版同为数据驱动 /
+ * 懒加载；选项随当前页数据变化）。空值与 '--' 占位排除。
+ */
+const optionSets = computed(() => {
+  const rows = (viewMode.value === 'session'
+    ? sessionRows.value
+    : eventRows.value) as any[];
+  const pick = (get: (r: any) => unknown) =>
+    [
+      ...new Set(
+        rows
+          .map((r) => String(get(r) ?? '').trim())
+          .filter((v) => v && v !== '--'),
+      ),
+    ].toSorted();
+  return {
+    userId: pick((r) => r?.spec?.userId),
+    cluster: pick((r) => r?.spec?.clusterId),
+    namespace: pick((r) => r?.spec?.namespace),
+    resourceType: pick((r) => r?.spec?.resource),
+  };
+});
+
+/**
+ * 资源分组选项：核心组在行上记为 'api'，但查询入参 apiGroup 需要空串
+ * （baseParams 的 text('') → 省略该参数），所以 'api' 的 value 映射成 ''。
+ */
+const groupOptions = computed(() => {
+  const rows = (viewMode.value === 'session'
+    ? sessionRows.value
+    : eventRows.value) as any[];
+  const groups = [
+    ...new Set(
+      rows
+        .map((r) => {
+          const g = r?.spec?.apiGroup;
+          return g === '' ? 'api' : String(g ?? '').trim();
+        })
+        .filter((v) => v && v !== '--'),
+    ),
+  ].toSorted();
+  return groups.map((g) => ({ label: g, value: g === 'api' ? '' : g }));
+});
+
 function baseParams() {
   const [start, end] = bounds();
   const text = (v: string) => v.trim() || undefined;
@@ -241,32 +343,6 @@ function baseParams() {
   };
 }
 
-/** 当前页关键字过滤（后端无按名过滤的入参，维持原实现的「本页过滤」语义）。 */
-function filterEvents(rows: AuditEvent[]): AuditEvent[] {
-  const kw = keyword.value.trim();
-  if (!kw) return rows;
-  return rows.filter((item) => {
-    const row = toRow(item);
-    return (
-      String(row.userName).includes(kw) ||
-      String(row.instance).includes(kw) ||
-      String(row.verb).includes(kw) ||
-      String(row.resourceType).includes(kw)
-    );
-  });
-}
-
-function filterSessions(rows: AuditSessionSummary[]): AuditSessionSummary[] {
-  const kw = keyword.value.trim();
-  if (!kw) return rows;
-  return rows.filter(
-    (row) =>
-      String(row.userName ?? '').includes(kw) ||
-      String(row.sessionId ?? '').includes(kw) ||
-      String(row.clientName ?? '').includes(kw),
-  );
-}
-
 async function load() {
   checkCrossMonth();
   loading.value = true;
@@ -279,7 +355,7 @@ async function load() {
         pageNum: pageNum.value,
         pageSize: pageSize.value,
       });
-      sessionRows.value = filterSessions(res?.list ?? []);
+      sessionRows.value = res?.list ?? [];
       total.value = res?.total ?? 0;
     } else {
       const res = await listAuditEvents({
@@ -287,7 +363,7 @@ async function load() {
         pageNum: pageNum.value,
         pageSize: pageSize.value,
       });
-      eventRows.value = filterEvents(res?.list ?? []);
+      eventRows.value = res?.list ?? [];
       total.value = res?.total ?? 0;
     }
   } catch {
@@ -311,7 +387,6 @@ function onSearch() {
 }
 
 function onReset() {
-  keyword.value = '';
   sessionId.value = '';
   userId.value = '';
   accessKeyId.value = '';
@@ -363,11 +438,17 @@ onMounted(load);
 
 <template>
   <div v-loading="loading" class="page">
-    <div class="toolbar">
+    <!--
+      filterCardRef：收起时按 first-N 隐藏 .el-form-item（原版 SearchForm collapsed 语义，
+      断点见 utils/searchCollapse：1440→2 项、1920→3 项）。
+    -->
+    <div ref="filterCardRef" class="toolbar">
       <!--
-        差异 C3：标签走 el-form-item（原版 ProTable search ⇒ el-form + el-form-item）。
-        20 环境实测该页 formLabels 恰好是 ['发起时间','会话 ID'] 两项 ⇒ 只给这两项加标签，
-        其余筛选（用户 ID / 关键字）保持原样的无标签输入，避免多出原版没有的标签。
+        筛选区结构对齐原版 15 项（顺序 / 类型 / 占位逐项对齐，探针 kb_probe_audit_fields 实测）：
+        发起时间(date) · 会话 ID · 用户 ID(select) · 客户端类型(select) · 状态码 · 客户端 ·
+        关联 Plan · 访问密钥 ID · 作用域(select) · 集群(select) · 名称空间(select) ·
+        资源分组(select) · 资源类型(select) · ID/名称 · 操作(select)。
+        此前：用户 ID 是裸输入、12 项藏在无标签 advanced 块、顺序不同、多一个原版没有的「本页过滤」。
       -->
       <el-form class="event-filter" :inline="true" @submit.prevent>
         <el-form-item label="发起时间">
@@ -381,13 +462,6 @@ onMounted(load);
             @change="onSearch"
           />
         </el-form-item>
-      <el-input
-        v-model="userId"
-        class="w-48"
-        clearable
-        placeholder="用户 ID"
-        @keyup.enter="onSearch"
-      />
         <el-form-item label="会话 ID">
           <el-input
             v-model="sessionId"
@@ -397,19 +471,179 @@ onMounted(load);
             @keyup.enter="onSearch"
           />
         </el-form-item>
+        <el-form-item label="用户 ID">
+          <el-select
+            v-model="userId"
+            class="w-48"
+            clearable
+            filterable
+            placeholder="请选择用户 ID"
+          >
+            <el-option
+              v-for="v in optionSets.userId"
+              :key="v"
+              :label="v"
+              :value="v"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="客户端类型">
+          <el-select
+            v-model="clientKind"
+            class="w-48"
+            clearable
+            placeholder="请选择客户端类型"
+          >
+            <el-option
+              v-for="v in CLIENT_KINDS"
+              :key="v"
+              :label="v"
+              :value="v"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="状态码">
+          <el-input
+            v-model="status"
+            class="w-48"
+            clearable
+            placeholder="请输入状态码"
+            @keyup.enter="onSearch"
+          />
+        </el-form-item>
+        <el-form-item label="客户端">
+          <el-input
+            v-model="clientName"
+            class="w-48"
+            clearable
+            placeholder="客户端"
+            @keyup.enter="onSearch"
+          />
+        </el-form-item>
+        <el-form-item label="关联 Plan">
+          <el-input
+            v-model="planId"
+            class="w-48"
+            clearable
+            placeholder="关联 Plan"
+            @keyup.enter="onSearch"
+          />
+        </el-form-item>
+        <el-form-item label="访问密钥 ID">
+          <el-input
+            v-model="accessKeyId"
+            class="w-48"
+            clearable
+            placeholder="访问密钥 ID"
+            @keyup.enter="onSearch"
+          />
+        </el-form-item>
+        <el-form-item label="作用域">
+          <el-select
+            v-model="scopeType"
+            class="w-48"
+            clearable
+            placeholder="请选择作用域"
+          >
+            <el-option label="Kuboard" value="kuboard" />
+            <el-option label="集群" value="cluster" />
+            <el-option label="名称空间" value="namespace" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="集群">
+          <el-select
+            v-model="scopeCluster"
+            class="w-48"
+            clearable
+            filterable
+            placeholder="请选择集群"
+          >
+            <el-option
+              v-for="v in optionSets.cluster"
+              :key="v"
+              :label="v"
+              :value="v"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="名称空间">
+          <el-select
+            v-model="scopeNamespace"
+            class="w-48"
+            clearable
+            filterable
+            placeholder="请选择名称空间"
+          >
+            <el-option
+              v-for="v in optionSets.namespace"
+              :key="v"
+              :label="v"
+              :value="v"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="资源分组">
+          <el-select
+            v-model="apiGroup"
+            class="w-48"
+            clearable
+            filterable
+            placeholder="请选择资源分组"
+          >
+            <el-option
+              v-for="g in groupOptions"
+              :key="g.label"
+              :label="g.label"
+              :value="g.value"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="资源类型">
+          <el-select
+            v-model="resource"
+            class="w-48"
+            clearable
+            filterable
+            placeholder="请选择资源类型"
+          >
+            <el-option
+              v-for="v in optionSets.resourceType"
+              :key="v"
+              :label="v"
+              :value="v"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="ID/名称">
+          <el-input
+            v-model="name"
+            class="w-48"
+            clearable
+            placeholder="请输入ID/名称"
+            @keyup.enter="onSearch"
+          />
+        </el-form-item>
+        <el-form-item label="操作">
+          <el-select
+            v-model="verb"
+            class="w-48"
+            clearable
+            placeholder="请选择操作"
+          >
+            <el-option
+              v-for="o in VERB_OPTIONS"
+              :key="o.value"
+              :label="o.label"
+              :value="o.value"
+            />
+          </el-select>
+        </el-form-item>
       </el-form>
-      <el-input
-        v-model="keyword"
-        class="w-64"
-        clearable
-        placeholder="本页过滤：用户名 / 名称 / 操作"
-        @keyup.enter="onSearch"
-      />
       <el-button type="primary" @click="onSearch">查询</el-button>
       <el-button @click="onReset">重置</el-button>
       <!-- 原版文案：收起态「展开」/ 展开态「合并」（20 环境 r9 探针） -->
-      <el-button @click="advancedOpen = !advancedOpen">
-        {{ advancedOpen ? '合并' : '展开' }}
+      <el-button @click="filterCollapsed = !filterCollapsed">
+        {{ filterCollapsed ? '展开' : '合并' }}
       </el-button>
 
       <div class="view-switch">
@@ -420,96 +654,6 @@ onMounted(load);
       </div>
     </div>
 
-    <!-- 高级过滤（原版 15 项过滤区，收起态只留时间/用户/会话/关键字） -->
-    <div v-show="advancedOpen" class="advanced-filters">
-      <el-select
-        v-model="scopeType"
-        class="w-48"
-        clearable
-        placeholder="作用域"
-      >
-        <el-option label="集群" value="cluster" />
-        <el-option label="KuBuddy" value="kuboard" />
-        <el-option label="名称空间" value="namespace" />
-      </el-select>
-      <el-input
-        v-model="verb"
-        class="w-48"
-        clearable
-        placeholder="操作（create/list/get…）"
-        @keyup.enter="onSearch"
-      />
-      <el-input
-        v-model="status"
-        class="w-48"
-        clearable
-        placeholder="状态码"
-        @keyup.enter="onSearch"
-      />
-      <el-input
-        v-model="clientKind"
-        class="w-48"
-        clearable
-        placeholder="客户端类型（mcp…）"
-        @keyup.enter="onSearch"
-      />
-      <el-input
-        v-model="clientName"
-        class="w-48"
-        clearable
-        placeholder="客户端"
-        @keyup.enter="onSearch"
-      />
-      <el-input
-        v-model="planId"
-        class="w-48"
-        clearable
-        placeholder="关联 Plan"
-        @keyup.enter="onSearch"
-      />
-      <el-input
-        v-model="accessKeyId"
-        class="w-48"
-        clearable
-        placeholder="访问密钥 ID"
-        @keyup.enter="onSearch"
-      />
-      <el-input
-        v-model="scopeCluster"
-        class="w-48"
-        clearable
-        placeholder="集群"
-        @keyup.enter="onSearch"
-      />
-      <el-input
-        v-model="scopeNamespace"
-        class="w-48"
-        clearable
-        placeholder="名称空间"
-        @keyup.enter="onSearch"
-      />
-      <el-input
-        v-model="apiGroup"
-        class="w-48"
-        clearable
-        placeholder="资源分组"
-        @keyup.enter="onSearch"
-      />
-      <el-input
-        v-model="resource"
-        class="w-48"
-        clearable
-        placeholder="资源类型"
-        @keyup.enter="onSearch"
-      />
-      <el-input
-        v-model="name"
-        class="w-48"
-        clearable
-        placeholder="ID / 名称"
-        @keyup.enter="onSearch"
-      />
-    </div>
 
     <div v-if="viewMode === 'session'" class="view-hint">
       按会话聚合查看 MCP 操作，点击会话行下钻查看该会话的事件明细
