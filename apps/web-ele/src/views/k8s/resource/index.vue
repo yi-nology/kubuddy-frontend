@@ -246,7 +246,7 @@ function searchItemVisible(key: string): boolean {
   if (idx === -1) return false;
   const cols = searchColsForViewport(viewport.value);
   let cumulative = 0;
-  for (let i = 0; i <= idx; i++) cumulative += items[i]!.span;
+  for (let i = 0; i <= idx; i++) cumulative += items[i]?.span ?? 0;
   return cumulative < cols;
 }
 /** 搜索项的视觉序号（原版按 search.order 排；DOM 顺序不同 ⇒ 用 flex order 对齐）。 */
