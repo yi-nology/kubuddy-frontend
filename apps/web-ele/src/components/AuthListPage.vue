@@ -234,9 +234,9 @@ function sortStates() {
       order:
         sortDir.value === 'asc'
           ? ('ascending' as const)
-          : sortDir.value === 'desc'
+          : (sortDir.value === 'desc'
             ? ('descending' as const)
-            : ('none' as const),
+            : ('none' as const)),
       title,
     },
   ];
@@ -265,7 +265,7 @@ function onBatchDelete() {
     <div v-show="searchVisible" class="filter-card">
       <!-- 过滤项用 el-form-item（原版 TableSearch 就是这个结构，标签落在 .el-form-item__label 上）。 -->
       <el-form :inline="true" class="filter-row" @submit.prevent>
-        <slot name="filters"></slot>
+        <slot name="filters" />
         <div class="filter-actions">
           <el-button size="small" type="primary" @click="emit('refresh')">
             查询
@@ -286,7 +286,7 @@ function onBatchDelete() {
         class="filter-row filter-extra"
         @submit.prevent
       >
-        <slot name="filters-extra"></slot>
+        <slot name="filters-extra" />
       </el-form>
     </div>
 
@@ -298,7 +298,7 @@ function onBatchDelete() {
         {{ batchDeleteText }}
       </el-button>
       <!-- 额外动作插槽（如「+ 预创建 OIDC 用户」）：紧跟新增/批量删除之后 -->
-      <slot name="toolbar-extra"></slot>
+      <slot name="toolbar-extra" />
       <div class="toolbar-spacer"></div>
       <!--
         工具栏右侧三个圆形图标按钮，对齐原版 ProTable 的 toolButton：
@@ -328,16 +328,16 @@ function onBatchDelete() {
           <template #expand="{ row }">
             <slot name="expand" :row="row">
               <div class="expand-detail">
-                <slot name="detail" :row="row"></slot>
+                <slot name="detail" :row="row" />
               </div>
             </slot>
           </template>
           <template #action="{ row }">
-            <slot name="action" :row="row"></slot>
+            <slot name="action" :row="row" />
           </template>
           <!-- 其余列的行内插槽（status / mfa …）原样透传给 vxe-grid。 -->
           <template v-for="name in columnSlotNames" :key="name" #[name]="scope">
-            <slot :name="name" v-bind="scope"></slot>
+            <slot :name="name" v-bind="scope" />
           </template>
         </Grid>
         <!-- 分页器：原版是表格下方的 el-pagination，文案「共 N 条 N条/页 … 前往 页」 -->
@@ -356,7 +356,7 @@ function onBatchDelete() {
       </div>
       <aside v-if="detailTitle" class="detail-side">
         <div class="detail-title">{{ detailTitle }}</div>
-        <slot name="detail" :row="selectedRow"></slot>
+        <slot name="detail" :row="selectedRow" />
       </aside>
     </div>
 

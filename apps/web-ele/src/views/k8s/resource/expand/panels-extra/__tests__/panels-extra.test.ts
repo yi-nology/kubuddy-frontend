@@ -15,8 +15,8 @@ import { describe, expect, it } from 'vitest';
 
 import { PANELS_19 } from '../../panels';
 import ClusterRoleBindingExpandPanel from '../ClusterRoleBindingExpandPanel.vue';
-import PersistentVolumeExpandPanel from '../PersistentVolumeExpandPanel.vue';
 import { PANEL_EXTRA_RESOURCE_NAMES, PANELS_EXTRA_6 } from '../index';
+import PersistentVolumeExpandPanel from '../PersistentVolumeExpandPanel.vue';
 
 const EXPECTED_RESOURCES = [
   'clusterrolebindings',
@@ -166,13 +166,13 @@ const EmptyStub = defineComponent({
 function renderText(component: any, row: any): string {
   const container = document.createElement('div');
   const app = createApp(component, { row, resource: 'x' });
-  app.component('el-card', CardStub);
-  app.component('el-icon', SlotStub);
-  app.component('el-tag', SlotStub);
-  app.component('el-tooltip', SlotStub);
-  app.component('el-table', TableStub);
-  app.component('el-table-column', TableColumnStub);
-  app.component('el-empty', EmptyStub);
+  app.component('ElCard', CardStub);
+  app.component('ElIcon', SlotStub);
+  app.component('ElTag', SlotStub);
+  app.component('ElTooltip', SlotStub);
+  app.component('ElTable', TableStub);
+  app.component('ElTableColumn', TableColumnStub);
+  app.component('ElEmpty', EmptyStub);
   app.mount(container);
   const text = container.textContent ?? '';
   app.unmount();

@@ -24,10 +24,10 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 const props = withDefaults(
   defineProps<{
-    /** 完整对象名。 */
-    text?: string;
     /** tail 段最大长度（原版 tailMaxLen，默认 18）。 */
     tailMaxLen?: number;
+    /** 完整对象名。 */
+    text?: string;
   }>(),
   { text: '', tailMaxLen: 18 },
 );

@@ -15,13 +15,34 @@
  *   3) icons-unused/ 备查目录不得与打包目录有交集（防重复打包）。
  *
  * 用法: node tools/kb_icon_registry_check.mjs
- *   环境变量: KB_GO_DIR（后端仓根，默认 ../kubuddy）
+ *   环境变量: KB_GO_DIR（后端仓根，默认自动找 ../kubuddy-service 或 ../kubuddy）
  */
 import fs from 'node:fs';
 import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const GO_DIR = process.env.KB_GO_DIR || path.resolve(ROOT, '../kubuddy');
+
+/**
+ * 后端仓根。
+ *
+ * 拆仓后菜单 YAML 在 **kubuddy-service**（pkg/resources/menu），
+ * 而 kubuddy 只是部署清单仓 ⇒ 默认值必须优先 service，再回退旧布局，
+ * 否则本门禁在本地永远报「找不到后端菜单目录」。
+ */
+function resolveGoDir() {
+  if (process.env.KB_GO_DIR) return process.env.KB_GO_DIR;
+  const candidates = [
+    path.resolve(ROOT, '../kubuddy-service'),
+    path.resolve(ROOT, '../kubuddy'),
+  ];
+  return (
+    candidates.find((dir) =>
+      fs.existsSync(path.join(dir, 'pkg/resources/menu')),
+    ) ?? candidates.at(-1)
+  );
+}
+
+const GO_DIR = resolveGoDir();
 const MENU_DIR = path.join(GO_DIR, 'pkg/resources/menu');
 const ICONS_DIR = path.join(ROOT, 'packages/icons/src/svg/icons');
 const UNUSED_DIR = path.join(ROOT, 'packages/icons/src/svg/icons-unused');

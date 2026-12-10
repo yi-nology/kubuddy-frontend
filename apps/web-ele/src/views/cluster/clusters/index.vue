@@ -17,8 +17,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
-import AuthIcon from '#/components/AuthIcon.vue';
 import { listClusters } from '#/api/core/cluster';
+import AuthIcon from '#/components/AuthIcon.vue';
 import KbRowAction from '#/components/KbRowAction.vue';
 import { patchVxeA11y, watchSortStates } from '#/utils/vxe-a11y';
 
@@ -337,7 +337,7 @@ function toggleExpandAll() {
 /**
  * 表格可用宽度 ⇒ 决定「导入方式」这个可选列是否出现（原版自适应规则）。
  */
-let clusterResizeObserver: ResizeObserver | null = null;
+let clusterResizeObserver: null | ResizeObserver = null;
 
 function measureTableWidth() {
   const el = tableRoot.value;
@@ -425,9 +425,9 @@ function sortStates() {
       order:
         sortDir.value === 'asc'
           ? ('ascending' as const)
-          : sortDir.value === 'desc'
+          : (sortDir.value === 'desc'
             ? ('descending' as const)
-            : ('none' as const),
+            : ('none' as const)),
       title,
     },
   ];

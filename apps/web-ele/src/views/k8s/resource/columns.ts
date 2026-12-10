@@ -797,23 +797,23 @@ function phaseToneOf(phase: string): string {
   const p = String(phase ?? '');
   if (!p) return 'neutral';
   if (
-    ['Running', 'Succeeded', 'Active', 'Bound', 'Available', 'True'].includes(p)
+    ['Active', 'Available', 'Bound', 'Running', 'Succeeded', 'True'].includes(p)
   ) {
     return 'success';
   }
   if (
     [
-      'Pending',
       'ContainerCreating',
-      'Terminating',
-      'Progressing',
       'ContainerWaiting',
+      'Pending',
+      'Progressing',
+      'Terminating',
       'Unknown',
     ].includes(p)
   ) {
     return 'warning';
   }
-  if (['Failed', 'Error', 'CrashLoopBackOff'].includes(p)) return 'danger';
+  if (['CrashLoopBackOff', 'Error', 'Failed'].includes(p)) return 'danger';
   return 'info';
 }
 
@@ -987,9 +987,9 @@ export function toRow(obj: any, clusterName: string): Record<string, any> {
     // 作用范围：CRD 用中文（活体原版：Cluster → 「集群级」，Namespaced → 「命名空间级」）。
     scope:
       obj?.kind === 'CustomResourceDefinition'
-        ? spec.scope === 'Namespaced'
+        ? (spec.scope === 'Namespaced'
           ? '命名空间级'
-          : '集群级'
+          : '集群级')
         : (spec.scope ?? ''),
     renewTime: status.renewTime ? relativeTime(status.renewTime) : '',
     secretCount: arrLen(obj?.secrets),
@@ -1047,9 +1047,9 @@ export function toRow(obj: any, clusterName: string): Record<string, any> {
     statusText:
       obj?.kind === 'HorizontalPodAutoscaler'
         ? hpaStatusOf(obj).text
-        : obj?.kind === 'CustomResourceDefinition'
+        : (obj?.kind === 'CustomResourceDefinition'
           ? crdStatusOf(obj).text
-          : statusTextOf(obj, status, spec),
+          : statusTextOf(obj, status, spec)),
     reference: spec.scaleTargetRef
       ? `${String(spec.scaleTargetRef.kind ?? '')} / ${String(
           spec.scaleTargetRef.name ?? '',

@@ -36,7 +36,7 @@ export interface SortState {
 }
 
 /** 找补丁作用域：默认整页。 */
-function resolveRoot(root?: ParentNode | null): ParentNode | null {
+function resolveRoot(root?: null | ParentNode): null | ParentNode {
   if (root) return root;
   return typeof document === 'undefined' ? null : document;
 }
@@ -55,7 +55,7 @@ function isExpanded(btn: Element): boolean {
  *
  * 照 EP 的语义：展开态给「收起当前行」，否则「展开当前行」。
  */
-export function patchExpandAriaLabel(root?: ParentNode | null): void {
+export function patchExpandAriaLabel(root?: null | ParentNode): void {
   const scope = resolveRoot(root);
   if (!scope) return;
   scope
@@ -89,7 +89,7 @@ function headerTitle(th: Element | null): string {
   if (!th) return '';
   const titleEl = th.querySelector<HTMLElement>('.vxe-cell--title');
   return (titleEl?.textContent ?? th.textContent ?? '')
-    .replace(/\s+/g, ' ')
+    .replaceAll(/\s+/g, ' ')
     .trim();
 }
 
@@ -104,7 +104,7 @@ function headerTitle(th: Element | null): string {
  *
  * ⚠️ 三角是自绘的（vxe 自己的图标是图标字体，类名对不上原版），高亮由页面三态驱动。
  */
-export function patchSortButton(root?: ParentNode | null): void {
+export function patchSortButton(root?: null | ParentNode): void {
   const scope = resolveRoot(root);
   if (!scope) return;
   scope
@@ -119,10 +119,10 @@ export function patchSortButton(root?: ParentNode | null): void {
       asc.className = 'sort-caret ascending';
       const desc = document.createElement('i');
       desc.className = 'sort-caret descending';
-      btn.appendChild(asc);
-      btn.appendChild(desc);
+      btn.append(asc);
+      btn.append(desc);
       if (title) btn.setAttribute('aria-label', `按 ${title} 排序`);
-      btn.setAttribute('data-kb-sort-btn', '1');
+      btn.dataset.kbSortBtn = '1';
       span.replaceWith(btn);
     });
 }
@@ -138,7 +138,7 @@ export function patchSortButton(root?: ParentNode | null): void {
  */
 export function markSortStates(
   states: SortState[],
-  root?: ParentNode | null,
+  root?: null | ParentNode,
 ): void {
   const scope = resolveRoot(root);
   if (!scope) return;
@@ -171,7 +171,7 @@ let sortStateProvider: (() => SortState[]) | null = null;
 
 export function watchSortStates(
   getStates: () => SortState[],
-  root?: ParentNode | null,
+  root?: null | ParentNode,
 ): void {
   sortStateProvider = getStates;
   const scope = resolveRoot(root);
@@ -199,7 +199,7 @@ export function watchSortStates(
  * 列名取同一 `th` 里的 `.vxe-cell--title`（取不到就退回 `th` 自身文本）。
  * ⚠️ 排序控件被 `patchSortButton` 换成 button 后，这里只补 aria-label，不再动结构。
  */
-export function patchSortAriaLabel(root?: ParentNode | null): void {
+export function patchSortAriaLabel(root?: null | ParentNode): void {
   const scope = resolveRoot(root);
   if (!scope) return;
   scope
@@ -221,7 +221,7 @@ export function patchSortAriaLabel(root?: ParentNode | null): void {
 }
 
 /** 一次补齐（展开 + 排序控件形态）。表格数据写完 / 展开态变化后各调用一次。 */
-export function patchVxeA11y(root?: ParentNode | null): void {
+export function patchVxeA11y(root?: null | ParentNode): void {
   patchExpandAriaLabel(root);
   patchSortButton(root);
   patchSortAriaLabel(root);

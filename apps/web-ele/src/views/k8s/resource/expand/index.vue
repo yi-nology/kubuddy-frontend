@@ -8,9 +8,10 @@
  */
 import { type Component, computed } from 'vue';
 
-import './expand.css';
 import { PANELS_19 } from './panels';
 import { PANELS_EXTRA_6 } from './panels-extra';
+
+import './expand.css';
 
 defineOptions({ name: 'ResourceExpandedRow' });
 

@@ -9,7 +9,6 @@ import { computed } from 'vue';
 
 import ExpandCard from '../blocks/ExpandCard.vue';
 import ExpandField from '../blocks/ExpandField.vue';
-import PanelIcon from '../panels/PanelIcon.vue';
 import {
   type PanelProps,
   rawOf,
@@ -17,6 +16,7 @@ import {
   roleRules,
   sortVerbs,
 } from '../panels/helpers';
+import PanelIcon from '../panels/PanelIcon.vue';
 
 defineOptions({ name: 'ClusterRoleExpandPanel' });
 
@@ -75,7 +75,7 @@ const nonResourceUrls = computed(() => {
       for (const url of urls) set.add(url);
     }
   }
-  return [...set].sort();
+  return [...set].toSorted();
 });
 
 const nonResourceText = computed(() => {

@@ -15,10 +15,10 @@ withDefaults(
   defineProps<{
     /** 体区附加类（原版：expand-card-body--2col / --wide / --table） */
     bodyClass?: string;
-    /** 卡片标题（中文原文，逐字对齐原版） */
-    title: string;
     /** 不包 expand-card-body（原版部分卡片把内容直接渲染在 el-card__body 里） */
     plain?: boolean;
+    /** 卡片标题（中文原文，逐字对齐原版） */
+    title: string;
     /** 卡片形态（原版 expand-card--narrow / --table / --wide） */
     variant?: '' | 'narrow' | 'table' | 'wide';
   }>(),

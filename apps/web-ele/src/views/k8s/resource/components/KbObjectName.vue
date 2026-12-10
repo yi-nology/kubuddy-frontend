@@ -23,12 +23,12 @@ import KbMiddleEllipsis from './KbMiddleEllipsis.vue';
 
 withDefaults(
   defineProps<{
-    /** 对象名。 */
-    name?: string;
-    /** 是否渲染成可点（原版默认 false；列表页传 true）。 */
-    link?: boolean;
     /** 该行正在删除中（spinner + danger + 删除线）。 */
     deleting?: boolean;
+    /** 是否渲染成可点（原版默认 false；列表页传 true）。 */
+    link?: boolean;
+    /** 对象名。 */
+    name?: string;
   }>(),
   { name: '', link: false, deleting: false },
 );

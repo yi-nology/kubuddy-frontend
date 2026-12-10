@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { FilterConditions } from './nodeFilters';
 import type { CacheStatusItem, ScopeMode } from './scope';
 
 /**
@@ -58,10 +59,10 @@ import {
   k8sPutPath,
 } from '#/api/core/k8s';
 import { restartWorkload } from '#/api/core/k8s-ops';
+import KbRowAction from '#/components/KbRowAction.vue';
 import { useClusterStore } from '#/store/cluster';
 import { useMenuStore } from '#/store/menu';
 import { useScopeStore } from '#/store/scope';
-import KbRowAction from '#/components/KbRowAction.vue';
 import { markSortStates, patchVxeA11y, watchSortStates } from '#/utils/vxe-a11y';
 
 import {
@@ -76,23 +77,16 @@ import {
 import CreateResourceDialog from './components/CreateResourceDialog.vue';
 import ExportCsvDialog from './components/ExportCsvDialog.vue';
 import KbEmptyState from './components/KbEmptyState.vue';
-import KbObjectName from './components/KbObjectName.vue';
 import KbFilterBar from './components/KbFilterBar.vue';
+import KbObjectName from './components/KbObjectName.vue';
 import KbScopeBar from './components/KbScopeBar.vue';
 import KbTimeZonePicker from './components/KbTimeZonePicker.vue';
 import LabelKeyFilter from './components/LabelKeyFilter.vue';
 import NodeCapacityStrip from './components/NodeCapacityStrip.vue';
-import ResourceExpandedRow from './expand/index.vue';
 import ScopeTree from './components/ScopeTree.vue';
 import ServiceProxyDialog from './components/ServiceProxyDialog.vue';
-
 import { kindToResource } from './detailHelpers';
-import type { FilterConditions } from './nodeFilters';
-import {
-  countConditions,
-  emptyFilterConditions,
-  matchesFilterConditions,
-} from './nodeFilters';
+import ResourceExpandedRow from './expand/index.vue';
 import {
   fullApiVersion,
   objectDetailPath,
@@ -105,6 +99,11 @@ import {
 import { createInflightGate } from './inflight';
 import { isDirectListPage, listPageKey } from './listFamily';
 import { LIST_PAGE_SIZES, listPageSize } from './listPageSize';
+import {
+  countConditions,
+  emptyFilterConditions,
+  matchesFilterConditions,
+} from './nodeFilters';
 import { resolvePageCluster } from './pageCluster';
 import {
   buildPrinterColumns,
@@ -125,7 +124,6 @@ import {
   scopeKeyOf,
   scopeLabelOf,
 } from './scope';
-
 import { guessTimeZone, toRfc3339InZone } from './timeRange';
 
 import './styles/list.css';
@@ -543,32 +541,32 @@ const apiRefLink = computed(() =>
  *   CR 路由（/k8s/cr/...）一律不给展开列 —— 原版的展开列是按内置页面 chunk 声明的。
  */
 const EXPANDABLE_RESOURCES = new Set([
-  'pods',
+  'clusterrolebindings',
+  'clusterroles',
   'configmaps',
-  'events',
-  'nodes',
-  'persistentvolumeclaims',
-  'secrets',
-  'serviceaccounts',
-  'services',
+  'cronjobs',
   'customresourcedefinitions',
   'daemonsets',
   'deployments',
-  'statefulsets',
+  'events',
   'horizontalpodautoscalers',
-  'cronjobs',
-  'jobs',
+  'ingressclasses',
   'ingresses',
+  'jobs',
+  'namespaces',
   'networkpolicies',
-  'roles',
-  'rolebindings',
+  'nodes',
+  'persistentvolumeclaims',
   // 以下 6 类原版同样有展开列（20 环境无数据行）
   'persistentvolumes',
-  'namespaces',
+  'pods',
+  'rolebindings',
+  'roles',
+  'secrets',
+  'serviceaccounts',
+  'services',
+  'statefulsets',
   'storageclasses',
-  'ingressclasses',
-  'clusterroles',
-  'clusterrolebindings',
 ]);
 
 /** 该页是否有「展开当前行」列。 */
@@ -689,7 +687,7 @@ function measureActionContentWidth(): number {
       const boxes = [...group.children]
         .map((c) => c.getBoundingClientRect())
         .filter((r) => r.width > 0);
-      if (!boxes.length) continue;
+      if (boxes.length === 0) continue;
       let gap = 0;
       for (let i = 1; i < boxes.length; i++) {
         const prev = boxes[i - 1]!;
@@ -993,8 +991,8 @@ const directList = computed(() =>
  * daemonsets / cronjobs / jobs / persistentvolumeclaims）。
  */
 const ABNORMAL_FIRST_PAGES = new Set([
-  '/pods',
   '/persistentvolumeclaims',
+  '/pods',
   'apps/daemonsets',
   'apps/deployments',
   'apps/statefulsets',
@@ -1154,9 +1152,9 @@ function sortStates() {
       order:
         sortDir.value === 'asc'
           ? ('ascending' as const)
-          : sortDir.value === 'desc'
+          : (sortDir.value === 'desc'
             ? ('descending' as const)
-            : ('none' as const),
+            : ('none' as const)),
       title: '创建时间',
     },
   ];
@@ -3056,8 +3054,8 @@ onMounted(async () => {
             -->
             <template #phasePill="{ row }">
               <span
-                class="kb-status-pill text-mono"
-                :class="'kb-status-pill--' + (row.phaseTone || 'neutral') + ' kb-status-pill--sm'"
+                class="kb-status-pill kb-status-pill--sm text-mono"
+                :class="`kb-status-pill--${ row.phaseTone || 'neutral' }`"
               >
                 {{ row.phase }}
               </span>

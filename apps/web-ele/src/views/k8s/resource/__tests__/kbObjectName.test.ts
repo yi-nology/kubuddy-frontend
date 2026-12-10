@@ -74,8 +74,8 @@ const SlotStub = defineComponent({
 
 function mount(props: Record<string, any>): HTMLElement {
   const app = createApp(KbObjectName, props);
-  app.component('el-tooltip', TooltipStub);
-  app.component('el-button', ButtonStub);
+  app.component('ElTooltip', TooltipStub);
+  app.component('ElButton', ButtonStub);
   for (const name of ['el-icon']) app.component(name, SlotStub);
   const root = document.createElement('div');
   app.mount(root);
@@ -134,8 +134,8 @@ describe('名称单元格形态', () => {
   it('link=true：primary link 型按钮 + text-mono，点一次 emit open', () => {
     const root = mount({ link: true, name: 'nginx-a1b2c3' });
     const btn = root.querySelector('button');
-    expect(btn?.getAttribute('data-type')).toBe('primary');
-    expect(btn?.getAttribute('data-link')).toBe('true');
+    expect(btn?.dataset.type).toBe('primary');
+    expect(btn?.dataset.link).toBe('true');
     expect(btn?.classList.contains('kb-object-name__link')).toBe(true);
     expect(btn?.classList.contains('text-mono')).toBe(true);
     expect(root.querySelector('.kb-object-name')).toBeTruthy();
@@ -159,10 +159,11 @@ describe('名称单元格形态', () => {
 
   it('tooltip：content=全名、placement=top、show-after=300', () => {
     const root = mount({ link: true, name: 'nginx-a1b2c3' });
-    const tip = root.querySelector('[data-show-after]');
-    expect(tip?.getAttribute('data-content')).toBe('nginx-a1b2c3');
-    expect(tip?.getAttribute('data-placement')).toBe('top');
-    expect(tip?.getAttribute('data-show-after')).toBe('300');
+    // dataset 只在 HTMLElement 上，Element 没有 ⇒ 显式给泛型。
+    const tip = root.querySelector<HTMLElement>('[data-show-after]');
+    expect(tip?.dataset.content).toBe('nginx-a1b2c3');
+    expect(tip?.dataset.placement).toBe('top');
+    expect(tip?.dataset.showAfter).toBe('300');
   });
 
   it('deleting=true：danger + spinner + 删除线 + kb-deleting-row', () => {
@@ -172,7 +173,7 @@ describe('名称单元格形态', () => {
     );
     expect(root.querySelector('.kb-object-name__spinner')).toBeTruthy();
     const btn = root.querySelector('button');
-    expect(btn?.getAttribute('data-type')).toBe('danger');
+    expect(btn?.dataset.type).toBe('danger');
     expect(String(btn?.getAttribute('style') ?? '')).toContain(
       'text-decoration-line: line-through',
     );

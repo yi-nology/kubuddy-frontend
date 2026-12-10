@@ -9,8 +9,8 @@ import { computed } from 'vue';
 
 import ExpandCard from '../blocks/ExpandCard.vue';
 import ExpandField from '../blocks/ExpandField.vue';
-import PanelIcon from '../panels/PanelIcon.vue';
 import { type PanelProps, rawOf } from '../panels/helpers';
+import PanelIcon from '../panels/PanelIcon.vue';
 
 defineOptions({ name: 'PersistentVolumeExpandPanel' });
 
@@ -41,17 +41,17 @@ const phaseText = computed(() => {
     case 'Bound': {
       return '已绑定';
     }
-    case 'Released': {
-      return '已释放';
-    }
     case 'Failed': {
       return '失败';
     }
-    case 'Reserved': {
-      return '已保留';
-    }
     case 'Pending': {
       return '等待中';
+    }
+    case 'Released': {
+      return '已释放';
+    }
+    case 'Reserved': {
+      return '已保留';
     }
     default: {
       return phase.value || '-';
@@ -61,17 +61,17 @@ const phaseText = computed(() => {
 
 const phaseTone = computed(() => {
   switch (phase.value) {
-    case 'Bound': {
-      return 'success';
-    }
     case 'Available': {
       return 'primary';
     }
-    case 'Released': {
-      return 'warning';
+    case 'Bound': {
+      return 'success';
     }
     case 'Failed': {
       return 'danger';
+    }
+    case 'Released': {
+      return 'warning';
     }
     default: {
       return 'info';

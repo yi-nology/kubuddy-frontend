@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
-
 import type { MenuNode } from '#/api/core/menu';
+
+import { describe, expect, it } from 'vitest';
 
 import { convertKubuddyMenu } from '../menu-adapter';
 

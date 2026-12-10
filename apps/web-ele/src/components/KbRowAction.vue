@@ -19,16 +19,16 @@ import { computed } from 'vue';
 
 const props = withDefaults(
   defineProps<{
-    /** 按钮文案（紧凑形态下原版隐藏文字、只留图标）。 */
-    label?: string;
-    /** 颜色语义（对齐原版 el-button 的 type）。 */
-    type?: 'danger' | 'primary' | 'success' | 'warning';
     /** 图标名（见 ICON_PATHS）。 */
     icon?: string;
-    /** 原版非紧凑形态下的 title 提示（紧凑形态下原版 title 为空）。 */
-    title?: string;
+    /** 按钮文案（紧凑形态下原版隐藏文字、只留图标）。 */
+    label?: string;
     /** 紧凑形态：原版此时 title 为空（只留图标）。 */
     noTitle?: boolean;
+    /** 原版非紧凑形态下的 title 提示（紧凑形态下原版 title 为空）。 */
+    title?: string;
+    /** 颜色语义（对齐原版 el-button 的 type）。 */
+    type?: 'danger' | 'primary' | 'success' | 'warning';
     /**
      * 外层再包一层（对齐原版的独立按钮组件）。
      *
@@ -38,7 +38,7 @@ const props = withDefaults(
      */
     wrapper?: boolean;
   }>(),
-  { label: '', type: 'primary' },
+  { icon: '', label: '', title: '', type: 'primary' },
 );
 
 /** 24×24 视框的描边图标（单 path）。 */

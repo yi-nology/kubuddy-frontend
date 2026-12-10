@@ -81,12 +81,12 @@ const AlertStub = defineComponent({
 /** 挂载面板，返回根元素。 */
 function mount(component: any, props: any): HTMLElement {
   const app = createApp(component, props);
-  app.component('el-card', CardStub);
-  app.component('el-table', TableStub);
-  app.component('el-table-column', TableColumnStub);
-  app.component('el-empty', EmptyStub);
-  app.component('el-progress', ProgressStub);
-  app.component('el-alert', AlertStub);
+  app.component('ElCard', CardStub);
+  app.component('ElTable', TableStub);
+  app.component('ElTableColumn', TableColumnStub);
+  app.component('ElEmpty', EmptyStub);
+  app.component('ElProgress', ProgressStub);
+  app.component('ElAlert', AlertStub);
   for (const name of [
     'el-tag',
     'el-tooltip',

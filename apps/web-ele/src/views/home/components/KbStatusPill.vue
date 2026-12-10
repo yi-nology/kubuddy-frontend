@@ -26,6 +26,6 @@ defineProps<{
     ]"
   >
     <span v-if="dot" class="kb-status-pill__dot"></span>
-    <slot></slot>
+    <slot />
   </span>
 </template>

@@ -9,8 +9,8 @@ import { computed } from 'vue';
 
 import ExpandCard from '../blocks/ExpandCard.vue';
 import ExpandField from '../blocks/ExpandField.vue';
-import PanelIcon from '../panels/PanelIcon.vue';
 import { type PanelProps, rawOf } from '../panels/helpers';
+import PanelIcon from '../panels/PanelIcon.vue';
 
 defineOptions({ name: 'IngressClassExpandPanel' });
 
