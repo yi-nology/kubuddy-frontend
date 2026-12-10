@@ -86,8 +86,9 @@ import NodeCapacityStrip from './components/NodeCapacityStrip.vue';
 import ResourceExpandedRow from './expand/index.vue';
 import ScopeTree from './components/ScopeTree.vue';
 import ServiceProxyDialog from './components/ServiceProxyDialog.vue';
+import { useUserStore } from '@kubuddy/stores';
+
 import { getUserAccessRules } from '#/api/core/auth';
-import { useAuthStore } from '#/store/auth';
 
 import { kindToResource } from './detailHelpers';
 import type { AccessRule } from '#/api/core/auth';
@@ -2176,7 +2177,7 @@ const canUpdateResource = computed(() => {
 });
 
 async function loadAccessRules() {
-  const user = useAuthStore().userInfo;
+  const user = useUserStore().userInfo;
   const uid = user?.userId || user?.username || '';
   if (!uid) {
     accessRules.value = [];

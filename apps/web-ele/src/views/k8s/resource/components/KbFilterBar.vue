@@ -107,11 +107,6 @@ const taintEditor = ref<null | {
 }>(null);
 const statusEditor = ref<null | { id: string; status: NodeStatusFilter }>(null);
 
-const all = computed(() => [
-  ...props.conditions.labels,
-  ...props.conditions.taints,
-  ...props.conditions.status,
-]);
 const hasAny = computed(() => countConditions(props.conditions) > 0);
 
 const countText = computed(() => {
@@ -127,25 +122,6 @@ const countText = computed(() => {
   return T.appliedCount.replace('{count}', String(total));
 });
 
-function kindLabel(kind: string) {
-  if (kind === 'label') {
-    return T.filterLabel;
-  }
-  if (kind === 'taint') {
-    return T.filterTaint;
-  }
-  return T.filterStatus;
-}
-
-function kindType(kind: string): 'info' | 'success' | 'warning' {
-  if (kind === 'label') {
-    return 'info';
-  }
-  if (kind === 'taint') {
-    return 'warning';
-  }
-  return 'success';
-}
 
 function statusText(status: NodeStatusFilter) {
   return (

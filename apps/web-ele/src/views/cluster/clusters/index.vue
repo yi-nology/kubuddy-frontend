@@ -13,10 +13,11 @@ import type { ClusterRow } from './helpers';
  *   - 操作列只有「编辑」「查看」（实测原版 /cluster/clusters 首行操作单元格 = `编辑|查看`；
  *     复刻曾多一个「证书」入口，已删除 —— 上游该版本的集群列表行没有该动作）
  */
-import { computed, nextTick, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
+import AuthIcon from '#/components/AuthIcon.vue';
 import { listClusters } from '#/api/core/cluster';
 import KbRowAction from '#/components/KbRowAction.vue';
 import { patchVxeA11y, watchSortStates } from '#/utils/vxe-a11y';
@@ -61,6 +62,111 @@ const HEALTH_STATUS_OPTIONS = Object.entries(HEALTH_STATUS_MAP).map(
 const loading = ref(false);
 const expandAll = ref(false);
 
+
+/**
+ * 集群列表的列定义（原版 index-Bt92c6iG.js 的列集）。
+ *
+ * ⚠️ 「导入方式」在原版是**自适应可选列**：`isShow:false` + `useAdaptiveColumns` 的
+ *    可选列机制 ⇒ 默认隐藏，只有当表格可用宽度容得下（其它列宽之和 + 100）时才出现。
+ *    实测：1600 宽视口出现、1440 宽视口不出现。
+ *    复刻此前把它当普通列恒显示 ⇒ 窄视口下比原版多一列。
+ */
+const CLUSTER_COLUMNS: Record<string, any>[] = [
+  {
+    slots: { content: 'clusterInfo' },
+    title: '',
+    type: 'expand',
+    width: 48,
+  },
+  // 编号列走 slot 渲染成 el-link（对齐原版 renderMetadataUid）。
+  {
+    field: 'uid',
+    slots: { default: 'uid' },
+    title: '编号',
+    width: 150,
+  },
+  { field: 'name', sortable: true, title: '集群名称', width: 150 },
+  {
+    field: 'description',
+    minWidth: 240,
+    slots: { default: 'description' },
+    title: '描述',
+  },
+  // 集群版本：原版这一列没有宽度（弹性列），列宽预算里不计入。
+  { field: 'k8sVersion', sortable: true, title: '集群版本' },
+  {
+    field: 'importType',
+    slots: { default: 'importType' },
+    title: '导入方式',
+    width: 100,
+  },
+  {
+    field: 'importStatus',
+    slots: { default: 'importStatus' },
+    sortable: true,
+    title: '导入状态',
+    width: 100,
+  },
+  {
+    field: 'status',
+    slots: { default: 'healthStatus' },
+    sortable: true,
+    title: '集群状态',
+    width: 100,
+  },
+  {
+    field: 'createdAt',
+    slots: { default: 'createdAt' },
+    sortable: true,
+    title: '创建时间',
+    width: 160,
+  },
+  {
+    field: 'action',
+    slots: { default: 'action' },
+    title: '操作',
+    width: 180,
+  },
+];
+
+/** 可选列「导入方式」的最小宽度（原版 columnBudget 口径：100）。 */
+const IMPORT_TYPE_MIN_WIDTH = 100;
+
+/** 表格可用宽度（ResizeObserver 量表格容器）。 */
+const tableWidth = ref(0);
+
+/**
+ * 其余列的宽度之和（原版 columnBudget 的 baseMinWidth 口径：width ?? minWidth ?? 0）。
+ *
+ * ⚠️ 原版把 minWidth 也计入（描述列是弹性列但 minWidth 计入预算）。
+ */
+const otherColumnsWidth = computed(() =>
+  CLUSTER_COLUMNS.filter((c) => c.field !== 'importType').reduce(
+    (sum, c) => sum + Number(c.width ?? c.minWidth ?? 0),
+    0,
+  ),
+);
+
+/** 「导入方式」是否显示（原版规则：可用宽度容得下才出现）。 */
+const showImportType = computed(
+  () =>
+    tableWidth.value > 0 &&
+    tableWidth.value >= otherColumnsWidth.value + IMPORT_TYPE_MIN_WIDTH,
+);
+
+
+/**
+ * 当前列集 = 基准列 − 列设置隐藏的列，再叠加自适应可选列规则（「导入方式」）。
+ */
+function buildClusterColumns(): Record<string, any>[] {
+  const hidden = hiddenColumns.value;
+  const visible = CLUSTER_COLUMNS.filter(
+    (c) => !c.field || !hidden.includes(c.field),
+  );
+  return showImportType.value
+    ? visible
+    : visible.filter((c) => c.field !== 'importType');
+}
 const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
   gridEvents: {
     // 排序回源（服务端口径）：事件交给 onSortChange 做三态 + 重新取数。
@@ -69,66 +175,7 @@ const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
     toggleRowExpand: () => syncTableA11y(),
   },
   gridOptions: {
-    columns: [
-      {
-        slots: { content: 'clusterInfo' },
-        title: '',
-        type: 'expand',
-        width: 44,
-      },
-      // 编号列走 slot 渲染成 el-link（对齐原版 renderMetadataUid）。
-      {
-        field: 'uid',
-        slots: { default: 'uid' },
-        title: '编号',
-        width: 160,
-      },
-      { field: 'name', sortable: true, title: '集群名称', width: 160 },
-      {
-        field: 'description',
-        minWidth: 160,
-        slots: { default: 'description' },
-        title: '描述',
-      },
-      { field: 'k8sVersion', sortable: true, title: '集群版本', width: 160 },
-      // 「导入方式」**是列表列**：活体原版（20 环境 Java 原版 v4.3.7.1，NodePort 30896，
-      // 2026-12-10 实测）表头 = 编号|集群名称|描述|集群版本|导入方式|导入状态|集群状态|创建时间|操作
-      //（9 列），单元格文案「Secret Token 导入」/「kubeconfig 文件导入」。
-      // ⚠️ 此前这里按「原版没有该列」把列删了（依据是 2026-12-07 的旧实测），与活体原版不符 ⇒ 已按实测恢复。
-      {
-        field: 'importType',
-        slots: { default: 'importType' },
-        title: '导入方式',
-        width: 150,
-      },
-      {
-        field: 'importStatus',
-        slots: { default: 'importStatus' },
-        sortable: true,
-        title: '导入状态',
-        width: 120,
-      },
-      {
-        field: 'status',
-        slots: { default: 'healthStatus' },
-        sortable: true,
-        title: '集群状态',
-        width: 110,
-      },
-      {
-        field: 'createdAt',
-        slots: { default: 'createdAt' },
-        sortable: true,
-        title: '创建时间',
-        width: 140,
-      },
-      {
-        field: 'action',
-        slots: { default: 'action' },
-        title: '操作',
-        width: 170,
-      },
-    ],
+    columns: CLUSTER_COLUMNS,
     data: [],
     expandConfig: { padding: true },
     height: 'auto',
@@ -263,6 +310,7 @@ function reset() {
   importStatusFilter.value = '';
   healthStatusFilter.value = '';
   createdAtRange.value = null;
+  hiddenColumns.value = [];
   load();
 }
 
@@ -286,7 +334,77 @@ function toggleExpandAll() {
   syncTableA11y();
 }
 
-onMounted(load);
+/**
+ * 表格可用宽度 ⇒ 决定「导入方式」这个可选列是否出现（原版自适应规则）。
+ */
+let clusterResizeObserver: ResizeObserver | null = null;
+
+function measureTableWidth() {
+  const el = tableRoot.value;
+  if (!el) {
+    tableWidth.value = 0;
+    return;
+  }
+  // 原版量的是 el-table 的 scrollbar wrap 宽度（= el-table 元素宽），复刻对应 vxe-table 元素宽。
+  const table = el.querySelector('.vxe-table');
+  tableWidth.value = table ? table.clientWidth : el.clientWidth;
+}
+
+onMounted(() => {
+  load();
+  measureTableWidth();
+  // 初始列集按实测宽度裁一次（否则首帧仍是含「导入方式」的完整列集）。
+  gridApi.setGridOptions({ columns: buildClusterColumns() });
+  if (typeof ResizeObserver !== 'undefined' && tableRoot.value) {
+    clusterResizeObserver = new ResizeObserver(() => measureTableWidth());
+    clusterResizeObserver.observe(tableRoot.value);
+  }
+});
+onBeforeUnmount(() => {
+  clusterResizeObserver?.disconnect();
+  clusterResizeObserver = null;
+});
+
+/** 搜索面板（筛选卡）是否展开 —— 原版 ProTable 的第三个圆钮（搜索）控制。 */
+const searchVisible = ref(true);
+
+/** 列设置抽屉：可勾选的列（操作列恒在）。 */
+const columnDrawerOpen = ref(false);
+const COLUMN_OPTIONS = [
+  { field: 'uid', label: '编号' },
+  { field: 'name', label: '集群名称' },
+  { field: 'description', label: '描述' },
+  { field: 'k8sVersion', label: '集群版本' },
+  { field: 'importType', label: '导入方式' },
+  { field: 'importStatus', label: '导入状态' },
+  { field: 'status', label: '集群状态' },
+  { field: 'createdAt', label: '创建时间' },
+];
+const hiddenColumns = ref<string[]>([]);
+const drawerChecked = ref<string[]>([]);
+
+function openColumnDrawer() {
+  drawerChecked.value = COLUMN_OPTIONS.filter(
+    (c) => !hiddenColumns.value.includes(c.field),
+  ).map((c) => c.field);
+  columnDrawerOpen.value = true;
+}
+
+function applyColumnSetting() {
+  hiddenColumns.value = COLUMN_OPTIONS.filter(
+    (c) => !drawerChecked.value.includes(c.field),
+  ).map((c) => c.field);
+  columnDrawerOpen.value = false;
+}
+
+/** 列集变化 ⇒ 重设列并重打 a11y 补丁（表头是新建的节点）。 */
+watch(
+  [showImportType, hiddenColumns],
+  () => {
+    gridApi.setGridOptions({ columns: buildClusterColumns() });
+    void nextTick(() => syncTableA11y());
+  },
+);
 // 注册排序态来源 ⇒ 排序控件换成原版同构的 button.caret-wrapper，并按三态刷新高亮。
 watchSortStates(() => sortStates(), tableRoot.value);
 
@@ -318,7 +436,37 @@ function sortStates() {
 
 <template>
   <div ref="tableRoot" v-loading="loading" class="page">
+    <!--
+      工具条：左侧「导入集群」（原版放在表格头部），右侧三个**圆形图标按钮**
+      —— 刷新 / 列设置 / 搜索面板开关（原版 ProTable 的 toolButton）。
+      原版这三个按钮没有文案也没有 tooltip ⇒ 这里同样不加 title。
+    -->
     <div class="toolbar">
+      <el-button
+        type="primary"
+        @click="router.push('/cluster/clusters/create')"
+      >
+        导入集群
+      </el-button>
+      <div class="toolbar-spacer"></div>
+      <el-button circle size="small" @click="load">
+        <AuthIcon name="refresh" />
+      </el-button>
+      <el-button circle size="small" @click="openColumnDrawer">
+        <AuthIcon name="operation" />
+      </el-button>
+      <el-button
+        circle
+        data-testid="kb-table-search-toggle"
+        size="small"
+        @click="searchVisible = !searchVisible"
+      >
+        <AuthIcon name="search" />
+      </el-button>
+    </div>
+
+    <!-- 筛选卡（搜索面板）：可被上面的搜索圆钮收起 -->
+    <div v-show="searchVisible" class="cluster-search">
       <!--
         筛选标签走 el-form-item（差异 C3）：原版是 ProTable search ⇒
         el-form + el-form-item，20 环境实测该页 formLabels = ['编号','集群名称']。
@@ -405,13 +553,30 @@ function sortStates() {
       <el-button @click="toggleExpandAll">
         {{ expandAll ? '收起' : '展开' }}
       </el-button>
-      <el-button
-        type="success"
-        @click="router.push('/cluster/clusters/create')"
-      >
-        导入集群
-      </el-button>
     </div>
+
+    <!-- 列设置抽屉（勾选列；清空 / 确定） -->
+    <el-drawer
+      v-model="columnDrawerOpen"
+      direction="rtl"
+      size="320px"
+      title="列设置"
+    >
+      <el-checkbox-group v-model="drawerChecked">
+        <div
+          v-for="item in COLUMN_OPTIONS"
+          :key="item.field"
+          class="column-option"
+        >
+          <el-checkbox :label="item.field">{{ item.label }}</el-checkbox>
+        </div>
+      </el-checkbox-group>
+      <template #footer>
+        <el-button @click="drawerChecked = []">清空</el-button>
+        <el-button type="primary" @click="applyColumnSetting">确定</el-button>
+      </template>
+    </el-drawer>
+
     <Grid>
       <!--
         编号列：对齐原版 renderMetadataUid —— el-link（primary + text-mono），
@@ -556,7 +721,24 @@ function sortStates() {
 .toolbar {
   display: flex;
   gap: 8px;
+  align-items: center;
   margin-bottom: 12px;
+}
+
+.toolbar-spacer {
+  flex: 1;
+}
+
+.cluster-search {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.column-option {
+  padding: 4px 0;
 }
 
 .w-56 {
