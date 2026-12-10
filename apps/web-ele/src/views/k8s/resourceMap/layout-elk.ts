@@ -6,7 +6,7 @@ import type {
   PositionedNode,
 } from './graph';
 
-import { kindTone } from './graph';
+import { kindSummary, kindTone } from './graph';
 
 /**
  * 资源全景图画布布局（ELK，对齐上游）。
@@ -23,6 +23,20 @@ import { kindTone } from './graph';
  *      保证画布不会空着。
  */
 
+/** 组容器的元信息：布局阶段产出，画布渲染直接消费。 */
+type GroupMeta = {
+  /** Kind 摘要（数量降序），折叠态渲成 `Kind ×N` chips。 */
+  chips: Array<{ count: number; kind: string }>;
+  /** 是否折叠（成员已隐藏）。 */
+  collapsed: boolean;
+  /** 组内对象数。 */
+  count: number;
+  /** 分组显示名。 */
+  label: string;
+  /** 级别副标题（命名空间 / 实例 / 节点）。 */
+  subtitle: string;
+};
+
 /** 已定位的分组容器。 */
 export interface PositionedGroup {
   /** 分组 id（与左侧树的组 id 一致）。 */
@@ -33,6 +47,8 @@ export interface PositionedGroup {
   subtitle: string;
   /** 组内对象数。 */
   count: number;
+  /** Kind 摘要（数量降序）——折叠态在框内渲染成 `Kind ×N` chips。 */
+  chips: Array<{ count: number; kind: string }>;
   /** 是否折叠态（成员已隐藏，只剩标题框）。 */
   collapsed: boolean;
   /** 左上角 x。 */
@@ -170,10 +186,7 @@ function buildElkGraph(
   options: ElkLayoutOptions,
 ): {
   graph: ElkGraphNode;
-  groupMeta: Map<
-    string,
-    { collapsed: boolean; count: number; label: string; subtitle: string }
-  >;
+  groupMeta: Map<string, GroupMeta>;
 } {
   const nodeW = options.nodeWidth ?? NODE_W;
   const nodeH = options.nodeHeight ?? NODE_H;
@@ -184,10 +197,7 @@ function buildElkGraph(
       : 1.5;
   const alive = new Set(nodes.map((n) => n.id));
 
-  const groupMeta = new Map<
-    string,
-    { collapsed: boolean; count: number; label: string; subtitle: string }
-  >();
+  const groupMeta = new Map<string, GroupMeta>();
   const collapsedIds = new Set(options.collapsedGroups);
   const parentOf = new Map<string, string>();
   const containers: ElkGraphNode[] = [];
@@ -210,11 +220,13 @@ function buildElkGraph(
         id: elkId,
         layoutOptions: {
           'elk.nodeSize.constraints': 'MINIMUM_SIZE',
-          'elk.nodeSize.minimum': '(280, 96)',
+          // 折叠框 = 标题行 + 一行 Kind chips（原版折叠后就是这个形态）。
+          'elk.nodeSize.minimum': '(300, 132)',
           'elk.padding': GROUP_PADDING,
         },
       });
       groupMeta.set(elkId, {
+        chips: kindSummary(group),
         collapsed: true,
         count: leafIds.length,
         label: group.label,
@@ -232,6 +244,7 @@ function buildElkGraph(
       layoutOptions: { 'elk.padding': GROUP_PADDING },
     });
     groupMeta.set(elkId, {
+      chips: kindSummary(group),
       collapsed: false,
       count: members.length,
       label: group.label,
@@ -287,10 +300,7 @@ function flatten(
   graph: ElkGraphNode,
   meta: {
     edgeById: Map<string, GraphEdge>;
-    groupMeta: Map<
-      string,
-      { collapsed: boolean; count: number; label: string; subtitle: string }
-    >;
+    groupMeta: Map<string, GroupMeta>;
     nodeById: Map<string, GraphNode>;
   },
 ): ElkLayoutResult {
@@ -329,6 +339,7 @@ function flatten(
     const info = meta.groupMeta.get(child.id);
     if (info) {
       groups.push({
+        chips: info.chips ?? [],
         collapsed: info.collapsed,
         count: info.count,
         h: child.height ?? 0,

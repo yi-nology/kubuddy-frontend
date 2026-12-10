@@ -2557,8 +2557,29 @@ onBeforeUnmount(() => {
                 {{ g.collapsed ? '▸' : '▾' }}
               </text>
               <text class="group-label" :x="g.x + 26" :y="g.y + 17">
-                {{ g.label }} · {{ g.count }}
+                {{
+                  g.collapsed
+                    ? `${g.label} · ${g.count}`
+                    : `${g.label} · ${g.count} · ${g.subtitle}`
+                }}
               </text>
+              <!--
+                折叠态：框内渲染 Kind 摘要 chips（对齐原版折叠后的形态
+                `ConfigMap ×1 / Deployment ×1 / Service ×1`；展开态不渲染，
+                成员节点自己就是明细）。最多 4 个，超出由框宽自然裁掉。
+              -->
+              <g v-if="g.collapsed" class="group-chips">
+                <g
+                  v-for="(c, i) in g.chips.slice(0, 4)"
+                  :key="c.kind"
+                  :transform="`translate(${g.x + 26 + i * 96}, ${g.y + 30})`"
+                >
+                  <rect class="group-chip" height="20" rx="4" width="88" />
+                  <text class="group-chip-text" x="8" y="14">
+                    {{ truncate(c.kind, 9) }} ×{{ c.count }}
+                  </text>
+                </g>
+              </g>
             </g>
 
             <g
@@ -3339,6 +3360,17 @@ onBeforeUnmount(() => {
 
 .group-head:hover {
   fill: var(--el-fill-color);
+}
+
+/* 折叠态的 Kind 摘要 chips（对齐原版折叠后的框内形态）。 */
+.group-chip {
+  fill: var(--el-fill-color-light, #f5f7fa);
+  stroke: var(--el-border-color, #dcdfe6);
+}
+
+.group-chip-text {
+  font-size: 11px;
+  fill: var(--el-text-color-regular, #606266);
 }
 
 .group-caret,
