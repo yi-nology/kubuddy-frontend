@@ -87,7 +87,6 @@ import NodeCapacityStrip from './components/NodeCapacityStrip.vue';
 import ScopeTree from './components/ScopeTree.vue';
 import ServiceProxyDialog from './components/ServiceProxyDialog.vue';
 import { kindToResource } from './detailHelpers';
-import { labelPatchBody, labelPatchPath, parseLabelLines } from './labelBatch';
 import ResourceExpandedRow from './expand/index.vue';
 import {
   fullApiVersion,
@@ -99,6 +98,7 @@ import {
   versionOnly,
 } from './helpers';
 import { createInflightGate } from './inflight';
+import { labelPatchBody, labelPatchPath, parseLabelLines } from './labelBatch';
 import { isDirectListPage, listPageKey } from './listFamily';
 import { LIST_PAGE_SIZES, listPageSize } from './listPageSize';
 import {
