@@ -64,7 +64,11 @@ import KbRowAction from '#/components/KbRowAction.vue';
 import { useClusterStore } from '#/store/cluster';
 import { useMenuStore } from '#/store/menu';
 import { useScopeStore } from '#/store/scope';
-import { markSortStates, patchVxeA11y, watchSortStates } from '#/utils/vxe-a11y';
+import {
+  markSortStates,
+  patchVxeA11y,
+  watchSortStates,
+} from '#/utils/vxe-a11y';
 
 import {
   apiRefUrl,
@@ -718,7 +722,10 @@ function computeActionColumnWidth(contentWidth: number): number {
     return fallback;
   }
   const want = Math.ceil(contentWidth) + ACTION_CELL_PADDING + ACTION_SLACK;
-  return Math.min(Math.max(want, ACTION_COL_MIN), Math.max(max, ACTION_COL_MIN));
+  return Math.min(
+    Math.max(want, ACTION_COL_MIN),
+    Math.max(max, ACTION_COL_MIN),
+  );
 }
 
 /**
@@ -754,8 +761,9 @@ function measureActionContentWidth(): number {
       if (boxes.length === 0) continue;
       let gap = 0;
       for (let i = 1; i < boxes.length; i++) {
-        const prev = boxes[i - 1]!;
-        const cur = boxes[i]!;
+        const prev = boxes[i - 1];
+        const cur = boxes[i];
+        if (!prev || !cur) continue;
         if (cur.left >= prev.right - 0.5) {
           gap = Math.max(gap, cur.left - prev.right);
         }
@@ -825,7 +833,7 @@ function applyActionColumnWidth() {
   gridApi.setGridOptions({ columns: buildColumns() });
   void nextTick(() => patchVxeA11y(document.querySelector('.kb-list')));
 }
-/** 
+/**
  * 列定义 = 逐资源列 +（已删除态）删除时间 + CRD 打印列 + 操作列。
  *
  * CRD 打印列只在「未登记资源」上出现（见 isCustomResource + loadPrinterColumns）。
@@ -859,12 +867,15 @@ function buildColumns() {
   // 原版列序：勾选 → 展开 → 名称 …（index-BQlyqNJs.js：`[{type:"selection"},...expand]`，
   // 展开列恒为 {type:"expand",width:48,fixed:"left"}）。
   if (expandable.value) {
+    // ⚠️ 不能加 fixed:'left'：vxe 4.24 下它会把展开列迁到固定列区，主表只剩
+    //   空占位（htmlLen=0），而固定列区里又没有这一列 ⇒ 展开按钮**哪儿都不渲染**
+    //   （实测 42 个 col--expand 单元格全为空、`.vxe-cell--expand` 计数 0）。
+    //   列序仍由下面的 `__check`(fixed) 保证：vxe 先把固定列提前，再按声明序。
     cols.push({
       slots: { content: 'expand' },
       title: '',
       type: 'expand',
       width: 48,
-      fixed: 'left',
     });
   }
   // CR 路由：列集用默认（名称/名称空间/创建时间），其余列来自 CRD 打印列
@@ -879,13 +890,13 @@ function buildColumns() {
       // 名称可点：原版没有「查看」列，详情靠点名称进入。
       ...(c.field === 'name' ? { slots: { default: 'nameLink' } } : {}),
       // HPA「Reference」可点：原版是 is-link 按钮，点后进被伸缩对象详情。
-      ...(c.field === 'reference' ? { slots: { default: 'referenceLink' } } : {}),
+      ...(c.field === 'reference'
+        ? { slots: { default: 'referenceLink' } }
+        : {}),
       // 原版只有「创建时间」列可排（其余列无排序按钮），走服务端排序；
       // 且**只有缓存族 UI** 才给这个排序控件 —— 直连族 24 页实测无该控件
       // （namespaces 例外：force-direct 取数但用缓存族 UI，见 cachedUi）。
-      ...(c.field === 'createdAt' && cachedUi.value
-        ? { sortable: true }
-        : {}),
+      ...(c.field === 'createdAt' && cachedUi.value ? { sortable: true } : {}),
     }));
   // 原版列表的「集群」列排在名称之后（缓存可能来自多个集群）
   base.splice(Math.min(1, base.length), 0, {
@@ -1007,8 +1018,11 @@ const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
     checkboxConfig: { reserve: true },
     columns: buildColumns(),
     // 行展开（B1）：与 auth 三页 / 集群页同一套 vxe 展开列口径。
-    // ⚠️ 显式给 showIcon：vxe 4.24 起 expandConfig 的默认值走 ui 层配置，
-    //   仅传 { padding: true } 时实测展开了列却画不出切换按钮（详见本轮排查记录）。
+    // showIcon 显式写出来（vxe 4.24 的默认值本就 true，这里只是别依赖隐式默认）。
+    // ⚠️ 排查记录（2026-12-10）：曾误判「展开列渲染不出按钮」——实际是**选择器写错**：
+    //   vxe 4.24 的展开切换按钮是 `.vxe-table--expand-btn`（外层 `.vxe-table--expanded`），
+    //   不是 4.18 时代的 `.vxe-cell--expand`，也不是 Element UI 的 `.el-table__expand-icon`。
+    //   按正确选择器实测：pods 页 20 个按钮、点击后面板内容与原版**逐字相同**。
     expandConfig: { padding: true, showIcon: true },
     data: [],
     // 原版实测密度（prod-home 探针）：表头 36px / 数据行 32px / 12px
@@ -1072,7 +1086,6 @@ const scopeCount = computed(() => countScopes(scopes.value));
 const pickCluster = computed(
   () => scopeMode.value === 'search' && !scopeReady.value,
 );
-
 
 /**
  * 原版只有这 7 页给「异常负载优先显示」开关
@@ -1241,9 +1254,9 @@ function sortStates() {
       order:
         sortDir.value === 'asc'
           ? ('ascending' as const)
-          : (sortDir.value === 'desc'
+          : sortDir.value === 'desc'
             ? ('descending' as const)
-            : ('none' as const)),
+            : ('none' as const),
       title: '创建时间',
     },
   ];
@@ -1263,7 +1276,8 @@ function restoreSortState() {
   if (!grid) return;
   applyingSort = true;
   try {
-    if (sortDir.value) grid.sort?.({ field: 'createdAt', order: sortDir.value });
+    if (sortDir.value)
+      grid.sort?.({ field: 'createdAt', order: sortDir.value });
     else grid.clearSort?.();
   } finally {
     applyingSort = false;
@@ -2860,7 +2874,9 @@ onMounted(async () => {
                 v-model="keyword"
                 class="kb-search-name"
                 clearable
-                :placeholder="directList ? '名称（精确匹配）' : '名称（模糊匹配）'"
+                :placeholder="
+                  directList ? '名称（精确匹配）' : '名称（模糊匹配）'
+                "
                 @keyup.enter="reload"
               />
             </el-form-item>
@@ -3161,7 +3177,7 @@ onMounted(async () => {
             <template #phasePill="{ row }">
               <span
                 class="kb-status-pill kb-status-pill--sm text-mono"
-                :class="`kb-status-pill--${ row.phaseTone || 'neutral' }`"
+                :class="`kb-status-pill--${row.phaseTone || 'neutral'}`"
               >
                 {{ row.phase }}
               </span>
@@ -3193,8 +3209,13 @@ onMounted(async () => {
               不是一整串纯文本（活体实测 class="pvc-storage-cell"）。
             -->
             <template #pvcStorage="{ row }">
-              <span v-if="row.capacityRequest" class="text-mono pvc-storage-cell">
-                <span class="text-color-secondary">{{ row.capacityRequest }} → </span>
+              <span
+                v-if="row.capacityRequest"
+                class="text-mono pvc-storage-cell"
+              >
+                <span class="text-color-secondary"
+                  >{{ row.capacityRequest }} →
+                </span>
                 <span>{{ row.capacityActual }}</span>
               </span>
               <span v-else class="text-mono">{{ row.capacity }}</span>
@@ -3330,7 +3351,9 @@ onMounted(async () => {
                           {{ condition.reason || '-' }}
                         </span>
                       </div>
-                      <div class="hpa-tt-msg">{{ condition.message || '-' }}</div>
+                      <div class="hpa-tt-msg">
+                        {{ condition.message || '-' }}
+                      </div>
                     </div>
                   </div>
                 </template>
@@ -3473,7 +3496,12 @@ onMounted(async () => {
                 >
                   <template #reference>
                     <KbRowAction
-                  :no-title="actionCompact" icon="link" label="访问" type="success" @click.stop />
+                      :no-title="actionCompact"
+                      icon="link"
+                      label="访问"
+                      type="success"
+                      @click.stop
+                    />
                   </template>
                   <div class="svc-proxy-port-list">
                     <div
@@ -3656,6 +3684,7 @@ onMounted(async () => {
   font-size: 12px;
   color: var(--el-text-color-secondary);
 }
+
 .k8s-resource {
   display: flex;
   flex-direction: column;
@@ -3750,6 +3779,7 @@ onMounted(async () => {
  * 原版行内动作外层 flex 组（dist index-D03_FiXU.css 的 .kb-op-actions 逐字）—— 差异 C6。
  * 间距改由 column-gap 负责（--kb-space-3 = 12px），组内 .row-action 不再带 margin-right。
  */
+
 /*
  * 行内动作容器（差异 C6）：对齐原版 div.flx-center.kb-op-actions（flex-wrap: wrap）。
  *
@@ -3790,7 +3820,6 @@ onMounted(async () => {
 }
 
 /* 图标尺寸由 KbRowAction 组件自身固定（14px），紧凑形态下不会被 font-size:0 压没。 */
-
 
 .kb-op-actions .el-button {
   margin-bottom: 0;
