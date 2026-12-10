@@ -64,6 +64,7 @@ import KbRowAction from '#/components/KbRowAction.vue';
 import { useClusterStore } from '#/store/cluster';
 import { useMenuStore } from '#/store/menu';
 import { useScopeStore } from '#/store/scope';
+import { collapsedItemCount, viewportWidth } from '#/utils/searchCollapse';
 import {
   markSortStates,
   patchVxeA11y,
@@ -169,6 +170,40 @@ const abnormalFirst = ref(true);
  *    比原版多出「时区」「异常负载优先显示」两项，工具条按钮文案也从「展开」变成「合并」。
  */
 const advancedOpen = ref(false);
+
+/**
+ * 视口宽（筛选收起断点用；与 auth/集群页同一口径 —— 窗口宽 + xl=1920，
+ * 见 utils/searchCollapse.ts 抬头注释）。
+ */
+const viewport = ref(viewportWidth());
+function onResourceViewportResize() {
+  viewport.value = viewportWidth();
+}
+onMounted(() => window.addEventListener('resize', onResourceViewportResize));
+onBeforeUnmount(() =>
+  window.removeEventListener('resize', onResourceViewportResize),
+);
+/** 收起态可见筛选项数（原版 ProTable searchCol cols−1：1440→2、1920→3）。 */
+const collapsedCount = computed(() => collapsedItemCount(viewport.value, 2));
+
+/**
+ * 「展开 / 合并」开关**真的控制折叠**的页面：
+ *   · 工作负载页（showAbnormalFirst）：cabbebb 产品口径下项已常驻，开关只翻文案；
+ *   · namespaces（directList && cachedUi）：控制「时区」显隐 —— 原版 ProTable
+ *     默认收起（r9@1440 可见 = [名称, 创建时间]），展开后时区出现。
+ */
+const advancedFoldable = computed(
+  () => showAbnormalFirst.value || (directList.value && cachedUi.value),
+);
+
+/**
+ * 原版 force-direct 页（只有 namespaces）：原版横幅条件是
+ * `!forceDirect && isCached != null` ⇒ force-direct 页**缓存/直查横幅整个不渲染**
+ * （r9 原版 namespaces 工具栏无「缓存生效」也无「直接查询」）。
+ * 复刻里 forceDirect ≡ directList && cachedUi（其余直连族 cachedUi=false ⇒ 横幅照旧）。
+ */
+const forceDirect = computed(() => directList.value && cachedUi.value);
+
 /** 原版 datetimerange 的 defaultTime（选日期时补的时分秒）。 */
 const CREATE_TIME_DEFAULT = [
   new Date(2000, 1, 1, 0, 0, 0),
@@ -1402,6 +1437,8 @@ async function loadItems(force = false) {
       sortDir.value = '';
       gridApi.grid?.clearSort?.();
     }
+    // 换资源/换范围 ⇒ 筛选折叠态归零（namespaces 展开过的「时区」不能带到下一页）。
+    advancedOpen.value = false;
   }
   // 同一次取数会被 watch(immediate) / onMounted / clusterId 变化连触发 2–3 次，
   // 密文这类大资源等于把同一个大包并发拉 2–3 份（实测 3 次 ⇒ 首屏被拖死）。
@@ -2876,8 +2913,9 @@ onMounted(async () => {
               </div>
             </div>
           </el-popover>
+          <!-- force-direct 页（namespaces）两个分支都不渲染（原版 !forceDirect 条件）。 -->
           <el-tooltip
-            v-else
+            v-else-if="!forceDirect"
             content="该资源类型未启用缓存，列表数据直接来自 kubernetes apiServer（数据最新，但集群较多时较慢）"
             placement="bottom"
           >
@@ -2959,10 +2997,14 @@ onMounted(async () => {
                 @keyup.enter="reload"
               />
             </el-form-item>
-            <!-- 「创建时间」：原版按 isCached 门控（缓存族才有）。
-                 直连族接口（/cluster-cache/direct）不带 createTimeStart/End，
-                 原版直连页上的这个筛选是后端忽略的空壳 ⇒ 复刻只在缓存族给。 -->
-            <el-form-item v-if="!directList" label="创建时间">
+            <!-- 「创建时间」：原版按 u.isCached（服务端 resourceCached）门控 —— 与
+                 forceDirect 取数方式无关 ⇒ namespaces（force-direct 取数 + 缓存族 UI）
+                 **也有**该字段（r9 原版 formLabels = [名称, 创建时间]）。
+                 直连接口两侧都没有 createTimeStart/End（原版 Java GET /direct 只声明
+                 name/ownerUid/labelSelector 等；复刻 listK8sObjectDirectly 同）⇒ 直连页
+                 上这是不发参的空壳，与原版行为一致（原版前端传了 searchParams 也被
+                 Spring 按未声明参数忽略）。 -->
+            <el-form-item v-if="cachedUi" label="创建时间">
               <el-date-picker
                 v-model="createTime"
                 class="kb-search-time"
@@ -2991,7 +3033,17 @@ onMounted(async () => {
               开关只切换它自己收起的那部分。此前把这两项挂在 advancedOpen 上，
               导致列表页默认比原版少两项。
             -->
-            <el-form-item v-if="!directList" label="时区">
+            <!-- namespaces 的「时区」按原版 ProTable 折叠口径给：收起态只露前
+                 collapsedCount 项（1440→2 项 = [名称, 创建时间]、1920→3 项 +时区），
+                 点「展开」后出现 —— 与 r9 原版实测一致；缓存族（!directList）按
+                 cabbebb 产品口径常驻，不受折叠影响。 -->
+            <el-form-item
+              v-if="
+                !directList ||
+                (cachedUi && (advancedOpen || collapsedCount >= 3))
+              "
+              label="时区"
+            >
               <div class="kb-search-zone">
                 <KbTimeZonePicker v-model="timeZone" />
               </div>
@@ -3013,13 +3065,13 @@ onMounted(async () => {
               <!-- 原版：el-button--primary is-link（class search-isOpen），
                    文案 展开 ↔ 合并；只有在有被折叠的筛选项时才出现。 -->
               <el-button
-                v-if="!directList"
+                v-if="cachedUi"
                 class="search-isOpen"
                 link
                 type="primary"
-                @click="showAbnormalFirst && (advancedOpen = !advancedOpen)"
+                @click="advancedFoldable && (advancedOpen = !advancedOpen)"
               >
-                {{ advancedOpen && showAbnormalFirst ? '合并' : '展开' }}
+                {{ advancedOpen && advancedFoldable ? '合并' : '展开' }}
                 <svg
                   class="kb-search-arrow"
                   viewBox="0 0 16 16"
@@ -3029,7 +3081,7 @@ onMounted(async () => {
                 >
                   <path
                     :d="
-                      advancedOpen && showAbnormalFirst
+                      advancedOpen && advancedFoldable
                         ? 'M4 10l4-4 4 4'
                         : 'M4 6l4 4 4-4'
                     "

@@ -27,6 +27,12 @@ function src(rel: string): string {
 
 const page = src('apps/web-ele/src/views/k8s/resource/index.vue');
 
+/**
+ * 上游 oxfmt 会把过长的属性拆成多行（2026-12-11 全仓重排版）⇒ 断言较长表达式时
+ * 改用「折叠空白」后的源码比对，避免纯格式化漂移把护栏打红。
+ */
+const pageFlat = page.replaceAll(/\s+/g, ' ');
+
 describe('b2 高级筛选区', () => {
   it('名称占位符按族切换（缓存族模糊 / 直连族精确）', () => {
     expect(page).toContain(
@@ -43,14 +49,21 @@ describe('b2 高级筛选区', () => {
     expect(page).toContain(':default-time="CREATE_TIME_DEFAULT"');
   });
 
-  it('创建时间只在缓存族给（直连接口不带 createTimeStart/End）', () => {
-    expect(page).toContain('v-if="!directList" label="创建时间"');
+  it('创建时间按缓存族 UI 给（含 namespaces：force-direct 取数 + 缓存族组件）', () => {
+    // 原版按 u.isCached 门控，与 forceDirect 无关 ⇒ namespaces 也有该字段
+    // （r9 原版 formLabels = [名称, 创建时间]）；直连接口不带 createTimeStart/End，
+    // 该筛选在直连页不发参（与原版 Spring 忽略未声明参数的行为一致）。
+    expect(page).toContain('v-if="cachedUi" label="创建时间"');
   });
 
-  it('时区与异常负载优先显示在点「展开」之后才出现', () => {
-    // ⚠️ 43 原版实测（2026-12-10）：开关显示「展开」（折叠态）时，「时区」与
-    //    「异常负载优先显示」**依然可见** ⇒ 这两项不受 advancedOpen 控制。
-    expect(page).toContain('v-if="!directList" label="时区"');
+  it('时区：缓存族常驻（cabbebb 产品口径）+ namespaces 按折叠口径给', () => {
+    // ⚠️ 43 原版实测（2026-12-10）+ cabbebb 产品决定：缓存族（!directList）的
+    //    「时区」常驻，不受 advancedOpen 控制。
+    // namespaces（r9 20 环境）：收起态 1440 只露 [名称, 创建时间]、1920 露 3 项，
+    //    点「展开」后时区出现 ⇒ advancedOpen || collapsedCount >= 3。
+    expect(pageFlat).toContain(
+      '!directList || (cachedUi && (advancedOpen || collapsedCount >= 3))',
+    );
     expect(page).toContain('v-if="showAbnormalFirst"');
     expect(page).toContain('active-text="是"');
     expect(page).toContain('inactive-text="否"');
@@ -59,14 +72,19 @@ describe('b2 高级筛选区', () => {
   it('展开 / 合并按钮（原版 el-button--primary is-link + search-isOpen）', () => {
     expect(page).toContain('class="search-isOpen"');
     // ⚠️ 43 原版实测（2026-12-09，nodes 页）：可折叠项（异常负载优先显示）不存在时，
-    //    原版开关显示「展开」而不是「合并」⇒ 文案必须与 showAbnormalFirst 联动，
-    //    不能只按 advancedOpen 判定。点开/收起也只在有可折叠项时生效。
+    //    原版开关显示「展开」而不是「合并」⇒ 文案不能只按 advancedOpen 判定。
+    // 折叠可控面（advancedFoldable）：工作负载页（文案翻转）+ namespaces（控制时区显隐）；
+    //    纯直连族无按钮、缓存族非工作负载页点开不翻文案（cabbebb 常驻口径）。
     expect(page).toContain(
-      "{{ advancedOpen && showAbnormalFirst ? '合并' : '展开' }}",
+      "{{ advancedOpen && advancedFoldable ? '合并' : '展开' }}",
     );
     expect(page).toContain(
-      '@click="showAbnormalFirst && (advancedOpen = !advancedOpen)"',
+      '@click="advancedFoldable && (advancedOpen = !advancedOpen)"',
     );
+    // 按钮可见性 = 缓存族 UI（namespaces 也有；纯直连族没有 —— 原版无溢出则不渲染）。
+    expect(page).toContain('v-if="cachedUi"');
+    // force-direct 页不渲染缓存/直查横幅（原版 !forceDirect 条件）。
+    expect(page).toContain('v-else-if="!forceDirect"');
   });
 
   it('请求参数：异常负载优先显示 + 创建时间范围都进缓存族列表请求', () => {
