@@ -880,8 +880,12 @@ function buildColumns() {
       ...(c.field === 'name' ? { slots: { default: 'nameLink' } } : {}),
       // HPA「Reference」可点：原版是 is-link 按钮，点后进被伸缩对象详情。
       ...(c.field === 'reference' ? { slots: { default: 'referenceLink' } } : {}),
-      // 原版只有「创建时间」列可排（其余列无排序按钮），走服务端排序。
-      ...(c.field === 'createdAt' ? { sortable: true } : {}),
+      // 原版只有「创建时间」列可排（其余列无排序按钮），走服务端排序；
+      // 且**只有缓存族 UI** 才给这个排序控件 —— 直连族 24 页实测无该控件
+      // （namespaces 例外：force-direct 取数但用缓存族 UI，见 cachedUi）。
+      ...(c.field === 'createdAt' && cachedUi.value
+        ? { sortable: true }
+        : {}),
     }));
   // 原版列表的「集群」列排在名称之后（缓存可能来自多个集群）
   base.splice(Math.min(1, base.length), 0, {
@@ -916,6 +920,35 @@ function buildColumns() {
   return cols;
 }
 
+/**
+ * 该页是否属于**直连族**（原版 `k8sList`）。
+ *
+ * 两族行为不同（2026-12-05 逐页实测，见 `listFamily.ts` 抬头）：
+ *  - 直连族：空范围不发请求；选中范围后走 `/cluster-cache/direct`（clusterId + limit=100 + 游标）
+ *  - 缓存族：默认查全部（空范围也取数），走 `/cluster-cache` 分页
+ */
+const directList = computed(() =>
+  isDirectListPage(ctx.value.apiGroup, ctx.value.resource),
+);
+
+/**
+ * 「原版 UI 口径 = 缓存族组件」—— 列/筛选等**界面**能力按哪一族给。
+ *
+ * 与 directList（取数族）只差一个页面：**namespaces**。
+ * 原版 namespaces 页 chunk 带 `force-direct`（取数走直连），但它挂的是缓存族组件
+ * ⇒ 界面上有「创建时间」筛选与排序控件；其余直连族页面（limitranges / storageclasses /
+ * gateway* 等 24 页）两者皆无。
+ *
+ * 证据：r9 全量对拍（docs/comparison-2026-12-10/evidence/ab-diff-r9.json）——
+ * 直连族里只有 namespaces 没有「创建时间」排序差异。
+ *
+ * ⚠️ 必须声明在 `useVbenVxeGrid`（gridOptions 初始化时就会调 buildColumns()）之前，
+ *    否则 buildColumns 读到未初始化的 const ⇒ TDZ ReferenceError ⇒ 整页白屏
+ *    （2026-12-10 实测踩过：K8sResourceList runtime error，main 空白）。
+ */
+const cachedUi = computed(
+  () => !directList.value || ctx.value.resource === 'namespaces',
+);
 const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
   // 勾选事件放在顶层（vben 的 VxeGridProps.gridEvents），不在 gridOptions 里
   gridEvents: {
@@ -1040,16 +1073,6 @@ const pickCluster = computed(
   () => scopeMode.value === 'search' && !scopeReady.value,
 );
 
-/**
- * 该页是否属于**直连族**（原版 `k8sList`）。
- *
- * 两族行为不同（2026-12-05 逐页实测，见 `listFamily.ts` 抬头）：
- *  - 直连族：空范围不发请求；选中范围后走 `/cluster-cache/direct`（clusterId + limit=100 + 游标）
- *  - 缓存族：默认查全部（空范围也取数），走 `/cluster-cache` 分页
- */
-const directList = computed(() =>
-  isDirectListPage(ctx.value.apiGroup, ctx.value.resource),
-);
 
 /**
  * 原版只有这 7 页给「异常负载优先显示」开关
