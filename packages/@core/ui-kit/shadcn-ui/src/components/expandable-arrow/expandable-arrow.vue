@@ -7,7 +7,9 @@ const props = defineProps<{
 }>();
 
 // 控制箭头展开/收起状态
-const collapsed = defineModel({ default: false });
+// 显式 <boolean>：否则 `default: false` 会把类型收窄成字面量 `false`，
+// `collapsed = !collapsed` 就变成把 true 赋给 false（TS2322）。
+const collapsed = defineModel<boolean>({ default: false });
 </script>
 
 <template>

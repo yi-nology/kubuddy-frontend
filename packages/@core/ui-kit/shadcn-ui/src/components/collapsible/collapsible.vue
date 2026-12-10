@@ -30,7 +30,8 @@ const delegatedProps = computed(() => {
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits);
 
-const open = defineModel('open', { default: true });
+// 显式 <boolean>：`default: true` 会把类型收窄成字面量 `true`（TS2322）。
+const open = defineModel<boolean>('open', { default: true });
 
 function toggle() {
   open.value = !open.value;

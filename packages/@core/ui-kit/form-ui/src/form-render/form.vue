@@ -81,7 +81,14 @@ const shapes = computed(() => {
 
 const formComponent = computed(() => (props.form ? 'form' : Form));
 
-const formComponentProps = computed(() => {
+/**
+ * 动态组件的 props。
+ *
+ * `formComponent` 是 `'form' | Form` 的联合，两种形态的 `onSubmit` 签名不同
+ * （vee-validate 的 handleSubmit 收 Event，原生 form 收表单值）。新版 vue-tsc 会对
+ * `v-bind` 做逐分支匹配，联合类型必然报 TS2345 ⇒ 这里显式放宽为 Record。
+ */
+const formComponentProps = computed<Record<string, any>>(() => {
   return props.form
     ? {
         onSubmit: props.form.handleSubmit((val) => emits('submit', val)),
