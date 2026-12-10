@@ -1168,6 +1168,27 @@ const selectedStatus = computed<ObjStatus>(() =>
     : 'success',
 );
 
+/**
+ * 六边形路径（平顶），用于节点卡左侧的 Kind 徽标。
+ *
+ * 原版节点卡左侧是「六边形 + Kind 线框图标」；本仓没有 K8s 图标集，
+ * 这里画同形状的六边形 + Kind 首字母，保持同一套视觉语言而不是伪造图形。
+ */
+function hexPath(cx: number, cy: number, r: number): string {
+  const points: Array<[number, number]> = [];
+  for (let i = 0; i < 6; i += 1) {
+    const angle = (Math.PI / 3) * i;
+    points.push([cx + r * Math.cos(angle), cy + r * Math.sin(angle)]);
+  }
+  return `${points.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ')} Z`;
+}
+
+/** Kind 首字母（Deployment → D，ConfigMap → C，未知 → ?）。 */
+function kindInitial(kind: string): string {
+  const k = String(kind || '').trim();
+  return k ? k.charAt(0).toUpperCase() : '?';
+}
+
 /** 相对时间（对齐原版：刚刚 / N 秒前 / N 分钟前 / N 小时前 / N 天前）。 */
 function ageText(value: unknown): string {
   const ts = new Date(String(value ?? '')).getTime();
@@ -2559,8 +2580,8 @@ onBeforeUnmount(() => {
               <text class="group-label" :x="g.x + 26" :y="g.y + 17">
                 {{
                   g.collapsed
-                    ? `${g.label} · ${g.count}`
-                    : `${g.label} · ${g.count} · ${g.subtitle}`
+                    ? `${g.label} [${g.count}]`
+                    : `${g.label} [${g.count}] ${g.subtitle}`
                 }}
               </text>
               <!--
@@ -2615,27 +2636,38 @@ onBeforeUnmount(() => {
               @contextmenu.prevent.stop="openCtxMenu($event, n.node)"
             >
               <title>{{ n.node.kind }} / {{ n.node.label }}</title>
+              <!-- 卡片：白底 + 细边框（对齐原版大卡），状态用左侧色条表达 -->
               <rect
                 class="node-box"
                 :height="n.h"
-                rx="6"
+                rx="10"
                 :width="n.w"
                 :x="n.x"
                 :y="n.y"
               />
-              <text class="node-kind" :x="n.x + 12" :y="n.y + 24">
-                {{ n.node.kind }}
+              <rect
+                class="node-status-bar"
+                :height="n.h - 16"
+                rx="2"
+                width="3"
+                :x="n.x + 8"
+                :y="n.y + 8"
+              />
+              <!-- 左侧六边形 Kind 徽标（原版是六边形 + Kind 图标） -->
+              <path
+                class="node-hex"
+                :d="hexPath(n.x + 40, n.y + n.h / 2, 16)"
+              />
+              <text class="node-hex-text" :x="n.x + 40" :y="n.y + n.h / 2 + 4">
+                {{ kindInitial(n.node.kind) }}
               </text>
-              <text class="node-name" :x="n.x + 12" :y="n.y + 47">
-                {{ truncate(n.node.label, 24) }}
+              <!-- 两行：eyebrow（Kind / namespace）+ 名称 -->
+              <text class="node-kind" :x="n.x + 66" :y="n.y + n.h / 2 - 8">
+                {{ n.node.kind
+                }}{{ n.node.namespace ? ` / ${n.node.namespace}` : '' }}
               </text>
-              <text
-                v-if="n.node.namespace"
-                class="node-ns"
-                :x="n.x + 12"
-                :y="n.y + 66"
-              >
-                {{ n.node.namespace }}
+              <text class="node-name" :x="n.x + 66" :y="n.y + n.h / 2 + 12">
+                {{ truncate(n.node.label, 18) }}
               </text>
             </g>
           </g>
@@ -3279,21 +3311,39 @@ onBeforeUnmount(() => {
   paint-order: stroke fill;
 }
 
-/* --- 节点（按健康状态着色，对齐原版 primary / warning / danger） --- */
+/* --- 节点卡（对齐原版：白底大卡 + 六边形 Kind 徽标 + 左侧状态色条） --- */
 .node-box {
-  fill: var(--el-color-primary-light-9);
-  stroke: var(--el-color-primary);
+  fill: #fff;
+  stroke: var(--el-border-color);
   stroke-width: 1;
+  filter: drop-shadow(0 1px 2px rgb(16 24 40 / 8%));
 }
 
-.rm-node.warning .node-box {
-  fill: var(--el-color-warning-light-9);
-  stroke: var(--el-color-warning);
+/* 状态用左侧 3px 色条表达（原版卡面是白的，颜色只出现在图标/状态位）。 */
+.node-status-bar {
+  fill: var(--el-color-success);
 }
 
-.rm-node.error .node-box {
-  fill: var(--el-color-danger-light-9);
-  stroke: var(--el-color-danger);
+.rm-node.warning .node-status-bar {
+  fill: var(--el-color-warning);
+}
+
+.rm-node.error .node-status-bar {
+  fill: var(--el-color-danger);
+}
+
+/* 六边形徽标：白底黑框（原版是六边形 + Kind 线框图标，本仓用首字母代替）。 */
+.node-hex {
+  fill: #fff;
+  stroke: var(--el-text-color-primary);
+  stroke-width: 1.4;
+}
+
+.node-hex-text {
+  font-size: 12px;
+  font-weight: 600;
+  fill: var(--el-text-color-primary);
+  text-anchor: middle;
 }
 
 .rm-node {
@@ -3321,7 +3371,8 @@ onBeforeUnmount(() => {
 }
 
 .node-name {
-  font-size: 13px;
+  font-size: 13.5px;
+  font-weight: 600;
   fill: var(--el-text-color-primary);
 }
 
