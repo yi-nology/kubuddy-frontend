@@ -57,7 +57,7 @@ describe('b2 高级筛选区', () => {
     // （r9 原版 formLabels = [名称, 创建时间]）；直连接口不带 createTimeStart/End，
     // 该筛选在直连页不发参（与原版 Spring 忽略未声明参数的行为一致）。
     expect(pageFlat).toContain(
-      'v-if="cachedUi && searchItemVisible(1)" label="创建时间"',
+      'v-if="cachedUi && searchItemVisible(\'createTime\')" label="创建时间"',
     );
   });
 
@@ -65,19 +65,36 @@ describe('b2 高级筛选区', () => {
     // 原版（v4.3.7.2 产物反查 + 20 环境活体实测）：搜索区列 = 有 search.el 或
     // search.render 的列 ⇒ 名称恒在，创建时间/时区/异常负载优先显示只在缓存族有；
     // 收起态只露前 cols−1 项（lg=2 / xl=3），点「展开」全显。
-    expect(page).toContain('v-if="cachedUi && searchItemVisible(2)"');
-    expect(page).toContain('v-if="showAbnormalFirst && searchItemVisible(3)"');
+    expect(page).toContain(
+      'v-if="cachedUi && searchItemVisible(\'timeZone\')"',
+    );
+    expect(page).toContain(
+      'v-if="showAbnormalFirst && searchItemVisible(\'abnormal\')"',
+    );
     expect(page).toContain('active-text="是"');
     expect(page).toContain('inactive-text="否"');
   });
 
   it('搜索列计数与折叠可见项数按原版 cols 口径', () => {
+    // 原版 Grid：按钮出现 ⟺ 搜索列**累计 span** ≥ cols[断点]；
+    // 折叠可见 ⟺ 该项累计 span < cols[断点]（跨列项占多格，如「失效时间」span=2）。
     expect(page).toContain(
-      'searchItemCount.value >= searchColsForViewport(viewport.value)',
+      'const total = searchItems.value.reduce((sum, i) => sum + i.span, 0);',
     );
-    expect(page).toContain(
-      'advancedOpen.value || index < collapsedCount.value',
-    );
+    expect(page).toContain('return cumulative < cols;');
+  });
+
+  it('events 页：失效时间（跨 2 列）+ 类型 两项（对齐原版 events 组件）', () => {
+    expect(page).toContain("searchItemVisible('deleteTime')");
+    expect(page).toContain('v-model:alive-type="aliveType"');
+    expect(page).toContain('v-model:delete-time="deleteTimeRange"');
+    expect(page).toContain("searchItemVisible('type')");
+    expect(page).toContain('<el-option label="正常" value="Normal" />');
+    expect(page).toContain('<el-option label="警告" value="Warning" />');
+    // 请求参数：失效时间区间 + 事件类型（后端 column1 等值过滤）
+    expect(page).toContain('deleteTimeStart: deleteTimeRange.value[0]');
+    expect(page).toContain('deleteTimeEnd: deleteTimeRange.value[1]');
+    expect(page).toContain('column1: eventType.value');
   });
 
   it('展开 / 合并按钮（原版 el-button--primary is-link + search-isOpen）', () => {

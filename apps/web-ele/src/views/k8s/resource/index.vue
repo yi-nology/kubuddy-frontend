@@ -64,11 +64,7 @@ import KbRowAction from '#/components/KbRowAction.vue';
 import { useClusterStore } from '#/store/cluster';
 import { useMenuStore } from '#/store/menu';
 import { useScopeStore } from '#/store/scope';
-import {
-  collapsedItemCount,
-  searchColsForViewport,
-  viewportWidth,
-} from '#/utils/searchCollapse';
+import { searchColsForViewport, viewportWidth } from '#/utils/searchCollapse';
 import {
   markSortStates,
   patchVxeA11y,
@@ -86,6 +82,7 @@ import {
 } from './columns';
 import CreateResourceDialog from './components/CreateResourceDialog.vue';
 import ExportCsvDialog from './components/ExportCsvDialog.vue';
+import KbDeleteTimePicker from './components/KbDeleteTimePicker.vue';
 import KbEmptyState from './components/KbEmptyState.vue';
 import KbFilterBar from './components/KbFilterBar.vue';
 import KbObjectName from './components/KbObjectName.vue';
@@ -187,9 +184,6 @@ onMounted(() => window.addEventListener('resize', onResourceViewportResize));
 onBeforeUnmount(() =>
   window.removeEventListener('resize', onResourceViewportResize),
 );
-/** 收起态可见筛选项数（原版 ProTable searchCol cols−1：1440→2、1920→3）。 */
-const collapsedCount = computed(() => collapsedItemCount(viewport.value, 2));
-
 /**
  * 原版搜索区的**列口径**（2026-12-11 从原版 v4.3.7.2 产物反查 + 20 环境活体实测）：
  *   1. 进入搜索区的列 = 有 `search.el` 或 `search.render` 的列
@@ -202,23 +196,63 @@ const collapsedCount = computed(() => collapsedItemCount(viewport.value, 2));
  *      （3 项页：lg 有、xl 无；4 项页：lg/xl 都有）。
  *   4. 点「展开」⇒ collapsed=false ⇒ 全部搜索项可见，按钮文案 展开 ↔ 合并。
  */
-const searchItemCount = computed(() => {
-  let n = 1; // 名称
-  if (cachedUi.value) n += 1; // 创建时间
-  if (cachedUi.value) n += 1; // 时区
-  if (showAbnormalFirst.value) n += 1; // 异常负载优先显示
-  return n;
-});
-/** 「展开 / 合并」按钮是否出现（原版口径：搜索列数 ≥ cols[断点]）。 */
-const searchToggleVisible = computed(
-  () => searchItemCount.value >= searchColsForViewport(viewport.value),
+/** 原版 events 页（events 组件传 show-delete-time + 类型列带 search.el='select'）。 */
+const isEventsPage = computed(
+  () => listPageKey(ctx.value.apiGroup, ctx.value.resource) === '/events',
 );
+
 /**
- * 某个搜索项在收起态是否可见（按搜索列序号，原版 Grid 的 index 口径）：
- * 名称=0、创建时间=1、时区=2、异常负载优先显示=3。
+ * 搜索项序列（**按原版 search.order 排**，带 span）—— 原版 ProTable 的 Grid
+ * 按「累计 span ≥ cols[断点]」折叠：超出列数的项整项隐藏（不是按序号计数）。
+ *   · 普通资源页：名称(100) → 创建时间(200) → 时区(201) → 异常负载优先显示(202)
+ *   · events 页（原版传 search-order-name=300 / create-time=2 / delete-time=1）：
+ *     失效时间(1，**span=2**) → 创建时间(2) → 时区(3) → 类型(105) → 名称(300)
+ *     ⇒ lg 只露「失效时间」（它跨 2 列），xl 露「失效时间 + 创建时间」。
  */
-function searchItemVisible(index: number): boolean {
-  return advancedOpen.value || index < collapsedCount.value;
+const searchItems = computed(() => {
+  // 资源上下文未就绪（首屏路由还没解析完）⇒ 一项都不给，避免先闪一版
+  // 「通用资源页」形态再切到本页形态（原版是按页拆组件，无此中间态）。
+  if (!ctx.value.resource) return [];
+  if (isEventsPage.value && cachedUi.value) {
+    return [
+      { key: 'deleteTime', span: 2 },
+      { key: 'createTime', span: 1 },
+      { key: 'timeZone', span: 1 },
+      { key: 'type', span: 1 },
+      { key: 'name', span: 1 },
+    ];
+  }
+  const items: { key: string; span: number }[] = [{ key: 'name', span: 1 }];
+  if (cachedUi.value) {
+    items.push({ key: 'createTime', span: 1 }, { key: 'timeZone', span: 1 });
+  }
+  if (showAbnormalFirst.value) items.push({ key: 'abnormal', span: 1 });
+  return items;
+});
+/** 「展开 / 合并」按钮是否出现（原版口径：搜索列累计 span ≥ cols[断点]）。 */
+const searchToggleVisible = computed(() => {
+  const cols = searchColsForViewport(viewport.value);
+  const total = searchItems.value.reduce((sum, i) => sum + i.span, 0);
+  return total >= cols;
+});
+/**
+ * 某个搜索项在收起态是否可见（原版 Grid 的 index 口径）：按**累计 span** 与
+ * cols[断点] 比较 —— 累计达到列数的项及其后项都隐藏。
+ */
+function searchItemVisible(key: string): boolean {
+  if (advancedOpen.value) return true;
+  const items = searchItems.value;
+  const idx = items.findIndex((i) => i.key === key);
+  if (idx === -1) return false;
+  const cols = searchColsForViewport(viewport.value);
+  let cumulative = 0;
+  for (let i = 0; i <= idx; i++) cumulative += items[i]!.span;
+  return cumulative < cols;
+}
+/** 搜索项的视觉序号（原版按 search.order 排；DOM 顺序不同 ⇒ 用 flex order 对齐）。 */
+function searchOrder(key: string): number {
+  const idx = searchItems.value.findIndex((i) => i.key === key);
+  return idx === -1 ? 0 : idx + 1;
 }
 
 /**
@@ -367,6 +401,10 @@ const batchRunning = ref(false);
  * 上游 index-DDJmL92w.js 的 aliveType 列/筛选也是这个语义。
  */
 const aliveType = ref<'alive' | 'dead'>('alive');
+/** 「失效时间」区间（原版 DeleteTimePicker 的 deleteTime：[start, end]）。 */
+const deleteTimeRange = ref<string[]>([]);
+/** 事件类型（原版 events 页的类型列 select ⇒ 请求参数 column1）。 */
+const eventType = ref<string>('');
 /** CRD 打印列原始数据（crd-printer-columns 的返回）。 */
 const crdColumns = ref<CrdPrinterColumn[]>([]);
 /** 是否显示 priority > 0 的打印列（上游「完整列 / 精简列」开关）。 */
@@ -1272,6 +1310,8 @@ const queryKey = computed(() =>
     ctx.value.resource,
     keyword.value.trim(),
     aliveType.value,
+    deleteTimeRange.value.join(','),
+    eventType.value,
     createTime.value,
     timeZone.value,
     abnormalFirst.value,
@@ -1469,8 +1509,10 @@ async function loadItems(force = false) {
   // ⚠️ 换范围/换集群**不**复位：原版 ProTable 的 collapsed 是组件内状态，
   //    取数刷新不动它 —— 此前挂在「取数上下文变化」上，慢链路上首屏加载完成得晚，
   //    会把用户刚点开的「展开」又抹掉（20 环境实测：点开后立即回弹成收起态）。
-  const pageKey = listPageKey(ctx.value.apiGroup, ctx.value.resource);
-  if (pageKey !== lastPageKey) {
+  const pageKey = ctx.value.resource
+    ? listPageKey(ctx.value.apiGroup, ctx.value.resource)
+    : '';
+  if (pageKey !== '' && pageKey !== lastPageKey) {
     // ⚠️ 首次取数**不**归零：慢链路上首屏加载完成得晚，若此时无条件归零，
     //    会把用户刚点开的「展开」抹掉（20 环境实测：点开后回弹成收起态）。
     if (lastPageKey !== '') advancedOpen.value = false;
@@ -1550,6 +1592,15 @@ async function fetchList(id: string, seq: number) {
             : { abnormalWorkloadFirst: abnormalFirstParam() }),
           // 「创建时间」范围：按「时区」把墙上时间换算成 RFC3339（结束补 999 毫秒）。
           ...createTimeParams(),
+          // 「失效时间」区间（原版 DeleteTimePicker ⇒ deleteTimeStart/End）
+          ...(deleteTimeRange.value.length === 2
+            ? {
+                deleteTimeStart: deleteTimeRange.value[0],
+                deleteTimeEnd: deleteTimeRange.value[1],
+              }
+            : {}),
+          // 事件类型（原版 events 页类型列 select ⇒ column1 等值过滤）
+          ...(eventType.value ? { column1: eventType.value } : {}),
           apiGroup: ctx.value.apiGroup,
           namespaced: namespaced.value ? 'true' : 'false',
           pageNum: pageNum.value,
@@ -3022,7 +3073,11 @@ onMounted(async () => {
         <!-- 筛选卡：原版**默认展开**（实测 display:block），由工具条圆角图标按钮收起/展开 -->
         <div v-show="filterOpen" class="card table-search kb-list__search">
           <el-form class="kb-search-form" label-width="80px" @submit.prevent>
-            <el-form-item label="名称">
+            <el-form-item
+              v-if="searchItemVisible('name')"
+              label="名称"
+              :style="{ order: searchOrder('name') }"
+            >
               <el-input
                 v-model="keyword"
                 class="kb-search-name"
@@ -3041,8 +3096,9 @@ onMounted(async () => {
                  上这是不发参的空壳，与原版行为一致（原版前端传了 searchParams 也被
                  Spring 按未声明参数忽略）。 -->
             <el-form-item
-              v-if="cachedUi && searchItemVisible(1)"
+              v-if="cachedUi && searchItemVisible('createTime')"
               label="创建时间"
+              :style="{ order: searchOrder('createTime') }"
             >
               <el-date-picker
                 v-model="createTime"
@@ -3056,14 +3112,15 @@ onMounted(async () => {
               />
             </el-form-item>
             <!--
-              「存活对象」筛选项**已移除**：原版列表页没有这个字段。
+              「存活对象」筛选项**已移除**：原版列表页没有这个字段（只有 events 页有
+              「失效时间」项，见下）。
               活体实测（20 环境，Java 原版 v4.3.7.1）：
               节点页筛选表单 = 名称 / 创建时间 / 时区；工作负载页再加「异常负载优先显示」，
               全局共 4 项（收起态 2 项：名称 / 创建时间）。
               复刻此前是 5 项（多一个「存活对象」）⇒ 表单与原版逐项对不上。
               ⚠️ aliveType 本身仍保留在请求参数里（默认 alive，行为不变）；
-              「已删除对象」视图的入口待另找落点（建议放进「缓存生效」面板，原版该面板
-              展示的是缓存状态明细）。
+              「已删除对象」的落点已找到 = 原版 events 页的「失效时间」项
+              （存活/已失效 + 失效时间区间），见下方 KbDeleteTimePicker。
             -->
             <!-- 高级筛选区：原版点「展开」才出现（orig-expand2.json：formLabels 2 → 4） -->
             <!--
@@ -3075,15 +3132,20 @@ onMounted(async () => {
             <!-- 「时区」：原版只对**缓存族**给内容（u.isCached 才渲染选择器），
                  显隐受原版 ProTable 折叠口径控制（收起态只露前 cols−1 项，
                  点「展开」全显）—— 序号口径见 searchItemVisible 注释。 -->
-            <el-form-item v-if="cachedUi && searchItemVisible(2)" label="时区">
+            <el-form-item
+              v-if="cachedUi && searchItemVisible('timeZone')"
+              label="时区"
+              :style="{ order: searchOrder('timeZone') }"
+            >
               <div class="kb-search-zone">
                 <KbTimeZonePicker v-model="timeZone" />
               </div>
             </el-form-item>
             <el-form-item
-              v-if="showAbnormalFirst && searchItemVisible(3)"
+              v-if="showAbnormalFirst && searchItemVisible('abnormal')"
               label="异常负载优先显示"
               label-width="140px"
+              :style="{ order: searchOrder('abnormal') }"
             >
               <el-switch
                 v-model="abnormalFirst"
@@ -3091,7 +3153,40 @@ onMounted(async () => {
                 inactive-text="否"
               />
             </el-form-item>
-            <div class="operation">
+            <!-- 「失效时间」（原版 events 页 show-delete-time ⇒ 跨 2 列的搜索项）：
+                 存活 / 已失效 单选 + 失效时间区间（选「存活」时区间禁用）。
+                 后端参数 aliveType=dead + deleteTimeStart/End
+                 （biz/service/cluster_cache_list.go:93）。 -->
+            <el-form-item
+              v-if="isEventsPage && searchItemVisible('deleteTime')"
+              label="失效时间"
+              label-width="140px"
+              class="kb-search-delete-time"
+              :style="{ order: searchOrder('deleteTime') }"
+            >
+              <KbDeleteTimePicker
+                v-model:alive-type="aliveType"
+                v-model:delete-time="deleteTimeRange"
+              />
+            </el-form-item>
+            <!-- 「类型」（原版 events 页类型列 search.el='select' ⇒ 参数 column1） -->
+            <el-form-item
+              v-if="isEventsPage && searchItemVisible('type')"
+              label="类型"
+              :style="{ order: searchOrder('type') }"
+            >
+              <el-select
+                v-model="eventType"
+                class="kb-search-type"
+                clearable
+                filterable
+                placeholder="请选择"
+              >
+                <el-option label="正常" value="Normal" />
+                <el-option label="警告" value="Warning" />
+              </el-select>
+            </el-form-item>
+            <div class="operation" :style="{ order: 99 }">
               <el-button type="primary" @click="reload">查询</el-button>
               <el-button @click="onReset">重置</el-button>
               <!-- 原版：el-button--primary is-link（class search-isOpen），

@@ -19,6 +19,8 @@ const WIDTHS = (arg('widths', '1440,1920') || '').split(',').map(Number);
 const PATHS = (arg('paths', '/k8s/api/namespaces') || '').split(',');
 const OUT = arg('out', '');
 const READY_MS = Number(arg('ready', '60000'));
+/** 出现筛选项后再等多久才采样（慢链路下路由上下文可能晚于首帧就绪）。 */
+const SETTLE_MS = Number(arg('settle', '1500'));
 
 const browser = await chromium.launch({
   headless: true,
@@ -90,10 +92,17 @@ const snap = () =>
       return r.width > 0 && r.height > 0;
     };
     const T = (el) => (el.innerText || '').replace(/\s+/g, ' ').trim();
+    // 按**视觉位置**排序（行内从左到右）—— 项序用 flex order 实现，
+    // DOM 顺序 ≠ 视觉顺序 ⇒ 只按 DOM 排会误判。
     const formLabels = [...document.querySelectorAll('.el-form-item__label')]
       .filter(vis)
-      .map(T)
-      .filter(Boolean);
+      .map((el) => {
+        const r = el.getBoundingClientRect();
+        return { text: T(el), x: r.x, y: r.y };
+      })
+      .filter((it) => it.text)
+      .sort((a, b) => Math.round(a.y / 20) - Math.round(b.y / 20) || a.x - b.x)
+      .map((it) => it.text);
     const inputs = [
       ...document.querySelectorAll(
         '.el-form-item input, .el-form-item textarea',
@@ -158,7 +167,7 @@ for (const width of WIDTHS) {
       if (has) break;
       await page.waitForTimeout(1500);
     }
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(SETTLE_MS);
     const before = await snap();
     let after = null;
     const btn = page.locator('.search-isOpen').first();
