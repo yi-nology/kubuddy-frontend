@@ -78,6 +78,21 @@ const detail = ref<any>(null);
 /** 集群显示名（原版头部「Cluster Name」取响应头 kb-cluster-name，这里取集群登记名）。 */
 const clusterName = ref('');
 
+/**
+ * 取对象失败时的「错误信息」面板（原版 43 实测：对象不存在时仍渲染
+ * 请求 Method / 请求 URL / 响应状态 / 响应时间 / 错误消息 / 错误描述 / TRACE ID，
+ * 而不是空白页）。此前复刻只弹一条 el-alert，正文区整片空白。
+ */
+const errorInfo = ref<null | {
+  description: string;
+  message: string;
+  method: string;
+  status: string;
+  time: string;
+  traceId: string;
+  url: string;
+}>(null);
+
 /** 对象定位信息（params 优先，路径兜底）。 */
 const target = computed(() =>
   parseDetailTarget(route.path, route.params as Record<string, string>),
@@ -258,6 +273,7 @@ async function load() {
   }
   loading.value = true;
   error.value = '';
+  errorInfo.value = null;
   try {
     detail.value = await k8sGetPath(clusterId, objectPath.value);
     await Promise.all([
@@ -271,6 +287,20 @@ async function load() {
   } catch (error_: any) {
     error.value = error_?.message ?? '加载失败';
     detail.value = null;
+    // 错误详情：口径对齐原版错误页（状态码取 HTTP 状态或 k8s Status.code）。
+    const body = error_?.data ?? null;
+    errorInfo.value = {
+      description: body ? JSON.stringify(body, null, 2) : '-',
+      message: String(
+        (body && (body.message ?? body.reason)) ?? error_?.message ?? '',
+      ),
+      method: 'GET',
+      status: String(error_?.status ?? error_?.code ?? '-'),
+      time: new Date().toISOString(),
+      // 原版显示后端 trace id；复刻侧该 id 由请求头生成、异常里不带回，按原样留空。
+      traceId: '-',
+      url: objectPath.value,
+    };
   } finally {
     loading.value = false;
   }
@@ -1124,6 +1154,35 @@ watch(
       type="error"
     />
 
+    <!-- 错误信息（原版错误页形态：对象不存在时仍给出可排查的请求上下文） -->
+    <el-card v-if="errorInfo" class="error-detail mb-4" shadow="never">
+      <h3 class="error-detail__title">错误信息</h3>
+      <el-descriptions :column="1" border size="small">
+        <el-descriptions-item label="请求 Method">
+          {{ errorInfo.method }}
+        </el-descriptions-item>
+        <el-descriptions-item label="请求 URL">
+          <span class="text-mono">{{ errorInfo.url }}</span>
+        </el-descriptions-item>
+        <el-descriptions-item label="响应状态">
+          {{ errorInfo.status }}
+        </el-descriptions-item>
+        <el-descriptions-item label="响应时间">
+          {{ errorInfo.time }}
+        </el-descriptions-item>
+        <el-descriptions-item label="错误消息">
+          {{ errorInfo.message }}
+        </el-descriptions-item>
+        <el-descriptions-item label="错误描述">
+          <pre class="error-detail__pre">{{ errorInfo.description }}</pre>
+        </el-descriptions-item>
+        <el-descriptions-item label="TRACE ID">
+          <span class="text-mono">{{ errorInfo.traceId }}</span>
+        </el-descriptions-item>
+      </el-descriptions>
+      <div class="error-detail__hint">你所访问的资源不存在！</div>
+    </el-card>
+
     <template v-if="detail">
       <!-- 面包屑：原版是「<Kind> / <Kind> Details」 -->
       <el-breadcrumb class="crumbs" separator="/">
@@ -1947,6 +2006,28 @@ watch(
 </template>
 
 <style scoped>
+/* 错误信息面板（原版错误页形态） */
+.error-detail__title {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.error-detail__pre {
+  margin: 0;
+  max-height: 240px;
+  overflow: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.error-detail__hint {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--el-color-danger);
+}
 .resource-detail {
   padding: 12px;
 }

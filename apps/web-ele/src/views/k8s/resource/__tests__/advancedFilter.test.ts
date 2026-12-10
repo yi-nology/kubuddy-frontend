@@ -46,8 +46,10 @@ describe('B2 高级筛选区', () => {
   });
 
   it('时区与异常负载优先显示在点「展开」之后才出现', () => {
-    expect(page).toContain('v-if="advancedOpen && !directList" label="时区"');
-    expect(page).toContain('v-if="advancedOpen && showAbnormalFirst"');
+    // ⚠️ 43 原版实测（2026-12-10）：开关显示「展开」（折叠态）时，「时区」与
+    //    「异常负载优先显示」**依然可见** ⇒ 这两项不受 advancedOpen 控制。
+    expect(page).toContain('v-if="!directList" label="时区"');
+    expect(page).toContain('v-if="showAbnormalFirst"');
     expect(page).toContain('active-text="是"');
     expect(page).toContain('inactive-text="否"');
   });

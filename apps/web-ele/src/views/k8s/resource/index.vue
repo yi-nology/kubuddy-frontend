@@ -55,6 +55,7 @@ import {
   k8sGetPath,
   k8sList,
   k8sNamespaces,
+  k8sPatchPath,
   k8sPostPath,
   k8sPutPath,
 } from '#/api/core/k8s';
@@ -86,6 +87,7 @@ import NodeCapacityStrip from './components/NodeCapacityStrip.vue';
 import ScopeTree from './components/ScopeTree.vue';
 import ServiceProxyDialog from './components/ServiceProxyDialog.vue';
 import { kindToResource } from './detailHelpers';
+import { labelPatchBody, labelPatchPath, parseLabelLines } from './labelBatch';
 import ResourceExpandedRow from './expand/index.vue';
 import {
   fullApiVersion,
@@ -317,6 +319,68 @@ const resolvedKind = ref<ClusterKindInfo | null>(null);
 const kindSettled = ref(false);
 /** 正在删除的行（防重复点击）。 */
 const deleting = ref('');
+
+/**
+ * 「批量打标签」弹窗（**节点页**工具条：删除 / 批量打标签 / 导出 CSV）。
+ *
+ * 43 原版实测（2026-12-10，全新会话）：nodes 工具条确实有该项（batchLabel=true）。
+ * 该入口曾在 b59b15e 被移除，本轮按 43 原版证据恢复。
+ */
+const batchLabelVisible = ref(false);
+/** 输入框内容（每行 键=值）。 */
+const batchLabelText = ref('');
+/** 提交中。 */
+const batchLabelRunning = ref(false);
+
+/** 该资源是否支持「批量打标签」（原版只有节点页有）。 */
+const canBatchLabel = computed(() => ctx.value.resource === 'nodes');
+
+/** 打开弹窗（清空上一次输入）。 */
+function openBatchLabel() {
+  if (selectedCount.value === 0) {
+    ElMessage.warning('请先选择要打标签的节点');
+    return;
+  }
+  batchLabelText.value = '';
+  batchLabelVisible.value = true;
+}
+
+/** 提交：对每个勾选节点 PATCH metadata.labels（合并语义）。 */
+async function submitBatchLabel() {
+  const { errors, labels } = parseLabelLines(batchLabelText.value);
+  if (errors.length > 0) {
+    ElMessage.error(`以下行格式不对（要 键=值）：${errors.join('、')}`);
+    return;
+  }
+  if (Object.keys(labels).length === 0) {
+    ElMessage.warning('请至少输入一个 键=值');
+    return;
+  }
+  const rows = pickedRows();
+  batchLabelVisible.value = false;
+  batchLabelRunning.value = true;
+  let ok = 0;
+  const failed: string[] = [];
+  for (const row of rows) {
+    const clusterId =
+      String(row?.__clusterId ?? '') ||
+      ctx.value.clusterId ||
+      clusterStore.currentId;
+    try {
+      await k8sPatchPath(
+        clusterId,
+        labelPatchPath(collectionPathOf(row), String(row?.name ?? '')),
+        labelPatchBody(labels),
+      );
+      ok += 1;
+    } catch {
+      failed.push(String(row?.name ?? ''));
+    }
+  }
+  batchLabelRunning.value = false;
+  reportBatch(ok, failed, '打标签');
+  await loadItems(true);
+}
 
 /** 导出 CSV 弹窗（对齐上游 v4.3.7.1 的 ExportCsvDialog）。 */
 const exportVisible = ref(false);
@@ -910,7 +974,9 @@ const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
     checkboxConfig: { reserve: true },
     columns: buildColumns(),
     // 行展开（B1）：与 auth 三页 / 集群页同一套 vxe 展开列口径。
-    expandConfig: { padding: true },
+    // ⚠️ 显式给 showIcon：vxe 4.24 起 expandConfig 的默认值走 ui 层配置，
+    //   仅传 { padding: true } 时实测展开了列却画不出切换按钮（详见本轮排查记录）。
+    expandConfig: { padding: true, showIcon: true },
     data: [],
     // 原版实测密度（prod-home 探针）：表头 36px / 数据行 32px / 12px
     // （表头高度没有类型化选项，交给 list.css 的 .vxe-header--column 规则）
@@ -2801,13 +2867,19 @@ onMounted(async () => {
               展示的是缓存状态明细）。
             -->
             <!-- 高级筛选区：原版点「展开」才出现（orig-expand2.json：formLabels 2 → 4） -->
-            <el-form-item v-if="advancedOpen && !directList" label="时区">
+            <!--
+              原版口径（43 实测，2026-12-10）：开关显示「展开」（折叠态）时
+              「时区」与「异常负载优先显示」**依旧可见** ⇒ 这两项不受该开关控制，
+              开关只切换它自己收起的那部分。此前把这两项挂在 advancedOpen 上，
+              导致列表页默认比原版少两项。
+            -->
+            <el-form-item v-if="!directList" label="时区">
               <div class="kb-search-zone">
                 <KbTimeZonePicker v-model="timeZone" />
               </div>
             </el-form-item>
             <el-form-item
-              v-if="advancedOpen && showAbnormalFirst"
+              v-if="showAbnormalFirst"
               label="异常负载优先显示"
               label-width="140px"
             >
@@ -2874,6 +2946,17 @@ onMounted(async () => {
                 @click="batchCopy"
               >
                 批量创建副本
+              </el-button>
+              <!-- 批量打标签：原版只有节点页有（43 实测：删除 / 批量打标签 / 导出 CSV） -->
+              <el-button
+                v-if="canBatchLabel"
+                type="primary"
+                :disabled="selectedCount === 0"
+                :loading="batchLabelRunning"
+                data-testid="btn-batch-label"
+                @click="openBatchLabel"
+              >
+                批量打标签
               </el-button>
               <el-button @click="exportVisible = true">导出 CSV</el-button>
               <el-button
@@ -3460,6 +3543,39 @@ onMounted(async () => {
         </div>
       </section>
     </div>
+
+    <!-- 批量打标签（原版节点页工具条）：每行 键=值，PATCH metadata.labels（合并语义） -->
+    <el-dialog
+      v-model="batchLabelVisible"
+      title="批量打标签"
+      width="520px"
+      :close-on-click-modal="false"
+    >
+      <el-alert
+        class="mb-3"
+        :closable="false"
+        type="info"
+        title="每行一个「键=值」。提交后合并到所选对象的标签：同名键被覆盖，未提及的键保持原样。"
+      />
+      <el-input
+        v-model="batchLabelText"
+        type="textarea"
+        :rows="6"
+        placeholder="env=prod&#10;role=worker"
+        data-testid="batch-label-input"
+      />
+      <template #footer>
+        <el-button @click="batchLabelVisible = false"> 取消 </el-button>
+        <el-button
+          type="primary"
+          :loading="batchLabelRunning"
+          data-testid="batch-label-ok"
+          @click="submitBatchLabel"
+        >
+          确定
+        </el-button>
+      </template>
+    </el-dialog>
 
     <ExportCsvDialog
       v-model="exportVisible"
