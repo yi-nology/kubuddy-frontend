@@ -66,21 +66,21 @@ const titleText = computed(() => {
 <template>
   <span v-if="wrapper" class="kb-row-action-wrap">
     <el-button class="kb-row-action" link :type="type" :title="titleText">
-    <svg
-      v-if="icon"
-      aria-hidden="true"
-      class="kb-row-action__icon"
-      fill="none"
-      viewBox="0 0 24 24"
-    >
-      <path
-        :d="path"
-        stroke="currentColor"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        stroke-width="1.8"
-      />
-    </svg>
+      <svg
+        v-if="icon"
+        aria-hidden="true"
+        class="kb-row-action__icon"
+        fill="none"
+        viewBox="0 0 24 24"
+      >
+        <path
+          :d="path"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.8"
+        />
+      </svg>
       <span v-if="label" class="kb-row-action__label">{{ label }}</span>
     </el-button>
   </span>
@@ -111,11 +111,12 @@ const titleText = computed(() => {
 }
 
 .kb-row-action__icon {
+  flex: none;
+
   /* 固定 px（不用 1em）：紧凑形态下父级是 font-size:0 ⇒ 1em 会算成 0，图标会被压没。 */
   width: 14px;
   height: 14px;
   margin-right: 2px;
   vertical-align: -0.125em;
-  flex: none;
 }
 </style>

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { PanelProps } from '../panels/helpers';
+
 /**
  * IngressClass 行展开面板（原版 IngressClassExpandedRow-Dd_X9uAH.js，面板 class ic-expand-panel）。
  *
@@ -9,7 +11,7 @@ import { computed } from 'vue';
 
 import ExpandCard from '../blocks/ExpandCard.vue';
 import ExpandField from '../blocks/ExpandField.vue';
-import { type PanelProps, rawOf } from '../panels/helpers';
+import { rawOf } from '../panels/helpers';
 import PanelIcon from '../panels/PanelIcon.vue';
 
 defineOptions({ name: 'IngressClassExpandPanel' });
@@ -18,16 +20,14 @@ const props = defineProps<PanelProps>();
 
 const raw = computed(() => rawOf(props.row));
 
-const DEFAULT_CLASS_ANNOTATION =
-  'ingressclass.kubernetes.io/is-default-class';
+const DEFAULT_CLASS_ANNOTATION = 'ingressclass.kubernetes.io/is-default-class';
 const DEFAULT_CLASS_TIP =
   '未指定 IngressClassName 的 Ingress 将默认使用此控制器（ingressclass.kubernetes.io/is-default-class）';
 
 const controller = computed(() => raw.value?.spec?.controller || '');
 const createdAt = computed(() => raw.value?.metadata?.creationTimestamp || '');
 const isDefault = computed(
-  () =>
-    raw.value?.metadata?.annotations?.[DEFAULT_CLASS_ANNOTATION] === 'true',
+  () => raw.value?.metadata?.annotations?.[DEFAULT_CLASS_ANNOTATION] === 'true',
 );
 
 const parameters = computed(() => {
@@ -47,9 +47,8 @@ const parametersText = computed(() => {
   const value = parameters.value;
   if (!value) return '';
   if (value.kind && value.name) {
-    return (
-      (value.apiGroup ? value.apiGroup + '/' : '') + value.kind + '/' + value.name
-    );
+    const group = value.apiGroup ? `${value.apiGroup}/` : '';
+    return `${group}${value.kind}/${value.name}`;
   }
   if (value.kind) return value.kind;
   return value.name || '';
@@ -90,7 +89,9 @@ const parametersText = computed(() => {
         <span v-else class="text-color-secondary">-</span>
       </ExpandField>
       <ExpandField label="参数">
-        <span v-if="parametersText" class="text-mono">{{ parametersText }}</span>
+        <span v-if="parametersText" class="text-mono">{{
+          parametersText
+        }}</span>
         <span v-else class="text-color-secondary">无参数</span>
       </ExpandField>
       <ExpandField label="创建时间" mono>{{ createdAt || '-' }}</ExpandField>

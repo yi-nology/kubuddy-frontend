@@ -13,7 +13,14 @@ import type { ClusterRow } from './helpers';
  *   - 操作列只有「编辑」「查看」（实测原版 /cluster/clusters 首行操作单元格 = `编辑|查看`；
  *     复刻曾多一个「证书」入口，已删除 —— 上游该版本的集群列表行没有该动作）
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from 'vue';
 import { useRouter } from 'vue-router';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
@@ -61,7 +68,6 @@ const HEALTH_STATUS_OPTIONS = Object.entries(HEALTH_STATUS_MAP).map(
   ([value, meta]) => ({ label: meta.text, value }),
 );
 const loading = ref(false);
-
 
 /**
  * 集群列表的列定义（原版 index-Bt92c6iG.js 的列集）。
@@ -153,7 +159,6 @@ const showImportType = computed(
     tableWidth.value > 0 &&
     tableWidth.value >= otherColumnsWidth.value + IMPORT_TYPE_MIN_WIDTH,
 );
-
 
 /**
  * 当前列集 = 基准列 − 列设置隐藏的列，再叠加自适应可选列规则（「导入方式」）。
@@ -327,7 +332,6 @@ function clusterInfoItems(row: Record<string, any>) {
   return infoItems(row as ClusterRow);
 }
 
-
 /**
  * 表格可用宽度 ⇒ 决定「导入方式」这个可选列是否出现（原版自适应规则）。
  */
@@ -432,13 +436,10 @@ function applyColumnSetting() {
 }
 
 /** 列集变化 ⇒ 重设列并重打 a11y 补丁（表头是新建的节点）。 */
-watch(
-  [showImportType, hiddenColumns],
-  () => {
-    gridApi.setGridOptions({ columns: buildClusterColumns() });
-    void nextTick(() => syncTableA11y());
-  },
-);
+watch([showImportType, hiddenColumns], () => {
+  gridApi.setGridOptions({ columns: buildClusterColumns() });
+  void nextTick(() => syncTableA11y());
+});
 // 注册排序态来源 ⇒ 排序控件换成原版同构的 button.caret-wrapper，并按三态刷新高亮。
 watchSortStates(() => sortStates(), tableRoot.value);
 
@@ -459,9 +460,9 @@ function sortStates() {
       order:
         sortDir.value === 'asc'
           ? ('ascending' as const)
-          : (sortDir.value === 'desc'
+          : sortDir.value === 'desc'
             ? ('descending' as const)
-            : ('none' as const)),
+            : ('none' as const),
       title,
     },
   ];
@@ -626,7 +627,12 @@ function sortStates() {
           data-testid="kb-empty-state"
         >
           <div class="kb-empty__art" aria-hidden="true">
-            <svg aria-hidden="true" class="kb-empty__glyph" fill="none" viewBox="0 0 24 24">
+            <svg
+              aria-hidden="true"
+              class="kb-empty__glyph"
+              fill="none"
+              viewBox="0 0 24 24"
+            >
               <path
                 d="M3.75 13.5h4l1.2 2.1h6.1l1.2-2.1h4"
                 stroke="currentColor"

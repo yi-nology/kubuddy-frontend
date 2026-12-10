@@ -71,7 +71,7 @@ const result = ref<null | { body: string; status: number; type: string }>(null);
 function extractPorts(obj: any): { label: string; value: number }[] {
   if (props.resource === 'services') {
     return (obj?.spec?.ports ?? []).map((p: any) => ({
-      label: `${(p.name ? p.name + ' / ' : '') + p.port}/${p.protocol ?? 'TCP'}`,
+      label: `${(p.name ? `${p.name} / ` : '') + p.port}/${p.protocol ?? 'TCP'}`,
       value: Number(p.port),
     }));
   }
@@ -79,7 +79,7 @@ function extractPorts(obj: any): { label: string; value: number }[] {
   for (const c of obj?.spec?.containers ?? []) {
     for (const p of c?.ports ?? []) {
       out.push({
-        label: `${(c.name ?? '') + (p.name ? ' / ' + p.name : '')} : ${
+        label: `${(c.name ?? '') + (p.name ? ` / ${p.name}` : '')} : ${
           p.containerPort
         }`,
         value: Number(p.containerPort),

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { McpAgentId } from './mcp-config';
+
 import type {
   KeySecretStatus,
   KubuddyUserKeySecret,
@@ -26,8 +28,6 @@ import {
   KEY_SECRET_STATUS_TAG,
   KEY_SECRET_STATUS_TEXT,
 } from '#/api/core/user-key-secret';
-
-import type { McpAgentId } from './mcp-config';
 
 import { buildMcpConfig, MCP_AGENTS } from './mcp-config';
 
@@ -199,7 +199,8 @@ function dash(v: unknown): string {
           </div>
           <pre class="sample mcp-json">{{ mcpConfigText }}</pre>
           <p class="mcp-hint">
-            先在「系统配置 → MCP Server」打开总开关（默认关闭）；写操作默认需在「Agent
+            先在「系统配置 → MCP
+            Server」打开总开关（默认关闭）；写操作默认需在「Agent
             变更审批」中批准后执行。
           </p>
         </div>

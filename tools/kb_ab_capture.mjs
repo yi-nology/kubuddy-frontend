@@ -224,15 +224,16 @@ async function nav(path) {
 async function waitForRows(maxWait = ROW_WAIT) {
   const t0 = Date.now();
   const count = () =>
-    page.evaluate(() =>
-      [
-        ...document.querySelectorAll(
-          '.vxe-body--row, .el-table__body-wrapper .el-table__row, .el-table__row',
-        ),
-      ].filter((el) => {
-        const r = el.getBoundingClientRect();
-        return r.width > 0 && r.height > 0;
-      }).length,
+    page.evaluate(
+      () =>
+        [
+          ...document.querySelectorAll(
+            '.vxe-body--row, .el-table__body-wrapper .el-table__row, .el-table__row',
+          ),
+        ].filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0;
+        }).length,
     );
   for (;;) {
     const n = await count().catch(() => 0);
@@ -320,17 +321,20 @@ async function snapshot() {
     //   sortIcon  —— 有排序图标（.caret-wrapper / vxe 的 .vxe-cell--sort）
     //   ariaSort  —— th[aria-sort]
     //   sortLabel —— 排序控件的 aria-label（原版是「按 {列名} 排序」）
-    const headerSort = [...document.querySelectorAll('th')].filter(vis).filter(notClone).map((th) => {
-      const icon = th.querySelector('.vxe-cell--sort, .caret-wrapper');
-      const btn = th.querySelector('button, [role="button"]');
-      const ctl = icon || btn;
-      return {
-        sortBtn: !!btn,
-        sortIcon: !!icon,
-        ariaSort: th.getAttribute('aria-sort') || '',
-        sortLabel: (ctl && ctl.getAttribute('aria-label')) || '',
-      };
-    });
+    const headerSort = [...document.querySelectorAll('th')]
+      .filter(vis)
+      .filter(notClone)
+      .map((th) => {
+        const icon = th.querySelector('.vxe-cell--sort, .caret-wrapper');
+        const btn = th.querySelector('button, [role="button"]');
+        const ctl = icon || btn;
+        return {
+          sortBtn: !!btn,
+          sortIcon: !!icon,
+          ariaSort: th.getAttribute('aria-sort') || '',
+          sortLabel: (ctl && ctl.getAttribute('aria-label')) || '',
+        };
+      });
 
     // 行展开（差异 C1 / E2 口径）：按**数量 + 类名**比，不按文本比。
     //   复刻 vxe 展开按钮无文本无 aria-label ⇒ 旧口径 `if (!label) continue` 会把它整个丢掉，
@@ -342,7 +346,11 @@ async function snapshot() {
     ].filter(vis);
     const expandCount = expandEls.length;
     const expandLabels = expandEls
-      .map((el) => (el.getAttribute('aria-label') || el.getAttribute('title') || '').replace(/\s+/g, ' ').trim())
+      .map((el) =>
+        (el.getAttribute('aria-label') || el.getAttribute('title') || '')
+          .replace(/\s+/g, ' ')
+          .trim(),
+      )
       .filter(Boolean);
 
     // 单元格可点性（差异 E12 / B8 口径）：判据必须是 **a 或 button**（或 role=button）。

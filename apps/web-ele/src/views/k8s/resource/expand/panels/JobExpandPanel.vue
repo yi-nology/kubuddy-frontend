@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { PanelProps } from './helpers';
+
 /**
  * Job 行展开面板（原版 JobExpandedRow-D3qH2L2z.js，面板 class `job-expand-panel`）。
  *
@@ -13,10 +15,10 @@ import ExpandField from '../blocks/ExpandField.vue';
 import {
   conditionOf,
   formatDuration,
+  isNil,
   jobConditions,
   jobDurationMs,
   num,
-  type PanelProps,
   progressColor,
   rawOf,
 } from './helpers';
@@ -40,7 +42,7 @@ const completions = computed(() => raw.value?.spec?.completions);
 
 const progressPercent = computed(() => {
   const total = completions.value;
-  if (total != null && total > 0) {
+  if (!isNil(total) && total > 0) {
     return Math.min(100, Math.round((succeeded.value / total) * 100));
   }
   return conditionOf(raw.value, 'Complete')?.status === 'True' ? 100 : 0;
@@ -86,13 +88,20 @@ const conditions = computed(() => jobConditions(raw.value));
     <ExpandCard body-class="expand-card-body--2col" title="时间">
       <template #icon><PanelIcon name="timer" /></template>
       <ExpandField label="开始时间" mono>{{ startTime || '-' }}</ExpandField>
-      <ExpandField label="完成时间" mono>{{ completionTime || '-' }}</ExpandField>
+      <ExpandField label="完成时间" mono>
+        {{ completionTime || '-' }}
+      </ExpandField>
       <ExpandField label="时长" mono>{{ duration }}</ExpandField>
     </ExpandCard>
 
     <ExpandCard plain title="Conditions" variant="table">
       <template #icon><PanelIcon name="warning" /></template>
-      <el-table v-if="conditions.length > 0" :data="conditions" border size="small">
+      <el-table
+        v-if="conditions.length > 0"
+        :data="conditions"
+        border
+        size="small"
+      >
         <el-table-column label="类型" min-width="140" prop="type" />
         <el-table-column label="状态" width="100">
           <template #default="{ row }">

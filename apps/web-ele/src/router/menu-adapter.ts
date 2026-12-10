@@ -272,7 +272,10 @@ export function convertKubuddyMenu(
           //    「集群资源」(仅可见子项「集群 RBAC」) 顶层直接显示「集群 RBAC」，
           //    「节点与运行时」⇒「节点」，「定制资源」⇒「定制资源定义」。
           //    隐藏子项（详情/编辑路由）仍要注册，只是菜单里看不到 ⇒ 同级保留。
-          out.push(only, ...children.filter((c) => c.meta?.hideInMenu === true));
+          out.push(
+            only,
+            ...children.filter((c) => c.meta?.hideInMenu === true),
+          );
           continue;
         }
         // 分组节点（无 component）保留层级 ⇒ 侧边菜单的嵌套结构靠它

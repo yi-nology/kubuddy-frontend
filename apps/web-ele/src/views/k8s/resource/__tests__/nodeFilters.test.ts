@@ -137,7 +137,14 @@ describe('节点页筛选条件匹配', () => {
 
   it('多条件是 AND 关系', () => {
     const conditions = {
-      labels: [{ id: '1', key: 'tier', operator: 'equals' as const, values: ['control'] }],
+      labels: [
+        {
+          id: '1',
+          key: 'tier',
+          operator: 'equals' as const,
+          values: ['control'],
+        },
+      ],
       status: ['ready' as const],
       taints: [{ effect: '', id: '2', key: 'node-role', value: 'worker' }],
     };

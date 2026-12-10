@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { PanelProps } from './helpers';
+
 /**
  * CronJob 行展开面板（原版 CronJobExpandedRow-1XV5u3g0.js，面板 class `cron-expand-panel`）。
  *
@@ -9,7 +11,7 @@ import { computed } from 'vue';
 
 import ExpandCard from '../blocks/ExpandCard.vue';
 import ExpandField from '../blocks/ExpandField.vue';
-import { type PanelProps, rawOf } from './helpers';
+import { rawOf } from './helpers';
 import PanelIcon from './PanelIcon.vue';
 
 defineOptions({ name: 'CronJobExpandPanel' });
@@ -28,14 +30,18 @@ const activeCount = computed(() => {
   const list = raw.value?.status?.active;
   return Array.isArray(list) ? list.length : 0;
 });
-const startingDeadline = computed(() => raw.value?.spec?.startingDeadlineSeconds);
+const startingDeadline = computed(
+  () => raw.value?.spec?.startingDeadlineSeconds,
+);
 const successfulHistory = computed(
   () => raw.value?.spec?.successfulJobsHistoryLimit,
 );
 const failedHistory = computed(() => raw.value?.spec?.failedJobsHistoryLimit);
 const timeZone = computed(() => raw.value?.spec?.timeZone ?? '');
 
-const lastScheduleTime = computed(() => raw.value?.status?.lastScheduleTime ?? '');
+const lastScheduleTime = computed(
+  () => raw.value?.status?.lastScheduleTime ?? '',
+);
 const lastSuccessfulTime = computed(
   () => raw.value?.status?.lastSuccessfulTime ?? '',
 );
@@ -67,7 +73,13 @@ const images = computed(() => {
                 : 'danger'
           "
         >
-          {{ concurrencyPolicy === 'Allow' ? '允许' : concurrencyPolicy === 'Forbid' ? '禁止' : '替换' }}
+          {{
+            concurrencyPolicy === 'Allow'
+              ? '允许'
+              : concurrencyPolicy === 'Forbid'
+                ? '禁止'
+                : '替换'
+          }}
         </el-tag>
         <template v-else>-</template>
       </ExpandField>
@@ -78,7 +90,9 @@ const images = computed(() => {
       <ExpandField label="成功历史限制" mono>
         {{ successfulHistory ?? '-' }}
       </ExpandField>
-      <ExpandField label="失败历史限制" mono>{{ failedHistory ?? '-' }}</ExpandField>
+      <ExpandField label="失败历史限制" mono>
+        {{ failedHistory ?? '-' }}
+      </ExpandField>
       <ExpandField label="时区" mono>{{ timeZone || '-' }}</ExpandField>
     </ExpandCard>
 

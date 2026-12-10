@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { PanelProps } from './helpers';
+
 /**
  * ServiceAccount 行展开面板（原版 ServiceAccountExpandedRow-DYv1YJpN.js，
  * 面板 class `sa-expand-panel`）。
@@ -13,7 +15,6 @@ import ExpandField from '../blocks/ExpandField.vue';
 import {
   isK8sAtLeast124,
   labelsList,
-  type PanelProps,
   rawOf,
   saAutoMount,
   saImagePullSecretNames,
@@ -56,7 +57,9 @@ const hintText = computed(() =>
           {{ autoMount ? '自动挂载' : '禁止挂载' }}
         </el-tag>
       </ExpandField>
-      <ExpandField label="引用的 Secret" mono>{{ secretNames.length }}</ExpandField>
+      <ExpandField label="引用的 Secret" mono>
+        {{ secretNames.length }}
+      </ExpandField>
       <ExpandField label="镜像拉取 Secret" mono>
         {{ imagePullSecretNames.length }}
       </ExpandField>

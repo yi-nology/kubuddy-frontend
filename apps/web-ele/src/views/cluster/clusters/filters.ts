@@ -55,7 +55,10 @@ export function filterClusterRows<T extends ClusterFilterRow>(
     if (has(filters.importType) && row.importType !== filters.importType) {
       return false;
     }
-    if (has(filters.importStatus) && row.importStatus !== filters.importStatus) {
+    if (
+      has(filters.importStatus) &&
+      row.importStatus !== filters.importStatus
+    ) {
       return false;
     }
     if (has(filters.healthStatus) && row.status !== filters.healthStatus) {
@@ -64,15 +67,17 @@ export function filterClusterRows<T extends ClusterFilterRow>(
     if (typeof createdFrom === 'number' && row.createdAt < createdFrom) {
       return false;
     }
-    if (typeof createdTo === 'number' && row.createdAt > createdTo) return false;
+    if (typeof createdTo === 'number' && row.createdAt > createdTo)
+      return false;
     return true;
   });
 }
 
 /** 日期区间（el-date-picker 的 [start, end] 毫秒）⇒ 上下界；空则都不限。 */
-export function createdAtBounds(
-  range: [number, number] | null | undefined,
-): { createdFrom?: number; createdTo?: number } {
+export function createdAtBounds(range: [number, number] | null | undefined): {
+  createdFrom?: number;
+  createdTo?: number;
+} {
   if (!range || range.length !== 2) return {};
   const [from, to] = range;
   if (typeof from !== 'number' || typeof to !== 'number') return {};

@@ -17,16 +17,16 @@
  */
 
 .caret-wrapper {
-  display: inline-flex;
   position: relative;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 24px;
   height: 24px;
-  cursor: pointer;
-  border: 0;
-  background: transparent;
   padding: 0;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
 }
 
 .caret-wrapper .sort-caret {
@@ -38,8 +38,8 @@
 
 .caret-wrapper .sort-caret.ascending {
   top: 0;
-  border-bottom-color: var(--el-table-border-color, var(--el-border-color));
   border-top-color: transparent;
+  border-bottom-color: var(--el-table-border-color, var(--el-border-color));
 }
 
 .caret-wrapper .sort-caret.descending {
@@ -50,6 +50,6 @@
 
 .caret-wrapper.ascending .sort-caret.ascending,
 .caret-wrapper.descending .sort-caret.descending {
-  border-bottom-color: var(--el-color-primary);
   border-top-color: var(--el-color-primary);
+  border-bottom-color: var(--el-color-primary);
 }

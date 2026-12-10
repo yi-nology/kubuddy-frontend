@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { PanelProps } from './helpers';
+
 /**
  * RoleBinding 行展开面板（原版 RoleBindingExpandedRow-DrI_BEx-.js，
  * 面板 class `rb-expand-panel`）。
@@ -11,7 +13,6 @@ import { computed } from 'vue';
 import ExpandCard from '../blocks/ExpandCard.vue';
 import ExpandField from '../blocks/ExpandField.vue';
 import {
-  type PanelProps,
   rawOf,
   roleBindingRisk,
   roleBindingRoleRef,
@@ -117,12 +118,7 @@ function subjectText(kind: string): string {
           effect="light"
           placement="top"
         >
-          <el-tag
-            class="text-mono"
-            effect="dark"
-            size="small"
-            :type="riskTone"
-          >
+          <el-tag class="text-mono" effect="dark" size="small" :type="riskTone">
             {{ riskText }}
           </el-tag>
         </el-tooltip>

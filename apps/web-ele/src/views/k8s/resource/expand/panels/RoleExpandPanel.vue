@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { PanelProps } from './helpers';
+
 /**
  * Role（K8s 原生）行展开面板（原版 RoleExpandedRow-BxKiRVcd.js，
  * 面板 class `role-expand-panel`）。
@@ -10,13 +12,7 @@ import { computed } from 'vue';
 
 import ExpandCard from '../blocks/ExpandCard.vue';
 import ExpandField from '../blocks/ExpandField.vue';
-import {
-  type PanelProps,
-  rawOf,
-  roleRisk,
-  roleRules,
-  sortVerbs,
-} from './helpers';
+import { rawOf, roleRisk, roleRules, sortVerbs } from './helpers';
 import PanelIcon from './PanelIcon.vue';
 
 defineOptions({ name: 'RoleExpandPanel' });
@@ -66,12 +62,7 @@ const riskTip = computed(() => {
           effect="light"
           placement="top"
         >
-          <el-tag
-            class="text-mono"
-            effect="dark"
-            size="small"
-            :type="riskTone"
-          >
+          <el-tag class="text-mono" effect="dark" size="small" :type="riskTone">
             {{ riskText }}
           </el-tag>
         </el-tooltip>

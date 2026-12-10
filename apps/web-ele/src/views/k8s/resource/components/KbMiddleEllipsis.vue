@@ -20,7 +20,14 @@
  * 截断判定：head span 的 \`scrollWidth > clientWidth + 1\`（onMounted + ResizeObserver
  * + watch(text)），true 时才启用 el-tooltip（disabled=!truncated，show-after=300）。
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from 'vue';
 
 const props = withDefaults(
   defineProps<{
@@ -91,7 +98,9 @@ watch(
     :show-after="300"
   >
     <span class="kb-ellipsis-middle">
-      <span ref="headRef" class="kb-ellipsis-middle__head">{{ parts.head }}</span>
+      <span ref="headRef" class="kb-ellipsis-middle__head">{{
+        parts.head
+      }}</span>
       <span v-if="parts.tail" class="kb-ellipsis-middle__tail">{{
         parts.tail
       }}</span>
@@ -107,8 +116,8 @@ watch(
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
-  white-space: nowrap;
   vertical-align: bottom;
+  white-space: nowrap;
 }
 
 .kb-ellipsis-middle__head {

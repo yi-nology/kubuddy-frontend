@@ -6,7 +6,10 @@ const PATH_ = process.argv[3];
 const EXE = process.argv[4] || '';
 const PASS = process.env.KB_PASS || '';
 
-const browser = await chromium.launch({ headless: true, ...(EXE ? { executablePath: EXE } : {}) });
+const browser = await chromium.launch({
+  headless: true,
+  ...(EXE ? { executablePath: EXE } : {}),
+});
 const ctx = await browser.newContext({
   viewport: { width: 1440, height: 900 },
   locale: 'zh-CN',
@@ -14,14 +17,30 @@ const ctx = await browser.newContext({
 });
 const page = await ctx.newPage();
 const errors = [];
-page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 160)); });
+page.on('console', (m) => {
+  if (m.type() === 'error') errors.push(m.text().slice(0, 160));
+});
 
-await page.goto(BASE + '/login', { waitUntil: 'domcontentloaded', timeout: 120000 });
-await page.locator('input[type="password"]').first().waitFor({ state: 'visible', timeout: 120000 });
-await page.locator('input[type="text"], input:not([type])').first().fill('admin');
+await page.goto(BASE + '/login', {
+  waitUntil: 'domcontentloaded',
+  timeout: 120000,
+});
+await page
+  .locator('input[type="password"]')
+  .first()
+  .waitFor({ state: 'visible', timeout: 120000 });
+await page
+  .locator('input[type="text"], input:not([type])')
+  .first()
+  .fill('admin');
 await page.locator('input[type="password"]').first().fill(PASS);
-await page.locator('button[type="submit"], button:has-text("登录")').first().click({ timeout: 30000 });
-await page.waitForURL((u) => !/\/login/.test(String(u)), { timeout: 90000 }).catch(() => {});
+await page
+  .locator('button[type="submit"], button:has-text("登录")')
+  .first()
+  .click({ timeout: 30000 });
+await page
+  .waitForURL((u) => !/\/login/.test(String(u)), { timeout: 90000 })
+  .catch(() => {});
 await page.waitForTimeout(1000);
 
 await page.goto(PATH_.startsWith('http') ? PATH_ : BASE + PATH_, {
@@ -31,7 +50,10 @@ await page.goto(PATH_.startsWith('http') ? PATH_ : BASE + PATH_, {
 await page.waitForTimeout(3000);
 
 const before = page.url();
-await page.locator('.head__actions button:has-text("更多")').first().click({ timeout: 15000 });
+await page
+  .locator('.head__actions button:has-text("更多")')
+  .first()
+  .click({ timeout: 15000 });
 await page.waitForTimeout(600);
 await page
   .locator('.el-dropdown-menu:visible .el-dropdown-menu__item')
@@ -42,7 +64,14 @@ await page.waitForTimeout(1200);
 
 const after = page.url();
 console.log('点「分享」后 URL 是否不变：', before === after);
-const toast = (await page.locator('.el-message').allInnerTexts().catch(() => [])).join(' | ').trim();
+const toast = (
+  await page
+    .locator('.el-message')
+    .allInnerTexts()
+    .catch(() => [])
+)
+  .join(' | ')
+  .trim();
 console.log('提示文案：', toast || '(无)');
 // 43 是 http + IP（非安全上下文）⇒ navigator.clipboard 可能整个不存在，
 // 此时页面应走「请手动复制」的降级提示，而不是谎报已复制。

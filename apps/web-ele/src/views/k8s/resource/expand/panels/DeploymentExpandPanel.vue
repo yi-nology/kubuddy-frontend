@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { PanelProps } from './helpers';
+
 /**
  * Deployment 行展开面板（原版 DeploymentExpandedRow-BAO0JFKf.js，
  * 面板 class `deployment-expand-panel`）。
@@ -12,7 +14,6 @@ import ExpandCard from '../blocks/ExpandCard.vue';
 import ExpandField from '../blocks/ExpandField.vue';
 import {
   deploymentConditions,
-  type PanelProps,
   progressColor,
   rawOf,
   workloadStatus,
@@ -57,7 +58,12 @@ const gapHint = computed(() => {
 
     <ExpandCard plain title="Conditions" variant="table">
       <template #icon><PanelIcon name="warning" /></template>
-      <el-table v-if="conditions.length > 0" :data="conditions" border size="small">
+      <el-table
+        v-if="conditions.length > 0"
+        :data="conditions"
+        border
+        size="small"
+      >
         <el-table-column label="类型" min-width="140" prop="type" />
         <el-table-column label="状态" width="100">
           <template #default="{ row }">

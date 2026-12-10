@@ -76,15 +76,33 @@ describe('hpaMetrics', () => {
       ...v2Obj,
       status: {
         currentMetrics: [
-          { resource: { current: { averageUtilization: 1 }, name: 'cpu' }, type: 'Resource' },
-          { resource: { current: { averageUtilization: 27 }, name: 'memory' }, type: 'Resource' },
+          {
+            resource: { current: { averageUtilization: 1 }, name: 'cpu' },
+            type: 'Resource',
+          },
+          {
+            resource: { current: { averageUtilization: 27 }, name: 'memory' },
+            type: 'Resource',
+          },
         ],
       },
       spec: {
         maxReplicas: 1,
         metrics: [
-          { resource: { name: 'cpu', target: { averageUtilization: 70, type: 'Utilization' } }, type: 'Resource' },
-          { resource: { name: 'memory', target: { averageUtilization: 80, type: 'Utilization' } }, type: 'Resource' },
+          {
+            resource: {
+              name: 'cpu',
+              target: { averageUtilization: 70, type: 'Utilization' },
+            },
+            type: 'Resource',
+          },
+          {
+            resource: {
+              name: 'memory',
+              target: { averageUtilization: 80, type: 'Utilization' },
+            },
+            type: 'Resource',
+          },
         ],
         minReplicas: 1,
       },
@@ -95,7 +113,7 @@ describe('hpaMetrics', () => {
     ]);
   });
 
-  it('External 指标的指标名在 .metric.name 上', () => {
+  it('external 指标的指标名在 .metric.name 上', () => {
     const rows = hpaMetrics({
       apiVersion: 'autoscaling/v2',
       spec: {
@@ -112,14 +130,21 @@ describe('hpaMetrics', () => {
       status: {
         currentMetrics: [
           {
-            external: { current: { averageValue: '12' }, metric: { name: 'queue_depth' } },
+            external: {
+              current: { averageValue: '12' },
+              metric: { name: 'queue_depth' },
+            },
             type: 'External',
           },
         ],
       },
     });
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ current: '12', name: 'queue_depth', target: '30' });
+    expect(rows[0]).toMatchObject({
+      current: '12',
+      name: 'queue_depth',
+      target: '30',
+    });
   });
 
   it('autoscaling/v1 只认 targetCPUUtilizationPercentage', () => {
@@ -129,7 +154,11 @@ describe('hpaMetrics', () => {
       status: { currentCPUUtilizationPercentage: 42 },
     });
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ current: '42%', name: 'cpu', target: '80%' });
+    expect(rows[0]).toMatchObject({
+      current: '42%',
+      name: 'cpu',
+      target: '80%',
+    });
   });
 
   it('无 metrics ⇒ 空数组（面板走「未配置指标」）', () => {

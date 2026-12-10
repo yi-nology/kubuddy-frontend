@@ -27,9 +27,11 @@ function src(rel: string): string {
 
 const page = src('apps/web-ele/src/views/k8s/resource/index.vue');
 
-describe('B2 高级筛选区', () => {
+describe('b2 高级筛选区', () => {
   it('名称占位符按族切换（缓存族模糊 / 直连族精确）', () => {
-    expect(page).toContain("directList ? '名称（精确匹配）' : '名称（模糊匹配）'");
+    expect(page).toContain(
+      "directList ? '名称（精确匹配）' : '名称（模糊匹配）'",
+    );
   });
 
   it('创建时间：datetimerange + 原版 valueFormat + 占位符 + defaultTime', () => {
@@ -73,11 +75,12 @@ describe('B2 高级筛选区', () => {
   });
 });
 
-describe('B8 HPA Reference 可点', () => {
+describe('b8 HPA Reference 可点', () => {
   it('reference 列映射到 referenceLink 插槽', () => {
-    expect(page).toContain(
-      "c.field === 'reference' ? { slots: { default: 'referenceLink' } }",
-    );
+    // 断言两个语义片段而非整段单行文本：该三元表达式会随 oxfmt 折行，
+    // 绑死单行写法会让格式化把用例变红。
+    expect(page).toContain("c.field === 'reference'");
+    expect(page).toContain("{ slots: { default: 'referenceLink' } }");
   });
 
   it('有 scaleTargetRef 才可点，跳被伸缩对象详情', () => {

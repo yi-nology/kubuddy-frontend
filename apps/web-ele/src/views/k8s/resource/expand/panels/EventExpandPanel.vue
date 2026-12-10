@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { PanelProps } from './helpers';
+
 /**
  * Event 行展开面板（原版 EventExpandedRow-CYsNHD0g.js，面板 class `event-expand-panel`）。
  *
@@ -10,7 +12,7 @@ import { computed } from 'vue';
 
 import ExpandCard from '../blocks/ExpandCard.vue';
 import ExpandField from '../blocks/ExpandField.vue';
-import { num, type PanelProps, rawOf } from './helpers';
+import { num, rawOf } from './helpers';
 import PanelIcon from './PanelIcon.vue';
 
 defineOptions({ name: 'EventExpandPanel' });
@@ -77,7 +79,8 @@ const highFrequencyTip = computed(
             {{ involved.kind || '-' }}
           </el-tag>
           <span class="text-mono">
-            {{ involved.namespace ? `${involved.namespace}/` : '' }}{{ involved.name || '-' }}
+            {{ involved.namespace ? `${involved.namespace}/` : ''
+            }}{{ involved.name || '-' }}
           </span>
         </template>
         <template v-else>-</template>
@@ -90,19 +93,18 @@ const highFrequencyTip = computed(
           effect="light"
           placement="top"
         >
-          <el-tag
-            class="text-mono"
-            effect="dark"
-            size="small"
-            type="warning"
-          >
+          <el-tag class="text-mono" effect="dark" size="small" type="warning">
             {{ count }}
           </el-tag>
         </el-tooltip>
         <template v-else>{{ count || 0 }}</template>
       </ExpandField>
-      <ExpandField label="首次发生" mono>{{ firstTimestamp || '-' }}</ExpandField>
-      <ExpandField label="最近发生" mono>{{ lastTimestamp || '-' }}</ExpandField>
+      <ExpandField label="首次发生" mono>
+        {{ firstTimestamp || '-' }}
+      </ExpandField>
+      <ExpandField label="最近发生" mono>
+        {{ lastTimestamp || '-' }}
+      </ExpandField>
     </ExpandCard>
 
     <ExpandCard plain title="事件详情">

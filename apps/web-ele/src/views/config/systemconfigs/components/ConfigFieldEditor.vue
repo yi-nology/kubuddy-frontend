@@ -113,28 +113,28 @@ defineExpose({ reload: load });
     <el-form class="cfg-form" label-width="300px" @submit.prevent>
       <el-form-item v-for="f in fields" :key="f.key" :label="f.key">
         <div class="cfg-control">
-        <el-switch v-if="f.kind === 'bool'" v-model="data[f.key]" />
-        <el-input-number
-          v-else-if="f.kind === 'number'"
-          v-model="data[f.key]"
-          :controls="false"
-          size="small"
-        />
-        <el-input
-          v-else-if="f.kind === 'string'"
-          v-model="data[f.key]"
-          size="small"
-          type="textarea"
-          :autosize="{ minRows: 1, maxRows: 4 }"
-        />
-        <el-input
-          v-else
-          v-model="jsonText[f.key]"
-          size="small"
-          type="textarea"
-          :autosize="{ minRows: 2, maxRows: 10 }"
-          spellcheck="false"
-        />
+          <el-switch v-if="f.kind === 'bool'" v-model="data[f.key]" />
+          <el-input-number
+            v-else-if="f.kind === 'number'"
+            v-model="data[f.key]"
+            :controls="false"
+            size="small"
+          />
+          <el-input
+            v-else-if="f.kind === 'string'"
+            v-model="data[f.key]"
+            size="small"
+            type="textarea"
+            :autosize="{ minRows: 1, maxRows: 4 }"
+          />
+          <el-input
+            v-else
+            v-model="jsonText[f.key]"
+            size="small"
+            type="textarea"
+            :autosize="{ minRows: 2, maxRows: 10 }"
+            spellcheck="false"
+          />
         </div>
       </el-form-item>
     </el-form>

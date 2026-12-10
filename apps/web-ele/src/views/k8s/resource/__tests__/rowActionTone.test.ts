@@ -39,12 +39,16 @@ describe('行内动作配色', () => {
   });
 
   it('动作统一走 KbRowAction（el-button link，元素形态对齐原版）', () => {
-    expect(page).toContain("import KbRowAction from '#/components/KbRowAction.vue';");
+    expect(page).toContain(
+      "import KbRowAction from '#/components/KbRowAction.vue';",
+    );
     expect(page).toContain('<KbRowAction');
   });
 
   it('删除中的行按钮置灰并加删除线（原版 .kb-deleting-row 语义）', () => {
     expect(page).toContain('is-deleting');
-    expect(page).toMatch(/\.is-deleting[\s\S]{0,160}text-decoration: line-through/);
+    expect(page).toMatch(
+      /\.is-deleting[\s\S]{0,160}text-decoration: line-through/,
+    );
   });
 });

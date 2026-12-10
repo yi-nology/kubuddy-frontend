@@ -56,14 +56,14 @@ function src(rel: string): string {
     if (parent === dir) break;
     dir = parent;
   }
-  throw new Error('找不到 ' + rel);
+  throw new Error(`找不到 ${rel}`);
 }
 
 function panelSrc(file: string): string {
-  return src('apps/web-ele/src/views/k8s/resource/expand/panels-extra/' + file);
+  return src(`apps/web-ele/src/views/k8s/resource/expand/panels-extra/${file}`);
 }
 
-describe('PANELS_EXTRA_6', () => {
+describe('pANELS_EXTRA_6', () => {
   it('覆盖 6 个资源名（不多不少）', () => {
     expect(Object.keys(PANELS_EXTRA_6).toSorted()).toEqual(EXPECTED_RESOURCES);
     expect(PANEL_EXTRA_RESOURCE_NAMES).toHaveLength(6);
@@ -71,14 +71,14 @@ describe('PANELS_EXTRA_6', () => {
 
   it('每个资源都挂上了组件', () => {
     for (const resource of EXPECTED_RESOURCES) {
-      expect(PANELS_EXTRA_6[resource], resource).toBeTruthy();
+      expect(PANELS_EXTRA_6[resource]).toBeTruthy();
     }
   });
 
   it('与 19 类不重叠，合起来正好 25 类', () => {
     const names19 = Object.keys(PANELS_19);
     for (const resource of EXPECTED_RESOURCES) {
-      expect(names19, resource).not.toContain(resource);
+      expect(names19).not.toContain(resource);
     }
     expect(new Set([...names19, ...Object.keys(PANELS_EXTRA_6)]).size).toBe(25);
   });
@@ -87,8 +87,8 @@ describe('PANELS_EXTRA_6', () => {
 describe('面板骨架', () => {
   it('根节点带原版面板类名', () => {
     for (const [resource, file] of Object.entries(PANEL_FILE)) {
-      expect(panelSrc(file), resource).toContain(
-        'kb-expand-panel ' + PANEL_CLASS[resource],
+      expect(panelSrc(file)).toContain(
+        `kb-expand-panel ${PANEL_CLASS[resource]}`,
       );
     }
   });
@@ -96,20 +96,20 @@ describe('面板骨架', () => {
   it('卡片一律走共享积木 ExpandCard', () => {
     for (const file of Object.values(PANEL_FILE)) {
       const code = panelSrc(file);
-      expect(code, file).toContain('<ExpandCard');
-      expect(code, file).not.toContain('<el-card');
+      expect(code).toContain('<ExpandCard');
+      expect(code).not.toContain('<el-card');
     }
   });
 
   it('字段行走共享积木 ExpandField', () => {
     for (const file of Object.values(PANEL_FILE)) {
-      expect(panelSrc(file), file).toContain('<ExpandField');
+      expect(panelSrc(file)).toContain('<ExpandField');
     }
   });
 
   it('第二张卡走 plain（原版不包 expand-card-body）', () => {
     for (const file of Object.values(PANEL_FILE)) {
-      expect(panelSrc(file), file).toMatch(/<ExpandCard[^>]*\bplain\b/);
+      expect(panelSrc(file)).toMatch(/<ExpandCard[^>]*\bplain\b/);
     }
   });
 });
@@ -215,13 +215,17 @@ describe('渲染冒烟', () => {
       '访问模式',
       'ReadWriteOnce',
     ]) {
-      expect(text, expected).toContain(expected);
+      expect(text).toContain(expected);
     }
   });
 
   it('persistentvolumes：未绑定 + 无访问模式走空态', () => {
     const text = renderText(PersistentVolumeExpandPanel, {
-      __raw: { metadata: { name: 'pv-2' }, spec: {}, status: { phase: 'Available' } },
+      __raw: {
+        metadata: { name: 'pv-2' },
+        spec: {},
+        status: { phase: 'Available' },
+      },
     });
     expect(text).toContain('可用');
     expect(text).toContain('未绑定');
@@ -255,7 +259,7 @@ describe('渲染冒烟', () => {
       '名称空间',
       '名称',
     ]) {
-      expect(text, expected).toContain(expected);
+      expect(text).toContain(expected);
     }
   });
 });

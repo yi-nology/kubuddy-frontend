@@ -656,7 +656,6 @@ function jobOrPodPhase(obj: any, status: any): string {
   return status.phase ?? '';
 }
 
-
 /**
  * phase 中文化：**只针对 PVC / PV**（原版这两类用中文 phase）。
  *
@@ -726,9 +725,7 @@ function readyTextOf(obj: any, status: any, spec: any): string {
       status.desiredNumberScheduled ?? 0,
     )}`;
   }
-  if (
-    ['Deployment', 'ReplicaSet', 'StatefulSet'].includes(kind)
-  ) {
+  if (['Deployment', 'ReplicaSet', 'StatefulSet'].includes(kind)) {
     return `${String(status.readyReplicas ?? 0)}/${String(spec.replicas ?? 0)}`;
   }
   // Pod 就绪：**按 spec.containers 逐个看 ready**，分母也是 spec.containers。
@@ -736,8 +733,9 @@ function readyTextOf(obj: any, status: any, spec: any): string {
   //    且已 Succeeded 的 Pod 仍显示「1/1」；原版是「0/1」（容器不再 ready）。
   const specContainers = spec.containers ?? [];
   const statuses = status.containerStatuses ?? [];
-  const readyCount = specContainers.filter((c: any) =>
-    statuses.find((cs: any) => cs?.name === c?.name)?.ready === true,
+  const readyCount = specContainers.filter(
+    (c: any) =>
+      statuses.find((cs: any) => cs?.name === c?.name)?.ready === true,
   ).length;
   const total = specContainers.length || statuses.length;
   return `${readyCount}/${total}`;
@@ -979,17 +977,18 @@ export function toRow(obj: any, clusterName: string): Record<string, any> {
         : (spec.replicas ?? ''),
     // 绑定角色：原版是「Kind 名称」（活体实测「Role argocd-application-controller」）。
     // ⚠️ RoleBinding 的 roleRef 在**顶层**（不在 spec 里）⇒ 只读 spec 永远拿到空。
-    roleRef: (obj?.roleRef ?? spec.roleRef)
-      ? `${String((obj?.roleRef ?? spec.roleRef).kind ?? '')} ${String((obj?.roleRef ?? spec.roleRef).name ?? '')}`.trim()
-      : '',
+    roleRef:
+      (obj?.roleRef ?? spec.roleRef)
+        ? `${String((obj?.roleRef ?? spec.roleRef).kind ?? '')} ${String((obj?.roleRef ?? spec.roleRef).name ?? '')}`.trim()
+        : '',
     ruleCount: arrLen(obj?.rules ?? spec.rules),
     schedule: spec.schedule ?? '',
     // 作用范围：CRD 用中文（活体原版：Cluster → 「集群级」，Namespaced → 「命名空间级」）。
     scope:
       obj?.kind === 'CustomResourceDefinition'
-        ? (spec.scope === 'Namespaced'
+        ? spec.scope === 'Namespaced'
           ? '命名空间级'
-          : '集群级')
+          : '集群级'
         : (spec.scope ?? ''),
     renewTime: status.renewTime ? relativeTime(status.renewTime) : '',
     secretCount: arrLen(obj?.secrets),
@@ -1047,9 +1046,9 @@ export function toRow(obj: any, clusterName: string): Record<string, any> {
     statusText:
       obj?.kind === 'HorizontalPodAutoscaler'
         ? hpaStatusOf(obj).text
-        : (obj?.kind === 'CustomResourceDefinition'
+        : obj?.kind === 'CustomResourceDefinition'
           ? crdStatusOf(obj).text
-          : statusTextOf(obj, status, spec)),
+          : statusTextOf(obj, status, spec),
     reference: spec.scaleTargetRef
       ? `${String(spec.scaleTargetRef.kind ?? '')} / ${String(
           spec.scaleTargetRef.name ?? '',
@@ -1091,7 +1090,9 @@ export function toRow(obj: any, clusterName: string): Record<string, any> {
     // 入口地址：原版没有值时显示「-」（活体实测：Ingress 无 LB 地址 ⇒ 「-」）。
     addresses:
       [
-        ...(status.addresses ?? []).map((a: any) => a?.value ?? a?.address ?? ''),
+        ...(status.addresses ?? []).map(
+          (a: any) => a?.value ?? a?.address ?? '',
+        ),
         ...(spec.addresses ?? []).map((a: any) => a?.value ?? ''),
         ...((status.loadBalancer?.ingress ?? []).map(
           (a: any) => a?.ip ?? a?.hostname ?? '',

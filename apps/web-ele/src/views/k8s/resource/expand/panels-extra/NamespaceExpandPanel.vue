@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { PanelProps } from '../panels/helpers';
+
 /**
  * Namespace 行展开面板（原版 NamespaceExpandedRow-D-hgrB0Q.js，面板 class ns-expand-panel）。
  *
@@ -10,7 +12,7 @@ import { computed } from 'vue';
 
 import ExpandCard from '../blocks/ExpandCard.vue';
 import ExpandField from '../blocks/ExpandField.vue';
-import { type PanelProps, plainObject, rawOf } from '../panels/helpers';
+import { plainObject, rawOf } from '../panels/helpers';
 import PanelIcon from '../panels/PanelIcon.vue';
 
 defineOptions({ name: 'NamespaceExpandPanel' });
@@ -34,20 +36,18 @@ const finalizers = computed(() =>
 const phaseTip = computed(() => {
   if (!terminating.value) return '';
   if (finalizers.value.length > 0) {
-    return (
-      '命名空间删除中，存在 ' +
-      finalizers.value.length +
-      ' 个终结器，删除流程可能被阻塞'
-    );
+    return `命名空间删除中，存在 ${
+      finalizers.value.length
+    } 个终结器，删除流程可能被阻塞`;
   }
   return '命名空间正在删除（Terminating），删除完成前其中的资源不可用';
 });
 
 const finalizersTip = computed(
   () =>
-    '存在 ' +
-    finalizers.value.length +
-    ' 个终结器（finalizers），删除流程可能被阻塞',
+    `存在 ${
+      finalizers.value.length
+    } 个终结器（finalizers），删除流程可能被阻塞`,
 );
 
 const labelRows = computed(() =>
@@ -82,7 +82,9 @@ const createdAt = computed(() => raw.value?.metadata?.creationTimestamp || '');
           viewBox="0 0 24 24"
           width="13"
         >
-          <path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" />
+          <path
+            d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"
+          />
         </svg>
       </template>
       <ExpandField label="阶段">

@@ -27,10 +27,8 @@ function traverseTreeValues<T, V>(
     if (!children) {
       return;
     }
-    if (children.length > 0) {
-      for (const child of children) {
-        dfs(child);
-      }
+    for (const child of children) {
+      dfs(child);
     }
   };
 

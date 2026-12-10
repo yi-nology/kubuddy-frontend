@@ -29,18 +29,26 @@ page.on('console', (m) => {
   if (m.type() === 'error') errors.push(m.text().slice(0, 160));
 });
 
-await page.goto(BASE + '/login', { waitUntil: 'domcontentloaded', timeout: 120000 });
+await page.goto(BASE + '/login', {
+  waitUntil: 'domcontentloaded',
+  timeout: 120000,
+});
 await page
   .locator('input[type="password"]')
   .first()
   .waitFor({ state: 'visible', timeout: 120000 });
-await page.locator('input[type="text"], input:not([type])').first().fill('admin');
+await page
+  .locator('input[type="text"], input:not([type])')
+  .first()
+  .fill('admin');
 await page.locator('input[type="password"]').first().fill(PASS);
 await page
   .locator('button[type="submit"], button:has-text("登录")')
   .first()
   .click({ timeout: 30000 });
-await page.waitForURL((u) => !/\/login/.test(String(u)), { timeout: 90000 }).catch(() => {});
+await page
+  .waitForURL((u) => !/\/login/.test(String(u)), { timeout: 90000 })
+  .catch(() => {});
 await page.waitForTimeout(1200);
 
 // 拦截事件列表请求（core v1 events，带 fieldSelector）。
@@ -77,7 +85,10 @@ const readCount = async () => {
 };
 
 console.log('[分页] 初始：', await readCount());
-console.log('[分页] 查看更多 按钮数：', await page.locator('button:has-text("查看更多")').count());
+console.log(
+  '[分页] 查看更多 按钮数：',
+  await page.locator('button:has-text("查看更多")').count(),
+);
 if (SHOT) await page.screenshot({ path: SHOT + '-paging-1.png' });
 
 for (const step of [1, 2]) {
@@ -88,11 +99,20 @@ for (const step of [1, 2]) {
   }
   await btn.click({ timeout: 15000 });
   await page.waitForTimeout(1000);
-  console.log(`[分页] 第 ${step} 次点击后：`, await readCount(), '| 剩余按钮数：', await page.locator('button:has-text("查看更多")').count());
+  console.log(
+    `[分页] 第 ${step} 次点击后：`,
+    await readCount(),
+    '| 剩余按钮数：',
+    await page.locator('button:has-text("查看更多")').count(),
+  );
 }
 
 // 「仅看告警」档位：构造数据里每 3 条 1 个 Warning。
-await page.locator('.el-radio-button:has-text("仅看告警"), label:has-text("仅看告警")').first().click({ timeout: 15000 }).catch(() => {});
+await page
+  .locator('.el-radio-button:has-text("仅看告警"), label:has-text("仅看告警")')
+  .first()
+  .click({ timeout: 15000 })
+  .catch(() => {});
 await page.waitForTimeout(1000);
 console.log('[分页] 仅看告警：', await readCount());
 if (SHOT) await page.screenshot({ path: SHOT + '-paging-2.png' });

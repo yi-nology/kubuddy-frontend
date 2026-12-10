@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { PanelProps } from './helpers';
+
 /**
  * NetworkPolicy 行展开面板（原版 NetworkPolicyExpandedRow-CySDxuPh.js，
  * 面板 class `np-expand-panel`）。
@@ -17,7 +19,6 @@ import {
   npPolicyTypes,
   npSelectorDetail,
   npSelectorIsAll,
-  type PanelProps,
   rawOf,
 } from './helpers';
 import PanelIcon from './PanelIcon.vue';
@@ -73,17 +74,15 @@ const allowedPorts = computed(() => npAllowedPorts(raw.value));
       </ExpandField>
       <ExpandField label="入站规则" mono>{{ ingressRules.length }}</ExpandField>
       <ExpandField label="出站规则" mono>{{ egressRules.length }}</ExpandField>
-      <ExpandField label="允许的端口" mono>{{ allowedPorts.length }}</ExpandField>
+      <ExpandField label="允许的端口" mono>
+        {{ allowedPorts.length }}
+      </ExpandField>
     </ExpandCard>
 
     <ExpandCard plain title="入站规则">
       <template #icon><PanelIcon name="menu" /></template>
       <div v-if="ingressRules.length > 0" class="np-rules">
-        <div
-          v-for="(rule, index) in ingressRules"
-          :key="index"
-          class="np-rule"
-        >
+        <div v-for="(rule, index) in ingressRules" :key="index" class="np-rule">
           <div class="np-rule-title">规则 #{{ index + 1 }}</div>
           <div class="np-rule-row">
             <span class="np-rule-label">来源</span>
@@ -133,11 +132,7 @@ const allowedPorts = computed(() => npAllowedPorts(raw.value));
     <ExpandCard plain title="出站规则">
       <template #icon><PanelIcon name="lock" /></template>
       <div v-if="egressRules.length > 0" class="np-rules">
-        <div
-          v-for="(rule, index) in egressRules"
-          :key="index"
-          class="np-rule"
-        >
+        <div v-for="(rule, index) in egressRules" :key="index" class="np-rule">
           <div class="np-rule-title">规则 #{{ index + 1 }}</div>
           <div class="np-rule-row">
             <span class="np-rule-label">目标</span>

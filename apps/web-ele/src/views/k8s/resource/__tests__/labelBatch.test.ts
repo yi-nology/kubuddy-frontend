@@ -26,13 +26,13 @@ describe('labelBatch', () => {
     expect(parseLabelLines('env=a\nenv=b').labels).toEqual({ env: 'b' });
   });
 
-  it('PATCH 体只带 metadata.labels（合并语义，不整对象覆盖）', () => {
+  it('pATCH 体只带 metadata.labels（合并语义，不整对象覆盖）', () => {
     expect(labelPatchBody({ env: 'prod' })).toEqual({
       metadata: { labels: { env: 'prod' } },
     });
   });
 
-  it('PATCH 路径对名称做 URL 编码', () => {
+  it('pATCH 路径对名称做 URL 编码', () => {
     expect(labelPatchPath('/api/v1/nodes', 'node a/b')).toBe(
       '/api/v1/nodes/node%20a%2Fb',
     );

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { PanelProps } from './helpers';
+
 /**
  * Secret 行展开面板（原版 SecretPreviewRow-CH590_lW.js，面板 class `secret-expand-panel`）。
  *
@@ -11,7 +13,6 @@ import { computed } from 'vue';
 import ExpandCard from '../blocks/ExpandCard.vue';
 import ExpandField from '../blocks/ExpandField.vue';
 import {
-  type PanelProps,
   rawOf,
   secretData,
   secretDataCount,

@@ -38,9 +38,7 @@ const COLOR_STEPS = [
 const hasTotal = computed(() => props.total > 0);
 
 const percentage = computed(() =>
-  hasTotal.value
-    ? Math.round((props.usage / props.total) * 1000) / 10
-    : 0,
+  hasTotal.value ? Math.round((props.usage / props.total) * 1000) / 10 : 0,
 );
 
 const detail = computed(() => {
@@ -70,9 +68,15 @@ const title = computed(
         标签与百分比之间**不能有空白**：原版可见文本是「CPU12.1%」（无空格），
         模板里多一个换行 ⇒ innerText 变「CPU 12.1%」⇒ 与原版对不上。
       -->
-      <span>{{ props.label }}<span class="node-capacity-percentage">{{
-        hasTotal ? `${percentage}%` : '--%'
-      }}</span><span class="node-capacity-detail">[{{ detail }}]{{ props.suffix }}</span></span>
+      <span
+        >{{ props.label
+        }}<span class="node-capacity-percentage">{{
+          hasTotal ? `${percentage}%` : '--%'
+        }}</span
+        ><span class="node-capacity-detail"
+          >[{{ detail }}]{{ props.suffix }}</span
+        ></span
+      >
     </el-progress>
   </div>
 </template>

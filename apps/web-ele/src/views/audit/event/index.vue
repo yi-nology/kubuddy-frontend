@@ -277,9 +277,9 @@ const VERB_OPTIONS = [
  * 懒加载；选项随当前页数据变化）。空值与 '--' 占位排除。
  */
 const optionSets = computed(() => {
-  const rows = (viewMode.value === 'session'
-    ? sessionRows.value
-    : eventRows.value) as any[];
+  const rows = (
+    viewMode.value === 'session' ? sessionRows.value : eventRows.value
+  ) as any[];
   const pick = (get: (r: any) => unknown) =>
     [
       ...new Set(
@@ -301,9 +301,9 @@ const optionSets = computed(() => {
  * （baseParams 的 text('') → 省略该参数），所以 'api' 的 value 映射成 ''。
  */
 const groupOptions = computed(() => {
-  const rows = (viewMode.value === 'session'
-    ? sessionRows.value
-    : eventRows.value) as any[];
+  const rows = (
+    viewMode.value === 'session' ? sessionRows.value : eventRows.value
+  ) as any[];
   const groups = [
     ...new Set(
       rows
@@ -653,7 +653,6 @@ onMounted(load);
         </el-radio-group>
       </div>
     </div>
-
 
     <div v-if="viewMode === 'session'" class="view-hint">
       按会话聚合查看 MCP 操作，点击会话行下钻查看该会话的事件明细

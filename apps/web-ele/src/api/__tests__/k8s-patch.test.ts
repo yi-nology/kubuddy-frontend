@@ -25,9 +25,11 @@ describe('mergePatchConfig', () => {
 
 describe('k8sApiPath', () => {
   it('统一拼 /k8s-api/<clusterId><path>', () => {
-    expect(k8sApiPath('cid', '/apis/apps/v1/namespaces/ns/deployments/d/scale')).toBe(
-      '/k8s-api/cid/apis/apps/v1/namespaces/ns/deployments/d/scale',
+    expect(
+      k8sApiPath('cid', '/apis/apps/v1/namespaces/ns/deployments/d/scale'),
+    ).toBe('/k8s-api/cid/apis/apps/v1/namespaces/ns/deployments/d/scale');
+    expect(k8sApiPath('cid', '/api/v1/nodes')).toBe(
+      '/k8s-api/cid/api/v1/nodes',
     );
-    expect(k8sApiPath('cid', '/api/v1/nodes')).toBe('/k8s-api/cid/api/v1/nodes');
   });
 });

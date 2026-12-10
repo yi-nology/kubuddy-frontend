@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { PanelProps } from './helpers';
+
 /**
  * StatefulSet 行展开面板（原版 StatefulSetExpandedRow-DHs2muIG.js，
  * 面板 class `sts-expand-panel`）。
@@ -12,7 +14,6 @@ import ExpandField from '../blocks/ExpandField.vue';
 import {
   abbreviateAccessModes,
   num,
-  type PanelProps,
   progressColor,
   rawOf,
   statefulSetConditions,
@@ -32,7 +33,9 @@ const current = computed(() => num(raw.value?.status?.currentReplicas));
 const updated = computed(() => num(raw.value?.status?.updatedReplicas));
 
 const progressPercent = computed(() =>
-  desired.value <= 0 ? 0 : Math.min(100, Math.round((ready.value / desired.value) * 100)),
+  desired.value <= 0
+    ? 0
+    : Math.min(100, Math.round((ready.value / desired.value) * 100)),
 );
 const progressStatus = computed(() => {
   if (desired.value === 0 && ready.value === 0) return '';
@@ -85,11 +88,7 @@ const conditions = computed(() => statefulSetConditions(raw.value));
         </el-tag>
         <template v-else>-</template>
       </ExpandField>
-      <ExpandField
-        v-if="strategy === 'RollingUpdate'"
-        label="更新分区"
-        mono
-      >
+      <ExpandField v-if="strategy === 'RollingUpdate'" label="更新分区" mono>
         {{ partition ?? '-' }}
       </ExpandField>
       <ExpandField label="服务名" mono>{{ serviceName || '-' }}</ExpandField>
@@ -112,7 +111,9 @@ const conditions = computed(() => statefulSetConditions(raw.value));
         />
         <el-table-column label="访问模式" min-width="150">
           <template #default="{ row }">
-            <span class="text-mono">{{ abbreviateAccessModes(row.accessModes) }}</span>
+            <span class="text-mono">{{
+              abbreviateAccessModes(row.accessModes)
+            }}</span>
           </template>
         </el-table-column>
         <el-table-column label="请求容量" min-width="110">
@@ -131,7 +132,12 @@ const conditions = computed(() => statefulSetConditions(raw.value));
 
     <ExpandCard plain title="Conditions" variant="table">
       <template #icon><PanelIcon name="warning" /></template>
-      <el-table v-if="conditions.length > 0" :data="conditions" border size="small">
+      <el-table
+        v-if="conditions.length > 0"
+        :data="conditions"
+        border
+        size="small"
+      >
         <el-table-column label="类型" min-width="140" prop="type" />
         <el-table-column label="状态" width="100">
           <template #default="{ row }">

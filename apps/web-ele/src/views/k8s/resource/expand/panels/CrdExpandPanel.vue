@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { PanelProps } from './helpers';
+
 /**
  * CustomResourceDefinition 行展开面板（原版 CrdExpandedRow-FKtLCPEc.js，
  * 面板 class `crd-expand-panel`）。
@@ -9,13 +11,7 @@ import { computed } from 'vue';
 
 import ExpandCard from '../blocks/ExpandCard.vue';
 import ExpandField from '../blocks/ExpandField.vue';
-import {
-  crdDiagnosis,
-  crdPrinterColumns,
-  crdVersions,
-  type PanelProps,
-  rawOf,
-} from './helpers';
+import { crdDiagnosis, crdPrinterColumns, crdVersions, rawOf } from './helpers';
 import PanelIcon from './PanelIcon.vue';
 
 defineOptions({ name: 'CrdExpandPanel' });

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { PanelProps } from './helpers';
+
 /**
  * PersistentVolumeClaim 行展开面板（原版 PvcExpandedRow-Be366X6o.js，
  * 面板 class `pvc-expand-panel`）。
@@ -10,7 +12,7 @@ import { computed } from 'vue';
 
 import ExpandCard from '../blocks/ExpandCard.vue';
 import ExpandField from '../blocks/ExpandField.vue';
-import { type PanelProps, rawOf } from './helpers';
+import { rawOf } from './helpers';
 import PanelIcon from './PanelIcon.vue';
 
 defineOptions({ name: 'PvcExpandPanel' });
@@ -59,12 +61,7 @@ const statusAccessModes = computed(() => {
     <ExpandCard body-class="expand-card-body--2col" title="概览">
       <template #icon><PanelIcon name="chart" /></template>
       <ExpandField label="状态">
-        <el-tag
-          class="text-mono"
-          effect="dark"
-          size="small"
-          :type="phaseTone"
-        >
+        <el-tag class="text-mono" effect="dark" size="small" :type="phaseTone">
           {{ phaseText }}
         </el-tag>
       </ExpandField>
@@ -79,16 +76,22 @@ const statusAccessModes = computed(() => {
           {{ isBlock ? '存储块' : '文件系统' }}
         </el-tag>
       </ExpandField>
-      <ExpandField label="存储卷" mono>{{ volumeName || '未绑定' }}</ExpandField>
+      <ExpandField label="存储卷" mono>
+        {{ volumeName || '未绑定' }}
+      </ExpandField>
       <ExpandField full label="请求 / 实际容量">
         <div class="pvc-storage">
           <div class="pvc-storage-item">
             <span class="pvc-storage-label">请求容量</span>
-            <span class="pvc-storage-value text-mono">{{ requested || '-' }}</span>
+            <span class="pvc-storage-value text-mono">{{
+              requested || '-'
+            }}</span>
           </div>
           <div class="pvc-storage-item">
             <span class="pvc-storage-label">容量</span>
-            <span class="pvc-storage-value text-mono">{{ capacity || '-' }}</span>
+            <span class="pvc-storage-value text-mono">{{
+              capacity || '-'
+            }}</span>
           </div>
         </div>
       </ExpandField>

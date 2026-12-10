@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { PanelProps } from './helpers';
+
 /**
  * Pod 行展开面板（原版 PodExpandedRow-CFW6DX1b.js，面板 class `pod-expand-panel`）。
  *
@@ -8,12 +10,7 @@ import { computed } from 'vue';
 
 import ExpandCard from '../blocks/ExpandCard.vue';
 import ExpandField from '../blocks/ExpandField.vue';
-import {
-  containerStatusTone,
-  type PanelProps,
-  podContainerRows,
-  rawOf,
-} from './helpers';
+import { containerStatusTone, podContainerRows, rawOf } from './helpers';
 import PanelIcon from './PanelIcon.vue';
 
 defineOptions({ name: 'PodExpandPanel' });
@@ -26,7 +23,9 @@ const podIP = computed(() => raw.value?.status?.podIP ?? '');
 const hostIP = computed(() => raw.value?.status?.hostIP ?? '');
 const nodeName = computed(() => raw.value?.spec?.nodeName ?? '');
 const qosClass = computed(() => raw.value?.status?.qosClass ?? '');
-const serviceAccount = computed(() => raw.value?.spec?.serviceAccountName ?? '');
+const serviceAccount = computed(
+  () => raw.value?.spec?.serviceAccountName ?? '',
+);
 
 /** 有 hostIP 时渲染「hostIP / nodeName」，否则只渲染 nodeName。 */
 const nodeText = computed(() =>
@@ -45,7 +44,9 @@ const containers = computed(() => podContainerRows(raw.value));
       <ExpandField label="容器组IP" mono>{{ podIP || '-' }}</ExpandField>
       <ExpandField label="所在节点" mono>{{ nodeText }}</ExpandField>
       <ExpandField label="QoS 等级" mono>{{ qosClass || '-' }}</ExpandField>
-      <ExpandField label="服务账号" mono>{{ serviceAccount || '-' }}</ExpandField>
+      <ExpandField label="服务账号" mono>
+        {{ serviceAccount || '-' }}
+      </ExpandField>
     </ExpandCard>
 
     <ExpandCard plain title="容器" variant="wide">
@@ -71,7 +72,12 @@ const containers = computed(() => podContainerRows(raw.value));
             <span class="text-mono">{{ row.name }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="镜像" min-width="200" prop="image" show-overflow-tooltip>
+        <el-table-column
+          label="镜像"
+          min-width="200"
+          prop="image"
+          show-overflow-tooltip
+        >
           <template #default="{ row }">
             <span class="text-mono">{{ row.image || '-' }}</span>
           </template>

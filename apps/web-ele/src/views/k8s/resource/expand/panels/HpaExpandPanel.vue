@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { PanelProps } from './helpers';
+
 /**
  * HorizontalPodAutoscaler 行展开面板（原版 HpaListExpandedRow-BOzfLyYe.js，
  * 面板 class `hpa-expand-panel`）。
@@ -23,8 +25,8 @@ import {
   hpaMetricNameLabel,
   hpaMetrics,
   hpaMetricTypeLabel,
+  isNil,
   num,
-  type PanelProps,
   rawOf,
 } from './helpers';
 import PanelIcon from './PanelIcon.vue';
@@ -55,7 +57,10 @@ const maxReplicas = computed(() => raw.value?.spec?.maxReplicas ?? 1);
 
 /** 期望副本数低于下限（TooFewReplicas）⇒ 正常状态提示。 */
 function isTooFew(condition: any): boolean {
-  return condition?.type === 'ScalingLimited' && condition?.reason === 'TooFewReplicas';
+  return (
+    condition?.type === 'ScalingLimited' &&
+    condition?.reason === 'TooFewReplicas'
+  );
 }
 
 /** 期望副本数超出范围（ScalingLimited=True 且非 TooFewReplicas）。 */
@@ -119,8 +124,8 @@ const desiredReplicas = computed(
 /** 当前值是否已超过目标（迷你进度条的高亮）。 */
 function overTarget(row: any): boolean {
   return (
-    row.currentPercent != null &&
-    row.targetPercent != null &&
+    !isNil(row.currentPercent) &&
+    !isNil(row.targetPercent) &&
     row.currentPercent >= row.targetPercent
   );
 }
@@ -175,7 +180,9 @@ function overTarget(row: any): boolean {
               {{ minReplicas }}。这是正常状态，不是故障。
             </div>
             <div v-else-if="isOutOfRange(condition)" class="failed">
-              期望副本数的值超出了 {{ minReplicas }} - {{ maxReplicas }} 的范围。如果您设置的最小副本数为 1，请忽略此消息。
+              期望副本数的值超出了 {{ minReplicas }} -
+              {{ maxReplicas }} 的范围。如果您设置的最小副本数为
+              1，请忽略此消息。
             </div>
           </div>
         </div>
@@ -196,12 +203,7 @@ function overTarget(row: any): boolean {
         ⚠️ 空态走 el-table 的 #empty 插槽而不是替掉整张表 —— 原版空态下**表头仍在**
         （实测 orig 面板文本：「事件 原因 时间 次数 信息 没有与 … 关联的事件」）。
       -->
-      <el-table
-        :data="events"
-        border
-        max-height="280px"
-        size="small"
-      >
+      <el-table :data="events" border max-height="280px" size="small">
         <el-table-column label="原因" min-width="140" prop="reason" />
         <el-table-column label="时间" min-width="180" show-overflow-tooltip>
           <template #default="{ row }">
@@ -249,10 +251,7 @@ function overTarget(row: any): boolean {
         <el-table-column label="目标" min-width="160">
           <template #default="{ row }">
             <span class="text-mono hpa-mtable__value">{{ row.target }}</span>
-            <span
-              v-if="row.type !== 'Resource'"
-              class="hpa-mtable__calc"
-            >
+            <span v-if="row.type !== 'Resource'" class="hpa-mtable__calc">
               每个 Pod 的平均值
             </span>
           </template>
@@ -278,7 +277,10 @@ function overTarget(row: any): boolean {
               </div>
               <span class="text-mono hpa-mtable__value">{{ row.current }}</span>
             </div>
-            <span v-else-if="row.current !== '-'" class="text-mono hpa-mtable__value">
+            <span
+              v-else-if="row.current !== '-'"
+              class="text-mono hpa-mtable__value"
+            >
               {{ row.current }}
             </span>
             <span v-else class="hpa-mtable__missing">

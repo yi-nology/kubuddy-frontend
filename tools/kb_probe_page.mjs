@@ -32,9 +32,13 @@ const consoleErrors = [];
 page.on('console', (m) => {
   if (m.type() === 'error') consoleErrors.push(m.text().slice(0, 300));
 });
-page.on('pageerror', (e) => consoleErrors.push('PAGEERROR ' + String(e).slice(0, 300)));
+page.on('pageerror', (e) =>
+  consoleErrors.push('PAGEERROR ' + String(e).slice(0, 300)),
+);
 
-await page.goto(BASE + '/login', { waitUntil: 'domcontentloaded' }).catch(() => {});
+await page
+  .goto(BASE + '/login', { waitUntil: 'domcontentloaded' })
+  .catch(() => {});
 await page
   .locator('input[type="password"]')
   .first()
@@ -43,12 +47,19 @@ await page
   .locator('input[type="text"], input:not([type])')
   .first()
   .fill(USER, { timeout: 60000 });
-await page.locator('input[type="password"]').first().fill(PASS, { timeout: 60000 });
 await page
-  .locator('button[type="submit"], button:has-text("登录"), button:has-text("Login")')
+  .locator('input[type="password"]')
+  .first()
+  .fill(PASS, { timeout: 60000 });
+await page
+  .locator(
+    'button[type="submit"], button:has-text("登录"), button:has-text("Login")',
+  )
   .first()
   .click({ timeout: 20000 });
-await page.waitForURL((u) => !/\/login/.test(String(u)), { timeout: 30000 }).catch(() => {});
+await page
+  .waitForURL((u) => !/\/login/.test(String(u)), { timeout: 30000 })
+  .catch(() => {});
 await page.waitForTimeout(1500);
 
 for (const p of PATHS) {
@@ -68,13 +79,23 @@ for (const p of PATHS) {
       const r = el.getBoundingClientRect();
       return r.width > 0 && r.height > 0;
     };
-    const T = (el) => (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
-    const cloneSel = '.vxe-table--fixed-left-wrapper, .vxe-table--fixed-right-wrapper';
+    const T = (el) =>
+      (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+    const cloneSel =
+      '.vxe-table--fixed-left-wrapper, .vxe-table--fixed-right-wrapper';
     const notClone = (el) => !el.closest(cloneSel);
-    const allRows = [...document.querySelectorAll('.vxe-body--row, .el-table__row')].filter(vis);
+    const allRows = [
+      ...document.querySelectorAll('.vxe-body--row, .el-table__row'),
+    ].filter(vis);
     const mainRows = allRows.filter(notClone);
-    const mainTh = [...document.querySelectorAll('th')].filter(vis).filter(notClone);
-    const toolbar = [...document.querySelectorAll('main button, main .el-button, main [role="button"]')]
+    const mainTh = [...document.querySelectorAll('th')]
+      .filter(vis)
+      .filter(notClone);
+    const toolbar = [
+      ...document.querySelectorAll(
+        'main button, main .el-button, main [role="button"]',
+      ),
+    ]
       .filter(vis)
       .map(T)
       .filter(Boolean);
@@ -83,7 +104,12 @@ for (const p of PATHS) {
       .map(T)
       .filter(Boolean);
     const rowCells = (r) =>
-      r ? [...r.querySelectorAll('td')].map((td) => ({ t: T(td), html: td.innerHTML.slice(0, 260) })) : [];
+      r
+        ? [...r.querySelectorAll('td')].map((td) => ({
+            t: T(td),
+            html: td.innerHTML.slice(0, 260),
+          }))
+        : [];
     const labels = [...document.querySelectorAll('[class*="label"]')]
       .filter(vis)
       .map(T)

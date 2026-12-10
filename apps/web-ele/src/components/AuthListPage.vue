@@ -293,9 +293,9 @@ function sortStates() {
       order:
         sortDir.value === 'asc'
           ? ('ascending' as const)
-          : (sortDir.value === 'desc'
+          : sortDir.value === 'desc'
             ? ('descending' as const)
-            : ('none' as const)),
+            : ('none' as const),
       title,
     },
   ];

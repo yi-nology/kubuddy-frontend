@@ -20,18 +20,26 @@ page.on('console', (m) => {
   if (m.type() === 'error') errors.push(m.text().slice(0, 200));
 });
 
-await page.goto(BASE + '/login', { waitUntil: 'domcontentloaded', timeout: 120000 });
+await page.goto(BASE + '/login', {
+  waitUntil: 'domcontentloaded',
+  timeout: 120000,
+});
 await page
   .locator('input[type="password"]')
   .first()
   .waitFor({ state: 'visible', timeout: 120000 });
-await page.locator('input[type="text"], input:not([type])').first().fill('admin');
+await page
+  .locator('input[type="text"], input:not([type])')
+  .first()
+  .fill('admin');
 await page.locator('input[type="password"]').first().fill(PASS);
 await page
   .locator('button[type="submit"], button:has-text("登录")')
   .first()
   .click({ timeout: 30000 });
-await page.waitForURL((u) => !/\/login/.test(String(u)), { timeout: 90000 }).catch(() => {});
+await page
+  .waitForURL((u) => !/\/login/.test(String(u)), { timeout: 90000 })
+  .catch(() => {});
 await page.waitForTimeout(1200);
 
 await page.goto(URL_.startsWith('http') ? URL_ : BASE + URL_, {

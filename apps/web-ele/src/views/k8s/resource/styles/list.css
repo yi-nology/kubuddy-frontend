@@ -4,12 +4,6 @@
  * 处理：剥掉 [data-v-*]，所有选择器加 .kb-list 前缀（令牌落在 .kb-list 作用域内）。
  */
 .kb-list {
-  /*
-   * 原版 .el-main 的内边距（dist css 逐字）：
-   *   padding: var(--kb-space-4) var(--kb-space-5)  =  16px 20px
-   * 复刻此前是 0 ⇒ 卡片与表格整体左移 20px（实测卡片 x 211 对原版 231）。
-   */
-  padding: 16px 20px;
   --kb-color-bg-base: #f6f7f9;
   --kb-color-bg-elevated: #fff;
   --kb-color-bg-overlay: #fff;
@@ -327,6 +321,12 @@
   --el-menu-item-height: 40px;
   --el-menu-sub-item-height: 40px;
 
+  /*
+   * 原版 .el-main 的内边距（dist css 逐字）：
+   *   padding: var(--kb-space-4) var(--kb-space-5)  =  16px 20px
+   * 复刻此前是 0 ⇒ 卡片与表格整体左移 20px（实测卡片 x 211 对原版 231）。
+   */
+  padding: 16px 20px;
   font-family: var(--kb-brand-font-family);
   color-scheme: light;
 }
@@ -795,6 +795,7 @@
   font-weight: var(--kb-font-weight-medium);
   line-height: 20px;
   white-space: nowrap;
+
   /* 原版基座带 1px 透明边框，tone 档位才靠 border-color 上色。 */
   border: 1px solid transparent;
   border-radius: var(--kb-radius-full);
@@ -924,6 +925,7 @@
   display: flex;
   flex: none;
   flex-direction: column;
+
   /*
    * 原版实测（20 环境 1600 视口）：卡片 x=231 / w=220 / padding 12 / margin-right 10。
    * 内边距 12 + 边框 1 ⇒ 卡片内 .kb-scope-bar 宽 194（与原版一致）；
@@ -1093,10 +1095,15 @@
 }
 
 /* ------------------------------------------------------------------ */
+
 /* B2：筛选卡横向排布 + 高级筛选区（原版 ProTable Grid 口径）           */
+
 /*   原版：名称 / 创建时间 同一行，操作按钮（查询/重置/展开）右对齐；   */
+
 /*   点「展开」后 时区 / 异常负载优先显示 落到下一行。                  */
+
 /*   复刻此前是纵向堆叠（el-form 默认块级），与原版不符。              */
+
 /* ------------------------------------------------------------------ */
 .kb-list .table-box .table-search .kb-search-form {
   display: flex;
@@ -1169,8 +1176,8 @@
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
   vertical-align: bottom;
+  white-space: nowrap;
 }
 
 .pvc-storage-cell {
@@ -1180,6 +1187,6 @@
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
   vertical-align: bottom;
+  white-space: nowrap;
 }

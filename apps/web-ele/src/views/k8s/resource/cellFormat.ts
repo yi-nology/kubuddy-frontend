@@ -14,12 +14,7 @@
  * 这里只出**数据**（文本 + 标签类型），渲染由页面插槽完成。
  */
 
-export type TagType =
-  | 'danger'
-  | 'info'
-  | 'primary'
-  | 'success'
-  | 'warning';
+export type TagType = 'danger' | 'info' | 'primary' | 'success' | 'warning';
 
 /** 单元格标签的统一形态。 */
 export interface CellTag {
@@ -107,20 +102,23 @@ export interface SecretTypeCell extends CellTag {
   unknown: boolean;
 }
 
-const SECRET_TYPE_KINDS: Record<
-  string,
-  { label: string; tagType: TagType }
-> = {
+const SECRET_TYPE_KINDS: Record<string, { label: string; tagType: TagType }> = {
   // ⚠️ 类型串必须逐字对齐原版（SecretPreviewRow-CH590_lW.js 的 te()）：
   //   Opaque（首字母大写）/ bootstrap.kubernetes.io/token（不是 kubernetes.io/bootstrap-token）。
   'kubernetes.io/service-account-token': {
     label: 'Service Account Token',
     tagType: 'primary',
   },
-  'kubernetes.io/dockerconfigjson': { label: '镜像仓库凭证', tagType: 'warning' },
+  'kubernetes.io/dockerconfigjson': {
+    label: '镜像仓库凭证',
+    tagType: 'warning',
+  },
   'kubernetes.io/ssh-auth': { label: 'SSH 认证', tagType: 'success' },
   'kubernetes.io/basic-auth': { label: '基本认证', tagType: 'warning' },
-  'bootstrap.kubernetes.io/token': { label: 'Bootstrap Token', tagType: 'primary' },
+  'bootstrap.kubernetes.io/token': {
+    label: 'Bootstrap Token',
+    tagType: 'primary',
+  },
   'kubernetes.io/tls': { label: 'TLS', tagType: 'success' },
   Opaque: { label: 'Opaque', tagType: 'info' },
 };

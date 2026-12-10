@@ -179,10 +179,10 @@ async function copyAll() {
 }
 
 .codes {
+  columns: 2;
   padding: 0;
   margin: 12px 0;
   list-style: none;
-  columns: 2;
 }
 
 .code-item {

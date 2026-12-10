@@ -82,8 +82,8 @@ const emit = defineEmits<{ open: [] }>();
 }
 
 .kb-object-name__link {
-  max-width: 100%;
   min-width: 0;
+  max-width: 100%;
   overflow: hidden;
 }
 
@@ -110,7 +110,7 @@ const emit = defineEmits<{ open: [] }>();
     transform: rotate(0deg);
   }
 
-  to {
+  100% {
     transform: rotate(360deg);
   }
 }

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { PanelProps } from '../panels/helpers';
+
 /**
  * ClusterRoleBinding 行展开面板（原版 ClusterRoleBindingExpandedRow-CMDl-Dq1.js，
  * 面板 class crb-expand-panel）。
@@ -11,7 +13,6 @@ import { computed } from 'vue';
 import ExpandCard from '../blocks/ExpandCard.vue';
 import ExpandField from '../blocks/ExpandField.vue';
 import {
-  type PanelProps,
   rawOf,
   roleBindingRisk,
   roleBindingRoleRef,
@@ -115,7 +116,9 @@ function subjectText(kind: string): string {
           集群级
         </el-tag>
       </ExpandField>
-      <ExpandField label="主体数" mono>共 {{ subjects.length }} 个主体</ExpandField>
+      <ExpandField label="主体数" mono>
+        共 {{ subjects.length }} 个主体
+      </ExpandField>
       <ExpandField label="安全评估">
         <el-tooltip
           v-if="risk !== 'normal'"

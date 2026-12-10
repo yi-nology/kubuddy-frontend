@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { McpAgentId } from './mcp-config';
+
 import type { KubuddyUserKeySecret } from '#/api/core/user-key-secret';
 
 /**
@@ -16,16 +18,14 @@ import type { KubuddyUserKeySecret } from '#/api/core/user-key-secret';
  */
 import { computed, ref, watch } from 'vue';
 
+import { ElMessage } from '#/adapter/element-plus';
 import {
   decodeKeySecret,
   getUserKeySecret,
-  listUserKeySecrets,
   KEY_SECRET_STATUS_TEXT,
+  listUserKeySecrets,
 } from '#/api/core/user-key-secret';
-import { ElMessage } from '#/adapter/element-plus';
 import { copyText } from '#/utils/clipboard';
-
-import type { McpAgentId } from './mcp-config';
 
 import { buildMcpConfig, groupedAgents, MCP_AGENTS } from './mcp-config';
 
@@ -77,7 +77,10 @@ const configText = computed(() =>
 function keyLabel(row: KubuddyUserKeySecret): string {
   const uid = row?.spec?.key ?? row?.metadata?.uid ?? '';
   const desc = row?.spec?.description?.trim();
-  const status = KEY_SECRET_STATUS_TEXT[(row?.status?.status ?? 'active') as keyof typeof KEY_SECRET_STATUS_TEXT];
+  const status =
+    KEY_SECRET_STATUS_TEXT[
+      (row?.status?.status ?? 'active') as keyof typeof KEY_SECRET_STATUS_TEXT
+    ];
   return [uid, desc, status].filter(Boolean).join(' · ');
 }
 
@@ -104,9 +107,11 @@ async function loadKeys() {
     const list = (res?.list ?? []).filter((row) => row?.metadata?.uid);
     keys.value = list;
     const prefer =
-      props.preselectUid && list.some((row) => row.metadata?.uid === props.preselectUid)
+      props.preselectUid &&
+      list.some((row) => row.metadata?.uid === props.preselectUid)
         ? props.preselectUid
-        : (list.find((row) => (row.status?.status ?? 'active') === 'active')?.metadata?.uid ??
+        : (list.find((row) => (row.status?.status ?? 'active') === 'active')
+            ?.metadata?.uid ??
           list[0]?.metadata?.uid ??
           '');
     selectedUid.value = prefer;

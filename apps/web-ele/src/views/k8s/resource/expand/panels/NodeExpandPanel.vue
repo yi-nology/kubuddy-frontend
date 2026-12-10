@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { PanelProps } from './helpers';
+
 /**
  * Node 行展开面板（原版内联在 index-DSCu8BNq.js，面板 class `node-expand-panel`）。
  *
@@ -9,7 +11,7 @@ import { computed } from 'vue';
 
 import ExpandCard from '../blocks/ExpandCard.vue';
 import ExpandField from '../blocks/ExpandField.vue';
-import { type PanelProps, rawOf } from './helpers';
+import { rawOf } from './helpers';
 import PanelIcon from './PanelIcon.vue';
 
 defineOptions({ name: 'NodeExpandPanel' });
@@ -46,8 +48,12 @@ const taints = computed(() => {
 
     <ExpandCard title="节点配置">
       <template #icon><PanelIcon name="setup" /></template>
-      <ExpandField label="Pod 网段" mono>{{ raw.spec?.podCIDR || '-' }}</ExpandField>
-      <ExpandField label="提供者 ID" mono>{{ raw.spec?.providerID || '-' }}</ExpandField>
+      <ExpandField label="Pod 网段" mono>
+        {{ raw.spec?.podCIDR || '-' }}
+      </ExpandField>
+      <ExpandField label="提供者 ID" mono>
+        {{ raw.spec?.providerID || '-' }}
+      </ExpandField>
       <ExpandField label="KubeProxy 版本" mono>
         {{ nodeInfo.kubeProxyVersion || '-' }}
       </ExpandField>

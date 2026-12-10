@@ -143,7 +143,10 @@ export function isKubernetesStatusBody(body: unknown): boolean {
  * 这里用「/k8s-api 代理 + 原生 Status 体」两个条件同时成立来判定，
  * 使 KuBuddy 自己在 /k8s-api 上回的会话 401（信封）仍然按会话失效处理。
  */
-export function isClusterProxyAuthFailure(url: unknown, body: unknown): boolean {
+export function isClusterProxyAuthFailure(
+  url: unknown,
+  body: unknown,
+): boolean {
   const path = typeof url === 'string' ? url : '';
   if (!path.includes('/k8s-api/')) return false;
   return isKubernetesStatusBody(body);

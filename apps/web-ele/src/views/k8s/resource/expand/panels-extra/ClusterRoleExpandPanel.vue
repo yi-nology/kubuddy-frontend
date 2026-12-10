@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { PanelProps } from '../panels/helpers';
+
 /**
  * ClusterRole 行展开面板（原版 ClusterRoleExpandedRow-BjJupjM2.js，面板 class cr-expand-panel）。
  *
@@ -9,13 +11,7 @@ import { computed } from 'vue';
 
 import ExpandCard from '../blocks/ExpandCard.vue';
 import ExpandField from '../blocks/ExpandField.vue';
-import {
-  type PanelProps,
-  rawOf,
-  roleRisk,
-  roleRules,
-  sortVerbs,
-} from '../panels/helpers';
+import { rawOf, roleRisk, roleRules, sortVerbs } from '../panels/helpers';
 import PanelIcon from '../panels/PanelIcon.vue';
 
 defineOptions({ name: 'ClusterRoleExpandPanel' });
@@ -47,7 +43,7 @@ const aggregationText = computed(() => {
   for (const selector of rule.clusterRoleSelectors ?? []) {
     if (selector?.matchLabels) {
       for (const [key, value] of Object.entries(selector.matchLabels)) {
-        parts.push(key + '=' + value);
+        parts.push(`${key}=${value}`);
       }
     }
     for (const expression of selector?.matchExpressions ?? []) {
@@ -55,16 +51,15 @@ const aggregationText = computed(() => {
         ? expression.values.join(',')
         : '';
       parts.push(
-        expression.key +
-          ' ' +
-          expression.operator +
-          (values ? ' (' + values + ')' : ''),
+        `${expression.key} ${
+          expression.operator
+        }${values ? ` (${values})` : ''}`,
       );
     }
   }
   if (parts.length === 0) return '';
   if (parts.length <= 3) return parts.join(', ');
-  return parts.slice(0, 3).join(', ') + ' +' + (parts.length - 3);
+  return `${parts.slice(0, 3).join(', ')} +${parts.length - 3}`;
 });
 
 const nonResourceUrls = computed(() => {
@@ -82,14 +77,14 @@ const nonResourceText = computed(() => {
   const urls = nonResourceUrls.value;
   if (urls.length === 0) return '';
   if (urls.length <= 3) return urls.join(', ');
-  return urls.slice(0, 3).join(', ') + ' +' + (urls.length - 3);
+  return `${urls.slice(0, 3).join(', ')} +${urls.length - 3}`;
 });
 
 const nonResourceTip = computed(
   () =>
-    '包含 ' +
-    nonResourceUrls.value.length +
-    ' 条非资源 URL 权限（如 /healthz、/version 等集群级端点）',
+    `包含 ${
+      nonResourceUrls.value.length
+    } 条非资源 URL 权限（如 /healthz、/version 等集群级端点）`,
 );
 
 const riskTone = computed(() => {
@@ -107,11 +102,9 @@ const riskTip = computed(() => {
     return '包含 * 通配符权限，权限范围过大，建议遵循最小权限原则拆分';
   }
   if (risk.value === 'many') {
-    return (
-      '规则较多（共 ' +
-      rules.value.length +
-      ' 条），建议核查是否满足最小权限原则'
-    );
+    return `规则较多（共 ${
+      rules.value.length
+    } 条），建议核查是否满足最小权限原则`;
   }
   return '';
 });
@@ -144,7 +137,9 @@ const riskTip = computed(() => {
         </el-tooltip>
         <span v-else class="text-color-secondary">非聚合角色</span>
       </ExpandField>
-      <ExpandField label="规则数" mono>共 {{ rules.length }} 条规则</ExpandField>
+      <ExpandField label="规则数" mono>
+        共 {{ rules.length }} 条规则
+      </ExpandField>
       <ExpandField label="非资源 URL">
         <el-tooltip
           v-if="nonResourceUrls.length > 0"
@@ -245,8 +240,8 @@ const riskTip = computed(() => {
 .cr-aggregation-selector {
   max-width: 220px;
   overflow: hidden;
-  color: var(--el-text-color-regular);
   text-overflow: ellipsis;
+  color: var(--el-text-color-regular);
   white-space: nowrap;
 }
 </style>

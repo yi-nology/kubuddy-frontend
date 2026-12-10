@@ -20,37 +20,68 @@ function arg(name, def) {
 
 /** 浏览器解析：--exe > 系统 Chrome > playwright 缓存里最新的 chromium-XXXX。 */
 function resolveExe() {
-  const cands = [arg('exe', ''), '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', chromium.executablePath()];
+  const cands = [
+    arg('exe', ''),
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    chromium.executablePath(),
+  ];
   try {
     const cache = process.env.HOME + '/Library/Caches/ms-playwright';
-    for (const d of readdirSync(cache).filter((n) => /^chromium-\d+$/.test(n)).sort().reverse()) {
-      cands.push(cache + '/' + d + '/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing');
+    for (const d of readdirSync(cache)
+      .filter((n) => /^chromium-\d+$/.test(n))
+      .sort()
+      .reverse()) {
+      cands.push(
+        cache +
+          '/' +
+          d +
+          '/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing',
+      );
     }
   } catch {}
   return cands.find((c) => c && existsSync(c)) || undefined;
 }
 
-const BASE = (arg('base', 'http://10.60.226.43:30893') || '').replace(/\/$/, '');
+const BASE = (arg('base', 'http://10.60.226.43:30893') || '').replace(
+  /\/$/,
+  '',
+);
 const PASS = arg('pass', process.env.KB_PASS || '');
 const PATH = arg('path', '/k8s/api/nodes');
 const USER = arg('user', 'admin');
 const SETTLE = Number(arg('settle', '6000'));
 
-const browser = await chromium.launch({ headless: true, ...(resolveExe() ? { executablePath: resolveExe() } : {}) });
-const page = await browser.newPage({ viewport: { width: 1600, height: 900 }, locale: 'zh-CN' });
+const browser = await chromium.launch({
+  headless: true,
+  ...(resolveExe() ? { executablePath: resolveExe() } : {}),
+});
+const page = await browser.newPage({
+  viewport: { width: 1600, height: 900 },
+  locale: 'zh-CN',
+});
 
-await page.goto(BASE + '/login', { waitUntil: 'domcontentloaded' }).catch(() => {});
+await page
+  .goto(BASE + '/login', { waitUntil: 'domcontentloaded' })
+  .catch(() => {});
 await page.evaluate(() => {
   try {
     localStorage.clear();
   } catch {}
 });
 await page.goto(BASE + '/login', { waitUntil: 'domcontentloaded' });
-await page.locator('input[type="password"]').first().waitFor({ state: 'visible', timeout: 60000 });
+await page
+  .locator('input[type="password"]')
+  .first()
+  .waitFor({ state: 'visible', timeout: 60000 });
 await page.locator('input[type="text"], input:not([type])').first().fill(USER);
 await page.locator('input[type="password"]').first().fill(PASS);
-await page.locator('button[type="submit"], button:has-text("登录")').first().click();
-await page.waitForURL((u) => !/\/login/.test(String(u)), { timeout: 30000 }).catch(() => {});
+await page
+  .locator('button[type="submit"], button:has-text("登录")')
+  .first()
+  .click();
+await page
+  .waitForURL((u) => !/\/login/.test(String(u)), { timeout: 30000 })
+  .catch(() => {});
 await page.waitForTimeout(1200);
 await page.goto(BASE + PATH, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(SETTLE);
@@ -81,7 +112,11 @@ if (process.argv.includes('--add-filter')) {
     await btn.click().catch(() => {});
     await page.waitForTimeout(900);
     const menu = await page.evaluate(() => {
-      const visible = [...document.querySelectorAll('.el-dropdown-menu, .el-select-dropdown, .el-popover, .el-popper')]
+      const visible = [
+        ...document.querySelectorAll(
+          '.el-dropdown-menu, .el-select-dropdown, .el-popover, .el-popper',
+        ),
+      ]
         .filter((el) => el.getBoundingClientRect().height > 2)
         .map((el) => (el.innerText || '').replace(/\s+/g, ' ').trim())
         .filter(Boolean);
@@ -98,7 +133,11 @@ if (process.argv.includes('--circles')) {
   const total = await page.locator('.el-button.is-circle').count();
   const actions = [];
   for (let i = 0; i < total; i += 1) {
-    await page.locator('.el-button.is-circle').nth(i).click().catch(() => {});
+    await page
+      .locator('.el-button.is-circle')
+      .nth(i)
+      .click()
+      .catch(() => {});
     await page.waitForTimeout(1000);
     const panel = await page.evaluate(() => {
       const title = document.querySelector(
@@ -124,7 +163,13 @@ if (process.argv.includes('--text')) {
     const text = (document.body.innerText || '').replace(/\s+/g, ' ');
     return words.map((w) => {
       const i = text.indexOf(w);
-      return i < 0 ? { found: false, word: w } : { found: true, word: w, around: text.slice(Math.max(0, i - 20), i + 60) };
+      return i < 0
+        ? { found: false, word: w }
+        : {
+            found: true,
+            word: w,
+            around: text.slice(Math.max(0, i - 20), i + 60),
+          };
     });
   }, keys);
   console.log(JSON.stringify({ textHits: hits }));
@@ -145,7 +190,9 @@ const info = await page.evaluate(() => {
   ];
   const links = [
     ...new Set(
-      [...document.querySelectorAll('.search-isOpen')].map((e) => (e.innerText || '').replace(/\s+/g, ' ').trim()),
+      [...document.querySelectorAll('.search-isOpen')].map((e) =>
+        (e.innerText || '').replace(/\s+/g, ' ').trim(),
+      ),
     ),
   ];
   return {

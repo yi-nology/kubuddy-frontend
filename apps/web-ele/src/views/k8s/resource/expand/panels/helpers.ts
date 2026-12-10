@@ -36,8 +36,13 @@ export interface PanelProps {
  * 实测原版 HPA 伸缩条件的「时间」列形如 `2026-11-05 19:15:31+00:00`；
  * 直接渲染 API 的 ISO 串会变成 `2026-11-05T19:15:31Z`（形态不同，对拍即差）。
  */
+/** null/undefined 判定（`== null` 的严格等价写法，覆盖 null 与 undefined 两种空值）。 */
+export function isNil(value: unknown): value is null | undefined {
+  return value === null || value === undefined;
+}
+
 export function formatPanelTime(value: unknown): string {
-  if (value == null || value === '') return '-';
+  if (isNil(value) || value === '') return '-';
   const d = dayjs(String(value));
   return d.isValid() ? d.format('YYYY-MM-DD HH:mm:ssZ') : String(value);
 }
@@ -299,7 +304,8 @@ export function conditionsByType(data: any, types: string[]): any[] {
   const list = data?.status?.conditions;
   if (!Array.isArray(list)) return [];
   return list.filter(
-    (item) => item && typeof item.type === 'string' && types.includes(item.type),
+    (item) =>
+      item && typeof item.type === 'string' && types.includes(item.type),
   );
 }
 
@@ -409,7 +415,8 @@ export function workloadStatus(data: any): WorkloadStatus {
     return false;
   });
   const scaled = ready > desired || current > desired;
-  const complete = ready >= desired && updated >= desired && available >= desired;
+  const complete =
+    ready >= desired && updated >= desired && available >= desired;
   const phase = workloadPhase({
     complete,
     desired,
@@ -441,7 +448,7 @@ export function workloadStatus(data: any): WorkloadStatus {
  *   秒只在已产出段数少于 2 时追加。
  */
 export function formatDuration(ms: null | number): string {
-  if (ms == null) return '--';
+  if (isNil(ms)) return '--';
   if (ms < 1000) return '<1s';
   const total = Math.floor(ms / 1000);
   const days = Math.floor(total / 86_400);
@@ -462,7 +469,10 @@ export function formatDuration(ms: null | number): string {
  *   终点取 `status.completionTime`，为空则取当前时间；无开始时间 ⇒ null；
  *   差值为负 ⇒ null。
  */
-export function jobDurationMs(data: any, now: number = Date.now()): null | number {
+export function jobDurationMs(
+  data: any,
+  now: number = Date.now(),
+): null | number {
   const start = data?.status?.startTime;
   if (!start) return null;
   const startMs = Date.parse(start);
@@ -546,7 +556,9 @@ export function roleBindingRoleRef(raw: any): any {
 }
 
 /** RoleBinding 的安全评估（原版 `Q()`）。 */
-export function roleBindingRisk(raw: any): 'anonymous' | 'authenticated' | 'normal' {
+export function roleBindingRisk(
+  raw: any,
+): 'anonymous' | 'authenticated' | 'normal' {
   const names = new Set(roleBindingSubjects(raw).map((item) => item?.name));
   if (names.has('system:anonymous') || names.has('system:unauthenticated')) {
     return 'anonymous';
@@ -636,7 +648,10 @@ export function normalizePorts(ports: unknown): string[] {
   return ports
     .filter(
       (port) =>
-        port && port.port !== undefined && port.port !== null && port.port !== '',
+        port &&
+        port.port !== undefined &&
+        port.port !== null &&
+        port.port !== '',
     )
     .map(
       (port) =>
@@ -678,7 +693,8 @@ export function npAllowedPorts(raw: any): string[] {
   for (const rule of all) {
     for (const port of Array.isArray(rule?.ports) ? rule.ports : []) {
       if (!port) continue;
-      if (port.port === undefined || port.port === null || port.port === '') continue;
+      if (port.port === undefined || port.port === null || port.port === '')
+        continue;
       set.add(`${port.port}/${port.protocol || 'TCP'}`);
     }
   }
@@ -713,7 +729,8 @@ export function npSelectorIsAll(raw: any): boolean {
   if (!selector) return false;
   const hasLabels = Object.keys(plainObject(selector.matchLabels)).length > 0;
   const hasExpressions =
-    Array.isArray(selector.matchExpressions) && selector.matchExpressions.length > 0;
+    Array.isArray(selector.matchExpressions) &&
+    selector.matchExpressions.length > 0;
   return !hasLabels && !hasExpressions;
 }
 
@@ -779,7 +796,11 @@ export function crdDiagnosis(raw: any): CrdDiagnosis {
   }
   const terminating = find('Terminating');
   if (terminating?.status === 'True') {
-    return { level: 'warning', message: terminating.message || '', title: '终止中' };
+    return {
+      level: 'warning',
+      message: terminating.message || '',
+      title: '终止中',
+    };
   }
   const nonStructural = find('NonStructuralSchema');
   if (nonStructural?.status === 'True') {
@@ -820,7 +841,7 @@ export function servicePorts(raw: any): ServicePortRow[] {
       targetPort,
       text: `${port}→${targetPort}/${protocol}`,
     };
-    if (item?.nodePort != null) {
+    if (!isNil(item?.nodePort)) {
       row.nodePort = item.nodePort;
       row.text += ` [${item.nodePort}]`;
     }
@@ -896,9 +917,7 @@ export function ingressTls(raw: any): any[] {
 export function ingressAddresses(raw: any): string[] {
   const list = raw?.status?.loadBalancer?.ingress;
   if (!Array.isArray(list)) return [];
-  return list
-    .map((item) => item?.ip || item?.hostname || '')
-    .filter(Boolean);
+  return list.map((item) => item?.ip || item?.hostname || '').filter(Boolean);
 }
 
 // ---------------------------------------------------------------------------
@@ -963,7 +982,9 @@ export const HPA_CONDITION_LABELS: Record<string, string> = {
 };
 
 /** 伸缩条件的图标态（原版 `h()`）。 */
-export function hpaConditionTone(condition: any): 'failed' | 'success' | 'unknown' {
+export function hpaConditionTone(
+  condition: any,
+): 'failed' | 'success' | 'unknown' {
   const status = condition?.status;
   if (condition?.type === 'ScalingLimited') {
     if (status === 'True') return 'unknown';
@@ -1025,7 +1046,7 @@ export interface HpaMetricRow {
 
 /** 指标值格式化（原版 hpaMetrics 的 `d()`）。 */
 export function hpaMetricValue(value: unknown, type: string): string {
-  if (value == null) return '-';
+  if (isNil(value)) return '-';
   if (type === 'Utilization') return `${value}%`;
   if (typeof value === 'string' && /^\d+$/.test(value)) {
     return value.replaceAll(/\B(?=(\d{3})+(?!\d))/g, ',');
@@ -1048,8 +1069,9 @@ function hpaTargetOf(
   let raw = target.value;
   if (type === 'Utilization') raw = target.averageUtilization;
   else if (type === 'AverageValue') raw = target.averageValue;
-  if (raw == null) raw = target.averageUtilization ?? target.averageValue ?? target.value;
-  if (raw == null) return undefined;
+  if (isNil(raw))
+    raw = target.averageUtilization ?? target.averageValue ?? target.value;
+  if (isNil(raw)) return undefined;
   // 原版：type 缺省时按 AverageValue 解释。
   return { raw, type: type || 'AverageValue' };
 }
@@ -1069,7 +1091,8 @@ function hpaMetricRef(
   metric: any,
   side: 'spec' | 'status',
 ): undefined | { identity: string; key: string; name: string; source: any } {
-  const pick = (holder: any) => (side === 'spec' ? holder?.target : holder?.current);
+  const pick = (holder: any) =>
+    side === 'spec' ? holder?.target : holder?.current;
   switch (metric?.type) {
     case 'ContainerResource': {
       const holder = metric.containerResource;
@@ -1142,11 +1165,11 @@ export function hpaMetrics(raw: any): HpaMetricRow[] {
     raw.apiVersion.startsWith('autoscaling/v1')
   ) {
     const target = raw.spec.targetCPUUtilizationPercentage;
-    if (target == null) return out;
+    if (isNil(target)) return out;
     const current = raw.status?.currentCPUUtilizationPercentage;
     out.push({
-      current: current == null ? '-' : `${current}%`,
-      currentPercent: current == null ? null : Number(current),
+      current: isNil(current) ? '-' : `${current}%`,
+      currentPercent: isNil(current) ? null : Number(current),
       index: -1,
       name: 'cpu',
       target: `${target}%`,
@@ -1155,9 +1178,8 @@ export function hpaMetrics(raw: any): HpaMetricRow[] {
     });
     return out;
   }
-  const statusRefs = (Array.isArray(raw.status?.currentMetrics)
-    ? raw.status.currentMetrics
-    : []
+  const statusRefs = (
+    Array.isArray(raw.status?.currentMetrics) ? raw.status.currentMetrics : []
   )
     .map((item: any) => hpaMetricRef(item, 'status'))
     .filter(Boolean);
@@ -1176,7 +1198,9 @@ export function hpaMetrics(raw: any): HpaMetricRow[] {
         ? Number(target.raw)
         : null;
     const currentPercent =
-      current && current.type === 'Utilization' && Number.isFinite(Number(current.raw))
+      current &&
+      current.type === 'Utilization' &&
+      Number.isFinite(Number(current.raw))
         ? Number(current.raw)
         : null;
     out.push({

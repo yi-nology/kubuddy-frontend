@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { PanelProps } from './helpers';
+
 /**
  * Service 行展开面板（原版内联在 index-82IdvAw6.js，面板 class `svc-expand-panel`）。
  *
@@ -12,7 +14,6 @@ import { computed } from 'vue';
 import ExpandCard from '../blocks/ExpandCard.vue';
 import ExpandField from '../blocks/ExpandField.vue';
 import {
-  type PanelProps,
   rawOf,
   serviceLoadBalancer,
   servicePorts,
@@ -71,7 +72,11 @@ function onAccess(row: any) {
           </template>
         </el-table-column>
       </el-table>
-      <el-empty v-if="ports.length === 0" description="暂无端口" :image-size="48" />
+      <el-empty
+        v-if="ports.length === 0"
+        description="暂无端口"
+        :image-size="48"
+      />
     </ExpandCard>
 
     <ExpandCard title="概览">
@@ -95,7 +100,11 @@ function onAccess(row: any) {
       </ExpandField>
       <ExpandField label="负载均衡入口">
         <template v-if="loadBalancer.length > 0">
-          <div v-for="(item, index) in loadBalancer" :key="index" class="text-mono">
+          <div
+            v-for="(item, index) in loadBalancer"
+            :key="index"
+            class="text-mono"
+          >
             {{ item }}
           </div>
         </template>

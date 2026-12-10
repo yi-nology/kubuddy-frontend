@@ -26,7 +26,10 @@ describe('yamlDiff', () => {
   it('未改动：isSameYaml 为真，diff 为空', () => {
     expect(isSameYaml(before, before)).toBe(true);
     expect(diffLines(before, before)).toEqual([]);
-    expect(diffSummary(diffLines(before, before))).toEqual({ added: 0, removed: 0 });
+    expect(diffSummary(diffLines(before, before))).toEqual({
+      added: 0,
+      removed: 0,
+    });
   });
 
   it('副本数 2 → 3：一删一增，且都带上下文', () => {
@@ -37,16 +40,20 @@ describe('yamlDiff', () => {
     expect(dels.map((r) => r.text)).toEqual(['  replicas: 2']);
     expect(adds.map((r) => r.text)).toEqual(['  replicas: 3']);
     // 上下文：改动行前后各最多 3 行，且不出现整份文件
-    expect(rows.filter((r) => r.kind === 'context').length).toBeLessThanOrEqual(6);
+    expect(rows.filter((r) => r.kind === 'context').length).toBeLessThanOrEqual(
+      6,
+    );
     expect(rows.length).toBeLessThan(11);
     expect(diffSummary(rows)).toEqual({ added: 1, removed: 1 });
   });
 
   it('新增一段容器：只增不删', () => {
-    const after = before + '\n      - image: redis:7\n        name: cache';
+    const after = `${before}\n      - image: redis:7\n        name: cache`;
     const rows = diffLines(before, after);
     expect(diffSummary(rows)).toEqual({ added: 2, removed: 0 });
-    expect(rows.some((r) => r.kind === 'add' && r.text.includes('redis:7'))).toBe(true);
+    expect(
+      rows.some((r) => r.kind === 'add' && r.text.includes('redis:7')),
+    ).toBe(true);
   });
 
   it('删除整段：只删不增，且上下文只保留尾部 3 行', () => {
@@ -54,10 +61,12 @@ describe('yamlDiff', () => {
     const rows = diffLines(before, after);
     expect(diffSummary(rows).removed).toBe(6);
     expect(diffSummary(rows).added).toBe(0);
-    expect(rows.filter((r) => r.kind === 'context').length).toBeLessThanOrEqual(3);
+    expect(rows.filter((r) => r.kind === 'context').length).toBeLessThanOrEqual(
+      3,
+    );
   });
 
-  it('CRLF 与行尾差异不被当成改动', () => {
+  it('cRLF 与行尾差异不被当成改动', () => {
     const crlf = before.replaceAll('\n', '\r\n');
     expect(isSameYaml(before, crlf)).toBe(true);
     expect(diffLines(before, crlf)).toEqual([]);

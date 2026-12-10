@@ -314,7 +314,7 @@ function handleMessage(raw: string) {
         return;
       }
       term.value?.write(payload);
-      return;
+      break;
     }
     default: {
       break;

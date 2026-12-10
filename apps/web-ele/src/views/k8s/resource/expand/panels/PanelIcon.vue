@@ -30,7 +30,8 @@ const ICON_PATHS: Record<string, string> = {
     'M5 6.5c0-1.4 3.1-2.5 7-2.5s7 1.1 7 2.5S15.9 9 12 9 5 7.9 5 6.5zM5 6.5v11c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-11M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5',
   connection:
     'M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7L11.5 7M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7L12.5 17',
-  discount: 'M4 4h7l9 9-7 7-9-9V4zM8.5 8.5a1.2 1.2 0 100-2.4 1.2 1.2 0 000 2.4z',
+  discount:
+    'M4 4h7l9 9-7 7-9-9V4zM8.5 8.5a1.2 1.2 0 100-2.4 1.2 1.2 0 000 2.4z',
   failed: 'M12 3a9 9 0 100 18 9 9 0 000-18zM9 9l6 6M15 9l-6 6',
   files: 'M6 3h8l4 4v14H6zM14 3v4h4',
   guide: 'M12 3l9 5v8l-9 5-9-5V8l9-5zM12 12l9-4M12 12v9M12 12L3 8',
@@ -44,7 +45,8 @@ const ICON_PATHS: Record<string, string> = {
     'M12 3a9 9 0 100 18 9 9 0 000-18zM12 12l4-3M12 3v2M12 19v2M3 12h2M19 12h2',
   picture:
     'M3 5h18v14H3zM3 16l5-4 4 3 3-2 6 5M8.5 9.5a1 1 0 100-2 1 1 0 000 2z',
-  question: 'M12 3a9 9 0 100 18 9 9 0 000-18zM9.5 9.5a2.5 2.5 0 114 2c-1 .8-1.5 1.2-1.5 2.5M12 17h.01',
+  question:
+    'M12 3a9 9 0 100 18 9 9 0 000-18zM9.5 9.5a2.5 2.5 0 114 2c-1 .8-1.5 1.2-1.5 2.5M12 17h.01',
   setup:
     'M12 9a3 3 0 100 6 3 3 0 000-6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1',
   success: 'M12 3a9 9 0 100 18 9 9 0 000-18zM8 12l3 3 5-6',
@@ -55,9 +57,7 @@ const ICON_PATHS: Record<string, string> = {
   warning: 'M12 4l9 16H3l9-16zM12 10v4M12 17h.01',
 };
 
-const path = computed(
-  () => ICON_PATHS[props.name] ?? ICON_PATHS.unknown ?? '',
-);
+const path = computed(() => ICON_PATHS[props.name] ?? ICON_PATHS.unknown ?? '');
 </script>
 
 <template>

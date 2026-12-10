@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { PanelProps } from './helpers';
+
 /**
  * ConfigMap 行展开面板（原版 ConfigMapExpandedRow-gtTpN9U_.js，
  * 面板 class `cm-expand-panel`）。
@@ -17,7 +19,6 @@ import {
   cmDataCount,
   cmSizeBytes,
   formatBytes,
-  type PanelProps,
   rawOf,
 } from './helpers';
 import PanelIcon from './PanelIcon.vue';

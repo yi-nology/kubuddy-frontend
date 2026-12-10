@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { Component } from 'vue';
+
 /**
  * 行展开调度器 —— 按资源名挑面板（19 类 + 另外 6 类 = 25 类）。
  *
@@ -6,7 +8,7 @@
  *   props  row / resource / apiGroup / clusterId / clusterVersion
  *   event  proxy({ row, port })  —— services 面板「访问」按钮
  */
-import { type Component, computed } from 'vue';
+import { computed } from 'vue';
 
 import { PANELS_19 } from './panels';
 import { PANELS_EXTRA_6 } from './panels-extra';

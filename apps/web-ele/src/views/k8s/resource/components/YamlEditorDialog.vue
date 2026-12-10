@@ -155,7 +155,8 @@ onBeforeUnmount(() => {
       <div
         v-for="(line, index) in diffRows"
         :key="index"
-        class="compare__line" :class="[`compare__line--${ line.kind}`]"
+        class="compare__line"
+        :class="[`compare__line--${line.kind}`]"
         :data-kind="line.kind"
       >
         <span class="compare__sign">{{
@@ -204,18 +205,18 @@ onBeforeUnmount(() => {
 }
 
 .compare__line--add {
-  background: var(--el-color-success-light-9);
   color: var(--el-color-success);
+  background: var(--el-color-success-light-9);
 }
 
 .compare__line--del {
-  background: var(--el-color-danger-light-9);
   color: var(--el-color-danger);
+  background: var(--el-color-danger-light-9);
 }
 
 .compare__sign {
-  width: 12px;
   flex: none;
+  width: 12px;
   user-select: none;
 }
 </style>

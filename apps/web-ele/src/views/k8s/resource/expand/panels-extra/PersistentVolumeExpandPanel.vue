@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { PanelProps } from '../panels/helpers';
+
 /**
  * PersistentVolume 行展开面板（原版 PvExpandedRow-CPbWVn4U.js，面板 class pv-expand-panel）。
  *
@@ -9,7 +11,7 @@ import { computed } from 'vue';
 
 import ExpandCard from '../blocks/ExpandCard.vue';
 import ExpandField from '../blocks/ExpandField.vue';
-import { type PanelProps, rawOf } from '../panels/helpers';
+import { rawOf } from '../panels/helpers';
 import PanelIcon from '../panels/PanelIcon.vue';
 
 defineOptions({ name: 'PersistentVolumeExpandPanel' });
@@ -113,7 +115,7 @@ const claimRef = computed(() => {
 
 const claimText = computed(() => {
   if (!claimRef.value) return '';
-  return (claimRef.value.namespace || '(default)') + '/' + claimRef.value.name;
+  return `${claimRef.value.namespace || '(default)'}/${claimRef.value.name}`;
 });
 </script>
 
@@ -132,8 +134,12 @@ const claimText = computed(() => {
         </el-tag>
       </ExpandField>
       <ExpandField label="存储类" mono>{{ storageClass || '-' }}</ExpandField>
-      <ExpandField label="存储卷类型" mono>{{ volumeModeText || '-' }}</ExpandField>
-      <ExpandField label="回收策略" mono>{{ reclaimPolicy || '-' }}</ExpandField>
+      <ExpandField label="存储卷类型" mono>
+        {{ volumeModeText || '-' }}
+      </ExpandField>
+      <ExpandField label="回收策略" mono>
+        {{ reclaimPolicy || '-' }}
+      </ExpandField>
       <ExpandField label="卷源类型" mono>{{ volumeSource || '-' }}</ExpandField>
       <ExpandField label="容量" mono>{{ capacity || '-' }}</ExpandField>
       <ExpandField full label="绑定到 PVC" mono>

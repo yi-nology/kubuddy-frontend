@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildMcpConfig, MCP_AGENTS, groupedAgents } from './mcp-config';
+import { buildMcpConfig, groupedAgents, MCP_AGENTS } from './mcp-config';
 
 const URL = 'https://kb.example.com/mcp';
 const AK = 'ak1.sk1';
@@ -12,7 +12,14 @@ function parse(agent: Parameters<typeof buildMcpConfig>[0]) {
 
 describe('buildMcpConfig', () => {
   it('claude desktop / cursor / zed 等用裸 mcpServers（不带 type）', () => {
-    for (const agent of ['claude-desktop', 'cursor', 'zed', 'windsurf', 'trae', 'claude-code'] as const) {
+    for (const agent of [
+      'claude-desktop',
+      'cursor',
+      'zed',
+      'windsurf',
+      'trae',
+      'claude-code',
+    ] as const) {
       expect(parse(agent).mcpServers.kubuddy).toEqual({
         url: URL,
         headers: { Authorization: AUTH },

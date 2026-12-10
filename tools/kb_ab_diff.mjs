@@ -169,7 +169,12 @@ for (const p of common) {
     rowCountMine: m.rowCount ?? -1,
     cellDiff: [],
     actionDiff: [],
-    sortDiff: sortDiffByLabel(o.headerRaw, o.headerSort, m.headerRaw, m.headerSort),
+    sortDiff: sortDiffByLabel(
+      o.headerRaw,
+      o.headerSort,
+      m.headerRaw,
+      m.headerSort,
+    ),
     expandDiff: expandDiff(o, m),
     cellLinkDiff: cellLinkDiff(o, m),
     // E10 / E11：某一侧等首屏数据行**超时** ⇒ 行数差异不可信，必须复核后再判。

@@ -11,18 +11,40 @@ const PATH_ = process.argv[3];
 const EXE = process.argv[4] || '';
 const PASS = process.env.KB_PASS || '';
 
-const browser = await chromium.launch({ headless: true, ...(EXE ? { executablePath: EXE } : {}) });
-const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN' });
+const browser = await chromium.launch({
+  headless: true,
+  ...(EXE ? { executablePath: EXE } : {}),
+});
+const ctx = await browser.newContext({
+  viewport: { width: 1440, height: 900 },
+  locale: 'zh-CN',
+});
 const page = await ctx.newPage();
 const errors = [];
-page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 160)); });
+page.on('console', (m) => {
+  if (m.type() === 'error') errors.push(m.text().slice(0, 160));
+});
 
-await page.goto(BASE + '/login', { waitUntil: 'domcontentloaded', timeout: 120000 });
-await page.locator('input[type="password"]').first().waitFor({ state: 'visible', timeout: 120000 });
-await page.locator('input[type="text"], input:not([type])').first().fill('admin');
+await page.goto(BASE + '/login', {
+  waitUntil: 'domcontentloaded',
+  timeout: 120000,
+});
+await page
+  .locator('input[type="password"]')
+  .first()
+  .waitFor({ state: 'visible', timeout: 120000 });
+await page
+  .locator('input[type="text"], input:not([type])')
+  .first()
+  .fill('admin');
 await page.locator('input[type="password"]').first().fill(PASS);
-await page.locator('button[type="submit"], button:has-text("登录")').first().click({ timeout: 30000 });
-await page.waitForURL((u) => !/\/login/.test(String(u)), { timeout: 90000 }).catch(() => {});
+await page
+  .locator('button[type="submit"], button:has-text("登录")')
+  .first()
+  .click({ timeout: 30000 });
+await page
+  .waitForURL((u) => !/\/login/.test(String(u)), { timeout: 90000 })
+  .catch(() => {});
 await page.waitForTimeout(1000);
 
 await page.goto(PATH_.startsWith('http') ? PATH_ : BASE + PATH_, {
@@ -50,15 +72,28 @@ if (n > 0) {
     return el ? Math.round(el.getBoundingClientRect().top) : null;
   });
   console.log('滚动位置 前/后：', beforeScroll, '/', afterScroll);
-  console.log('事件区相对视口 top 前/后：', eventsTopBefore, '/', eventsTopAfter);
-  console.log('事件区是否进入视口（|top| < 200）：', eventsTopAfter !== null && Math.abs(eventsTopAfter) < 200);
+  console.log(
+    '事件区相对视口 top 前/后：',
+    eventsTopBefore,
+    '/',
+    eventsTopAfter,
+  );
+  console.log(
+    '事件区是否进入视口（|top| < 200）：',
+    eventsTopAfter !== null && Math.abs(eventsTopAfter) < 200,
+  );
 }
 
 // ---- 2) 「更多 → 展开或收起元信息」 ----
-const beforeRows = await page.locator('.el-descriptions__label').allInnerTexts();
+const beforeRows = await page
+  .locator('.el-descriptions__label')
+  .allInnerTexts();
 const hasCluster = beforeRows.some((t) => t.trim() === '集群');
 // 原版头部动作不在 .head__actions 容器里 ⇒ 用通用选择器。
-const moreBtn = page.locator('button').filter({ hasText: /^更多/ }).first();
+const moreBtn = page
+  .locator('button')
+  .filter({ hasText: /^更多/ })
+  .first();
 if ((await moreBtn.count()) === 0) {
   console.log('未找到「更多」按钮，跳过元信息折叠检查');
   console.log('consoleErrors:', errors.slice(0, 4));
@@ -75,9 +110,17 @@ await page
 await page.waitForTimeout(900);
 const afterRows = await page.locator('.el-descriptions__label').allInnerTexts();
 const hasClusterAfter = afterRows.some((t) => t.trim() === '集群');
-console.log('收起前有「集群」行：', hasCluster, '｜收起后有：', hasClusterAfter);
+console.log(
+  '收起前有「集群」行：',
+  hasCluster,
+  '｜收起后有：',
+  hasClusterAfter,
+);
 console.log('元信息收起生效：', hasCluster && !hasClusterAfter);
-console.log('收起后仍有「更多细节」按钮：', (await page.locator('button:has-text("更多细节")').count()) > 0);
+console.log(
+  '收起后仍有「更多细节」按钮：',
+  (await page.locator('button:has-text("更多细节")').count()) > 0,
+);
 
 console.log('consoleErrors:', errors.slice(0, 4));
 await browser.close();

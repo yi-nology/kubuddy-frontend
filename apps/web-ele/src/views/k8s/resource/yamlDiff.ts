@@ -43,7 +43,11 @@ function splitLines(text: string): string[] {
  * @param after 编辑后的文本
  * @param context 每段改动前后保留的上下文行数（原版确认框约 3 行）
  */
-export function diffLines(before: string, after: string, context = 3): DiffLine[] {
+export function diffLines(
+  before: string,
+  after: string,
+  context = 3,
+): DiffLine[] {
   const a = splitLines(before);
   const b = splitLines(after);
   const n = a.length;
@@ -54,9 +58,13 @@ export function diffLines(before: string, after: string, context = 3): DiffLine[
     Array.from({ length: m + 1 }, () => 0),
   );
   for (let i = n - 1; i >= 0; i -= 1) {
+    const curRow = dp[i] ?? [];
+    const nextRow = dp[i + 1] ?? [];
     for (let j = m - 1; j >= 0; j -= 1) {
-      dp[i]![j] =
-        a[i] === b[j] ? dp[i + 1]![j + 1]! + 1 : Math.max(dp[i + 1]![j]!, dp[i]![j + 1]!);
+      curRow[j] =
+        a[i] === b[j]
+          ? (nextRow[j + 1] ?? 0) + 1
+          : Math.max(nextRow[j] ?? 0, curRow[j + 1] ?? 0);
     }
   }
 
@@ -65,23 +73,23 @@ export function diffLines(before: string, after: string, context = 3): DiffLine[
   let j = 0;
   while (i < n && j < m) {
     if (a[i] === b[j]) {
-      raw.push({ kind: 'context', text: a[i]! });
+      raw.push({ kind: 'context', text: a[i] ?? '' });
       i += 1;
       j += 1;
-    } else if (dp[i + 1]![j]! >= dp[i]![j + 1]!) {
-      raw.push({ kind: 'del', text: a[i]! });
+    } else if ((dp[i + 1]?.[j] ?? 0) >= (dp[i]?.[j + 1] ?? 0)) {
+      raw.push({ kind: 'del', text: a[i] ?? '' });
       i += 1;
     } else {
-      raw.push({ kind: 'add', text: b[j]! });
+      raw.push({ kind: 'add', text: b[j] ?? '' });
       j += 1;
     }
   }
   while (i < n) {
-    raw.push({ kind: 'del', text: a[i]! });
+    raw.push({ kind: 'del', text: a[i] ?? '' });
     i += 1;
   }
   while (j < m) {
-    raw.push({ kind: 'add', text: b[j]! });
+    raw.push({ kind: 'add', text: b[j] ?? '' });
     j += 1;
   }
 
@@ -94,14 +102,20 @@ export function diffLines(before: string, after: string, context = 3): DiffLine[
     if (keep[index]) {
       const from = Math.max(0, index - context);
       for (let k = from; k <= index; k += 1) {
-        if (k > lastEmitted) {
-          out.push(raw[k]!);
+        const line = raw[k];
+        if (line && k > lastEmitted) {
+          out.push(line);
           lastEmitted = k;
         }
       }
-      for (let k = index + 1; k <= Math.min(raw.length - 1, index + context); k += 1) {
-        if (k > lastEmitted) {
-          out.push(raw[k]!);
+      for (
+        let k = index + 1;
+        k <= Math.min(raw.length - 1, index + context);
+        k += 1
+      ) {
+        const line = raw[k];
+        if (line && k > lastEmitted) {
+          out.push(line);
           lastEmitted = k;
         }
       }

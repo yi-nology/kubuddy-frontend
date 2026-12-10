@@ -92,9 +92,9 @@ function parts(root: HTMLElement) {
 
 describe('名称中段省略（KbMiddleEllipsis 拆分算法）', () => {
   it('按最后一个 - 或 . 拆分，tail 含分隔符', () => {
-    expect(parts(mount({ link: true, name: 'nginx-deployment-7d9f8c6b5-x2vqk' }))).toEqual(
-      { head: 'nginx-deployment-7d9f8c6b5', tail: '-x2vqk' },
-    );
+    expect(
+      parts(mount({ link: true, name: 'nginx-deployment-7d9f8c6b5-x2vqk' })),
+    ).toEqual({ head: 'nginx-deployment-7d9f8c6b5', tail: '-x2vqk' });
   });
 
   it('没有分隔符 ⇒ 整串是 head、不渲染 tail', () => {
@@ -119,14 +119,20 @@ describe('名称中段省略（KbMiddleEllipsis 拆分算法）', () => {
   });
 
   it('tail 长于 18（w）⇒ 不拆', () => {
-    const name = 'abcdefg-' + 'x'.repeat(19);
-    expect(parts(mount({ link: true, name }))).toEqual({ head: name, tail: '' });
+    const name = `abcdefg-${'x'.repeat(19)}`;
+    expect(parts(mount({ link: true, name }))).toEqual({
+      head: name,
+      tail: '',
+    });
   });
 
   it('尾段长度正好 18 ⇒ 仍拆（只有 > l 才放弃）', () => {
-    const tail = '-' + 'x'.repeat(17);
+    const tail = `-${'x'.repeat(17)}`;
     const name = `abcdefg${tail}`;
-    expect(parts(mount({ link: true, name }))).toEqual({ head: 'abcdefg', tail });
+    expect(parts(mount({ link: true, name }))).toEqual({
+      head: 'abcdefg',
+      tail,
+    });
   });
 });
 
@@ -141,7 +147,9 @@ describe('名称单元格形态', () => {
     expect(root.querySelector('.kb-object-name')).toBeTruthy();
 
     let opened = 0;
-    const el = root.querySelector<HTMLElement>('.kb-object-name__link')!;
+    const el = root.querySelector<HTMLElement>('.kb-object-name__link');
+    expect(el).toBeTruthy();
+    if (!el) throw new Error('missing .kb-object-name__link');
     el.addEventListener('click', () => {
       opened += 1;
     });
@@ -168,9 +176,11 @@ describe('名称单元格形态', () => {
 
   it('deleting=true：danger + spinner + 删除线 + kb-deleting-row', () => {
     const root = mount({ deleting: true, link: true, name: 'nginx-a1b2c3' });
-    expect(root.querySelector('.kb-object-name')?.classList.contains('kb-deleting-row')).toBe(
-      true,
-    );
+    expect(
+      root
+        .querySelector('.kb-object-name')
+        ?.classList.contains('kb-deleting-row'),
+    ).toBe(true);
     expect(root.querySelector('.kb-object-name__spinner')).toBeTruthy();
     const btn = root.querySelector('button');
     expect(btn?.dataset.type).toBe('danger');

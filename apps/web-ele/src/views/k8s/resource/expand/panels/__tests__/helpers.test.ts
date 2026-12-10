@@ -133,13 +133,18 @@ describe('formatDuration / jobDurationMs（Job 时长）', () => {
       },
     };
     expect(jobDurationMs(data)).toBe(10_000);
-    expect(jobDurationMs({ status: { startTime: '2026-12-09T10:00:00.000Z' } }, Date.parse('2026-12-09T10:01:00.000Z'))).toBe(60_000);
+    expect(
+      jobDurationMs(
+        { status: { startTime: '2026-12-09T10:00:00.000Z' } },
+        Date.parse('2026-12-09T10:01:00.000Z'),
+      ),
+    ).toBe(60_000);
     expect(jobDurationMs({})).toBeNull();
   });
 });
 
 describe('abbreviateAccessModes（StatefulSet 访问模式缩写）', () => {
-  it('ReadWrite ⇒ RW、ReadOnly ⇒ RO，逗号加空格连接', () => {
+  it('readWrite ⇒ RW、ReadOnly ⇒ RO，逗号加空格连接', () => {
     expect(abbreviateAccessModes(['ReadWriteOnce', 'ReadOnlyMany'])).toBe(
       'RWOnce, ROMany',
     );
@@ -151,7 +156,9 @@ describe('abbreviateAccessModes（StatefulSet 访问模式缩写）', () => {
 describe('normalizePeer（NetworkPolicy peer 归一）', () => {
   it('ipBlock 带 except 时追加 except 列表', () => {
     expect(
-      normalizePeer({ ipBlock: { cidr: '10.0.0.0/8', except: ['10.1.0.0/16'] } }),
+      normalizePeer({
+        ipBlock: { cidr: '10.0.0.0/8', except: ['10.1.0.0/16'] },
+      }),
     ).toBe('ipBlock 10.0.0.0/8 except 10.1.0.0/16');
     expect(normalizePeer({ ipBlock: { cidr: '10.0.0.0/8' } })).toBe(
       'ipBlock 10.0.0.0/8',
@@ -159,9 +166,9 @@ describe('normalizePeer（NetworkPolicy peer 归一）', () => {
   });
 
   it('namespaceSelector / podSelector，缺标签时用 *', () => {
-    expect(normalizePeer({ namespaceSelector: { matchLabels: { env: 'prod' } } })).toBe(
-      'namespace env=prod',
-    );
+    expect(
+      normalizePeer({ namespaceSelector: { matchLabels: { env: 'prod' } } }),
+    ).toBe('namespace env=prod');
     expect(normalizePeer({ namespaceSelector: {} })).toBe('namespace *');
     expect(normalizePeer({ podSelector: { matchLabels: { app: 'x' } } })).toBe(
       'pod app=x',
@@ -178,22 +185,26 @@ describe('normalizePeer（NetworkPolicy peer 归一）', () => {
   });
 
   it('peer 列表与端口列表归一', () => {
-    expect(normalizePeers([{ podSelector: { matchLabels: { app: 'x' } } }, {}])).toEqual([
-      'pod app=x',
-    ]);
-    expect(normalizePorts([{ port: 80 }, { port: 8080, endPort: 8090, protocol: 'UDP' }])).toEqual([
-      '80/TCP',
-      '8080-8090/UDP',
-    ]);
+    expect(
+      normalizePeers([{ podSelector: { matchLabels: { app: 'x' } } }, {}]),
+    ).toEqual(['pod app=x']);
+    expect(
+      normalizePorts([
+        { port: 80 },
+        { port: 8080, endPort: 8090, protocol: 'UDP' },
+      ]),
+    ).toEqual(['80/TCP', '8080-8090/UDP']);
   });
 
   it('policyTypes 缺省按 ["Ingress"] 处理', () => {
     expect(npPolicyTypes({})).toEqual(['Ingress']);
-    expect(npPolicyTypes({ spec: { policyTypes: ['Egress'] } })).toEqual(['Egress']);
+    expect(npPolicyTypes({ spec: { policyTypes: ['Egress'] } })).toEqual([
+      'Egress',
+    ]);
   });
 });
 
-describe('Conditions 过滤差异（规格附录 B）', () => {
+describe('conditions 过滤差异（规格附录 B）', () => {
   const conditions = [
     { type: 'Available', status: 'False' },
     { type: 'Progressing', status: 'True' },
@@ -270,8 +281,8 @@ describe('workloadStatus（Deployment 副本归一）', () => {
   });
 });
 
-describe('RBAC 风险评估', () => {
-  it('Role：含通配符 ⇒ wildcard；规则 >= 10 ⇒ many；否则 normal', () => {
+describe('rBAC 风险评估', () => {
+  it('role：含通配符 ⇒ wildcard；规则 >= 10 ⇒ many；否则 normal', () => {
     expect(roleRisk({ rules: [{ resources: ['*'] }] })).toBe('wildcard');
     expect(roleRisk({ rules: [{ verbs: ['*'] }] })).toBe('wildcard');
     expect(
@@ -282,9 +293,11 @@ describe('RBAC 风险评估', () => {
     expect(roleRisk({ rules: [{ verbs: ['get'] }] })).toBe('normal');
   });
 
-  it('RoleBinding：匿名 > 全员认证 > 正常', () => {
+  it('roleBinding：匿名 > 全员认证 > 正常', () => {
     expect(
-      roleBindingRisk({ subjects: [{ kind: 'User', name: 'system:anonymous' }] }),
+      roleBindingRisk({
+        subjects: [{ kind: 'User', name: 'system:anonymous' }],
+      }),
     ).toBe('anonymous');
     expect(
       roleBindingRisk({
@@ -296,14 +309,14 @@ describe('RBAC 风险评估', () => {
         subjects: [{ kind: 'Group', name: 'system:authenticated' }],
       }),
     ).toBe('authenticated');
-    expect(roleBindingRisk({ subjects: [{ kind: 'User', name: 'alice' }] })).toBe(
-      'normal',
-    );
+    expect(
+      roleBindingRisk({ subjects: [{ kind: 'User', name: 'alice' }] }),
+    ).toBe('normal');
   });
 });
 
 describe('servicePorts / ingressBackend', () => {
-  it('Service 端口缺 protocol 默认 TCP、缺 port/targetPort 用 -', () => {
+  it('service 端口缺 protocol 默认 TCP、缺 port/targetPort 用 -', () => {
     const ports = servicePorts({
       spec: { ports: [{ name: 'http', port: 80, targetPort: 8080 }, {}] },
     });
@@ -313,9 +326,11 @@ describe('servicePorts / ingressBackend', () => {
     expect(ports[1]?.targetPort).toBe('-');
   });
 
-  it('Ingress 后端：service ⇒ name:port，resource ⇒ kind:name', () => {
+  it('ingress 后端：service ⇒ name:port，resource ⇒ kind:name', () => {
     expect(
-      ingressBackend({ backend: { service: { name: 'web', port: { number: 80 } } } }),
+      ingressBackend({
+        backend: { service: { name: 'web', port: { number: 80 } } },
+      }),
     ).toBe('web:80');
     expect(
       ingressBackend({ backend: { resource: { kind: 'Bucket', name: 'b' } } }),
@@ -324,7 +339,7 @@ describe('servicePorts / ingressBackend', () => {
   });
 });
 
-describe('K8s 版本判定（ServiceAccount 的 1.24 提示）', () => {
+describe('k8s 版本判定（ServiceAccount 的 1.24 提示）', () => {
   it('缺版本按 >= 1.24 处理', () => {
     expect(isK8sAtLeast124(undefined)).toBe(true);
     expect(isK8sAtLeast124('')).toBe(true);

@@ -77,7 +77,8 @@ export const MCP_AGENTS: McpAgent[] = [
     id: 'windsurf',
     label: 'Windsurf',
     path: '保存到 .windsurf/mcp_config.json',
-    docUrl: 'https://docs.devin.ai/desktop/cascade/mcp#model-context-protocol-mcp',
+    docUrl:
+      'https://docs.devin.ai/desktop/cascade/mcp#model-context-protocol-mcp',
     group: 'ide',
   },
   {
@@ -147,7 +148,8 @@ export const MCP_AGENTS: McpAgent[] = [
     id: 'hermes',
     label: 'Hermes Agent',
     path: '保存到 hermes_config.yaml',
-    docUrl: 'https://hermes-agent.nousresearch.com/docs/user-guide/features/mcp',
+    docUrl:
+      'https://hermes-agent.nousresearch.com/docs/user-guide/features/mcp',
     group: 'cli',
   },
   {
@@ -160,7 +162,11 @@ export const MCP_AGENTS: McpAgent[] = [
 ];
 
 /** 按分组切好的 Agent（空组自动丢弃）。 */
-export function groupedAgents(): { group: McpAgentGroup; items: McpAgent[]; label: string }[] {
+export function groupedAgents(): {
+  group: McpAgentGroup;
+  items: McpAgent[];
+  label: string;
+}[] {
   return MCP_AGENT_GROUPS.map((g) => ({
     group: g.group,
     label: g.label,
@@ -176,7 +182,11 @@ export function buildMcpConfig(
 ): string {
   const auth = `Bearer ${accessKey}`;
   const headers = { Authorization: auth };
-  const plain = JSON.stringify({ mcpServers: { [MCP_SERVER_NAME]: { url, headers } } }, null, 2);
+  const plain = JSON.stringify(
+    { mcpServers: { [MCP_SERVER_NAME]: { url, headers } } },
+    null,
+    2,
+  );
 
   switch (agent) {
     case 'claude-code':
@@ -189,47 +199,11 @@ export function buildMcpConfig(
     }
     case 'cline': {
       return JSON.stringify(
-        { mcpServers: { [MCP_SERVER_NAME]: { type: 'streamableHttp', url, headers } } },
-        null,
-        2,
-      );
-    }
-    case 'goose': {
-      return [
-        'mcp_servers:',
-        `  ${MCP_SERVER_NAME}:`,
-        '    type: "streamable_http"',
-        `    uri: "${url}"`,
-        '    headers:',
-        `      Authorization: "${auth}"`,
-      ].join('\n');
-    }
-    case 'hermes': {
-      return [
-        'mcp_servers:',
-        `  ${MCP_SERVER_NAME}:`,
-        `    url: "${url}"`,
-        '    headers:',
-        `      Authorization: "${auth}"`,
-      ].join('\n');
-    }
-    case 'openclaw': {
-      return JSON.stringify(
-        { mcpServers: { [MCP_SERVER_NAME]: { transport: 'streamable-http', url, headers } } },
-        null,
-        2,
-      );
-    }
-    case 'opencode': {
-      return JSON.stringify(
-        { mcp: { [MCP_SERVER_NAME]: { type: 'remote', url, headers } } },
-        null,
-        2,
-      );
-    }
-    case 'vscode': {
-      return JSON.stringify(
-        { servers: { [MCP_SERVER_NAME]: { type: 'url', url, headers } } },
+        {
+          mcpServers: {
+            [MCP_SERVER_NAME]: { type: 'streamableHttp', url, headers },
+          },
+        },
         null,
         2,
       );
@@ -252,6 +226,50 @@ export function buildMcpConfig(
         `  -H "Authorization: ${auth}" \\`,
         `  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl","version":"1.0.0"}}}'`,
       ].join('\n');
+    }
+    case 'goose': {
+      return [
+        'mcp_servers:',
+        `  ${MCP_SERVER_NAME}:`,
+        '    type: "streamable_http"',
+        `    uri: "${url}"`,
+        '    headers:',
+        `      Authorization: "${auth}"`,
+      ].join('\n');
+    }
+    case 'hermes': {
+      return [
+        'mcp_servers:',
+        `  ${MCP_SERVER_NAME}:`,
+        `    url: "${url}"`,
+        '    headers:',
+        `      Authorization: "${auth}"`,
+      ].join('\n');
+    }
+    case 'openclaw': {
+      return JSON.stringify(
+        {
+          mcpServers: {
+            [MCP_SERVER_NAME]: { transport: 'streamable-http', url, headers },
+          },
+        },
+        null,
+        2,
+      );
+    }
+    case 'opencode': {
+      return JSON.stringify(
+        { mcp: { [MCP_SERVER_NAME]: { type: 'remote', url, headers } } },
+        null,
+        2,
+      );
+    }
+    case 'vscode': {
+      return JSON.stringify(
+        { servers: { [MCP_SERVER_NAME]: { type: 'url', url, headers } } },
+        null,
+        2,
+      );
     }
     default: {
       return '';

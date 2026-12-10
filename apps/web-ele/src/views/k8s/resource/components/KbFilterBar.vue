@@ -123,11 +123,8 @@ const countText = computed(() => {
   return T.appliedCount.replace('{count}', String(total));
 });
 
-
 function statusText(status: NodeStatusFilter) {
-  return (
-    NODE_STATUS_OPTIONS.find((o) => o.value === status)?.label ?? status
-  );
+  return NODE_STATUS_OPTIONS.find((o) => o.value === status)?.label ?? status;
 }
 
 function openEditor(command: string) {
@@ -443,9 +440,15 @@ watch(
       <el-button plain icon="Plus">{{ T.addFilter }}</el-button>
       <template #dropdown>
         <el-dropdown-menu>
-          <el-dropdown-item command="label">{{ T.filterLabel }}</el-dropdown-item>
-          <el-dropdown-item command="taint">{{ T.filterTaint }}</el-dropdown-item>
-          <el-dropdown-item command="status">{{ T.filterStatus }}</el-dropdown-item>
+          <el-dropdown-item command="label">
+            {{ T.filterLabel }}
+          </el-dropdown-item>
+          <el-dropdown-item command="taint">
+            {{ T.filterTaint }}
+          </el-dropdown-item>
+          <el-dropdown-item command="status">
+            {{ T.filterStatus }}
+          </el-dropdown-item>
         </el-dropdown-menu>
       </template>
     </el-dropdown>
@@ -457,9 +460,9 @@ watch(
 /* 逐字对齐原版 FilterBar-D4z-Sarc.css */
 .kb-filter-bar {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--kb-space-2);
   align-items: center;
-  flex-wrap: wrap;
   padding: var(--kb-space-2) 0;
 }
 

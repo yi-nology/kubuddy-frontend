@@ -65,7 +65,10 @@ const ProgressStub = defineComponent({
   props: { percentage: { default: 0, type: Number } },
   setup(props) {
     return () =>
-      h('div', { class: 'stub-progress', 'data-percentage': String(props.percentage) });
+      h('div', {
+        class: 'stub-progress',
+        'data-percentage': String(props.percentage),
+      });
   },
 });
 
@@ -109,7 +112,7 @@ function text(root: HTMLElement): string {
   return root.textContent?.replaceAll(/\s+/g, ' ') ?? '';
 }
 
-describe('Pod 面板渲染', () => {
+describe('pod 面板渲染', () => {
   it('卡片标题 / 字段标签 / 取值与原版一致', () => {
     const root = mount(PodExpandPanel, {
       apiGroup: '',
@@ -140,7 +143,7 @@ describe('Pod 面板渲染', () => {
   });
 });
 
-describe('Deployment 面板渲染', () => {
+describe('deployment 面板渲染', () => {
   it('副本概览 + Conditions 标题与进度', () => {
     const root = mount(DeploymentExpandPanel, {
       apiGroup: 'apps',
@@ -151,8 +154,18 @@ describe('Deployment 面板渲染', () => {
           status: {
             availableReplicas: 1,
             conditions: [
-              { message: 'msg', reason: 'why', status: 'False', type: 'Available' },
-              { message: 'msg2', reason: 'why2', status: 'True', type: 'Progressing' },
+              {
+                message: 'msg',
+                reason: 'why',
+                status: 'False',
+                type: 'Available',
+              },
+              {
+                message: 'msg2',
+                reason: 'why2',
+                status: 'True',
+                type: 'Progressing',
+              },
             ],
             readyReplicas: 1,
             replicas: 3,
@@ -183,7 +196,7 @@ describe('Deployment 面板渲染', () => {
   });
 });
 
-describe('ConfigMap 面板渲染', () => {
+describe('configMap 面板渲染', () => {
   it('大小按字节算、数据预览给完整 value（单行省略靠 CSS）', () => {
     const root = mount(ConfigMapExpandPanel, {
       apiGroup: '',
@@ -202,13 +215,13 @@ describe('ConfigMap 面板渲染', () => {
     expect(out).toContain('570 B');
     expect(out).toContain('数据预览');
     expect(out).toContain('ca.crt');
-    expect(
-      root.querySelector('.cm-value')?.getAttribute('title'),
-    ).toHaveLength(570);
+    expect(root.querySelector('.cm-value')?.getAttribute('title')).toHaveLength(
+      570,
+    );
   });
 });
 
-describe('Secret 面板渲染', () => {
+describe('secret 面板渲染', () => {
   it('只给 key + 长度，**不显示明文**', () => {
     const root = mount(SecretExpandPanel, {
       apiGroup: '',
@@ -227,6 +240,8 @@ describe('Secret 面板渲染', () => {
     expect(out).toContain('数据预览');
     expect(out).toContain('token');
     expect(out).not.toContain('eXBsYXNocy1wbGFpbG9hZA==');
-    expect(root.querySelector('.secret-length')?.textContent?.trim()).toBe('18 B');
+    expect(root.querySelector('.secret-length')?.textContent?.trim()).toBe(
+      '18 B',
+    );
   });
 });

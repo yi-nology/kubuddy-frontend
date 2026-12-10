@@ -38,7 +38,7 @@ describe('toRfc3339InZone', () => {
     );
   });
 
-  it('UTC 时区给 +00:00', () => {
+  it('uTC 时区给 +00:00', () => {
     expect(toRfc3339InZone('2026-12-09 00:00:00', 'UTC')).toBe(
       '2026-12-09T00:00:00.000+00:00',
     );
@@ -65,18 +65,18 @@ describe('toRfc3339InZone', () => {
 
 describe('zoneOffsetMinutes', () => {
   it('上海恒为 +480', () => {
-    expect(zoneOffsetMinutes(Date.UTC(2026, 11, 9, 2, 0, 0), 'Asia/Shanghai')).toBe(
-      480,
-    );
+    expect(
+      zoneOffsetMinutes(Date.UTC(2026, 11, 9, 2, 0, 0), 'Asia/Shanghai'),
+    ).toBe(480);
   });
 
   it('纽约冬令时 -300、夏令时 -240', () => {
-    expect(zoneOffsetMinutes(Date.UTC(2026, 0, 15, 12), 'America/New_York')).toBe(
-      -300,
-    );
-    expect(zoneOffsetMinutes(Date.UTC(2026, 6, 15, 12), 'America/New_York')).toBe(
-      -240,
-    );
+    expect(
+      zoneOffsetMinutes(Date.UTC(2026, 0, 15, 12), 'America/New_York'),
+    ).toBe(-300);
+    expect(
+      zoneOffsetMinutes(Date.UTC(2026, 6, 15, 12), 'America/New_York'),
+    ).toBe(-240);
   });
 });
 

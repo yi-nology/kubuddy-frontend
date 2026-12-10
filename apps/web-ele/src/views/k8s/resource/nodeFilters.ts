@@ -32,7 +32,11 @@ export interface TaintCondition {
 }
 
 /** 节点状态筛选（互斥，只能选一个）。 */
-export type NodeStatusFilter = 'cordoned' | 'notReady' | 'ready' | 'schedulable';
+export type NodeStatusFilter =
+  | 'cordoned'
+  | 'notReady'
+  | 'ready'
+  | 'schedulable';
 
 export interface FilterConditions {
   labels: LabelCondition[];
@@ -157,7 +161,9 @@ export function matchesFilterConditions(
 }
 
 /** 条件在标签条上的文案（原版 tag-value）。 */
-export function conditionText(condition: FilterConditions['labels'][number]): string {
+export function conditionText(
+  condition: FilterConditions['labels'][number],
+): string {
   switch (condition.operator) {
     case 'equals': {
       return `${condition.key}=${condition.values.join(',')}`;

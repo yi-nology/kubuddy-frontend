@@ -13,11 +13,15 @@ import { convertKubuddyMenu } from '../menu-adapter';
  */
 
 /** 带 component 的页面节点。 */
-function page(path: string, title: string, extra: Partial<MenuNode> = {}): MenuNode {
+function page(
+  path: string,
+  title: string,
+  extra: Partial<MenuNode> = {},
+): MenuNode {
   return {
     component: '/views/x',
     meta: { title },
-    name: 'n-' + path,
+    name: `n-${path}`,
     path,
     ...extra,
   };
@@ -25,7 +29,7 @@ function page(path: string, title: string, extra: Partial<MenuNode> = {}): MenuN
 
 /** 无 component 的分组节点。 */
 function group(path: string, title: string, children: MenuNode[]): MenuNode {
-  return { children, meta: { title }, name: 'g-' + path, path };
+  return { children, meta: { title }, name: `g-${path}`, path };
 }
 
 describe('convertKubuddyMenu · 单可见子项分组折叠（B7）', () => {
@@ -40,7 +44,10 @@ describe('convertKubuddyMenu · 单可见子项分组折叠（B7）', () => {
 
   it('多个可见子项的分组保持分组', () => {
     const routes = convertKubuddyMenu([
-      group('/g2', '名称空间', [page('/p2', '命名空间'), page('/p3', '资源配额')]),
+      group('/g2', '名称空间', [
+        page('/p2', '命名空间'),
+        page('/p3', '资源配额'),
+      ]),
     ]);
     expect(routes).toHaveLength(1);
     expect(routes[0]?.path).toBe('/g2');

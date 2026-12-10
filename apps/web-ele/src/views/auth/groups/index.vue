@@ -296,7 +296,12 @@ onMounted(load);
           label="编辑"
           @click.stop="router.push(`/auth/groups/${row.uid}`)"
         />
-        <KbRowAction icon="delete" label="删除" type="danger" @click.stop="onDelete(row)" />
+        <KbRowAction
+          icon="delete"
+          label="删除"
+          type="danger"
+          @click.stop="onDelete(row)"
+        />
       </div>
     </template>
 

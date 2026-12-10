@@ -17,7 +17,7 @@ import {
  *   · PVC：index-CidEVpdl.js（状态标签）
  */
 describe('原版单元格标签口径', () => {
-  it('HPA 状态只看 conditions：没有 ScalingLimited 就是「正常」', () => {
+  it('hPA 状态只看 conditions：没有 ScalingLimited 就是「正常」', () => {
     const hpa = {
       kind: 'HorizontalPodAutoscaler',
       status: {
@@ -33,24 +33,36 @@ describe('原版单元格标签口径', () => {
     expect(hpaStatusOf(hpa)).toEqual({ tagType: 'success', text: '正常' });
   });
 
-  it('HPA 状态：ScalingLimited=True ⇒ 已达副本上限（TooFewReplicas ⇒ 已缩到下限）', () => {
+  it('hPA 状态：ScalingLimited=True ⇒ 已达副本上限（TooFewReplicas ⇒ 已缩到下限）', () => {
     expect(
       hpaStatusOf({
         status: {
-          conditions: [{ reason: 'TooManyReplicas', status: 'True', type: 'ScalingLimited' }],
+          conditions: [
+            {
+              reason: 'TooManyReplicas',
+              status: 'True',
+              type: 'ScalingLimited',
+            },
+          ],
         },
       }),
     ).toEqual({ tagType: 'info', text: '已达副本上限' });
     expect(
       hpaStatusOf({
         status: {
-          conditions: [{ reason: 'TooFewReplicas', status: 'True', type: 'ScalingLimited' }],
+          conditions: [
+            {
+              reason: 'TooFewReplicas',
+              status: 'True',
+              type: 'ScalingLimited',
+            },
+          ],
         },
       }),
     ).toEqual({ tagType: 'info', text: '已缩到下限' });
   });
 
-  it('HPA 状态：条件为 False ⇒ 异常；Unknown ⇒ 状态待确认；无条件 ⇒ 未知', () => {
+  it('hPA 状态：条件为 False ⇒ 异常；Unknown ⇒ 状态待确认；无条件 ⇒ 未知', () => {
     expect(
       hpaStatusOf({
         status: { conditions: [{ status: 'False', type: 'AbleToScale' }] },
@@ -64,7 +76,7 @@ describe('原版单元格标签口径', () => {
     expect(hpaStatusOf({ status: {} }).text).toBe('未知');
   });
 
-  it('CRD 状态：Established=True ⇒ 已建立(success)；False ⇒ 未建立(danger)', () => {
+  it('cRD 状态：Established=True ⇒ 已建立(success)；False ⇒ 未建立(danger)', () => {
     expect(
       crdStatusOf({
         status: { conditions: [{ status: 'True', type: 'Established' }] },
@@ -77,7 +89,7 @@ describe('原版单元格标签口径', () => {
     ).toBe('danger');
   });
 
-  it('Secret 类型：已知类型深色标签；未知类型用「typeUnknown」+ 原始类型', () => {
+  it('secret 类型：已知类型深色标签；未知类型用「typeUnknown」+ 原始类型', () => {
     const known = secretTypeOf({ type: 'helm.sh/release.v1' });
     expect(known.unknown).toBe(true);
     expect(known.text).toBe('typeUnknown');
@@ -92,24 +104,28 @@ describe('原版单元格标签口径', () => {
     expect(opaque.text).toBe('Opaque');
   });
 
-  it('NetworkPolicy 策略类型：双向/入站/出站', () => {
-    expect(
-      networkPolicyTypeOf({ spec: { policyTypes: ['Egress'] } }),
-    ).toEqual({ tagType: 'warning', text: '出站' });
+  it('networkPolicy 策略类型：双向/入站/出站', () => {
+    expect(networkPolicyTypeOf({ spec: { policyTypes: ['Egress'] } })).toEqual({
+      tagType: 'warning',
+      text: '出站',
+    });
     expect(
       networkPolicyTypeOf({ spec: { policyTypes: ['Ingress'] } }).text,
     ).toBe('入站');
     expect(
-      networkPolicyTypeOf({ spec: { policyTypes: ['Ingress', 'Egress'] } }).text,
+      networkPolicyTypeOf({ spec: { policyTypes: ['Ingress', 'Egress'] } })
+        .text,
     ).toBe('双向');
   });
 
-  it('PVC 状态标签：已绑定(success)/等待中(warning)/已丢失(danger)', () => {
+  it('pVC 状态标签：已绑定(success)/等待中(warning)/已丢失(danger)', () => {
     expect(pvcPhaseOf({ status: { phase: 'Bound' } })).toEqual({
       tagType: 'success',
       text: '已绑定',
     });
-    expect(pvcPhaseOf({ status: { phase: 'Pending' } }).tagType).toBe('warning');
+    expect(pvcPhaseOf({ status: { phase: 'Pending' } }).tagType).toBe(
+      'warning',
+    );
     expect(pvcPhaseOf({ status: { phase: 'Lost' } }).text).toBe('已丢失');
   });
 });

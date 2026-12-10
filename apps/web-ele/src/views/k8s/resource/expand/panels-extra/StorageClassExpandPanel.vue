@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { PanelProps } from '../panels/helpers';
+
 /**
  * StorageClass 行展开面板（原版 StorageClassExpandedRow-DWD214jH.js，面板 class sc-expand-panel）。
  *
@@ -11,7 +13,7 @@ import { computed } from 'vue';
 
 import ExpandCard from '../blocks/ExpandCard.vue';
 import ExpandField from '../blocks/ExpandField.vue';
-import { flatValue, type PanelProps, rawOf } from '../panels/helpers';
+import { flatValue, rawOf } from '../panels/helpers';
 import PanelIcon from '../panels/PanelIcon.vue';
 
 defineOptions({ name: 'StorageClassExpandPanel' });
@@ -20,8 +22,7 @@ const props = defineProps<PanelProps>();
 
 const raw = computed(() => rawOf(props.row));
 
-const DEFAULT_CLASS_ANNOTATION =
-  'storageclass.kubernetes.io/is-default-class';
+const DEFAULT_CLASS_ANNOTATION = 'storageclass.kubernetes.io/is-default-class';
 
 /** 回收策略 ⇒ tag 类型 + 中文（原版组件内联映射）。 */
 const RECLAIM_POLICIES: Record<string, { label: string; tone: string }> = {
@@ -38,16 +39,14 @@ const volumeBindingMode = computed(
   () => flatValue(raw.value, 'volumeBindingMode') || 'Immediate',
 );
 const isDefault = computed(
-  () =>
-    raw.value?.metadata?.annotations?.[DEFAULT_CLASS_ANNOTATION] === 'true',
+  () => raw.value?.metadata?.annotations?.[DEFAULT_CLASS_ANNOTATION] === 'true',
 );
 
 const reclaimTone = computed(
   () => RECLAIM_POLICIES[reclaimPolicy.value]?.tone ?? 'warning',
 );
 const reclaimText = computed(
-  () =>
-    RECLAIM_POLICIES[reclaimPolicy.value]?.label ?? reclaimPolicy.value,
+  () => RECLAIM_POLICIES[reclaimPolicy.value]?.label ?? reclaimPolicy.value,
 );
 
 const bindingTone = computed(() =>
@@ -61,7 +60,11 @@ const bindingText = computed(() =>
 
 const parameterRows = computed(() => {
   const parameters = flatValue(raw.value, 'parameters');
-  if (!parameters || typeof parameters !== 'object' || Array.isArray(parameters)) {
+  if (
+    !parameters ||
+    typeof parameters !== 'object' ||
+    Array.isArray(parameters)
+  ) {
     return [];
   }
   return Object.keys(parameters)

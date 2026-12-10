@@ -34,7 +34,7 @@ function safeZone(timeZone: string): string {
   const tz = String(timeZone ?? '').trim();
   if (!tz) return guessTimeZone();
   try {
-    new Intl.DateTimeFormat('en-US', { timeZone: tz });
+    Intl.DateTimeFormat('en-US', { timeZone: tz });
     return tz;
   } catch {
     return guessTimeZone();
@@ -209,7 +209,11 @@ export const TIMEZONE_GROUPS: TimeZoneGroup[] = [
       { label: '檀香山', offset: 'UTC-10:00', value: 'Pacific/Honolulu' },
       { label: '中途岛', offset: 'UTC-11:00', value: 'Pacific/Midway' },
       { label: '亚速尔', offset: 'UTC-01:00', value: 'Atlantic/Azores' },
-      { label: '南乔治亚', offset: 'UTC-02:00', value: 'Atlantic/South_Georgia' },
+      {
+        label: '南乔治亚',
+        offset: 'UTC-02:00',
+        value: 'Atlantic/South_Georgia',
+      },
       { label: '努美阿', offset: 'UTC+11:00', value: 'Pacific/Noumea' },
     ],
   },

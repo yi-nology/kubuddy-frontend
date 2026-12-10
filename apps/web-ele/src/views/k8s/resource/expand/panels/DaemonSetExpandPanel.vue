@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { PanelProps } from './helpers';
+
 /**
  * DaemonSet 行展开面板（原版 DaemonSetExpandedRow-Fyr5iSze.js，面板 class `ds-expand-panel`）。
  *
@@ -13,7 +15,6 @@ import {
   daemonSetConditions,
   labelsList,
   num,
-  type PanelProps,
   progressColor,
   rawOf,
 } from './helpers';
@@ -30,12 +31,12 @@ const current = computed(() => num(raw.value?.status?.currentNumberScheduled));
 const ready = computed(() => num(raw.value?.status?.numberReady));
 const updated = computed(() => num(raw.value?.status?.updatedNumberScheduled));
 const available = computed(() => num(raw.value?.status?.numberAvailable));
-const misscheduled = computed(
-  () => num(raw.value?.status?.numberMisscheduled),
-);
+const misscheduled = computed(() => num(raw.value?.status?.numberMisscheduled));
 
 const progressPercent = computed(() =>
-  desired.value <= 0 ? 0 : Math.min(100, Math.round((ready.value / desired.value) * 100)),
+  desired.value <= 0
+    ? 0
+    : Math.min(100, Math.round((ready.value / desired.value) * 100)),
 );
 const progressStatus = computed(() => {
   if (desired.value === 0 && ready.value === 0) return '';
@@ -53,8 +54,8 @@ const rollingUpdate = computed(
 );
 const minReadySeconds = computed(() => raw.value?.spec?.minReadySeconds);
 
-const nodeSelector = computed(
-  () => labelsList(raw.value?.spec?.template?.spec?.nodeSelector),
+const nodeSelector = computed(() =>
+  labelsList(raw.value?.spec?.template?.spec?.nodeSelector),
 );
 const conditions = computed(() => daemonSetConditions(raw.value));
 </script>
@@ -124,7 +125,12 @@ const conditions = computed(() => daemonSetConditions(raw.value));
 
     <ExpandCard plain title="Conditions" variant="table">
       <template #icon><PanelIcon name="warning" /></template>
-      <el-table v-if="conditions.length > 0" :data="conditions" border size="small">
+      <el-table
+        v-if="conditions.length > 0"
+        :data="conditions"
+        border
+        size="small"
+      >
         <el-table-column label="类型" min-width="140" prop="type" />
         <el-table-column label="状态" width="100">
           <template #default="{ row }">

@@ -158,7 +158,9 @@ const canScale = computed(
 /** 期望副本数（spec.replicas）。 */
 const scaleDesired = computed(() => Number(detail.value?.spec?.replicas ?? 0));
 /** 就绪副本数（status.readyReplicas；未就绪时为 undefined ⇒ 0）。 */
-const scaleReady = computed(() => Number(detail.value?.status?.readyReplicas ?? 0));
+const scaleReady = computed(() =>
+  Number(detail.value?.status?.readyReplicas ?? 0),
+);
 /** 伸缩请求进行中。 */
 const scaling = ref(false);
 
@@ -1202,7 +1204,9 @@ watch(
             data-testid="replica-stepper"
             :title="`就绪 ${scaleReady} / 期望 ${scaleDesired}`"
           >
-            <span class="head__scale-num">{{ scaleReady }} / {{ scaleDesired }}</span>
+            <span class="head__scale-num"
+              >{{ scaleReady }} / {{ scaleDesired }}</span
+            >
             <el-button
               class="head__scale-btn"
               :disabled="scaling"
@@ -2014,13 +2018,13 @@ watch(
 }
 
 .error-detail__pre {
-  margin: 0;
   max-height: 240px;
+  margin: 0;
   overflow: auto;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px;
-  white-space: pre-wrap;
   word-break: break-all;
+  white-space: pre-wrap;
 }
 
 .error-detail__hint {
@@ -2028,6 +2032,7 @@ watch(
   font-size: 13px;
   color: var(--el-color-danger);
 }
+
 .resource-detail {
   padding: 12px;
 }
@@ -2050,34 +2055,34 @@ watch(
 /* 副本数步进器（原版头部 2 / 2 ▲▼） */
 .head__scale {
   display: inline-flex;
-  align-items: center;
   gap: 2px;
+  align-items: center;
   margin-right: 8px;
 }
 
 .head__scale-num {
-  font-variant-numeric: tabular-nums;
   font-size: 13px;
+  font-variant-numeric: tabular-nums;
   color: var(--el-text-color-regular);
 }
 
 .head__scale-btn {
-  padding: 0 2px;
   min-width: 18px;
   height: 18px;
+  padding: 0 2px;
   font-size: 10px;
   line-height: 1;
 }
 
 /* 「更多」按钮上的项数徽标（原版：更多 6） */
 .more__count {
-  margin-left: 4px;
   padding: 0 5px;
+  margin-left: 4px;
   font-size: 11px;
   line-height: 16px;
-  border-radius: 8px;
-  background: var(--el-fill-color);
   color: var(--el-text-color-secondary);
+  background: var(--el-fill-color);
+  border-radius: 8px;
 }
 
 .head__name {

@@ -9,6 +9,7 @@ import type {
   GroupMode,
 } from './graph';
 import type { ElkLayoutResult } from './layout-elk';
+import type { CacheStatusProbe, RawCacheStatusItem } from './sourceMeta';
 import type { ObjStatus } from './status';
 
 /**
@@ -86,12 +87,7 @@ import {
   RELATION_RULES,
 } from './relations';
 import { canScale } from './scale';
-import {
-  buildCacheStatusFlags,
-  type CacheStatusProbe,
-  type RawCacheStatusItem,
-  sourceKey,
-} from './sourceMeta';
+import { buildCacheStatusFlags, sourceKey } from './sourceMeta';
 import { objectStatus, worstStatus } from './status';
 import { GENERIC_HINT, statusDetails } from './statusDetails';
 
@@ -3313,10 +3309,10 @@ onBeforeUnmount(() => {
 
 /* --- 节点卡（对齐原版：白底大卡 + 六边形 Kind 徽标 + 左侧状态色条） --- */
 .node-box {
+  filter: drop-shadow(0 1px 2px rgb(16 24 40 / 8%));
   fill: #fff;
   stroke: var(--el-border-color);
   stroke-width: 1;
-  filter: drop-shadow(0 1px 2px rgb(16 24 40 / 8%));
 }
 
 /* 状态用左侧 3px 色条表达（原版卡面是白的，颜色只出现在图标/状态位）。 */
@@ -3342,8 +3338,8 @@ onBeforeUnmount(() => {
 .node-hex-text {
   font-size: 12px;
   font-weight: 600;
-  fill: var(--el-text-color-primary);
   text-anchor: middle;
+  fill: var(--el-text-color-primary);
 }
 
 .rm-node {

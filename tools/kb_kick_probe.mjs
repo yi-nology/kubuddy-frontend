@@ -25,11 +25,17 @@ function arg(name, def) {
   return i >= 0 ? process.argv[i + 1] : def;
 }
 
-const BASE = (arg('base', 'http://10.60.226.43:30893') || '').replace(/\/$/, '');
+const BASE = (arg('base', 'http://10.60.226.43:30893') || '').replace(
+  /\/$/,
+  '',
+);
 const USER = arg('user', 'admin');
 const PASS = arg('pass', process.env.KB_PASS || '');
 const OUT = arg('out', '/tmp/kick.json');
-const EXE = arg('exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome');
+const EXE = arg(
+  'exe',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+);
 const SETTLE = Number(arg('settle', '1500'));
 const ONLY = arg('paths', '')
   .split(',')
@@ -52,7 +58,10 @@ function resolveExe() {
   ];
   try {
     const cache = `${process.env.HOME}/Library/Caches/ms-playwright`;
-    for (const d of readdirSync(cache).filter((n) => /^chromium-\d+$/.test(n)).sort().reverse()) {
+    for (const d of readdirSync(cache)
+      .filter((n) => /^chromium-\d+$/.test(n))
+      .sort()
+      .reverse()) {
       candidates.push(
         `${cache}/${d}/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing`,
         `${cache}/${d}/chrome-mac/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing`,
@@ -90,7 +99,9 @@ page.on('response', (r) => {
 page.on('console', (m) => {
   if (m.type() === 'error') consoleErrors.push(norm(m.text()).slice(0, 200));
 });
-page.on('pageerror', (e) => consoleErrors.push('pageerror ' + norm(String(e)).slice(0, 200)));
+page.on('pageerror', (e) =>
+  consoleErrors.push('pageerror ' + norm(String(e)).slice(0, 200)),
+);
 
 const TOKEN_HINT = /token|auth/i;
 async function storageSnapshot() {
@@ -101,7 +112,11 @@ async function storageSnapshot() {
         const k = localStorage.key(i) || '';
         if (!new RegExp(re, 'i').test(k)) continue;
         const v = localStorage.getItem(k) || '';
-        out.push({ k, len: v.length, hasToken: /accessToken|"token"/i.test(v) });
+        out.push({
+          k,
+          len: v.length,
+          hasToken: /accessToken|"token"/i.test(v),
+        });
       }
     } catch {}
     return out;
@@ -109,7 +124,9 @@ async function storageSnapshot() {
 }
 
 async function login() {
-  await page.goto(BASE + '/login', { waitUntil: 'domcontentloaded' }).catch(() => {});
+  await page
+    .goto(BASE + '/login', { waitUntil: 'domcontentloaded' })
+    .catch(() => {});
   await page
     .evaluate(() => {
       try {
@@ -124,14 +141,24 @@ async function login() {
       localStorage.setItem('kuboard-global.language', 'zh');
     } catch {}
   });
-  await page.locator('input[type="password"]').first().waitFor({ state: 'visible', timeout: 60000 });
-  await page.locator('input[type="text"], input:not([type])').first().fill(USER);
+  await page
+    .locator('input[type="password"]')
+    .first()
+    .waitFor({ state: 'visible', timeout: 60000 });
+  await page
+    .locator('input[type="text"], input:not([type])')
+    .first()
+    .fill(USER);
   await page.locator('input[type="password"]').first().fill(PASS);
   await page
-    .locator('button[type="submit"], button:has-text("登录"), button:has-text("Login")')
+    .locator(
+      'button[type="submit"], button:has-text("登录"), button:has-text("Login")',
+    )
     .first()
     .click();
-  await page.waitForURL((u) => !/\/login/.test(String(u)), { timeout: 30000 }).catch(() => {});
+  await page
+    .waitForURL((u) => !/\/login/.test(String(u)), { timeout: 30000 })
+    .catch(() => {});
   await page.waitForTimeout(1500);
   if (/\/login/.test(page.url())) throw new Error('登录失败：仍停在 /login');
 }
@@ -158,7 +185,14 @@ async function runtimeRoutes() {
   return raw;
 }
 
-const result = { base: BASE, startedAt: new Date().toISOString(), routes: [], kickers: [], status401: [], noise: [] };
+const result = {
+  base: BASE,
+  startedAt: new Date().toISOString(),
+  routes: [],
+  kickers: [],
+  status401: [],
+  noise: [],
+};
 const sleep = (ms) => page.waitForTimeout(ms);
 
 await login();
@@ -173,7 +207,10 @@ for (let i = 0; i < routes.length; i++) {
   let before = await storageSnapshot();
   let navErr = '';
   try {
-    await page.goto(BASE + path, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await page.goto(BASE + path, {
+      waitUntil: 'domcontentloaded',
+      timeout: 30000,
+    });
   } catch (e) {
     navErr = norm(String(e)).slice(0, 120);
   }
@@ -181,7 +218,9 @@ for (let i = 0; i < routes.length; i++) {
   let finalUrl = page.url().replace(BASE, '');
   let kicked = /^\/login/.test(finalUrl) || /\/login\?/.test(finalUrl);
   let after = await storageSnapshot();
-  const lost = before.filter((b) => b.hasToken).length > 0 && after.filter((b) => b.hasToken).length === 0;
+  const lost =
+    before.filter((b) => b.hasToken).length > 0 &&
+    after.filter((b) => b.hasToken).length === 0;
   const hits = [...new Set(bucket)];
   const row = {
     path,
@@ -193,10 +232,13 @@ for (let i = 0; i < routes.length; i++) {
     navErr,
   };
   result.routes.push(row);
-  if (hits.length) result.status401.push(...hits.map((h) => ({ path, hit: h })));
+  if (hits.length)
+    result.status401.push(...hits.map((h) => ({ path, hit: h })));
   if (kicked || lost) {
     result.kickers.push(row);
-    console.log('KICKED ' + path + ' → ' + finalUrl + '  401s=' + JSON.stringify(hits));
+    console.log(
+      'KICKED ' + path + ' → ' + finalUrl + '  401s=' + JSON.stringify(hits),
+    );
   } else {
     console.log('ok     ' + path);
   }
@@ -209,6 +251,9 @@ for (let i = 0; i < routes.length; i++) {
 result.finishedAt = new Date().toISOString();
 writeFileSync(OUT, JSON.stringify(result, null, 2));
 console.log('---');
-console.log('被踢页面数 ' + result.kickers.length + ' / ' + result.routes.length);
-for (const k of result.kickers) console.log('  ' + k.path + '  ' + JSON.stringify(k.hits));
+console.log(
+  '被踢页面数 ' + result.kickers.length + ' / ' + result.routes.length,
+);
+for (const k of result.kickers)
+  console.log('  ' + k.path + '  ' + JSON.stringify(k.hits));
 await browser.close();

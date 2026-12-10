@@ -48,7 +48,9 @@ const server = createServer(async (req, res) => {
   const url = req.url || '/';
   const pathOnly = url.split('?')[0];
 
-  if (PROXY_PREFIXES.some((p) => pathOnly === p || pathOnly.startsWith(p + '/'))) {
+  if (
+    PROXY_PREFIXES.some((p) => pathOnly === p || pathOnly.startsWith(p + '/'))
+  ) {
     try {
       const target = API + url;
       const headers = { ...req.headers };
@@ -69,7 +71,15 @@ const server = createServer(async (req, res) => {
       });
       const out = {};
       upstream.headers.forEach((v, k) => {
-        if (['content-encoding', 'content-length', 'transfer-encoding', 'connection'].includes(k)) return;
+        if (
+          [
+            'content-encoding',
+            'content-length',
+            'transfer-encoding',
+            'connection',
+          ].includes(k)
+        )
+          return;
         out[k] = v;
       });
       res.writeHead(upstream.status, out);
@@ -99,5 +109,7 @@ const server = createServer(async (req, res) => {
 });
 
 server.listen(PORT, '127.0.0.1', () => {
-  console.log('preview http://127.0.0.1:' + PORT + '  dist=' + DIST + '  api=' + API);
+  console.log(
+    'preview http://127.0.0.1:' + PORT + '  dist=' + DIST + '  api=' + API,
+  );
 });

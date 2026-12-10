@@ -113,9 +113,12 @@ describe('集群侧 401 不得踢出会话', () => {
     expect(onUnauthorized).toHaveBeenCalledTimes(1);
   });
 
-  it('HTTP 200 + 原生 Status 体（apiserver 的 200 级错误体）：原样返回，不按信封拆、不登出', async () => {
+  it('hTTP 200 + 原生 Status 体（apiserver 的 200 级错误体）：原样返回，不按信封拆、不登出', async () => {
     const { adapter } = queueAdapter([{ body: K8S_STATUS_401, status: 200 }]);
-    const client = createRequestClient('/', { adapter, responseReturn: 'data' });
+    const client = createRequestClient('/', {
+      adapter,
+      responseReturn: 'data',
+    });
 
     const body: any = await client.get('/k8s-api/cid/api/v1/namespaces');
     expect(body).toEqual(K8S_STATUS_401);

@@ -37,6 +37,8 @@ import SubMenu from './sub-menu.vue';
 
 interface Props extends MenuProps {}
 
+// 组件名 Menu 是产品语义（菜单根组件），与 HTML 保留标签同名不影响渲染。
+// oxlint-disable-next-line vue/no-reserved-component-names
 defineOptions({ name: 'Menu' });
 
 const props = withDefaults(defineProps<Props>(), {
@@ -364,7 +366,7 @@ function getActivePaths() {
       </SubMenu>
     </template>
     <template v-else>
-      <slot></slot>
+      <slot />
     </template>
   </ul>
 </template>

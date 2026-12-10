@@ -5,7 +5,13 @@ export default defineConfig([
     // tools/ 是 kubuddy 自建的调试/巡检脚本目录（上游 vben 无此目录）。
     // 这些脚本以 console.log 输出探针结果为本职用途，不适用应用源码的
     // unicorn/no-console 等规则 ⇒ 排除出 eslint 判定面（与 oxlint.config.ts 同理）。
-    ignores: ['tools/**'],
+    ignores: [
+      'tools/**',
+      // public/ 下是 vendored 静态资源（swagger-ui 的压缩 bundle、字体、图标等），
+      // 不属于源码判定面；否则 eslint 会对第三方 bundle 刷出上万条规则报错。
+      'apps/web-ele/public/**',
+      '**/public/**',
+    ],
   },
   {
     // ★ oxfmt 与 vue/html-closing-bracket-newline **互相否定**（会永远红）：
@@ -16,6 +22,13 @@ export default defineConfig([
     //   关闭与之冲突的 vue 规则。
     rules: {
       'vue/html-closing-bracket-newline': 'off',
+      // 上游 vben 的 layout-ui 以 kebab-case 对外发事件（update:sidebar-width 等），
+      // 改名即破坏公共 API 与使用方；该规则对本仓的 vendored 上游组件不适用。
+      'vue/custom-event-name-casing': 'off',
+      // ★ 与 oxfmt 互斥：unicorn 要求嵌套三元加括号，而 oxfmt 会把这对括号**删掉**
+      //   ⇒ 两个门禁无法同时绿（同 vue/html-closing-bracket-newline 的情形）。
+      //   处置同上：以 oxfmt 为准，关闭该规则。
+      'unicorn/no-nested-ternary': 'off',
     },
   },
 ]);

@@ -1,16 +1,29 @@
 /* ------------------------------------------------------------------ */
+
 /* 行展开面板（B1）—— 骨架逐条对齐原版 kuboard v4.3.7.1                  */
-/*                                                                      */
+
+/* ------------------------------------------------------------------ */
+
 /* 抽取方式：按各面板 chunk 的 scope id 从原版 dist CSS 取规则           */
+
 /*   （/tmp/kb20/skeleton19.py + skeleton_inline.py），逐条落到这里。     */
-/*                                                                      */
+
+/* ------------------------------------------------------------------ */
+
 /* 骨架（25 类面板的 scope 规则完全同款，只有「列数 / min-width」按面板不同）： */
+
 /*   div.<res>-expand-panel   flex wrap / gap 12px / padding 8px 16px    */
+
 /*                            margin -8px 0 / 灰底 --el-fill-color       */
+
 /*   el-card.expand-card      min-width 280|300px / 浅底 / 圆角           */
+
 /*     div.expand-card-header  padding 10px 16px + 下边框                */
+
 /*     div.expand-card-body    grid 4 列（--2col 2 列），gap 10px 24px    */
+
 /*       div.expand-field      上下堆叠（label 在上、value 在下）         */
+
 /* ------------------------------------------------------------------ */
 
 .kb-expand-panel {
@@ -224,8 +237,8 @@
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  color: var(--el-text-color-regular);
   text-overflow: ellipsis;
+  color: var(--el-text-color-regular);
   white-space: nowrap;
 }
 
@@ -251,9 +264,9 @@
   flex: 1;
   min-width: 0;
   overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: 600;
   color: var(--kb-color-primary-text, var(--el-color-primary));
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

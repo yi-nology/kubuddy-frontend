@@ -93,7 +93,7 @@ function src(rel: string): string {
   throw new Error(`找不到 ${rel}`);
 }
 
-describe('PANELS_19', () => {
+describe('pANELS_19', () => {
   it('覆盖全部 19 个资源名（不多不少）', () => {
     expect(Object.keys(PANELS_19).toSorted()).toEqual(EXPECTED_RESOURCES);
     expect(PANEL_RESOURCE_NAMES).toHaveLength(19);
@@ -101,7 +101,7 @@ describe('PANELS_19', () => {
 
   it('每个资源都挂上了组件', () => {
     for (const resource of EXPECTED_RESOURCES) {
-      expect(PANELS_19[resource], resource).toBeTruthy();
+      expect(PANELS_19[resource]).toBeTruthy();
     }
   });
 });
@@ -112,9 +112,7 @@ describe('面板骨架', () => {
       const code = src(
         `apps/web-ele/src/views/k8s/resource/expand/panels/${file}`,
       );
-      expect(code, resource).toContain(
-        `kb-expand-panel ${PANEL_CLASS[resource]}`,
-      );
+      expect(code).toContain(`kb-expand-panel ${PANEL_CLASS[resource]}`);
     }
   });
 
@@ -123,8 +121,8 @@ describe('面板骨架', () => {
       const code = src(
         `apps/web-ele/src/views/k8s/resource/expand/panels/${file}`,
       );
-      expect(code, file).toContain('<ExpandCard');
-      expect(code, file).not.toContain('<el-card');
+      expect(code).toContain('<ExpandCard');
+      expect(code).not.toContain('<el-card');
     }
   });
 
@@ -134,7 +132,7 @@ describe('面板骨架', () => {
       const code = src(
         `apps/web-ele/src/views/k8s/resource/expand/panels/${file}`,
       );
-      expect(code, resource).toContain('<ExpandField');
+      expect(code).toContain('<ExpandField');
     }
   });
 });

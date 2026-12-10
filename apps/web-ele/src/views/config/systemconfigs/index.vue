@@ -336,7 +336,11 @@ onMounted(load);
               </el-form-item>
             </el-form>
             <p class="jwt-desc">{{ JWT_DESC }}</p>
-            <el-button type="primary" :loading="regenerating" @click="regenerate">
+            <el-button
+              type="primary"
+              :loading="regenerating"
+              @click="regenerate"
+            >
               重新生成
             </el-button>
           </template>
@@ -366,7 +370,8 @@ onMounted(load);
             >
               端点：<code>{{ mcpEndpoint }}</code>
               。总开关默认关闭；Agent 的写操作默认需在「Agent 变更审批」中批准。
-              客户端配置片段可在「个人设置 → 访问密钥 → 查看访问密钥」中一键复制。
+              客户端配置片段可在「个人设置 → 访问密钥 →
+              查看访问密钥」中一键复制。
             </el-alert>
             <ConfigFieldEditor :label="t.label" :uid="t.uid" />
           </template>
@@ -383,7 +388,10 @@ onMounted(load);
         title="加载系统配置失败"
         type="error"
       />
-      <el-empty v-else description="暂无可用的系统配置项，请重试或联系管理员。" />
+      <el-empty
+        v-else
+        description="暂无可用的系统配置项，请重试或联系管理员。"
+      />
     </div>
   </div>
 </template>

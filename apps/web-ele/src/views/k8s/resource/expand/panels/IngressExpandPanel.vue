@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { PanelProps } from './helpers';
+
 /**
  * Ingress 行展开面板（原版内联在 index-FEyO-tdh.js，面板 class `ing-expand-panel`）。
  *
@@ -16,7 +18,6 @@ import {
   ingressPathTypeTone,
   ingressRules,
   ingressTls,
-  type PanelProps,
   rawOf,
 } from './helpers';
 import PanelIcon from './PanelIcon.vue';
@@ -76,12 +77,12 @@ const addresses = computed(() => ingressAddresses(raw.value));
       <template #icon><PanelIcon name="lock" /></template>
       <ExpandField label="TLS">
         <div v-if="tlsList.length > 0">
-          <div v-for="(item, index) in tlsList" :key="index" class="ing-tls-item">
-            <el-tag
-              v-for="host in item.hosts ?? []"
-              :key="host"
-              size="small"
-            >
+          <div
+            v-for="(item, index) in tlsList"
+            :key="index"
+            class="ing-tls-item"
+          >
+            <el-tag v-for="host in item.hosts ?? []" :key="host" size="small">
               {{ host }}
             </el-tag>
             <span v-if="item.secretName" class="text-mono">
@@ -99,7 +100,11 @@ const addresses = computed(() => ingressAddresses(raw.value));
       </ExpandField>
       <ExpandField label="入口地址">
         <template v-if="addresses.length > 0">
-          <div v-for="(item, index) in addresses" :key="index" class="text-mono">
+          <div
+            v-for="(item, index) in addresses"
+            :key="index"
+            class="text-mono"
+          >
             {{ item }}
           </div>
         </template>
