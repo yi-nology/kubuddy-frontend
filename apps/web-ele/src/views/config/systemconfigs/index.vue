@@ -71,6 +71,9 @@ const UID_EXTRA_HIDDEN = '00000001100';
 /** ConfigCache（系统缓存设置）：原版模板里**硬编码**过滤的 uid，不出页签。 */
 const UID_CACHE = '00000000400';
 
+/** MCP 端点（与站点同源；后端固定 POST /mcp，需先打开总开关）。 */
+const mcpEndpoint = `${window.location.origin}/mcp`;
+
 /** 「菜单项设置」的标签（固定追加的那个页签也用它）。 */
 const MENU_LABEL = '菜单项设置';
 
@@ -352,7 +355,21 @@ onMounted(load);
             <ResourceDisablePanel v-if="activeTab === t.uid" />
           </template>
 
-          <ConfigFieldEditor v-else :label="t.label" :uid="t.uid" />
+          <template v-else>
+            <el-alert
+              v-if="t.name === 'ConfigMcp'"
+              class="mcp-tip"
+              :closable="false"
+              show-icon
+              title="MCP 端点"
+              type="info"
+            >
+              端点：<code>{{ mcpEndpoint }}</code>
+              。总开关默认关闭；Agent 的写操作默认需在「Agent 变更审批」中批准。
+              客户端配置片段可在「个人设置 → 访问密钥 → 查看访问密钥」中一键复制。
+            </el-alert>
+            <ConfigFieldEditor :label="t.label" :uid="t.uid" />
+          </template>
         </el-tab-pane>
       </el-tabs>
     </div>
@@ -372,6 +389,10 @@ onMounted(load);
 </template>
 
 <style scoped>
+.mcp-tip {
+  margin-bottom: 12px;
+}
+
 .page {
   max-width: 1080px;
   padding: 12px;
