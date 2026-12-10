@@ -20,6 +20,8 @@ import type { FormInstance, FormRules } from 'element-plus';
  */
 import type { UserInfo } from '@kubuddy/types';
 
+import type { LoginLocale } from './loginI18n';
+
 import type { LoginConfig } from '#/api/core/oidc';
 import type { UserSource } from '#/constants/oidc';
 
@@ -27,7 +29,8 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { Lock, LockKeyhole, User } from '@kubuddy/icons';
-import { preferences } from '@kubuddy/preferences';
+import { loadLocaleMessages } from '@kubuddy/locales';
+import { preferences, updatePreferences } from '@kubuddy/preferences';
 
 import { ElMessage } from '#/adapter/element-plus';
 import { getLoginConfig, oidcLoginStartUrl } from '#/api/core/oidc';
@@ -42,6 +45,13 @@ import {
 import { SITE_URL } from '#/constants/site';
 import { useAuthStore, useBrandingStore } from '#/store';
 import { resolveLoginRedirect, sanitizeRedirect } from '#/utils/oidc';
+
+import {
+  kuboardLanguageOf,
+  LOGIN_LOCALE_OPTIONS,
+  loginTexts,
+  normalizeLoginLocale,
+} from './loginI18n';
 
 defineOptions({ name: 'Login' });
 
@@ -239,10 +249,69 @@ function startOidcLogin() {
     oidcLoginStartUrl(window.location.origin, loginConfig.value.oidcLoginUrl),
   );
 }
+
+/**
+ * 语言下拉（对齐原版登录页的「语言」按钮）。
+ *
+ * 原版：`button.header-icon-btn[aria-label="语言"]` + el-dropdown ⇒ 简体中文 / English。
+ * 切换要做三件事，缺一都会「看起来切了、其实没生效」：
+ *   ① updatePreferences 存偏好（刷新后保持）；
+ *   ② loadLocaleMessages 真正换掉 i18n 语言包（登录后的界面跟着变）；
+ *   ③ 同步写 kuboard-global.language（`zh`/`en`），兼容按该 key 判断语言的既有逻辑。
+ */
+const locale = computed(() => normalizeLoginLocale(preferences.app.locale));
+const L = computed(() => loginTexts(locale.value));
+
+async function switchLocale(next: LoginLocale) {
+  if (next === locale.value) return;
+  updatePreferences({ app: { locale: next } });
+  await loadLocaleMessages(next);
+  try {
+    localStorage.setItem('kuboard-global.language', kuboardLanguageOf(next));
+  } catch {
+    /* 隐私模式等存储不可用时忽略 */
+  }
+}
 </script>
 
 <template>
   <div class="kb-login">
+    <!-- 语言下拉：对齐原版登录页的 button[aria-label="语言"]（简体中文 / English） -->
+    <el-dropdown
+      class="kb-login__locale"
+      trigger="click"
+      @command="switchLocale"
+    >
+      <button
+        :aria-label="L.languageAria"
+        class="kb-login__locale-btn"
+        data-testid="login-locale-btn"
+        type="button"
+      >
+        <svg aria-hidden="true" height="16" viewBox="0 0 24 24" width="16">
+          <path
+            d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm6.9 6h-2.5a15 15 0 0 0-1.2-3.1A8 8 0 0 1 18.9 8ZM12 4c.7.9 1.3 2.3 1.7 4h-3.4C10.7 6.3 11.3 4.9 12 4ZM4.3 14a8 8 0 0 1 0-4h2.9a17 17 0 0 0 0 4H4.3Zm.8 2h2.5c.3 1.1.7 2.2 1.2 3.1A8 8 0 0 1 5.1 16Zm2.5-8H5.1a8 8 0 0 1 3.7-3.1A15 15 0 0 0 7.6 8ZM12 20c-.7-.9-1.3-2.3-1.7-4h3.4c-.4 1.7-1 3.1-1.7 4Zm2.1-6H9.9a15 15 0 0 1 0-4h4.2a15 15 0 0 1 0 4Zm.6 5.1c.5-.9.9-2 1.2-3.1h2.5a8 8 0 0 1-3.7 3.1Zm1.6-5.1a17 17 0 0 0 0-4h2.9a8 8 0 0 1 0 4h-2.9Z"
+            fill="currentColor"
+          />
+        </svg>
+        <span class="kb-login__locale-text">{{
+          locale === 'en-US' ? 'EN' : '中文'
+        }}</span>
+      </button>
+      <template #dropdown>
+        <el-dropdown-menu>
+          <el-dropdown-item
+            v-for="opt in LOGIN_LOCALE_OPTIONS"
+            :key="opt.value"
+            :command="opt.value"
+            :data-testid="`login-locale-${opt.value}`"
+          >
+            {{ opt.label }}
+          </el-dropdown-item>
+        </el-dropdown-menu>
+      </template>
+    </el-dropdown>
+
     <div class="kb-login__brand">
       <div class="kb-login__brand-row">
         <img :src="brandLogo" :alt="brandTitle" class="kb-login__logo" />
@@ -293,7 +362,7 @@ function startOidcLogin() {
           v-model="form.username"
           autocomplete="username"
           data-testid="username-input"
-          placeholder="用户名："
+          :placeholder="L.usernamePlaceholder"
           size="large"
           :prefix-icon="User"
         />
@@ -304,7 +373,7 @@ function startOidcLogin() {
           v-model="form.password"
           autocomplete="current-password"
           data-testid="password-input"
-          placeholder="请输入密码"
+          :placeholder="L.passwordPlaceholder"
           show-password
           size="large"
           type="password"
@@ -316,7 +385,7 @@ function startOidcLogin() {
         <el-input
           v-model="form.totpCode"
           autocomplete="one-time-code"
-          placeholder="MFA 验证码"
+          :placeholder="L.mfaPlaceholder"
           size="large"
         />
       </el-form-item>
@@ -328,7 +397,7 @@ function startOidcLogin() {
           size="large"
           @click="handleReset"
         >
-          重置
+          {{ L.reset }}
         </el-button>
         <el-button
           :icon="userSource === 'oidc' ? LockKeyhole : User"
@@ -339,7 +408,7 @@ function startOidcLogin() {
           type="primary"
           @click="userSource === 'oidc' ? startOidcLogin() : handleSubmit()"
         >
-          {{ userSource === 'oidc' ? oidcButtonText : '登录' }}
+          {{ userSource === 'oidc' ? oidcButtonText : L.login }}
         </el-button>
       </div>
     </el-form>
@@ -352,6 +421,7 @@ function startOidcLogin() {
 
 <style scoped>
 .kb-login {
+  position: relative;
   width: 440px;
   padding: 32px 40px 28px;
   background: #fff;
@@ -409,6 +479,31 @@ function startOidcLogin() {
   gap: 10px;
   justify-content: flex-end;
   margin-top: 4px;
+}
+
+/* 语言下拉：卡片右上角，弱化到不抢标题视线（原版在顶部工具条里） */
+.kb-login__locale {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+}
+
+.kb-login__locale-btn {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  padding: 4px 8px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+}
+
+.kb-login__locale-btn:hover {
+  color: var(--el-color-primary);
+  background: var(--el-fill-color-light);
 }
 
 .kb-login__site {
