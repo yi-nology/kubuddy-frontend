@@ -93,6 +93,43 @@ if (process.argv.includes('--add-filter')) {
   }
 }
 
+// `--circles`：逐个点圆形图标按钮，报「弹出面板标题 / 是否可见」（原版 ProTable toolButton）。
+if (process.argv.includes('--circles')) {
+  const total = await page.locator('.el-button.is-circle').count();
+  const actions = [];
+  for (let i = 0; i < total; i += 1) {
+    await page.locator('.el-button.is-circle').nth(i).click().catch(() => {});
+    await page.waitForTimeout(1000);
+    const panel = await page.evaluate(() => {
+      const title = document.querySelector(
+        '.el-drawer__title, .el-dialog__title, .el-drawer__header',
+      );
+      const box = document.querySelector('.el-drawer, .el-dialog');
+      return {
+        title: (title?.textContent || '').replace(/\s+/g, ' ').trim(),
+        visible: Boolean(box && box.getBoundingClientRect().height > 40),
+      };
+    });
+    actions.push({ index: i, ...panel });
+    await page.keyboard.press('Escape').catch(() => {});
+    await page.waitForTimeout(600);
+  }
+  console.log(JSON.stringify({ circleActions: actions }));
+}
+
+// `--text`：dump 正文里含指定关键词的片段（用于验证「资源占用条」这类无按钮的块）。
+if (process.argv.includes('--text')) {
+  const keys = (arg('keys', '') || '').split(',').filter(Boolean);
+  const hits = await page.evaluate((words) => {
+    const text = (document.body.innerText || '').replace(/\s+/g, ' ');
+    return words.map((w) => {
+      const i = text.indexOf(w);
+      return i < 0 ? { found: false, word: w } : { found: true, word: w, around: text.slice(Math.max(0, i - 20), i + 60) };
+    });
+  }, keys);
+  console.log(JSON.stringify({ textHits: hits }));
+}
+
 const info = await page.evaluate(() => {
   const text = (document.body.innerText || '').replace(/\s+/g, ' ').trim();
   const labels = [...document.querySelectorAll('.el-form-item__label')]

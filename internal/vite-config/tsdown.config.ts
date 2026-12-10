@@ -10,7 +10,9 @@ const loadingAssets = ['default-loading-antd.html', 'default-loading.html'];
 export default defineConfig({
   clean: true,
   deps: {
-    neverBundle: ['@kubuddy/node-utils'],
+    // 这三个包只以**类型**方式被引用，不进打包：否则 rolldown-plugin-dts 会把
+    // postcss / typescript 的 CommonJS d.ts 一起打包并报错（tsdown 0.23 实测）。
+    neverBundle: ['@kubuddy/node-utils', 'postcss', 'typescript', 'vite'],
     skipNodeModulesBundle: true,
   },
   dts: {
