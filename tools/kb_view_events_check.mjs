@@ -90,10 +90,7 @@ const beforeRows = await page
   .allInnerTexts();
 const hasCluster = beforeRows.some((t) => t.trim() === '集群');
 // 原版头部动作不在 .head__actions 容器里 ⇒ 用通用选择器。
-const moreBtn = page
-  .locator('button')
-  .filter({ hasText: /^更多/ })
-  .first();
+const moreBtn = page.locator('button').filter({ hasText: /^更多/ }).first();
 if ((await moreBtn.count()) === 0) {
   console.log('未找到「更多」按钮，跳过元信息折叠检查');
   console.log('consoleErrors:', errors.slice(0, 4));

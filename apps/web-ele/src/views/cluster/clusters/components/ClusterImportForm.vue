@@ -380,8 +380,7 @@ function submit() {
 请将您的 "/etc/kubernetes/admin.conf" 文件粘贴到此处，仅支持使用 kubeadm 安装集群时生成的 kubeconfig 文件（TKE、kubespray 等工具安装的集群也使用 kubeadm）。
 
   您可以在集群控制节点上执行此命令获得 kubeconfig 文件的内容：
-      cat /etc/kubernetes/admin.conf</pre
-              >
+      cat /etc/kubernetes/admin.conf</pre>
               <textarea
                 class="editor-input mono"
                 spellcheck="false"

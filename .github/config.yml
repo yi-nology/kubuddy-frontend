@@ -20,10 +20,8 @@ newPRWelcomeComment: |
 firstPRMergeComment: >
   感谢贡献！🎉
 
-
 newIssueWelcomeComment: >
   感谢提交第一个 issue！请按模板提供完整信息，便于定位。
-
 
 requestInfoDefaultTitles:
   - update readme.md
@@ -31,4 +29,3 @@ requestInfoDefaultTitles:
 
 requestInfoReplyComment: >
   感谢反馈！补充以下信息可以显著加快定位：KuBuddy 版本、部署方式、复现步骤与相关日志。
-
