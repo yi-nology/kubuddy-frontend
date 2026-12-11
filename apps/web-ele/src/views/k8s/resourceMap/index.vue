@@ -195,6 +195,8 @@ interface RelationRow {
 /* ------------------------------------------------------------------ */
 
 const clusters = ref<ClusterOpt[]>([]);
+/** 集群列表加载失败的原因（空态文案用；空串 = 没失败）。 */
+const clustersLoadError = ref<string>('');
 const clusterId = ref('');
 const selectedSources = ref<string[]>(defaultSourceIds());
 const enabledCategories = ref<string[]>([...DEFAULT_RELATION_CATEGORIES]);
@@ -519,8 +521,13 @@ async function loadClusters() {
     // 原版 Toolbar：可访问集群恰好 1 个 ⇒ 自动选中（并全选命名空间）。
     if (!clusterId.value && opts.length === 1 && opts[0])
       clusterId.value = opts[0].uid;
-  } catch {
+  } catch (error) {
     clusters.value = [];
+    // 原版区分「集群列表加载失败」与「无可访问的集群」两个空态分支
+    // （i18n: clustersLoadFailed / noAccessibleClusters），这里留错误原因供画布空态用。
+    clustersLoadError.value = String(
+      (error as any)?.message ?? error ?? '',
+    ).slice(0, 120);
   }
 }
 
@@ -2781,15 +2788,35 @@ onBeforeUnmount(() => {
           </el-button>
         </div>
 
+        <!--
+          空态对齐原版五种分支（i18n: emptyLoading / clustersLoadFailed(+Hint) /
+          emptyNoAccessibleCluster(+Hint) / emptyNoCluster / empty）——
+          原版按「加载中 / 集群列表加载失败 / 无可访问集群 / 未选集群 / 范围内无资源」
+          给不同文案，复刻此前只有后两种（未选集群 / 无资源）。
+        -->
         <div
           v-if="
-            !loading && layout.nodes.length === 0 && layout.groups.length === 0
+            loading || (layout.nodes.length === 0 && layout.groups.length === 0)
           "
           class="rm-empty rm-empty-canvas"
         >
-          {{
-            clusterId ? '当前选择范围下没有资源' : '请选择集群以查看资源全景图'
-          }}
+          <template v-if="loading">正在加载资源数据...</template>
+          <template v-else-if="clustersLoadError">
+            集群列表加载失败
+            <div class="rm-empty-hint">
+              无法获取集群列表（{{
+                clustersLoadError
+              }}）。这是接口请求故障，请稍后重试；若持续失败请检查后端服务与网络。
+            </div>
+          </template>
+          <template v-else-if="clusters.length === 0">
+            无可访问的集群
+            <div class="rm-empty-hint">
+              当前账号没有任何集群的访问权限，请联系管理员
+            </div>
+          </template>
+          <template v-else-if="!clusterId">请选择集群以查看资源全景图</template>
+          <template v-else>当前选择范围下没有资源</template>
         </div>
       </section>
     </div>
@@ -3487,6 +3514,13 @@ onBeforeUnmount(() => {
   top: 50%;
   left: 0;
   width: 100%;
+}
+
+/* 空态的补充说明（对齐原版 emptyNoAccessibleClusterHint / clustersLoadFailedHint）。 */
+.rm-empty-hint {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--el-text-color-placeholder);
 }
 
 /* --- 详情抽屉 --- */
