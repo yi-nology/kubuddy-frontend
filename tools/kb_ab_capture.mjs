@@ -107,7 +107,11 @@ async function login() {
       } catch {}
     })
     .catch(() => {});
-  await page.goto(BASE + '/login', { waitUntil: 'domcontentloaded' });
+  // 慢链路（10.10.10.x 单 GET 可到 3.5s+）：goto 默认 30s 会整段超时 ⇒ 加宽并容错，
+  // 由后面的密码框 waitFor(90s) 兜底判断页面是否真的起来。
+  await page
+    .goto(BASE + '/login', { waitUntil: 'domcontentloaded', timeout: 90000 })
+    .catch(() => {});
   await page.waitForTimeout(800);
   await setLangZh();
   await page.reload({ waitUntil: 'domcontentloaded' }).catch(() => {});
@@ -135,7 +139,7 @@ async function login() {
     .click({ timeout: 20000 });
   // 原版（Java）首屏比复刻慢，固定 2.5s 会在旧口令/慢节点上误判失败 ⇒ 等 URL 真的离开 /login。
   await page
-    .waitForURL((u) => !/\/login/.test(String(u)), { timeout: 25000 })
+    .waitForURL((u) => !/\/login/.test(String(u)), { timeout: 60000 })
     .catch(() => {});
   await page.waitForTimeout(1500);
   if (/\/login/.test(page.url())) {

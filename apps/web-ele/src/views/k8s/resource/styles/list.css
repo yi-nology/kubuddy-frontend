@@ -1139,6 +1139,16 @@
   width: 240px !important;
 }
 
+/* 「失效时间」项：原版该搜索项跨 2 列（span=2）⇒ 宽度按两列给 */
+.kb-list .table-box .table-search .kb-search-form .kb-search-delete-time {
+  width: 560px !important;
+}
+
+/* 「类型」项（原版 events 页类型列的 select） */
+.kb-list .table-box .table-search .kb-search-form .kb-search-type {
+  width: 180px !important;
+}
+
 .kb-list .table-box .table-search .kb-search-form .operation {
   margin-bottom: 0;
   margin-left: auto;

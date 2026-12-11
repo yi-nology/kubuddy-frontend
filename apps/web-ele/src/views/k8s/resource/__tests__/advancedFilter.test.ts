@@ -27,10 +27,19 @@ function src(rel: string): string {
 
 const page = src('apps/web-ele/src/views/k8s/resource/index.vue');
 
+/**
+ * oxfmt 会把过长的属性拆成多行（2026-12-11 全仓重排版）⇒ 断言跨行表达式时
+ * 用「折叠空白」后的源码比对，避免纯格式化漂移把护栏打红。
+ */
+const pageFlat = page.replaceAll(/\s+/g, ' ');
+
 describe('b2 高级筛选区', () => {
-  it('名称占位符按族切换（缓存族模糊 / 直连族精确）', () => {
+  it('名称占位符按缓存族 UI 切换（缓存族模糊 / 直连族精确）', () => {
+    // 原版口径按 u.isCached（服务端 resourceCached）给占位符，不是按取数族：
+    // namespaces 是 force-direct 取数 + 缓存族 UI ⇒ 模糊匹配
+    // （20 环境原版实测：名称（模糊匹配）/ 开始时间 / 结束时间）。
     expect(page).toContain(
-      "directList ? '名称（精确匹配）' : '名称（模糊匹配）'",
+      "cachedUi ? '名称（模糊匹配）' : '名称（精确匹配）'",
     );
   });
 
@@ -43,30 +52,60 @@ describe('b2 高级筛选区', () => {
     expect(page).toContain(':default-time="CREATE_TIME_DEFAULT"');
   });
 
-  it('创建时间只在缓存族给（直连接口不带 createTimeStart/End）', () => {
-    expect(page).toContain('v-if="!directList" label="创建时间"');
+  it('创建时间按缓存族 UI 给（含 namespaces：force-direct 取数 + 缓存族组件）', () => {
+    // 原版按 u.isCached 门控，与 forceDirect 无关 ⇒ namespaces 也有该字段
+    // （r9 原版 formLabels = [名称, 创建时间]）；直连接口不带 createTimeStart/End，
+    // 该筛选在直连页不发参（与原版 Spring 忽略未声明参数的行为一致）。
+    expect(pageFlat).toContain(
+      'v-if="cachedUi && searchItemVisible(\'createTime\')" label="创建时间"',
+    );
   });
 
-  it('时区与异常负载优先显示在点「展开」之后才出现', () => {
-    // ⚠️ 43 原版实测（2026-12-10）：开关显示「展开」（折叠态）时，「时区」与
-    //    「异常负载优先显示」**依然可见** ⇒ 这两项不受 advancedOpen 控制。
-    expect(page).toContain('v-if="!directList" label="时区"');
-    expect(page).toContain('v-if="showAbnormalFirst"');
+  it('时区 / 异常负载优先显示按原版 ProTable 折叠口径给', () => {
+    // 原版（v4.3.7.2 产物反查 + 20 环境活体实测）：搜索区列 = 有 search.el 或
+    // search.render 的列 ⇒ 名称恒在，创建时间/时区/异常负载优先显示只在缓存族有；
+    // 收起态只露前 cols−1 项（lg=2 / xl=3），点「展开」全显。
+    expect(page).toContain(
+      'v-if="cachedUi && searchItemVisible(\'timeZone\')"',
+    );
+    expect(page).toContain(
+      'v-if="showAbnormalFirst && searchItemVisible(\'abnormal\')"',
+    );
     expect(page).toContain('active-text="是"');
     expect(page).toContain('inactive-text="否"');
   });
 
+  it('搜索列计数与折叠可见项数按原版 cols 口径', () => {
+    // 原版 Grid：按钮出现 ⟺ 搜索列**累计 span** ≥ cols[断点]；
+    // 折叠可见 ⟺ 该项累计 span < cols[断点]（跨列项占多格，如「失效时间」span=2）。
+    expect(page).toContain(
+      'const total = searchItems.value.reduce((sum, i) => sum + i.span, 0);',
+    );
+    expect(page).toContain('return cumulative < cols;');
+  });
+
+  it('events 页：失效时间（跨 2 列）+ 类型 两项（对齐原版 events 组件）', () => {
+    expect(page).toContain("searchItemVisible('deleteTime')");
+    expect(page).toContain('v-model:alive-type="aliveType"');
+    expect(page).toContain('v-model:delete-time="deleteTimeRange"');
+    expect(page).toContain("searchItemVisible('type')");
+    expect(page).toContain('<el-option label="正常" value="Normal" />');
+    expect(page).toContain('<el-option label="警告" value="Warning" />');
+    // 请求参数：失效时间区间 + 事件类型（后端 column1 等值过滤）
+    expect(page).toContain('deleteTimeStart: deleteTimeRange.value[0]');
+    expect(page).toContain('deleteTimeEnd: deleteTimeRange.value[1]');
+    expect(page).toContain('column1: eventType.value');
+  });
+
   it('展开 / 合并按钮（原版 el-button--primary is-link + search-isOpen）', () => {
     expect(page).toContain('class="search-isOpen"');
-    // ⚠️ 43 原版实测（2026-12-09，nodes 页）：可折叠项（异常负载优先显示）不存在时，
-    //    原版开关显示「展开」而不是「合并」⇒ 文案必须与 showAbnormalFirst 联动，
-    //    不能只按 advancedOpen 判定。点开/收起也只在有可折叠项时生效。
-    expect(page).toContain(
-      "{{ advancedOpen && showAbnormalFirst ? '合并' : '展开' }}",
-    );
-    expect(page).toContain(
-      '@click="showAbnormalFirst && (advancedOpen = !advancedOpen)"',
-    );
+    // 原版口径：按钮出现 ⟺ 搜索列数 ≥ cols[断点]（3 项页 lg 有、xl 无；
+    // 4 项页 lg/xl 都有）⇒ 按钮可见性不按 cachedUi 判。
+    expect(page).toContain('v-if="searchToggleVisible"');
+    expect(page).toContain("{{ advancedOpen ? '合并' : '展开' }}");
+    expect(page).toContain('@click="advancedOpen = !advancedOpen"');
+    // force-direct 页不渲染缓存/直查横幅（原版 !forceDirect 条件）。
+    expect(page).toContain('v-else-if="!forceDirect"');
   });
 
   it('请求参数：异常负载优先显示 + 创建时间范围都进缓存族列表请求', () => {

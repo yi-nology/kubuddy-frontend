@@ -9,7 +9,8 @@ interface BuiltinThemePreset {
 
 const BUILT_IN_THEME_PRESETS: BuiltinThemePreset[] = [
   {
-    color: 'hsl(212 100% 45%)',
+    // 主色对齐原版 kuboard v4.3.7.2：--kb-color-primary = rgb(57 90 143) = #395A8F
+    color: 'hsl(217 43% 39%)',
     type: 'default',
   },
   {

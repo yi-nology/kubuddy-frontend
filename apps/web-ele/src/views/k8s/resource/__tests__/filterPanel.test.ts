@@ -32,7 +32,7 @@ describe('筛选卡默认展开', () => {
   });
 
   it('查询 / 重置 仍在筛选卡的 operation 区（与原版 DOM 同构）', () => {
-    expect(page).toContain('<div class="operation">');
+    expect(page).toContain('<div class="operation" :style="{ order: 99 }">');
     expect(page).toContain('@click="reload">查询');
     expect(page).toContain('@click="onReset">重置');
   });
