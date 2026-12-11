@@ -171,7 +171,7 @@ async function snapshot() {
         classEdge: clsHas('edge').length,
         classGroup: clsHas('group').length,
       },
-      visibleText: (document.body.innerText || '').slice(0, 4000),
+      visibleText: (document.body.innerText || '').slice(0, 20_000),
     };
   });
 }

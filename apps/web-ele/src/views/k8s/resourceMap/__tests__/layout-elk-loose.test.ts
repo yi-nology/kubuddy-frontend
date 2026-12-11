@@ -68,12 +68,8 @@ describe('eLK 布局：无分组（顶层散节点）', () => {
     expect(result.height).toBeGreaterThan(0);
   });
 
-  it('不分组时边也要产出可绘制的路径', async () => {
+  it('不分组时根上不挂边（原版：只有连通分量组带 edges）', async () => {
     const result = await layoutWithElk(NODES, EDGES, []);
-    expect(result.edges.map((e) => e.id).toSorted()).toEqual([
-      'u-dep->u-rs',
-      'u-rs->u-pod',
-    ]);
-    for (const e of result.edges) expect(e.d.length).toBeGreaterThan(0);
+    expect(result.edges).toEqual([]);
   });
 });

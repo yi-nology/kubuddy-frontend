@@ -65,21 +65,20 @@ import {
 } from './dataErrors';
 import {
   buildEdges,
-  collectExpandedByDefault,
-  countLeaves,
   crdSources,
   DATA_SOURCE_GROUPS,
   dedupeNodes,
+  defaultCollapsed,
   defaultSourceIds,
   expandByContext,
   groupByMode,
-  kindSummary,
   layoutGraph,
   selectRenderSubset,
   toNode,
   toYaml,
   truncate,
 } from './graph';
+import { kindIconUrl, kindInitials } from './kubeIcons';
 import { layoutWithElk } from './layout-elk';
 import {
   DEFAULT_RELATION_CATEGORIES,
@@ -88,7 +87,7 @@ import {
 } from './relations';
 import { canScale } from './scale';
 import { buildCacheStatusFlags, sourceKey } from './sourceMeta';
-import { objectStatus, worstStatus } from './status';
+import { objectStatus } from './status';
 import { GENERIC_HINT, statusDetails } from './statusDetails';
 
 defineOptions({ name: 'KubernetesResourceMap' });
@@ -138,27 +137,16 @@ const MIN_ZOOM = 0.02;
  * 12px 字降成 1.6px），原版没有「小到看不清也硬塞」的默认值，我们也不塞。
  */
 const VIEWPORT_MODE_KEY = 'kuboard-resource-map-viewport-mode';
-const MINIMAP_VISIBLE_KEY = 'kuboard-resource-map-minimap';
-const FIT_PADDING_RATIO = 0.2;
-const AUTO_FIT_READABLE_ZOOM = 0.35;
-
-/** 左树收起态（既定增强：原版无侧树；收起后把 340px 还给画布）。 */
-const TREE_COLLAPSED_KEY = 'kuboard-resource-map-tree-collapsed';
-const treeCollapsed = ref(false);
-try {
-  treeCollapsed.value = localStorage.getItem(TREE_COLLAPSED_KEY) === '1';
-} catch {
-  // 隐私模式：默认展开
-}
-
-function toggleTreeCollapsed() {
-  treeCollapsed.value = !treeCollapsed.value;
-  try {
-    localStorage.setItem(TREE_COLLAPSED_KEY, treeCollapsed.value ? '1' : '0');
-  } catch {
-    // 同上
-  }
-}
+/**
+ * 适应屏幕时内容四周留白比例（对齐 vue-flow `fitView` 的 padding 语义）。
+ *
+ * 原版用 `fitView({padding: 0.1})`，vue-flow 的算法是
+ *   zoom = min(W / (contentW × (1 + 2p)), H / (contentH × (1 + 2p)))
+ * 实测校验（argus 单命名空间，画布 1600×951、内容 850×390 世界单位）：
+ *   1600 / (850 × 1.2) = 1.568 ⇒ 实测节点卡 260 → 408px（缩放 1.569）✓
+ * 且内容始终**居中**（实测左右各留 133px、上下各 169px）。
+ */
+const FIT_PADDING_RATIO = 0.1;
 
 /** 视口模式（持久化；原版同键名同取值域）。 */
 const viewportMode = ref<'100%' | 'fit'>('fit');
@@ -184,30 +172,6 @@ interface ClusterOpt {
   uid: string;
   /** 集群名。 */
   name: string;
-}
-
-/** 左侧树的行数据。 */
-interface TreeRow {
-  /** Kind×N 摘要。 */
-  chips: Array<{ count: number; kind: string }>;
-  /** 组内对象数量。 */
-  count: number;
-  /** 树节点 id。 */
-  id: string;
-  /** 是否是分组节点。 */
-  isGroup: boolean;
-  /** 副标题。 */
-  kindText: string;
-  /** 显示名。 */
-  label: string;
-  /** 命名空间。 */
-  namespace: string;
-  /** 真实对象节点 id（分组节点为空串）。 */
-  nodeId: string;
-  /** 健康状态。 */
-  status: ObjStatus;
-  /** 子节点。 */
-  children?: TreeRow[];
 }
 
 /** 关联关系条目（详情抽屉「相关」用）。 */
@@ -520,8 +484,6 @@ const rawNodes = ref<GraphNode[]>([]);
 const selectedId = ref('');
 const drawerVisible = ref(false);
 const detailTab = ref('meta');
-/** 树数据版本号（重新取数或展开状态变化后强制重建 el-tree）。 */
-const treeKey = ref(0);
 /** 全部展开 / 折叠（null = 按默认规则）。 */
 const expandAll = ref<boolean | null>(null);
 
@@ -753,7 +715,6 @@ async function load() {
     }
     selectedId.value = '';
     drawerVisible.value = false;
-    treeKey.value += 1;
   } catch (error) {
     if (seq !== loadSeq) return;
     errorMsg.value = `加载资源失败：${String(error)}`;
@@ -832,7 +793,39 @@ const groups = computed(() =>
  * 不再下钻子节点：组框（标题 + 成员数）留着，成员既不画也不参与布局。复刻按同一
  * 语义做 —— 折叠只影响可见性，不改分组口径。
  */
-const collapsedGroups = ref<string[]>([]);
+/**
+ * 用户对折叠态的覆盖（true = 折叠，false = 展开）。
+ *
+ * 原版把「手动点过」存在一张 map 里，覆盖默认规则；这里同款。
+ */
+const collapseOverrides = ref<Record<string, boolean>>({});
+
+/**
+ * 当前生效的折叠组 id 集合。
+ *
+ * 口径对齐原版 applyCollapsed（GraphCanvas-*.js）：
+ *   · 默认：直接子节点 > 10 或该组自带边 ⇒ 折叠
+ *     （连通分量组必然带边 ⇒ 默认折叠；命名空间组一般不带边 ⇒ 默认展开）；
+ *   · 「全部展开 / 全部折叠」是全局态，直接覆盖默认规则；
+ *   · 用户手动点过的组，以用户操作为准。
+ */
+const collapsedGroups = computed<string[]>(() => {
+  const out: string[] = [];
+  const visit = (n: GraphNode) => {
+    if (!n.nodes?.length) return;
+    const override = collapseOverrides.value[n.id];
+    const collapsed =
+      expandAll.value === true
+        ? false
+        : expandAll.value === false
+          ? true
+          : (override ?? defaultCollapsed(n));
+    if (collapsed) out.push(n.id);
+    for (const child of n.nodes) visit(child);
+  };
+  for (const g of groups.value) visit(g);
+  return out;
+});
 
 /** 折叠集合（判存在用）。 */
 const collapsedGroupSet = computed(() => new Set(collapsedGroups.value));
@@ -883,14 +876,15 @@ const renderEdges = computed(() => {
  */
 function toggleGroupCollapse(groupId: string) {
   const set = new Set(collapsedGroups.value);
-  if (set.has(groupId)) set.delete(groupId);
-  else set.add(groupId);
-  collapsedGroups.value = [...set];
+  collapseOverrides.value = {
+    ...collapseOverrides.value,
+    [groupId]: !set.has(groupId),
+  };
 }
 
 // 换分组方式后旧组 id 不再存在 ⇒ 折叠态整体作废（否则切回来会莫名折叠）。
 watch(groupMode, () => {
-  collapsedGroups.value = [];
+  collapseOverrides.value = {};
 });
 
 // 折叠掉的组里若有当前选中对象，画布上已经没有它 ⇒ 清掉选中，
@@ -1063,25 +1057,6 @@ watch(layoutSignature, scheduleLayout, { immediate: true });
 /** 被裁掉、未渲染的节点数。 */
 const omittedCount = computed(() => renderSet.value.omitted);
 
-/** 全部分组 id（「全部展开」用）。 */
-const allGroupIds = computed(() => {
-  const ids: string[] = [];
-  const visit = (n: GraphNode) => {
-    if (!n.nodes?.length) return;
-    ids.push(n.id);
-    for (const child of n.nodes) visit(child);
-  };
-  for (const g of groups.value) visit(g);
-  return ids;
-});
-
-/** 当前生效的展开集合。 */
-const expandedKeys = computed(() => {
-  if (expandAll.value === true) return allGroupIds.value;
-  if (expandAll.value === false) return [];
-  return collectExpandedByDefault(groups.value);
-});
-
 /** 图规模（节点 + 关系），原版用它决定是否显示「全部展开」。 */
 const graphSize = computed(
   () => visibleNodes.value.length + visibleEdges.value.length,
@@ -1108,38 +1083,6 @@ const searchHits = computed(() => {
 /** 命中节点的 id 集合（画布高亮 / 置灰用）。 */
 const searchHitIds = computed(() => new Set(searchHits.value.map((n) => n.id)));
 
-/** 组的健康状态 = 组内最严重的状态。 */
-function groupStatus(n: GraphNode): ObjStatus {
-  if (!n.nodes?.length) return statusById.value.get(n.id) ?? 'success';
-  return worstStatus(n.nodes.map((c) => groupStatus(c)));
-}
-
-/** 分组节点 → 树行。 */
-function toTreeRow(n: GraphNode): TreeRow {
-  const isGroup = (n.nodes?.length ?? 0) > 0;
-  const row: TreeRow = {
-    chips: isGroup ? kindSummary(n) : [],
-    count: countLeaves(n),
-    id: n.id,
-    isGroup,
-    kindText: n.groupSubtitle ?? n.subtitle,
-    label: n.label,
-    namespace: n.namespace,
-    nodeId: isGroup ? '' : n.id,
-    status: isGroup
-      ? groupStatus(n)
-      : (statusById.value.get(n.id) ?? 'success'),
-  };
-  const children = (n.nodes ?? []).map((c) => toTreeRow(c));
-  if (children.length > 0) row.children = children;
-  return row;
-}
-
-/** 树数据。 */
-const treeData = computed<TreeRow[]>(() =>
-  groups.value.map((n) => toTreeRow(n)),
-);
-
 /** 选中对象的相关节点 id（用于画布高亮）。 */
 const relatedIds = computed(() => {
   const set = new Set<string>();
@@ -1165,24 +1108,58 @@ const selectedStatus = computed<ObjStatus>(() =>
 );
 
 /**
- * 六边形路径（平顶），用于节点卡左侧的 Kind 徽标。
+ * chips 文本宽度（11px 字号逐字符估算 + 左右 6px 内边距）。
  *
- * 原版节点卡左侧是「六边形 + Kind 线框图标」；本仓没有 K8s 图标集，
- * 这里画同形状的六边形 + Kind 首字母，保持同一套视觉语言而不是伪造图形。
+ * 原版 chip 是 el-tag（padding 0 6px、font-size 11px、border 1px）：
+ * "Service ×1" 实测 68.4、"ReplicaSet ×11" 90.2、height 18。
  */
-function hexPath(cx: number, cy: number, r: number): string {
-  const points: Array<[number, number]> = [];
-  for (let i = 0; i < 6; i += 1) {
-    const angle = (Math.PI / 3) * i;
-    points.push([cx + r * Math.cos(angle), cy + r * Math.sin(angle)]);
+function chipWidth(kind: string, count: number): number {
+  let text = 0;
+  for (const ch of `${kind} ×${count}`) {
+    if (ch === ' ') text += 3;
+    else if (ch === '×' || /[0-9]/.test(ch)) text += 6.2;
+    else if (/[A-Z]/.test(ch)) text += 7.2;
+    else text += 5.6;
   }
-  return `${points.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ')} Z`;
+  return Math.round(text + 14);
 }
 
-/** Kind 首字母（Deployment → D，ConfigMap → C，未知 → ?）。 */
-function kindInitial(kind: string): string {
-  const k = String(kind || '').trim();
-  return k ? k.charAt(0).toUpperCase() : '?';
+/**
+ * clipPath 的 id（组 id 里带「:」等字符，不能直接做 HTML id）。
+ */
+function clipId(groupId: string): string {
+  return groupId.replaceAll(/[^a-zA-Z0-9_-]/g, '_');
+}
+
+/** 计数徽标宽度（原版 el-tag：11px 文本 + 左右 7px 内边距，最小 23）。 */
+function badgeWidth(count: number): number {
+  return Math.max(23, Math.round(String(count).length * 6.6 + 14));
+}
+
+/** 第 i 个 chip 相对组框左边的 x 偏移（逐个累加前面的宽度）。 */
+function chipX(
+  chips: Array<{ count: number; kind: string }>,
+  i: number,
+): number {
+  let x = 28;
+  for (let k = 0; k < i; k += 1) {
+    const c = chips[k];
+    if (!c) break;
+    x += chipWidth(c.kind, c.count) + 8;
+  }
+  return x;
+}
+
+/**
+ * 估算 SVG 文本宽度（组标题是 13px / 600，对齐原版 .group-label）。
+ *
+ * SVG 里拿不到精确文本宽度，而组头的计数徽标与副标题要排在标题文本之后
+ * ⇒ 用估算值定位（差几个像素不影响可读性）。
+ */
+function labelWidth(text: string): number {
+  let w = 0;
+  for (const ch of text) w += /[\u4E00-\u9FA5]/.test(ch) ? 13 : 7.2;
+  return Math.round(w);
 }
 
 /** 相对时间（对齐原版：刚刚 / N 秒前 / N 分钟前 / N 小时前 / N 天前）。 */
@@ -1292,13 +1269,6 @@ function selectNode(id: string) {
   selectedId.value = id;
   detailTab.value = 'meta';
   drawerVisible.value = true;
-}
-
-/** 树项点击。 */
-function onTreeClick(data: TreeRow) {
-  if (!data.nodeId) return;
-  selectNode(data.nodeId);
-  focusNode(data.nodeId);
 }
 
 /** 把画布视图对准某个节点（树 → 画布联动）。 */
@@ -1560,13 +1530,22 @@ const pan = ref({ x: 0, y: 0 });
 const viewTouched = ref(false);
 
 /** 自动适配被可读下限夹住（提示「已按 N% 显示，可缩放/平移」）。 */
-const autoFitClamped = ref(false);
 /** 是否已经做过首帧自动「适应屏幕」（只做一次）。 */
 let autoFitDone = false;
 /** 画布变换。 */
 const canvasTransform = computed(
   () => `translate(${pan.value.x},${pan.value.y}) scale(${zoom.value})`,
 );
+
+/**
+ * 点阵背景的相位偏移（原版 vue-flow Background 的 patternTransform）。
+ * 原版让点阵随画布平移一起走，这里取平移量对间距取模 ⇒ 视觉等价。
+ */
+const DOT_SPACING = 31.39;
+const dotOffset = computed(() => ({
+  x: ((pan.value.x % DOT_SPACING) + DOT_SPACING) % DOT_SPACING,
+  y: ((pan.value.y % DOT_SPACING) + DOT_SPACING) % DOT_SPACING,
+}));
 
 /**
  * 适应屏幕：按内容包围盒缩放并居中。
@@ -1597,17 +1576,18 @@ function fitMetrics(minZoom: number = MIN_ZOOM): null | {
   const maxY = Math.max(...boxes.map((b) => b.y + b.h), 1);
   const contentW = layout.value.width > 0 ? layout.value.width : maxX;
   const contentH = layout.value.height > 0 ? layout.value.height : maxY;
-  // 原版 fitView 的 padding 是比例（0.2 ⇒ 内容占 60% 视口），这里同口径。
-  const availW = Math.max(1, w * (1 - 2 * FIT_PADDING_RATIO));
-  const availH = Math.max(1, h * (1 - 2 * FIT_PADDING_RATIO));
+  // vue-flow fitView 口径：avail = size / (1 + 2 × padding)。
+  const availW = Math.max(1, w / (1 + 2 * FIT_PADDING_RATIO));
+  const availH = Math.max(1, h / (1 + 2 * FIT_PADDING_RATIO));
   const fit = Math.min(availW / contentW, availH / contentH);
-  const next = Math.min(2, Math.max(minZoom, fit));
+  const next = Math.min(MAX_ZOOM, Math.max(minZoom, fit));
   const scaledW = contentW * next;
   const scaledH = contentH * next;
+  // 原版 fitView 恒居中（缩放被夹住时也居中）。
   return {
     fit,
-    panX: scaledW <= w ? (w - scaledW) / 2 : 24,
-    panY: scaledH <= h ? (h - scaledH) / 2 : 24,
+    panX: (w - scaledW) / 2,
+    panY: (h - scaledH) / 2,
     zoom: next,
   };
 }
@@ -1625,7 +1605,6 @@ function fitToScreen(minZoom: number = MIN_ZOOM): boolean {
 function onFitToScreenClick() {
   viewTouched.value = true;
   persistViewportMode('fit');
-  autoFitClamped.value = false;
   fitToScreen();
 }
 
@@ -1643,33 +1622,26 @@ function autoFitIfNeeded() {
   }
   autoFitDone = true;
   void nextTick(() => {
-    // 1) 用户上次选了 100% ⇒ 一直用 100%（原版同款记忆）。
-    if (viewportMode.value === '100%') {
-      zoom.value = 1;
-      pan.value = { x: 24, y: 24 };
-      autoFitClamped.value = false;
-      return;
-    }
-    // 2) fit 太小就不要硬塞：首屏 100% + 提示（KuBuddy 口径，原版没有）。
+    // 1) 用户上次选了 100% ⇒ 一直用 100%（原版同款记忆；100% 即 fit 基准）。
+    // 2) 其余情况按「适应屏幕」铺满（原版同款：首屏即全图，不设可读下限）。
     const m = fitMetrics(MIN_ZOOM);
     if (!m) return;
-    if (m.fit < AUTO_FIT_READABLE_ZOOM) {
-      zoom.value = 1;
-      pan.value = { x: 24, y: 24 };
-      autoFitClamped.value = true;
-      return;
-    }
     zoom.value = m.zoom;
     pan.value = { x: m.panX, y: m.panY };
-    autoFitClamped.value = false;
   });
 }
 
-/** 缩放至 100%（内容左上角对齐；记忆为 100%，原版同键名同语义）。 */
+/**
+ * 缩放至 100%（绝对缩放 1.0）。
+ *
+ * 实测原版（30895）：这个按钮是**动作按钮**而非读数 —— 其文案恒为「100%」，
+ * 无论当前缩放是 1.569（fit）、2.733（放大两次）还是 0.901；
+ * 点它之后节点卡从 408px 变回 260px ⇒ 缩放被设为正好 1.0。
+ * 记忆为 100%，原版同键名同语义。
+ */
 function zoom100() {
   viewTouched.value = true;
   persistViewportMode('100%');
-  autoFitClamped.value = false;
   zoom.value = 1;
   pan.value = { x: 24, y: 24 };
 }
@@ -1717,8 +1689,10 @@ function centerOnResults() {
 
 /** 切换「全部展开 / 全部折叠」。 */
 function toggleExpandAll() {
-  expandAll.value = expandAll.value !== true;
-  treeKey.value += 1;
+  // 三态：默认（按规则）→ 全部展开 → 全部折叠 → 回到默认。
+  expandAll.value =
+    expandAll.value === null ? true : expandAll.value === true ? false : null;
+  collapseOverrides.value = {};
 }
 
 /** 滚轮缩放。 */
@@ -1880,22 +1854,10 @@ const MINI_W = 150;
 const MINI_H = 100;
 const MINI_PAD = 5;
 
-/** 小地图是否显示（原版同款持久化键 kuboard-resource-map-minimap）。 */
-const minimapVisible = ref(true);
-try {
-  minimapVisible.value = localStorage.getItem(MINIMAP_VISIBLE_KEY) !== '0';
-} catch {
-  // 隐私模式：保持默认显示
-}
-
-function toggleMinimap() {
-  minimapVisible.value = !minimapVisible.value;
-  try {
-    localStorage.setItem(MINIMAP_VISIBLE_KEY, minimapVisible.value ? '1' : '0');
-  } catch {
-    // 同上
-  }
-}
+/*
+ * 小地图常驻显示（对齐原版：右下角小地图是常驻面板，没有开关按钮）。
+ * 曾经有个 minimapVisible 状态位与开关按钮，原版没有 ⇒ 一并去掉。
+ */
 
 /** 内容 → 小地图的缩放与偏移（点选/拖拽换算共用）。 */
 const minimapGeometry = computed(() => {
@@ -2103,8 +2065,11 @@ function applyDeepLink() {
   if (link.group) groupMode.value = link.group;
   if (link.status) statusFilter.value = link.status;
   if (link.namespaces) {
-    const visible = new Set(namespaces.value);
-    const hit = link.namespaces.filter((ns) => visible.has(ns));
+    // 不做「可见集合」过滤：原版把链接里的命名空间**原样**放进筛选
+    // （实测链接里有 jumpserver-system，集群里根本不存在该命名空间，
+    //  原版仍显示「+39」，本端此前过滤成「+38」）。不存在的命名空间
+    // 只会渲染出零个对象，不影响画面。
+    const hit = link.namespaces.filter(Boolean);
     if (hit.length > 0) namespaceFilter.value = hit;
   }
   if (link.sources) {
@@ -2202,13 +2167,6 @@ watch(sourcePickerVisible, (visible) => {
 watch(selectedId, (id) => {
   loadEvents(id);
 });
-
-watch(
-  () => [groups.value, groupMode.value],
-  () => {
-    if (expandAll.value === null) treeKey.value += 1;
-  },
-);
 
 onMounted(async () => {
   window.addEventListener('pointerdown', onDocPointerDown, true);
@@ -2458,76 +2416,7 @@ onBeforeUnmount(() => {
     />
 
     <div ref="bodyRef" class="rm-body">
-      <!-- 左：分组树 -->
-      <aside class="rm-tree-pane" :class="{ 'is-collapsed': treeCollapsed }">
-        <div class="pane-title">
-          <el-button
-            class="tree-toggle"
-            link
-            size="small"
-            :title="treeCollapsed ? '展开分组树' : '收起分组树'"
-            @click="toggleTreeCollapsed"
-          >
-            {{ treeCollapsed ? '»' : '«' }}
-          </el-button>
-          <template v-if="!treeCollapsed">
-            资源分组
-            <span class="pane-hint">
-              {{
-                groupMode === 'instance'
-                  ? '按实例'
-                  : groupMode === 'node'
-                    ? '按节点'
-                    : '按命名空间'
-              }}
-            </span>
-          </template>
-        </div>
-        <div v-if="treeCollapsed" class="tree-collapsed-label">分组</div>
-        <el-tree
-          v-if="!treeCollapsed"
-          :key="treeKey"
-          class="rm-tree"
-          :data="treeData"
-          :default-expanded-keys="expandedKeys"
-          :expand-on-click-node="false"
-          node-key="id"
-          @node-click="onTreeClick"
-        >
-          <template #default="{ data }">
-            <!--
-              ⚠️ 必须是**单根**列布局：el-tree 的 .el-tree-node__content 是
-              display:flex / align-items:center / height:26px，多根节点会被当成
-              同一行 flex 排 ⇒ 行、副标题、kind 徽标三者互相压字（2026-12-08 实测）。
-            -->
-            <div class="tree-item">
-              <div class="tree-row">
-                <i class="status-dot" :class="data.status"></i>
-                <span class="tree-label" :class="{ 'is-group': data.isGroup }">
-                  {{ data.label }}
-                </span>
-                <span class="tree-count">{{ data.count }}</span>
-              </div>
-              <div v-if="data.isGroup" class="tree-sub">
-                {{ data.kindText }}
-              </div>
-              <div
-                v-if="data.isGroup && data.chips.length > 0"
-                class="tree-chips"
-              >
-                <span v-for="c in data.chips" :key="c.kind" class="tree-chip">
-                  {{ c.kind }} ×{{ c.count }}
-                </span>
-              </div>
-            </div>
-          </template>
-        </el-tree>
-        <div v-if="!loading && treeData.length === 0" class="rm-empty">
-          当前选择范围下没有资源
-        </div>
-      </aside>
-
-      <!-- 右：SVG 关系画布 -->
+      <!-- SVG 关系画布（整幅铺满；原版没有左侧分组树） -->
       <section v-loading="loading" class="rm-canvas-pane">
         <svg
           ref="svgRef"
@@ -2538,18 +2427,64 @@ onBeforeUnmount(() => {
           @pointerup="onPointerUp"
           @wheel.prevent="onWheel"
         >
+          <defs>
+            <!--
+              裁剪盒：折叠组的 chips 行。原版 chips 是 `.group-summary`（overflow:
+              auto hidden，宽 344 = 360 − 2×8、位于组头下方 28px）⇒ 内容超出组框
+              宽度就被截断。这里用同尺寸的 clipPath 复刻该行为。
+            -->
+            <clipPath
+              v-for="g in layout.groups"
+              :id="`rm-clip-${clipId(g.id)}`"
+              :key="`clip-${g.id}`"
+            >
+              <rect
+                :height="g.collapsed ? 24 : g.h"
+                :width="Math.max(0, g.w - 16)"
+                :x="g.x + 8"
+                :y="g.collapsed ? g.y + 26 : g.y"
+              />
+            </clipPath>
+            <!--
+              画布点阵背景（对齐原版 vue-flow `<Background pattern="dots" />`）：
+              间距 31.39px、圆点 r=0.78、填充 #81818a；patternTransform 跟随平移量，
+              所以点阵跟内容一起移动（与原版一致）。
+            -->
+            <pattern
+              id="rm-dots"
+              height="31.39"
+              patternUnits="userSpaceOnUse"
+              width="31.39"
+              :patternTransform="`translate(${dotOffset.x}, ${dotOffset.y})`"
+            >
+              <circle cx="0.8" cy="0.8" fill="#81818a" r="0.8" />
+            </pattern>
+          </defs>
+
+          <!-- 点阵背景铺满视口（在内容变换之外） -->
+          <rect
+            class="rm-dots-bg"
+            fill="url(#rm-dots)"
+            height="100%"
+            width="100%"
+          />
+
           <g :transform="canvasTransform">
-            <!-- 分组容器（ELK 复合布局；在边与节点之下，不参与选中） -->
+            <!--
+              分组容器（嵌套：命名空间组 → 连通分量组 → 对象卡片）。
+              对齐原版 GroupNode：连通分量用 Share 图标、计数徽标 = 直接子节点数、
+              展开态才显示副标题、折叠态显示 Kind 摘要 chips。
+            -->
             <g
               v-for="g in layout.groups"
               :key="g.id"
               class="rm-group-box"
-              :class="{ 'is-collapsed': g.collapsed }"
+              :class="{ 'is-collapsed': g.collapsed, 'is-cc': g.isCc }"
             >
               <rect
                 class="group-box"
                 :height="g.h"
-                rx="10"
+                rx="4"
                 :width="g.w"
                 :x="g.x"
                 :y="g.y"
@@ -2557,8 +2492,8 @@ onBeforeUnmount(() => {
               <!-- 标题条是唯一的点击热区：整框可点会在拖拽画布时误折叠 -->
               <rect
                 class="group-head"
-                height="24"
-                rx="10"
+                height="20"
+                rx="4"
                 :width="g.w"
                 :x="g.x"
                 :y="g.y"
@@ -2570,30 +2505,62 @@ onBeforeUnmount(() => {
                   }}）
                 </title>
               </rect>
-              <text class="group-caret" :x="g.x + 12" :y="g.y + 17">
+              <!-- 连通分量组：Share 图标（原版 cc-icon），其余用折叠箭头 -->
+              <g
+                v-if="g.isCc"
+                class="group-cc-icon"
+                :transform="`translate(${g.x + 14}, ${g.y + 10})`"
+              >
+                <circle cx="-4" cy="-4" r="2" />
+                <circle cx="-4" cy="4" r="2" />
+                <circle cx="5" cy="0" r="2" />
+                <path d="M-2.2 -3 L3.6 -0.6 M-2.2 3 L3.6 0.6" />
+              </g>
+              <text v-else class="group-caret" :x="g.x + 12" :y="g.y + 14">
                 {{ g.collapsed ? '▸' : '▾' }}
               </text>
-              <text class="group-label" :x="g.x + 26" :y="g.y + 17">
-                {{
-                  g.collapsed
-                    ? `${g.label} [${g.count}]`
-                    : `${g.label} [${g.count}] ${g.subtitle}`
-                }}
+              <text class="group-label" :x="g.x + 26" :y="g.y + 14">
+                {{ g.label }}
               </text>
-              <!--
-                折叠态：框内渲染 Kind 摘要 chips（对齐原版折叠后的形态
-                `ConfigMap ×1 / Deployment ×1 / Service ×1`；展开态不渲染，
-                成员节点自己就是明细）。最多 4 个，超出由框宽自然裁掉。
-              -->
-              <g v-if="g.collapsed" class="group-chips">
+              <!-- 计数徽标（原版 group-count-badge = 直接子节点数） -->
+              <!-- 计数徽标：原版 el-tag info plain（h20 / pad 0 7px / r4 / 白底灰边） -->
+              <g
+                class="group-badge"
+                :transform="`translate(${g.x + 38 + labelWidth(g.label)}, ${g.y + 1})`"
+              >
+                <rect height="20" rx="4" :width="badgeWidth(g.count)" />
+                <text :x="badgeWidth(g.count) / 2" y="14">
+                  {{ g.count }}
+                </text>
+              </g>
+              <!-- 副标题只在展开态显示（原版 group-subtitle-text） -->
+              <text
+                v-if="!g.collapsed && g.subtitle"
+                class="group-subtitle"
+                :x="g.x + 46 + labelWidth(g.label) + badgeWidth(g.count)"
+                :y="g.y + 14"
+              >
+                {{ g.subtitle }}
+              </text>
+              <!-- 折叠态：框内渲染 Kind 摘要 chips（对齐原版 group-summary） -->
+              <g
+                v-if="g.collapsed"
+                class="group-chips"
+                :clip-path="`url(#rm-clip-${clipId(g.id)})`"
+              >
                 <g
-                  v-for="(c, i) in g.chips.slice(0, 4)"
+                  v-for="(c, i) in g.chips"
                   :key="c.kind"
-                  :transform="`translate(${g.x + 26 + i * 96}, ${g.y + 30})`"
+                  :transform="`translate(${g.x + chipX(g.chips, i)}, ${g.y + 28})`"
                 >
-                  <rect class="group-chip" height="20" rx="4" width="88" />
-                  <text class="group-chip-text" x="8" y="14">
-                    {{ truncate(c.kind, 9) }} ×{{ c.count }}
+                  <rect
+                    class="group-chip"
+                    height="18"
+                    rx="4"
+                    :width="chipWidth(c.kind, c.count)"
+                  />
+                  <text class="group-chip-text" x="7" y="13">
+                    {{ c.kind }} ×{{ c.count }}
                   </text>
                 </g>
               </g>
@@ -2632,30 +2599,44 @@ onBeforeUnmount(() => {
               @contextmenu.prevent.stop="openCtxMenu($event, n.node)"
             >
               <title>{{ n.node.kind }} / {{ n.node.label }}</title>
-              <!-- 卡片：白底 + 细边框（对齐原版大卡），状态用左侧色条表达 -->
+              <!--
+                卡片：260×80、圆角 8、白底细边框（对齐原版 `.kube-object-node`）。
+                异常态整卡按状态色填充（原版 warning=#FF8807 / error=#F56C6C）。
+              -->
               <rect
                 class="node-box"
                 :height="n.h"
-                rx="10"
+                rx="8"
                 :width="n.w"
                 :x="n.x"
                 :y="n.y"
               />
-              <rect
-                class="node-status-bar"
-                :height="n.h - 16"
-                rx="2"
-                width="3"
-                :x="n.x + 8"
-                :y="n.y + 8"
+              <!-- 状态徽标：异常态右上角圆形 ⓘ（对齐原版 status-badge） -->
+              <g
+                v-if="nodeStatus(n.id) !== 'success'"
+                class="node-badge"
+                :transform="`translate(${n.x + n.w - 5}, ${n.y + 5})`"
+              >
+                <circle r="13" />
+                <text y="5">i</text>
+              </g>
+              <!-- Kind 图标：原版 KubeIcon 的真实资源图标（42×42） -->
+              <image
+                v-if="kindIconUrl(n.node.kind)"
+                class="node-icon"
+                :href="kindIconUrl(n.node.kind)"
+                height="42"
+                width="42"
+                :x="n.x + 12"
+                :y="n.y + n.h / 2 - 21"
               />
-              <!-- 左侧六边形 Kind 徽标（原版是六边形 + Kind 图标） -->
-              <path
-                class="node-hex"
-                :d="hexPath(n.x + 40, n.y + n.h / 2, 16)"
-              />
-              <text class="node-hex-text" :x="n.x + 40" :y="n.y + n.h / 2 + 4">
-                {{ kindInitial(n.node.kind) }}
+              <text
+                v-else
+                class="node-icon-fallback"
+                :x="n.x + 33"
+                :y="n.y + n.h / 2 + 5"
+              >
+                {{ kindInitials(n.node.kind) }}
               </text>
               <!-- 两行：eyebrow（Kind / namespace）+ 名称 -->
               <text class="node-kind" :x="n.x + 66" :y="n.y + n.h / 2 - 8">
@@ -2663,7 +2644,7 @@ onBeforeUnmount(() => {
                 }}{{ n.node.namespace ? ` / ${n.node.namespace}` : '' }}
               </text>
               <text class="node-name" :x="n.x + 66" :y="n.y + n.h / 2 + 12">
-                {{ truncate(n.node.label, 18) }}
+                {{ truncate(n.node.label, 24) }}
               </text>
             </g>
           </g>
@@ -2681,36 +2662,14 @@ onBeforeUnmount(() => {
         <div v-if="layoutPending && !loading" class="rm-layouting">布局中…</div>
 
         <div class="rm-notices">
-          <div v-if="autoFitClamped && !viewTouched" class="rm-omitted">
-            内容较多，已按 {{ Math.round(zoom * 100) }}%
-            显示（可读视角）：滚轮缩放 /
-            拖拽平移，点小地图可跳转，点「适应屏幕」看全貌。
-          </div>
           <div v-if="omittedCount > 0" class="rm-omitted">
             对象较多，画布只渲染关联度最高的 {{ layout.nodes.length }} 个（另有
             {{ omittedCount }} 个未渲染）；可用名称过滤或减少数据源缩小范围。
           </div>
         </div>
 
-        <div class="rm-legend">
-          <span class="legend-item"
-            ><i class="status-dot success"></i>正常</span
-          >
-          <span class="legend-item"
-            ><i class="status-dot warning"></i>警告</span
-          >
-          <span class="legend-item"><i class="status-dot error"></i>错误</span>
-          <span
-            v-if="visibleEdges.length > EDGE_LABEL_LIMIT"
-            class="legend-hint"
-          >
-            关系较多，标签只显示选中对象相关项
-          </span>
-        </div>
-
         <!-- 缩略图（对齐原版 150×100） -->
         <svg
-          v-if="minimapVisible"
           ref="miniRef"
           class="rm-minimap is-interactive"
           height="100"
@@ -2744,16 +2703,71 @@ onBeforeUnmount(() => {
           />
         </svg>
 
-        <div class="rm-controls">
-          <el-button size="small" title="缩小" @click="zoomBy(1 / 1.2)">
-            −
-          </el-button>
+        <!-- 左下角缩放控件（对齐原版 vue-flow controls：放大 / 缩小 / 适应 / 锁定） -->
+        <div class="rm-zoom-controls">
           <el-button size="small" title="放大" @click="zoomBy(1.2)">
-            +
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+              <path
+                d="M8 3v10M3 8h10"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+              />
+            </svg>
+          </el-button>
+          <el-button size="small" title="缩小" @click="zoomBy(1 / 1.2)">
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+              <path
+                d="M3 8h10"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+              />
+            </svg>
           </el-button>
           <el-button size="small" title="适应屏幕" @click="onFitToScreenClick">
-            适应屏幕
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+              <path
+                d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
           </el-button>
+          <el-button
+            size="small"
+            :title="viewLocked ? '解锁视角' : '锁定视角'"
+            :type="viewLocked ? 'primary' : ''"
+            @click="toggleViewLock"
+          >
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+              <rect
+                x="3.5"
+                y="7"
+                width="9"
+                height="6"
+                rx="1.2"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.4"
+              />
+              <path
+                d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.4"
+              />
+            </svg>
+          </el-button>
+        </div>
+
+        <!-- 右下角：缩放比例 + 居中（对齐原版 custom-controls） -->
+        <div class="rm-view-controls">
           <el-button size="small" title="缩放至 100%" @click="zoom100">
             100%
           </el-button>
@@ -2765,28 +2779,6 @@ onBeforeUnmount(() => {
           >
             居中
           </el-button>
-          <el-button
-            size="small"
-            :title="viewLocked ? '解锁视角' : '锁定视角'"
-            :type="viewLocked ? 'primary' : ''"
-            @click="toggleViewLock"
-          >
-            {{ viewLocked ? '已锁定' : '锁定' }}
-          </el-button>
-          <el-button
-            size="small"
-            :title="minimapVisible ? '隐藏小地图' : '显示小地图'"
-            :type="minimapVisible ? 'primary' : ''"
-            @click="toggleMinimap"
-          >
-            小地图
-          </el-button>
-          <span class="zoom-value">{{ Math.round(zoom * 100) }}%</span>
-        </div>
-
-        <!-- 图规模（对齐原版 graph-size：「当前 N 节点 M 条关系」） -->
-        <div v-if="graphSize > 0" class="rm-graph-size">
-          当前 {{ visibleNodes.length }} 节点 {{ visibleEdges.length }} 条关系
         </div>
 
         <div
@@ -3098,122 +3090,10 @@ onBeforeUnmount(() => {
   min-height: 0;
   padding: 8px;
 
-  /* 父链没有确定高度（vben 内容区 auto）⇒ 树变高会把整块撑出视口，
+  /* 父链没有确定高度（vben 内容区 auto）⇒ 画布变高会把整块撑出视口，
      小地图/控件被 overflow:hidden 裁在外面点不到。上限由 observeCanvasAspect() 按
      「视口高 − body 顶距 − 12」运行时写入，避免写死魔法数字。 */
   overflow: hidden;
-}
-
-.rm-tree-pane.is-collapsed {
-  width: 44px;
-  min-width: 44px;
-  padding: 6px 4px;
-  overflow: hidden;
-}
-
-.rm-tree-pane.is-collapsed .pane-title {
-  justify-content: center;
-}
-
-.tree-collapsed-label {
-  margin-top: 8px;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  text-align: center;
-  letter-spacing: 2px;
-  writing-mode: vertical-rl;
-}
-
-.rm-tree-pane {
-  display: flex;
-  flex-direction: column;
-  width: 340px;
-  min-width: 260px;
-  padding: 10px;
-  overflow: auto;
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 8px;
-}
-
-.pane-title {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-  margin-bottom: 8px;
-  font-weight: 600;
-}
-
-.pane-hint {
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--el-text-color-secondary);
-}
-
-.rm-tree {
-  background: transparent;
-}
-
-/* 行高跟随内容：分组行有副标题与 kind 徽标，固定 26px 会把它们挤到相邻行上。 */
-.rm-tree :deep(.el-tree-node__content) {
-  align-items: flex-start;
-  height: auto;
-  min-height: 26px;
-}
-
-.tree-item {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  width: 100%;
-  min-width: 0;
-  padding: 3px 0;
-}
-
-.tree-row {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  min-width: 0;
-}
-
-.tree-label {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 13px;
-  white-space: nowrap;
-}
-
-.tree-label.is-group {
-  font-weight: 600;
-}
-
-.tree-count {
-  flex: 0 0 auto;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-}
-
-.tree-sub {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-}
-
-.tree-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 2px 0 4px;
-}
-
-.tree-chip {
-  padding: 1px 6px;
-  font-size: 12px;
-  color: var(--el-text-color-regular);
-  background: var(--el-fill-color-light);
-  border-radius: 3px;
 }
 
 /* --- 状态点 --- */
@@ -3307,36 +3187,57 @@ onBeforeUnmount(() => {
   paint-order: stroke fill;
 }
 
-/* --- 节点卡（对齐原版：白底大卡 + 六边形 Kind 徽标 + 左侧状态色条） --- */
+/* --- 节点卡（对齐原版 `.kube-object-node`：白底大卡 + 真实 Kind 图标 + 状态徽标） --- */
 .node-box {
-  filter: drop-shadow(0 1px 2px rgb(16 24 40 / 8%));
+  filter: drop-shadow(0 1px 3px rgb(16 24 40 / 8%));
   fill: #fff;
-  stroke: var(--el-border-color);
+  stroke: #e5e7eb;
   stroke-width: 1;
 }
 
-/* 状态用左侧 3px 色条表达（原版卡面是白的，颜色只出现在图标/状态位）。 */
-.node-status-bar {
-  fill: var(--el-color-success);
+/* 异常态整卡填充状态色（原版 warning=#FF8807 / error=#F56C6C，字色保持可读）。 */
+.rm-node.warning .node-box {
+  fill: #ff8807;
+  stroke: #ff8807;
 }
 
-.rm-node.warning .node-status-bar {
-  fill: var(--el-color-warning);
+.rm-node.error .node-box {
+  fill: #f56c6c;
+  stroke: #f56c6c;
 }
 
-.rm-node.error .node-status-bar {
-  fill: var(--el-color-danger);
+/*
+ * 状态徽标：右上角 26px 实心圆盘 + 白色 ⓘ。
+ *
+ * 原版实测（30895 的 `.status-badge`）：26×26、圆角 50%、右上角偏移
+ * top:-8px / right:-8px（即中心落在卡片角上、一半探出卡外）、
+ * warning 底色 rgb(255,136,7)、error 底色 #F56C6C、图标白色。
+ */
+.node-badge circle {
+  fill: #ff8807;
+  stroke: #ff8807;
+  stroke-width: 1;
 }
 
-/* 六边形徽标：白底黑框（原版是六边形 + Kind 线框图标，本仓用首字母代替）。 */
-.node-hex {
+.rm-node.error .node-badge circle {
+  fill: #f56c6c;
+  stroke: #f56c6c;
+}
+
+.node-badge text {
+  font-size: 14px;
+  font-weight: 700;
+  text-anchor: middle;
   fill: #fff;
-  stroke: var(--el-text-color-primary);
-  stroke-width: 1.4;
 }
 
-.node-hex-text {
-  font-size: 12px;
+/* Kind 图标（42×42，原版 KubeIcon 同尺寸）。 */
+.node-icon {
+  color: #0fbe8f;
+}
+
+.node-icon-fallback {
+  font-size: 13px;
   font-weight: 600;
   text-anchor: middle;
   fill: var(--el-text-color-primary);
@@ -3360,16 +3261,17 @@ onBeforeUnmount(() => {
   stroke-width: 2.4;
 }
 
+/* 副标题 / 名称：对齐原版 .node-subtitle（12px #6B7280）/ .node-label（14px 500 #1F2329）。 */
 .node-kind {
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.2px;
-  fill: var(--el-text-color-secondary);
+  fill: #6b7280;
 }
 
 .node-name {
-  font-size: 13.5px;
-  font-weight: 600;
-  fill: var(--el-text-color-primary);
+  font-size: 14px;
+  font-weight: 500;
+  fill: #1f2329;
 }
 
 .node-ns {
@@ -3384,17 +3286,13 @@ onBeforeUnmount(() => {
   pointer-events: none;
 }
 
+/* 组框：原版 `.group-node` 实测 = 底色 #F9FAFB、1px 虚线 #E5E7EB、圆角 4px；
+   折叠态与展开态**同一套**样式（原版不区分）。 */
 .group-box {
-  fill: var(--el-fill-color-lighter);
-  stroke: var(--el-border-color-light);
+  fill: #f9fafb;
+  stroke: #e5e7eb;
   stroke-width: 1;
-  stroke-dasharray: 4 3;
-}
-
-/* 折叠态：边框更淡，视觉上退成一张标题卡。 */
-.rm-group-box.is-collapsed .group-box {
-  fill: var(--el-fill-color-blank);
-  stroke-dasharray: 2 2;
+  stroke-dasharray: 3 3;
 }
 
 /* 标题条热区（父级 pointer-events:none，这里单独放开）。 */
@@ -3409,27 +3307,58 @@ onBeforeUnmount(() => {
   fill: var(--el-fill-color);
 }
 
-/* 折叠态的 Kind 摘要 chips（对齐原版折叠后的框内形态）。 */
+/* 折叠态的 Kind 摘要 chips（原版 el-tag info plain：白底 + #C8C9CC 边 + 11px 灰字）。 */
 .group-chip {
-  fill: var(--el-fill-color-light, #f5f7fa);
-  stroke: var(--el-border-color, #dcdfe6);
+  fill: #fff;
+  stroke: #c8c9cc;
+  stroke-width: 1;
 }
 
 .group-chip-text {
   font-size: 11px;
-  fill: var(--el-text-color-regular, #606266);
+  fill: #909399;
 }
 
 .group-caret,
 .group-label {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   pointer-events: none;
-  fill: var(--el-text-color-secondary);
+  fill: #1f2329;
+}
+
+/* 组计数徽标：原版 el-tag info plain（白底 / 灰边 / 灰字）。 */
+.group-badge rect {
+  fill: #fff;
+  stroke: #c8c9cc;
+  stroke-width: 1;
+}
+
+.group-badge text {
+  font-size: 11px;
+  text-anchor: middle;
+  fill: #909399;
 }
 
 .group-caret {
   font-size: 10px;
+}
+
+/* 副标题（原版 group-subtitle-text，仅展开态显示：12px #6B7280）。 */
+.group-subtitle {
+  font-size: 12px;
+  fill: #6b7280;
+}
+
+/* 连通分量图标（原版 cc-icon = Share 图标）。 */
+.group-cc-icon circle {
+  fill: var(--el-text-color-regular, #606266);
+}
+
+.group-cc-icon path {
+  fill: none;
+  stroke: var(--el-text-color-regular, #606266);
+  stroke-width: 1.2;
 }
 
 .rm-layouting {
@@ -3442,31 +3371,6 @@ onBeforeUnmount(() => {
   background: var(--el-bg-color-overlay);
   border: 1px solid var(--el-border-color-lighter);
   border-radius: 6px;
-}
-
-/* --- 画布浮层 --- */
-.rm-legend {
-  position: absolute;
-  bottom: 10px;
-  left: 10px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding: 6px 10px;
-  font-size: 12px;
-  background: var(--el-bg-color-overlay);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 6px;
-}
-
-.legend-item {
-  display: inline-flex;
-  gap: 4px;
-  align-items: center;
-}
-
-.legend-hint {
-  color: var(--el-text-color-secondary);
 }
 
 /* --- 缩略图（对齐原版 150×100） --- */
@@ -3485,8 +3389,8 @@ onBeforeUnmount(() => {
 
 .rm-minimap {
   position: absolute;
-  right: 10px;
-  bottom: 10px;
+  right: 15px;
+  bottom: 15px;
   z-index: 5;
   background: var(--el-bg-color-overlay);
   border: 1px solid var(--el-border-color-lighter);
@@ -3507,26 +3411,50 @@ onBeforeUnmount(() => {
   fill: var(--el-color-danger-light-5);
 }
 
-/* --- 画布控件 --- */
-.rm-controls {
+/* --- 画布控件（对齐原版 vue-flow 面板位置） --- */
+
+/* 左下角：放大 / 缩小 / 适应屏幕 / 锁定（原版 vue-flow__controls）。 */
+.rm-zoom-controls {
   position: absolute;
-  right: 10px;
-  bottom: 120px;
+  bottom: 15px;
+  left: 15px;
   z-index: 5;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  align-items: stretch;
-  padding: 6px;
+  gap: 1px;
+  overflow: hidden;
   background: var(--el-bg-color-overlay);
   border: 1px solid var(--el-border-color-lighter);
-  border-radius: 6px;
+  border-radius: 4px;
 }
 
-.zoom-value {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  text-align: center;
+.rm-zoom-controls :deep(.el-button) {
+  width: 26px;
+  height: 27px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.rm-zoom-controls :deep(.el-button + .el-button) {
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+
+/* 右下角：缩放比例 + 居中（原版 custom-controls，压在小地图下缘）。 */
+.rm-view-controls {
+  position: absolute;
+  right: 15px;
+  bottom: 15px;
+  z-index: 6;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.rm-view-controls :deep(.el-button + .el-button) {
+  margin-left: 0;
 }
 
 .rm-notices {
@@ -3715,20 +3643,6 @@ onBeforeUnmount(() => {
 .source-uncached {
   margin-left: 4px;
   font-size: 11px;
-}
-
-/* --- 图规模（原版 graph-size） --- */
-.rm-graph-size {
-  position: absolute;
-  bottom: 8px;
-  left: 50%;
-  padding: 2px 10px;
-  font-size: 12px;
-  color: var(--el-text-color-secondary, #909399);
-  pointer-events: none;
-  background: rgb(255 255 255 / 82%);
-  border-radius: 10px;
-  transform: translateX(-50%);
 }
 
 /* --- 抽屉头部操作入口 --- */

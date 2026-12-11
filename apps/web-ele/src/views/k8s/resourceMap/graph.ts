@@ -687,6 +687,14 @@ interface GroupingSpec {
   namespaceOf?: (key: string, members: GraphNode[]) => string;
   /** 组副标题（同时进 id 前缀）。 */
   subtitle: string;
+  /**
+   * 只有一个成员时是否仍然成组。
+   *
+   * 对齐原版 groupByKey（GraphCanvas-*.js 的 St()）：命名空间 / 节点口径
+   * 允许单成员成组（allowSingleMemberGroup = true），实例口径不允许
+   * （单成员对象直接摊平到上层，不额外套一层框）。
+   */
+  allowSingleMemberGroup?: boolean;
 }
 
 /** 连通分量 → 组节点（单体分量直接返回对象节点）。 */
@@ -706,7 +714,8 @@ function componentNode(
     id: compId,
     kind: rep?.kind ?? '',
     kubeObject: rep?.kubeObject,
-    label: rep?.label ?? '连通子图',
+    // 原版：代表对象有 kind 时用它自己的名字，否则退到通用名。
+    label: rep?.kind ? rep.label : 'Connected Components',
     namespace: rep?.namespace ?? '',
     nodes: comp.nodes.toSorted((a, b) => (b.weight ?? 500) - (a.weight ?? 500)),
     sourceId: rep?.sourceId ?? '',
@@ -736,6 +745,11 @@ function groupByKey(
 
   const out: GraphNode[] = [];
   for (const [key, members] of buckets) {
+    // 原版：单成员且口径不允许成组 ⇒ 对象直接摊平，不套框。
+    if (members.length === 1 && !spec.allowSingleMemberGroup) {
+      out.push(members[0] as GraphNode);
+      continue;
+    }
     const memberIds = new Set(members.map((m) => m.id));
     const inner = edges.filter(
       (e) => memberIds.has(e.source) && memberIds.has(e.target),
@@ -782,6 +796,7 @@ export function groupByNamespace(
     keyOf: (n) => n.namespace || '',
     labelOf: (key) => key,
     subtitle: '命名空间',
+    allowSingleMemberGroup: true,
   });
 }
 
@@ -851,6 +866,7 @@ export function groupByInstance(
     labelOf: (key) => key.slice(key.indexOf('/') + 1),
     namespaceOf: (key) => key.slice(0, key.indexOf('/')),
     subtitle: '实例',
+    allowSingleMemberGroup: false,
   });
 }
 
@@ -865,6 +881,7 @@ export function groupByNode(
     labelOf: (key) => key,
     namespaceOf: () => '',
     subtitle: '节点',
+    allowSingleMemberGroup: true,
   });
 }
 
@@ -920,6 +937,56 @@ export function kindSummary(
   return [...counts.entries()]
     .map(([kind, count]) => ({ count, kind }))
     .toSorted((a, b) => b.count - a.count || a.kind.localeCompare(b.kind));
+}
+
+/**
+ * 是否是分组节点（有子节点）。
+ *
+ * 原版里「组」= 带 nodes 的节点（命名空间组 / 连通分量组），
+ * 对象节点一律没有 nodes。
+ */
+export function isGroupNode(n: GraphNode): boolean {
+  return Array.isArray(n.nodes) && n.nodes.length > 0;
+}
+
+/**
+ * 组的**直接**子节点数（原版徽标口径）。
+ *
+ * 原版 GroupNode 的计数徽标取 `node.nodes.length`（直接子节点），
+ * 不是递归统计的对象数：命名空间组显示的是「子组 + 散对象」的个数，
+ * 连通分量组显示的是「组内对象数」。
+ */
+export function childCount(group: GraphNode): number {
+  return group.nodes?.length ?? 0;
+}
+
+/**
+ * 组的**直接**子节点 Kind 摘要（原版折叠态 chips 口径）。
+ *
+ * 原版 chips 只统计直接子节点：连通分量组按子对象 kind 计数；
+ * 命名空间组按子组（连通分量取代表对象的 kind）与散对象混合计数。
+ */
+export function directKindSummary(
+  group: GraphNode,
+): Array<{ count: number; kind: string }> {
+  const counts = new Map<string, number>();
+  for (const child of group.nodes ?? []) {
+    const kind = child.kind || '?';
+    counts.set(kind, (counts.get(kind) ?? 0) + 1);
+  }
+  return [...counts.entries()]
+    .map(([kind, count]) => ({ count, kind }))
+    .toSorted((a, b) => b.count - a.count || a.kind.localeCompare(b.kind));
+}
+
+/**
+ * 分组的**默认折叠**口径（对齐原版 applyCollapsed）。
+ *
+ * 原版规则：直接子节点 > 10 或该组自带边（连通分量组必然有边）⇒ 默认折叠；
+ * 根节点与「当前选中节点」除外。
+ */
+export function defaultCollapsed(group: GraphNode): boolean {
+  return childCount(group) > 10 || (group.edges?.length ?? 0) > 0;
 }
 
 /**

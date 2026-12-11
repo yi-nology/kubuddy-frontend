@@ -6,54 +6,70 @@ import type {
   PositionedNode,
 } from './graph';
 
-import { kindSummary, kindTone } from './graph';
+import { childCount, directKindSummary, isGroupNode, kindTone } from './graph';
 
 /**
- * 资源全景图画布布局（ELK，对齐上游）。
+ * 资源全景图画布布局（ELK，**对齐原版 v4 的嵌套分组布局**）。
  *
- * 上游 kuboard v4 原版 assets/js/GraphCanvas-*.js 的画布不是手写分层，而是把
- * 整图交给 elkjs 的 layered 算法，并把命名空间做成复合组（group 容器包住成员）。
- * 参数照抄上游：layered / direction=RIGHT / spacing 60 / NETWORK_SIMPLEX /
- * edgeRouting=SPLINES / considerModelOrder=NODES_AND_EDGES。
+ * 原版 assets/js/GraphCanvas-*.js 的画布不是「一层命名空间框 + 平铺卡片」，
+ * 而是**多层嵌套**：命名空间组（group:namespace-*）里再放连通分量组
+ * （cc:*，即原版的「连通子图」），组里才放对象卡片。原版的折叠规则、
+ * 组框尺寸、边的挂载位置都有固定口径，这里逐条照抄：
  *
- * 两处与上游的差异：
- *   1. 分组口径不在这里重算，直接吃 groupByMode() 的树 ⇒ 左侧分组树与画布容器
- *      同源（否则树里 37 个组、画布 37 个框对不上）。
- *   2. ELK 失败（worker 不可用）时由调用方回落到 graph.ts 的手写 layoutGraph，
- *      保证画布不会空着。
+ *  1. **组 = 带 nodes 的节点**；命名空间组 / 连通分量组都是组，对象不是。
+ *  2. **默认折叠**：直接子节点 > 10 或该组自带边 ⇒ 折叠
+ *     （连通分量组必然带边 ⇒ 默认折叠；命名空间组一般不带边 ⇒ 默认展开）。
+ *  3. **组框尺寸**：折叠组固定 360×60；展开组 = max(ELK 尺寸,
+ *     子节点外接框 + 20, 360×120)。
+ *  4. **边只挂在连通分量组上**（原版命名空间组不带 edges）⇒ 默认态
+ *     （分量组都折叠着）画布上**看不到连线**，与原版一致。
+ *  5. **组内布局**：带边 ⇒ layered（RIGHT / spacing 40 / SPLINES），
+ *     不带边 ⇒ rectpacking（ASPECT_RATIO_DRIVEN）。
+ *  6. **根布局**：rectpacking + aspectRatio（画布宽高比）+ padding 20。
+ *
+ * 与原版的差异仅在渲染技术（复刻用 SVG 自绘，原版用 vue-flow 的 group node），
+ * 语义与尺寸口径一致。
  */
 
 /** 组容器的元信息：布局阶段产出，画布渲染直接消费。 */
 type GroupMeta = {
-  /** Kind 摘要（数量降序），折叠态渲成 `Kind ×N` chips。 */
+  /** 直接子节点的 Kind 摘要（数量降序）——折叠态渲成 `Kind ×N` chips。 */
   chips: Array<{ count: number; kind: string }>;
   /** 是否折叠（成员已隐藏）。 */
   collapsed: boolean;
-  /** 组内对象数。 */
+  /** 直接子节点数（原版徽标口径）。 */
   count: number;
+  /** 是否连通分量组（原版用 Share 图标而非折叠箭头）。 */
+  isCc: boolean;
   /** 分组显示名。 */
   label: string;
-  /** 级别副标题（命名空间 / 实例 / 节点）。 */
+  /** 副标题（命名空间 / 连通子图 (N 个资源)）——仅展开态显示。 */
   subtitle: string;
 };
 
 /** 已定位的分组容器。 */
 export interface PositionedGroup {
-  /** 分组 id（与左侧树的组 id 一致）。 */
+  /** 分组 id（与分组树一致：group:namespace-* / cc:*）。 */
   id: string;
   /** 分组显示名。 */
   label: string;
-  /** 分组副标题（命名空间 / 实例 / 节点）。 */
+  /** 分组副标题（仅展开态渲染）。 */
   subtitle: string;
-  /** 组内对象数。 */
+  /** 直接子节点数（原版徽标）。 */
   count: number;
-  /** Kind 摘要（数量降序）——折叠态在框内渲染成 `Kind ×N` chips。 */
+  /** 直接子节点 Kind 摘要——折叠态在框内渲染成 `Kind ×N` chips。 */
   chips: Array<{ count: number; kind: string }>;
   /** 是否折叠态（成员已隐藏，只剩标题框）。 */
   collapsed: boolean;
-  /** 左上角 x。 */
+  /** 是否连通分量组（cc:*）。 */
+  isCc: boolean;
+  /** 父组 id（顶层为空串）。 */
+  parentId: string;
+  /** 嵌套层级（顶层组 = 0）。 */
+  depth: number;
+  /** 左上角 x（绝对坐标）。 */
   x: number;
-  /** 左上角 y。 */
+  /** 左上角 y（绝对坐标）。 */
   y: number;
   /** 宽。 */
   w: number;
@@ -63,7 +79,7 @@ export interface PositionedGroup {
 
 /** ELK 布局结果（比 GraphLayout 多一层分组容器）。 */
 export interface ElkLayoutResult extends GraphLayout {
-  /** 分组容器。 */
+  /** 分组容器（按深度排序：父组在前，子组压在上面）。 */
   groups: PositionedGroup[];
 }
 
@@ -71,18 +87,18 @@ export interface ElkLayoutResult extends GraphLayout {
 export interface ElkLayoutOptions {
   /**
    * 容器宽高比（宽/高）。原版把 ResizeObserver 量到的画布宽高比喂给 elk.aspectRatio
-   * （GraphCanvas-C2k9xXte.js 的 setAsp…），宽屏时整图会排得更扁 ⇒ 同样的数据 fit
+   * （GraphCanvas-*.js 的 setAspectRatio），宽屏时整图会排得更扁 ⇒ 同样的数据 fit
    * 出来的百分比更高。缺省 1.5（原版默认值）。
    */
   aspectRatio?: number;
-  /** 节点宽（默认 220，对齐原版）。 */
+  /** 节点宽（默认 260，对齐原版 lt）。 */
   nodeWidth?: number;
-  /** 节点高（默认 80，对齐原版）。 */
+  /** 节点高（默认 80，对齐原版 ao）。 */
   nodeHeight?: number;
   /**
    * 折叠的分组 id。
    *
-   * 折叠组不喂成员（ELK 空容器默认 0×0），改用最小尺寸约束撑成标题框。
+   * 折叠组不喂成员（原版 H()：折叠组 children 为空 + 固定 360×60）。
    */
   collapsedGroups?: string[];
 }
@@ -117,26 +133,44 @@ interface ElkGraphNode {
   layoutOptions?: Record<string, string>;
 }
 
-/** 节点尺寸：对齐原版 GraphCanvas（nodeWidth=220 / nodeHeight=80）。 */
-const NODE_W = 220;
+/** 节点尺寸：对齐原版 GraphCanvas（nodeWidth=260 / nodeHeight=80）。 */
+const NODE_W = 260;
 const NODE_H = 80;
+/** 组框最小宽（原版 Ve）。 */
+const GROUP_MIN_W = 360;
+/** 组框最小高（原版 xn）。 */
+const GROUP_MIN_H = 120;
+/** 折叠组固定高（原版 Mn）。 */
+const GROUP_COLLAPSED_H = 60;
+/** 组框内边距（顶部留给组标题）。 */
+const GROUP_PADDING = '[top=30,left=10,bottom=10,right=10]';
 
-/** 分组容器内边距（顶部留给组标题）。 */
-const GROUP_PADDING = '[top=30,left=14,bottom=14,right=14]';
-
-/** 上游同款布局参数。 */
+/** 根布局参数（对齐原版：根用 rectpacking 铺开各命名空间组）。 */
 const ROOT_OPTIONS: Record<string, string> = {
-  'elk.algorithm': 'layered',
+  'elk.algorithm': 'rectpacking',
   // 注意：aspectRatio 由 buildRootOptions() 按容器宽高覆盖（原版 ResizeObserver 同款）。
   'elk.aspectRatio': '1.5',
-  'elk.direction': 'RIGHT',
-  'elk.edgeRouting': 'SPLINES',
-  'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
-  'elk.layered.crossingMinimization.forceNodeModelOrder': 'true',
-  'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
-  'elk.layered.spacing.nodeNodeBetweenLayers': '60',
   'elk.padding': '[top=20,left=20,bottom=20,right=20]',
-  'elk.spacing.nodeNode': '60',
+  'elk.spacing.nodeNode': '40',
+};
+
+/** 带边的组用 layered 布局（原版 H() 的 _ 分支）。 */
+const GROUP_LAYERED_OPTIONS: Record<string, string> = {
+  'elk.algorithm': 'layered',
+  'elk.direction': 'RIGHT',
+  'elk.spacing.nodeNode': '40',
+  'elk.layered.spacing.nodeNodeBetweenLayers': '60',
+  'elk.edgeRouting': 'SPLINES',
+  'partitioning.activate': 'true',
+  'elk.padding': GROUP_PADDING,
+};
+
+/** 不带边的组用 rectpacking 铺成员（原版 H() 的 else 分支）。 */
+const GROUP_PACKING_OPTIONS: Record<string, string> = {
+  'elk.algorithm': 'rectpacking',
+  'elk.rectpacking.widthApproximation.optimizationGoal': 'ASPECT_RATIO_DRIVEN',
+  'elk.spacing.nodeNode': '20',
+  'elk.padding': GROUP_PADDING,
 };
 
 /** 递归收集组内的对象节点 id（连通分量组也一并摊平）。 */
@@ -175,13 +209,16 @@ function smoothPath(points: ElkPoint[]): string {
 }
 
 /**
- * 组装 ELK 图：根 → [分组容器 → 成员节点] + 顶层散节点。
+ * 组装 ELK 图：根 → [命名空间组 → [连通分量组 → 对象]] + 顶层散节点。
  *
- * 边必须声明在**共同祖先**上：同组边挂容器，跨组边挂根，否则 ELK 会丢弃。
+ * 原版口径：
+ *   · 组 ⇒ 容器（children 递归）；
+ *   · 对象 ⇒ 叶子节点；
+ *   · 边挂在**自己所在的最深组**上（原版只有连通分量组带 edges）；
+ *   · 折叠组 ⇒ 空 children + 固定尺寸。
  */
 function buildElkGraph(
   nodes: GraphNode[],
-  edges: GraphEdge[],
   groupsTree: GraphNode[],
   options: ElkLayoutOptions,
 ): {
@@ -195,96 +232,85 @@ function buildElkGraph(
     Number.isFinite(options.aspectRatio) && (options.aspectRatio ?? 0) > 0
       ? (options.aspectRatio as number)
       : 1.5;
-  const alive = new Set(nodes.map((n) => n.id));
 
   const groupMeta = new Map<string, GroupMeta>();
   const collapsedIds = new Set(options.collapsedGroups);
-  const parentOf = new Map<string, string>();
-  const containers: ElkGraphNode[] = [];
-  // 折叠组的全部叶子：既不参与布局，也不能落成顶层散节点或悬空边（上游的可见性
-  // 遍历遇到 collapsed 组就不下钻，这里自洽地守住同一条边界）。
+  // 折叠组的全部叶子：既不参与布局，也不能落成顶层散节点或悬空边。
   const hiddenLeaves = new Set<string>();
+  // 已被某个组收编的对象（避免在根上重复出现）。
+  const grouped = new Set<string>();
 
-  for (const group of groupsTree) {
-    if (!group.nodes?.length) continue;
-    const leafIds: string[] = [];
-    collectLeafIds(group, leafIds);
-    const members = leafIds.filter((id) => alive.has(id));
+  /** 递归构造一个组的 ELK 容器节点。 */
+  const buildGroup = (group: GraphNode): ElkGraphNode => {
     const elkId = `group:${group.id}`;
+    const childIds = new Set<string>();
+    const children: ElkGraphNode[] = [];
 
-    // 折叠组：成员不参与布局，用最小尺寸把空容器撑成标题框（否则 ELK 给 0×0）。
-    if (collapsedIds.has(group.id)) {
-      for (const id of leafIds) hiddenLeaves.add(id);
-      containers.push({
+    for (const child of group.nodes ?? []) {
+      if (isGroupNode(child)) {
+        children.push(buildGroup(child));
+        const subLeafIds: string[] = [];
+        collectLeafIds(child, subLeafIds);
+        for (const id of subLeafIds) childIds.add(id);
+        continue;
+      }
+      children.push({ height: nodeH, id: child.id, width: nodeW });
+      childIds.add(child.id);
+      grouped.add(child.id);
+    }
+
+    const collapsed = collapsedIds.has(group.id);
+    groupMeta.set(elkId, {
+      chips: directKindSummary(group),
+      collapsed,
+      count: childCount(group),
+      isCc: group.id.startsWith('cc:'),
+      label: group.label,
+      subtitle: group.groupSubtitle ?? group.subtitle,
+    });
+
+    if (collapsed) {
+      for (const id of childIds) hiddenLeaves.add(id);
+      return {
         children: [],
+        height: GROUP_COLLAPSED_H,
         id: elkId,
         layoutOptions: {
-          'elk.nodeSize.constraints': 'MINIMUM_SIZE',
-          // 折叠框 = 标题行 + 一行 Kind chips（原版折叠后就是这个形态）。
-          'elk.nodeSize.minimum': '(300, 132)',
-          'elk.padding': GROUP_PADDING,
+          'elk.algorithm': 'rectpacking',
+          'elk.padding': '[top=0,left=0,bottom=0,right=0]',
         },
-      });
-      groupMeta.set(elkId, {
-        chips: kindSummary(group),
-        collapsed: true,
-        count: leafIds.length,
-        label: group.label,
-        subtitle: group.subtitle,
-      });
-      continue;
+        width: GROUP_MIN_W,
+      };
     }
 
-    if (members.length === 0) continue;
+    // 组内边（原版：只有连通分量组自带 edges，命名空间组不带 ⇒ 不声明跨子组的边）。
+    const groupEdges = (group.edges ?? [])
+      .filter((e) => childIds.has(e.source) && childIds.has(e.target))
+      .map((e) => ({ id: e.id, sources: [e.source], targets: [e.target] }));
 
-    for (const id of members) parentOf.set(id, elkId);
-    containers.push({
-      children: members.map((id) => ({ height: nodeH, id, width: nodeW })),
+    return {
+      children,
+      edges: groupEdges,
+      height: 400,
       id: elkId,
-      layoutOptions: { 'elk.padding': GROUP_PADDING },
-    });
-    groupMeta.set(elkId, {
-      chips: kindSummary(group),
-      collapsed: false,
-      count: members.length,
-      label: group.label,
-      subtitle: group.subtitle,
-    });
-  }
+      layoutOptions:
+        groupEdges.length > 0 ? GROUP_LAYERED_OPTIONS : GROUP_PACKING_OPTIONS,
+      width: GROUP_MIN_W,
+    };
+  };
+
+  const containers: ElkGraphNode[] = groupsTree
+    .filter((g) => g.nodes?.length)
+    .map((g) => buildGroup(g));
 
   const loose: ElkGraphNode[] = nodes
-    .filter((n) => !parentOf.has(n.id) && !hiddenLeaves.has(n.id))
+    .filter((n) => !grouped.has(n.id) && !hiddenLeaves.has(n.id))
     .map((n) => ({ height: nodeH, id: n.id, width: nodeW }));
-
-  const rootEdges: ElkGraphEdge[] = [];
-  const edgesByGroup = new Map<string, ElkGraphEdge[]>();
-  for (const edge of edges) {
-    if (hiddenLeaves.has(edge.source) || hiddenLeaves.has(edge.target))
-      continue;
-    const from = parentOf.get(edge.source);
-    const to = parentOf.get(edge.target);
-    const item: ElkGraphEdge = {
-      id: edge.id,
-      sources: [edge.source],
-      targets: [edge.target],
-    };
-    if (!from || from !== to) {
-      rootEdges.push(item);
-      continue;
-    }
-    const bucket = edgesByGroup.get(from);
-    if (bucket) bucket.push(item);
-    else edgesByGroup.set(from, [item]);
-  }
-  for (const [groupId, groupEdges] of edgesByGroup) {
-    const container = containers.find((c) => c.id === groupId);
-    if (container) container.edges = groupEdges;
-  }
 
   return {
     graph: {
       children: [...containers, ...loose],
-      edges: rootEdges,
+      edges: [],
       id: 'root',
       layoutOptions: {
         ...ROOT_OPTIONS,
@@ -333,59 +359,92 @@ function flatten(
     }
   };
 
-  for (const child of graph.children ?? []) {
-    const gx = child.x ?? 0;
-    const gy = child.y ?? 0;
-    const info = meta.groupMeta.get(child.id);
-    if (info) {
-      groups.push({
-        chips: info.chips ?? [],
-        collapsed: info.collapsed,
-        count: info.count,
-        h: child.height ?? 0,
-        id: child.id.replace(/^group:/, ''),
-        label: info.label,
-        subtitle: info.subtitle,
-        w: child.width ?? 0,
-        x: gx,
-        y: gy,
-      });
-      for (const leaf of child.children ?? []) {
-        const node = meta.nodeById.get(leaf.id);
-        if (!node) continue;
-        positioned.push({
-          h: leaf.height ?? NODE_H,
-          id: leaf.id,
-          layer: 0,
-          node,
-          tone: kindTone(node.kind),
-          w: leaf.width ?? NODE_W,
-          x: gx + (leaf.x ?? 0),
-          y: gy + (leaf.y ?? 0),
-        });
+  /** 子节点相对父容器的外接框（相对父容器原点）。 */
+  const childExtent = (
+    owner: ElkGraphNode,
+  ): { bottom: number; right: number } => {
+    let right = 0;
+    let bottom = 0;
+    const visit = (node: ElkGraphNode) => {
+      for (const child of node.children ?? []) {
+        right = Math.max(right, (child.x ?? 0) + (child.width ?? 0));
+        bottom = Math.max(bottom, (child.y ?? 0) + (child.height ?? 0));
+        visit(child);
       }
-      pushEdges(child, gx, gy);
-      continue;
-    }
+    };
+    visit(owner);
+    return { bottom, right };
+  };
 
-    // 顶层散节点：不分组（groupsTree 为空）或该对象不属于任何组时，ELK 把它
-    // 直接挂在根下 —— 既没有 children，也不在 groupMeta 里。此前这里只收
-    // 容器的成员，散节点被静默丢弃：ELK 明明算出了坐标，摊平后却一个节点都
-    // 没有（边的 section 在根上照样产出，于是表现为「有边无点」或整图为空）。
-    const loose = meta.nodeById.get(child.id);
-    if (!loose) continue;
-    positioned.push({
-      h: child.height ?? NODE_H,
-      id: child.id,
-      layer: 0,
-      node: loose,
-      tone: kindTone(loose.kind),
-      w: child.width ?? NODE_W,
-      x: gx,
-      y: gy,
-    });
-  }
-  pushEdges(graph, 0, 0);
+  /**
+   * 递归摊平：容器 ⇒ 分组框；叶子 ⇒ 对象卡片。
+   *
+   * 组的尺寸按原版 D() 回算：展开组 = max(ELK 尺寸, 子节点外接框 + 20,
+   * 最小宽高)；折叠组 = 固定 360×60。
+   */
+  const walk = (
+    owner: ElkGraphNode,
+    dx: number,
+    dy: number,
+    depth: number,
+    parentId: string,
+  ) => {
+    for (const child of owner.children ?? []) {
+      const absX = dx + (child.x ?? 0);
+      const absY = dy + (child.y ?? 0);
+      const info = meta.groupMeta.get(child.id);
+
+      if (info) {
+        const groupId = child.id.replace(/^group:/, '');
+        const { bottom, right } = childExtent(child);
+        const w = info.collapsed
+          ? Math.max(child.width ?? 0, GROUP_MIN_W)
+          : Math.max(child.width ?? 0, right + 20, GROUP_MIN_W);
+        const h = info.collapsed
+          ? GROUP_COLLAPSED_H
+          : Math.max(child.height ?? 0, bottom + 20, GROUP_MIN_H);
+        groups.push({
+          chips: info.chips,
+          collapsed: info.collapsed,
+          count: info.count,
+          depth,
+          h,
+          id: groupId,
+          isCc: info.isCc,
+          label: info.label,
+          parentId,
+          subtitle: info.subtitle,
+          w,
+          x: absX,
+          y: absY,
+        });
+        pushEdges(child, absX, absY);
+        walk(child, absX, absY, depth + 1, groupId);
+        continue;
+      }
+
+      // 顶层散节点：不分组（groupsTree 为空）或该对象不属于任何组时，ELK 把它
+      // 直接挂在根下 —— 既没有 children，也不在 groupMeta 里。
+      const loose = meta.nodeById.get(child.id);
+      if (!loose) continue;
+      positioned.push({
+        h: child.height ?? NODE_H,
+        id: child.id,
+        layer: 0,
+        node: loose,
+        tone: kindTone(loose.kind),
+        w: child.width ?? NODE_W,
+        x: absX,
+        y: absY,
+      });
+    }
+    pushEdges(owner, dx, dy);
+  };
+
+  walk(graph, 0, 0, 0, '');
+
+  // 父组在前、子组在后 ⇒ 子组压住父组之上。
+  groups.sort((a, b) => a.depth - b.depth || a.y - b.y || a.x - b.x);
 
   return {
     edges: positionedEdges,
@@ -404,7 +463,7 @@ export class ElkUnavailableError extends Error {}
  *
  * @param nodes 参与渲染的对象节点（扁平）
  * @param edges 参与渲染的关系边
- * @param groupsTree groupByMode() 产出的分组树（容器与左侧树同源）
+ * @param groupsTree groupByMode() 产出的分组树（嵌套：命名空间组 → 连通分量组）
  */
 export async function layoutWithElk(
   nodes: GraphNode[],
@@ -419,7 +478,7 @@ export async function layoutWithElk(
   if (nodes.length === 0 && !hasCollapsedBox) {
     return { edges: [], groups: [], height: 0, nodes: [], width: 0 };
   }
-  const { graph, groupMeta } = buildElkGraph(nodes, edges, groupsTree, options);
+  const { graph, groupMeta } = buildElkGraph(nodes, groupsTree, options);
   const elk = await getElk();
   const result = (await elk.layout(graph)) as ElkGraphNode;
   const nodeById = new Map(nodes.map((n) => [n.id, n]));

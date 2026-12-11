@@ -55,7 +55,7 @@ function edge(source: string, target: string): GraphEdge {
 }
 
 describe('objectStatus（对齐原版 正常/警告/错误）', () => {
-  it('pod：CrashLoopBackOff ⇒ 错误', () => {
+  it('pod：CrashLoopBackOff ⇒ 警告（原版 Fr()：未 ready 即警告）', () => {
     const pod = node('p1', 'Pod', 'web-1', 'ns', {
       status: {
         containerStatuses: [
@@ -64,7 +64,7 @@ describe('objectStatus（对齐原版 正常/警告/错误）', () => {
         phase: 'Running',
       },
     });
-    expect(objectStatus(pod.kubeObject)).toBe('error');
+    expect(objectStatus(pod.kubeObject)).toBe('warning');
   });
 
   it('pod：Running 且容器全部 Ready ⇒ 正常', () => {
@@ -84,7 +84,22 @@ describe('objectStatus（对齐原版 正常/警告/错误）', () => {
     expect(objectStatus(pod.kubeObject)).toBe('warning');
   });
 
-  it('deployment：期望 1 就绪 0 ⇒ 错误；1/2 ⇒ 警告；1/1 ⇒ 正常', () => {
+  it('pod：Succeeded ⇒ 警告（对齐原版：容器不再 Ready，画布上是橙色告警卡）', () => {
+    const pod = node('p3b', 'Pod', 'job-done', 'ns', {
+      status: {
+        containerStatuses: [
+          {
+            ready: false,
+            state: { terminated: { exitCode: 0, reason: 'Completed' } },
+          },
+        ],
+        phase: 'Succeeded',
+      },
+    });
+    expect(objectStatus(pod.kubeObject)).toBe('warning');
+  });
+
+  it('deployment：就绪不足 ⇒ 警告；1/1 ⇒ 正常（对齐原版 Fr()/Lr()）', () => {
     const zero = node('d1', 'Deployment', 'a', 'ns', {
       spec: { replicas: 1 },
       status: { readyReplicas: 0 },
@@ -95,11 +110,27 @@ describe('objectStatus（对齐原版 正常/警告/错误）', () => {
     });
     const full = node('d3', 'Deployment', 'c', 'ns', {
       spec: { replicas: 1 },
-      status: { readyReplicas: 1 },
+      status: { availableReplicas: 1, readyReplicas: 1 },
     });
-    expect(objectStatus(zero.kubeObject)).toBe('error');
+    expect(objectStatus(zero.kubeObject)).toBe('warning');
     expect(objectStatus(half.kubeObject)).toBe('warning');
     expect(objectStatus(full.kubeObject)).toBe('success');
+  });
+
+  it('deployment：Progressing=False ⇒ 错误（原版 wo() 命中 False/Unknown）', () => {
+    const bad = node('d4', 'Deployment', 'stalled', 'ns', {
+      spec: { replicas: 1 },
+      status: {
+        conditions: [{ status: 'False', type: 'Progressing' }],
+        readyReplicas: 1,
+      },
+    });
+    expect(objectStatus(bad.kubeObject)).toBe('error');
+  });
+
+  it('ingress：无 LB 地址 ⇒ 警告（原版 Fr()）', () => {
+    const ing = node('i1', 'Ingress', 'web', 'ns', { status: {} });
+    expect(objectStatus(ing.kubeObject)).toBe('warning');
   });
 
   it('pVC：Pending ⇒ 警告，Bound ⇒ 正常', () => {
@@ -147,7 +178,9 @@ describe('groupByMode（原版「分组方式」）', () => {
     const byLabel = new Map(groups.map((g) => [g.label, g]));
     expect(byLabel.get('web')?.groupSubtitle).toBe('实例');
     expect((byLabel.get('web')?.nodes ?? []).length).toBe(3);
-    expect((byLabel.get('（无实例）')?.nodes ?? []).length).toBe(1);
+    // 原版：实例口径下单成员不成组（对象直接摊平到上层）。
+    expect(byLabel.has('（无实例）')).toBe(false);
+    expect(groups.some((g) => g.id === 's1')).toBe(true);
   });
 
   it('按节点：Pod 及其 owner 链归到 node-1，未绑定节点的 Secret 挂顶层', () => {

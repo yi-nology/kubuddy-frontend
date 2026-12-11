@@ -1,46 +1,32 @@
 /**
- * K8s 对象健康状态（对齐原版资源全景图的状态语义：正常 / 警告 / 错误）。
+ * K8s 对象健康状态 —— **逐条对齐原版 v4.3.7.1 的 `Fr()`**（KubeObjectNode chunk）。
  *
- * 原版把状态用于三处：节点配色（primary / warning / danger）、工具条的
- * 「状态」过滤（正常 / 警告 / 错误）、分组配色。判定口径按工作负载的真实
- * 就绪语义给出，而不是只看 phase：
+ * 原版源码（`/assets/js/KubeObjectNode-Dl9JL8Mp.js`）里状态判定只有一个函数
+ * `Fr(node)`，返回 `error` / `warning` / `success`，画布节点卡按它整卡着色
+ * （success 白底、warning 橙底 #FF8807、error 红底 #F56C6C）。本文件按它的
+ * 分支顺序 1:1 重写，保证同屏着色完全一致。
  *
- * · Pod        —— phase=Failed 或容器 Waiting 命中等错误原因 ⇒ 错误；
- *                 phase=Pending / 容器未 Ready ⇒ 警告；
- * · 工作负载   —— 期望副本 0 就绪 ⇒ 错误；部分就绪 ⇒ 警告；全部就绪 ⇒ 正常；
- * · PVC / PV   —— Pending / Lost / Released ⇒ 警告/错误；
- * · Node       —— Ready=False ⇒ 错误；被封锁 ⇒ 警告；
- * · 其余对象   —— 正常（原版对无状态语义的对象同样按正常渲染）。
+ * 原版配套的三个判定函数（这里同名重写）：
+ * · `vi(pod)`  —— 普通容器 + 初始化容器的状态列表；
+ * · `Hr(pod)`  —— 有容器且**全部 ready**；
+ * · `wo(conds, types)` —— conditions 里存在 type 命中且 status 为 False/Unknown；
+ * · `Lr(obj, kind)` —— 工作负载「是否达到期望副本」的各 Kind 口径。
  *
- * ## 与原版 v4.3.7.1 的口径差异（2026-12-03 逐对象对拍后确认保留）
+ * ## 2026-12-11 变更（对齐原因）
  *
- * 拿同一份 911 条缓存对象跑原版 `Fr()`（KubeObjectNode/chunk_vi.js）与本文件，
- * 37 处结论不同（4.1%）。逐条定性后**保留本文件口径**，理由如下：
+ * 之前本文件是「有意偏离原版」的口径（已完成 Pod 判正常、CrashLoop 判错误、
+ * Ingress 无 LB 判正常、Event 判警告…）。但画布节点卡是**整卡按状态着色**的，
+ * 口径不一致时两侧同屏肉眼可见地不一样：argus 命名空间的两个已完成 Pod 在原版
+ * 是橙色告警卡、在本仓是白卡。因此本轮按原版 `Fr()` 逐条对齐，偏离全部撤销。
  *
- * 1. 已完成 Pod（phase=Succeeded）：原版因「容器未 Ready」判警告 —— 属误报，
- *    一次对拍里有 11 个已完成的 Job/Helm-hook Pod 被染黄。本文件判正常。
- * 2. CrashLoopBackOff / ErrImagePull 等：原版一律警告，本文件判错误（更准确）。
- * 3. 工作负载期望副本 >0 而就绪 0：原版按 conditions 判警告，本文件判错误。
- * 4. Ingress 无 status.loadBalancer.ingress：原版判警告，本文件判正常 —— 本类
- *    集群（hostPort/DaemonSet 入站）永远没有 LB 地址，判黄是长期噪音。
- * 5. Event.type=Warning：原版判正常，本文件判警告（事件节点也要能看出是告警）。
- *
- * 改这些之前先读这段：它们是**有意偏离**，不是漏对齐。原版 `Fr()` 的完整
- * 口径见该 chunk 的 Pod / 工作负载 / Job / Node / Ingress / Gateway* / HPA 分支。
+ * 证据：
+ * · 原版 `Fr()` 反查：`KubeObjectNode-Dl9JL8Mp.js`（线上 30895 直取）；
+ * · 原版 DOM 取证：`.kube-object-node.status-warning`（bg rgb(255,136,7)）、
+ *   `.status-badge.status-warning`（26px 白圆 + 镂空 ⓘ）；
+ * · 集群侧取证：`kubectl -n argus get pods` —— argus-migrate-xdntz /
+ *   argus-migrate-v12-4t99h 均为 phase=Succeeded（已完成 ⇒ 原版判警告）。
  */
 export type ObjStatus = 'error' | 'success' | 'warning';
-
-/** 容器 Waiting 里按「错误」处理的原因（其余 Waiting 按警告）。 */
-const ERROR_WAITING = new Set([
-  'CrashLoopBackOff',
-  'CreateContainerConfigError',
-  'CreateContainerError',
-  'ErrImageNeverPull',
-  'ErrImagePull',
-  'ImagePullBackOff',
-  'InvalidImageName',
-  'RunContainerError',
-]);
 
 /** 数字字段取值（undefined / 字符串都能用）。 */
 function num(value: unknown): number {
@@ -48,122 +34,184 @@ function num(value: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-/** 工作负载副本状态：期望 0 就绪 ⇒ 错误，部分就绪 ⇒ 警告。 */
-function workloadStatus(desired: number, ready: number): ObjStatus {
-  if (desired > 0 && ready === 0) return 'error';
-  if (ready < desired) return 'warning';
-  return 'success';
+/** 原版 `vi()`：普通容器 + 初始化容器的状态列表。 */
+function containerStatuses(obj: any): any[] {
+  const status = obj?.status ?? {};
+  return [
+    ...(status.containerStatuses ?? []),
+    ...(status.initContainerStatuses ?? []),
+  ];
 }
 
-/** Pod 状态。 */
-function podStatus(obj: any): ObjStatus {
-  const status = obj?.status ?? {};
-  const phase = status.phase ?? '';
-  if (phase === 'Failed') return 'error';
-  const statuses: any[] = Array.isArray(status.containerStatuses)
-    ? status.containerStatuses
-    : [];
-  for (const cs of statuses) {
-    const waiting = cs?.state?.waiting;
-    if (waiting) {
-      return ERROR_WAITING.has(String(waiting.reason ?? ''))
-        ? 'error'
-        : 'warning';
-    }
-    const terminated = cs?.state?.terminated;
-    if (terminated && num(terminated.exitCode) !== 0 && !cs?.lastState) {
-      return 'warning';
-    }
-  }
-  if (phase === 'Pending') return 'warning';
-  if (phase === 'Unknown') return 'warning';
-  // Running 但没有 Ready 容器（未过就绪探针）⇒ 警告
-  if (phase === 'Running' && statuses.length > 0) {
-    const allReady = statuses.every((cs) => cs?.ready === true);
-    if (!allReady) return 'warning';
-  }
-  return 'success';
+/** 原版 `Hr()`：有容器且全部 ready。 */
+function podReady(obj: any): boolean {
+  const list = containerStatuses(obj);
+  return list.length > 0 && list.every((cs) => cs?.ready === true);
 }
 
-/** 工作负载（Deployment / StatefulSet / DaemonSet / ReplicaSet）。 */
-function controllerStatus(kind: string, obj: any): ObjStatus {
-  const status = obj?.status ?? {};
+/** 原版 `wo()`：conditions 里存在 type 命中、且 status 为 False/Unknown。 */
+function hasBadCondition(obj: any, types: string[]): boolean {
+  const conds = obj?.status?.conditions;
+  if (!Array.isArray(conds)) return false;
+  return conds.some(
+    (c) =>
+      (c?.status === 'False' || c?.status === 'Unknown') &&
+      types.includes(c?.type),
+  );
+}
+
+/** 原版 `Lr()`：工作负载是否达到期望副本（各 Kind 口径不同）。 */
+function workloadReady(kind: string, obj: any): boolean {
   const spec = obj?.spec ?? {};
+  const status = obj?.status ?? {};
   switch (kind) {
     case 'DaemonSet': {
-      const desired = num(status.desiredNumberScheduled);
-      const ready = num(status.numberReady);
-      if (desired > 0 && ready === 0) return 'error';
-      if (ready < desired) return 'warning';
-      return 'success';
+      const desired =
+        spec.desired ?? spec.replicas ?? status.desiredNumberScheduled ?? 1;
+      return (status.numberReady ?? 0) >= desired;
     }
     case 'Deployment': {
-      const desired = spec.replicas === undefined ? 1 : num(spec.replicas);
-      const ready = num(status.readyReplicas);
-      const status0 = workloadStatus(desired, ready);
-      if (status0 !== 'success') return status0;
-      return num(status.unavailableReplicas) > 0 ? 'warning' : 'success';
+      const replicas = spec.replicas ?? 1;
+      return (
+        (status.readyReplicas ?? 0) >= replicas &&
+        (status.availableReplicas ?? 0) >= replicas
+      );
+    }
+    case 'ReplicaSet':
+    case 'StatefulSet': {
+      const replicas = spec.replicas ?? 1;
+      return (status.readyReplicas ?? 0) >= replicas;
     }
     default: {
-      const desired = spec.replicas === undefined ? 1 : num(spec.replicas);
-      return workloadStatus(desired, num(status.readyReplicas));
+      return true;
     }
   }
 }
 
-/** 对象 → 状态。 */
+/** 原版：无状态语义的一律正常。 */
+const ALWAYS_SUCCESS = new Set([
+  'ClusterRole',
+  'ClusterRoleBinding',
+  'ConfigMap',
+  'CSIDriver',
+  'CSINode',
+  'Endpoints',
+  'EndpointSlice',
+  'IngressClass',
+  'Lease',
+  'LimitRange',
+  'MutatingWebhookConfiguration',
+  'PriorityClass',
+  'ResourceQuota',
+  'Role',
+  'RoleBinding',
+  'RuntimeClass',
+  'Secret',
+  'Service',
+  'ValidatingWebhookConfiguration',
+  'VolumeAttachment',
+]);
+
+/** 对象 → 状态（与原版 `Fr()` 同分支、同顺序）。 */
 export function objectStatus(obj: any): ObjStatus {
   const kind = String(obj?.kind ?? '');
-  switch (kind) {
-    case 'CronJob': {
-      return obj?.spec?.suspend === true ? 'warning' : 'success';
-    }
-    case 'DaemonSet':
-    case 'Deployment':
-    case 'ReplicaSet':
-    case 'StatefulSet': {
-      return controllerStatus(kind, obj);
-    }
-    case 'Event': {
-      return obj?.type === 'Warning' ? 'warning' : 'success';
-    }
-    case 'Job': {
-      if (num(obj?.status?.failed) > 0) return 'error';
-      const conds: any[] = Array.isArray(obj?.status?.conditions)
-        ? obj.status.conditions
-        : [];
-      if (conds.some((c) => c?.type === 'Failed')) return 'error';
-      if (num(obj?.status?.active) > 0) return 'warning';
-      return 'success';
-    }
-    case 'Namespace': {
-      return obj?.status?.phase === 'Terminating' ? 'warning' : 'success';
-    }
-    case 'Node': {
-      const conds: any[] = Array.isArray(obj?.status?.conditions)
-        ? obj.status.conditions
-        : [];
-      const ready = conds.find((c) => c?.type === 'Ready');
-      if (ready && ready.status !== 'True') return 'error';
-      return obj?.spec?.unschedulable === true ? 'warning' : 'success';
-    }
-    case 'PersistentVolume': {
-      const phase = String(obj?.status?.phase ?? '');
-      if (phase === 'Failed') return 'error';
-      return phase === 'Released' ? 'warning' : 'success';
-    }
-    case 'PersistentVolumeClaim': {
-      const phase = String(obj?.status?.phase ?? '');
-      if (phase === 'Lost') return 'error';
-      return phase === 'Pending' ? 'warning' : 'success';
-    }
-    case 'Pod': {
-      return podStatus(obj);
-    }
-    default: {
-      return 'success';
-    }
+  const phase = String(obj?.status?.phase ?? '');
+
+  if (kind === 'Pod') {
+    if (phase === 'Failed' || phase === 'Error') return 'error';
+    if (phase === 'Pending' || phase === 'Terminating') return 'warning';
+    if (!podReady(obj)) return 'warning';
+    return 'success';
   }
+
+  if (
+    kind === 'Deployment' ||
+    kind === 'StatefulSet' ||
+    kind === 'ReplicaSet' ||
+    kind === 'DaemonSet'
+  ) {
+    if (hasBadCondition(obj, ['Available', 'Ready', 'Progressing'])) {
+      return 'error';
+    }
+    return workloadReady(kind, obj) ? 'success' : 'warning';
+  }
+
+  if (kind === 'Job') {
+    if (num(obj?.status?.failed) > 0) return 'error';
+    const active = num(obj?.status?.active);
+    if (active === 0 && !obj?.status?.completionTime) return 'warning';
+    return 'success';
+  }
+
+  if (kind === 'CronJob') {
+    return obj?.spec?.suspend === true ? 'warning' : 'success';
+  }
+
+  if (kind === 'Node') {
+    const conds: any[] = Array.isArray(obj?.status?.conditions)
+      ? obj.status.conditions
+      : [];
+    const ready = conds.find((c) => c?.type === 'Ready');
+    if (ready?.status === 'True') return 'success';
+    if (ready?.status === 'Unknown') return 'warning';
+    return 'error';
+  }
+
+  if (kind === 'PersistentVolumeClaim') {
+    if (phase === 'Lost') return 'error';
+    return phase === 'Pending' ? 'warning' : 'success';
+  }
+
+  if (ALWAYS_SUCCESS.has(kind)) return 'success';
+
+  if (kind === 'GatewayClass') {
+    const conds: any[] = Array.isArray(obj?.status?.conditions)
+      ? obj.status.conditions
+      : [];
+    const accepted = conds.find((c) => c?.type === 'Accepted');
+    return !accepted || accepted.status !== 'True' ? 'warning' : 'success';
+  }
+
+  if (kind === 'Gateway') {
+    const conds: any[] = Array.isArray(obj?.status?.conditions)
+      ? obj.status.conditions
+      : [];
+    const ready = conds.find((c) => c?.type === 'Ready');
+    return !ready || ready.status !== 'True' ? 'warning' : 'success';
+  }
+
+  if (kind === 'HTTPRoute' || kind === 'GRPCRoute') {
+    const parents: any[] = Array.isArray(obj?.status?.parents)
+      ? obj.status.parents
+      : [];
+    const ok = parents.some((p) =>
+      (p?.conditions ?? []).some(
+        (c: any) => c?.type === 'Accepted' && c?.status === 'True',
+      ),
+    );
+    return ok ? 'success' : 'warning';
+  }
+
+  if (kind === 'HorizontalPodAutoscaler') {
+    const conds: any[] = Array.isArray(obj?.status?.conditions)
+      ? obj.status.conditions
+      : [];
+    const able = conds.find((c) => c?.type === 'AbleToScale');
+    if (able?.status === 'False') return 'error';
+    if (able?.status === 'Unknown') return 'warning';
+    return 'success';
+  }
+
+  if (kind === 'Ingress') {
+    const lb = obj?.status?.loadBalancer;
+    return !lb?.ingress || lb.ingress.length === 0 ? 'warning' : 'success';
+  }
+
+  // 默认分支：按 phase，再按 Available/Ready 条件。
+  if (phase === 'Failed' || phase === 'Error') return 'error';
+  if (phase === 'Pending' || phase === 'Terminating') return 'warning';
+  if (hasBadCondition(obj, ['Available', 'Ready'])) return 'error';
+  return 'success';
 }
 
 /** 取一组状态里最严重的一个（错误 > 警告 > 正常）。 */
