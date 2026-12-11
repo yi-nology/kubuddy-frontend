@@ -31,7 +31,9 @@ export default {
       customSyntax: 'postcss-scss',
       extends: [
         'stylelint-config-recommended-scss',
-        'stylelint-config-recommended-vue/scss',
+        // stylelint 18 改用 import-meta-resolve 解析 extends，不再按 CJS 规则
+        // 补目录下的 index.js ⇒ 必须写全路径，否则报 "Could not find …/scss"。
+        'stylelint-config-recommended-vue/scss/index.js',
       ],
       files: ['*.scss', '**/*.scss'],
     },

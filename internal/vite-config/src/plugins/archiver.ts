@@ -6,7 +6,10 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import { join } from 'node:path';
 
-import archiver from 'archiver';
+// archiver v8 起是纯 ESM 且**不再有默认导出**（导出 Archiver/ZipArchive/…），
+// 仍写 `import archiver from 'archiver'` 会在 build 前的 ESM 实例化阶段直接抛
+// "does not provide an export named 'default'"。zip 场景用 ZipArchive。
+import { ZipArchive } from 'archiver';
 
 export const viteArchiverPlugin = (
   options: ArchiverPluginOptions = {},
@@ -49,7 +52,7 @@ async function zipFolder(
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     const output = fs.createWriteStream(outputPath);
-    const archive = archiver('zip', {
+    const archive = new ZipArchive({
       zlib: { level: 9 }, // 设置压缩级别为 9 以实现最高压缩率
     });
 

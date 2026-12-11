@@ -20,7 +20,7 @@ async function runLint({ format, threads }: LintCommandOptions) {
   const threadsArg = threads ? ` --threads=${threads}` : ` --threads=2`;
 
   if (format) {
-    await execaCommand(`stylelint "**/*.{vue,css,less,scss}" --cache --fix`, {
+    await execaCommand(`stylelint **/*.{vue,css,less,scss} --cache --fix`, {
       stdio: 'inherit',
     });
     await execaCommand(`oxfmt${threadsArg}`, {
@@ -38,7 +38,7 @@ async function runLint({ format, threads }: LintCommandOptions) {
     execaCommand(`oxfmt --check${threadsArg}`, { stdio: 'inherit' }),
     execaCommand(`oxlint${threadsArg}`, { stdio: 'inherit' }),
     execaCommand(`eslint . --cache`, { stdio: 'inherit' }),
-    execaCommand(`stylelint "**/*.{vue,css,less,scss}" --cache`, {
+    execaCommand(`stylelint **/*.{vue,css,less,scss} --cache`, {
       stdio: 'inherit',
     }),
   ];
