@@ -82,10 +82,10 @@ const requested = new Set<string>();
 /*
  * 预载失败过的集群（凭据失效 401 / 无权限 403）。
  *
- * 这类集群取不到名称空间是**预期内**的：范围树里它就是没有子节点，页面其他地方也
- * 已降级为空列表。若不记住，每个列表页打开都会再打一次（浏览器还会把 4xx 记为
- * 控制台错误）⇒ 用户看到的是刷屏的红色报错。记住后同一会话只试一次；
- * 用户手动展开该集群时会清掉记录重试（见 onExpand）。
+ * 这类集群取不到名称空间是**预期内**的：范围树里它就是没有子节点（原版同样如此），
+ * 页面其他地方也已降级为空列表。若不记住，每个列表页打开都会再打一次（浏览器还会
+ * 把 4xx 记为控制台错误）⇒ 用户看到的是刷屏的红色报错。
+ * 记住后同一会话只试一次；凭据修好后重开标签页即恢复。
  *
  * 存 sessionStorage 而不是内存：跨页跳转（每次都是新组件实例）也要生效，
  * 关掉标签页即失效，不会把「曾经失败」永久固化。
@@ -100,9 +100,8 @@ const failedClusters = (() => {
   }
 })();
 
-/** 记下预载失败的集群（会话内不再自动重试）。 */
-function markPrefetchFailed(clusterId: string) {
-  failedClusters.add(clusterId);
+/** 把失败集合落盘（会话级：关标签页即失效）。 */
+function persistFailed() {
   try {
     globalThis.sessionStorage?.setItem(
       FAILED_NS_KEY,
@@ -111,6 +110,12 @@ function markPrefetchFailed(clusterId: string) {
   } catch {
     // 隐私模式：仅内存生效
   }
+}
+
+/** 记下预载失败的集群（会话内不再自动重试）。 */
+function markPrefetchFailed(clusterId: string) {
+  failedClusters.add(clusterId);
+  persistFailed();
 }
 
 /** 集群键 ⇒ 树里要回显的勾选键（`cid/*` ⇒ `cid`）。 */
@@ -185,12 +190,18 @@ async function loadNamespaces(clusterId: string) {
   }
 }
 
-/** 展开集群（预载成功时子节点已在，这里只兜底）。 */
+/**
+ * 展开集群（预载成功时子节点已在，这里只兜底）。
+ *
+ * ⚠️ 预载**失败**的集群在树里就是叶子（`children` 为空 ⇒ el-tree 画成叶子），
+ * 用户根本没有「展开」这个动作可点 ⇒ 不能把重试寄托在 node-expand 上。
+ * 这类集群按原版语义保持「没有名称空间」，会话内也不再自动重试
+ * （见 failedClusters 的注释）；凭据修好后重开标签页即可恢复。
+ */
 function onExpand(node: TreeNode) {
   if (!node?.key || node.key.includes('/')) return;
   if (nsByCluster.value[node.key]) return;
-  // 用户主动展开 ⇒ 允许对「上次预载失败」的集群重试一次。
-  failedClusters.delete(node.key);
+  if (failedClusters.has(node.key)) return;
   void loadNamespaces(node.key);
 }
 
