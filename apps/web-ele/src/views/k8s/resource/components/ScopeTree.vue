@@ -22,6 +22,13 @@ import { k8sNamespaces } from '#/api/core/k8s';
 
 interface ClusterOption {
   id: string;
+  /**
+   * 该集群能否答名称空间请求（导入失败 ⇒ false）。
+   *
+   * 导入失败的集群（凭据坏掉）连 apiserver 都进不去，预载必然 401 —— 直接不请求，
+   * 免得每次打开列表页都让控制台多一条网络错误。缺省（undefined）按可用处理。
+   */
+  importable?: boolean;
   name: string;
 }
 
@@ -72,6 +79,40 @@ const nsByCluster = ref<Record<string, string[]>>({});
 /** 已发起过名称空间请求的集群（避免重复打）。 */
 const requested = new Set<string>();
 
+/*
+ * 预载失败过的集群（凭据失效 401 / 无权限 403）。
+ *
+ * 这类集群取不到名称空间是**预期内**的：范围树里它就是没有子节点，页面其他地方也
+ * 已降级为空列表。若不记住，每个列表页打开都会再打一次（浏览器还会把 4xx 记为
+ * 控制台错误）⇒ 用户看到的是刷屏的红色报错。记住后同一会话只试一次；
+ * 用户手动展开该集群时会清掉记录重试（见 onExpand）。
+ *
+ * 存 sessionStorage 而不是内存：跨页跳转（每次都是新组件实例）也要生效，
+ * 关掉标签页即失效，不会把「曾经失败」永久固化。
+ */
+const FAILED_NS_KEY = 'kubuddy-scope-tree-ns-failed';
+const failedClusters = (() => {
+  try {
+    const raw = globalThis.sessionStorage?.getItem(FAILED_NS_KEY);
+    return new Set<string>(raw ? JSON.parse(raw) : []);
+  } catch {
+    return new Set<string>();
+  }
+})();
+
+/** 记下预载失败的集群（会话内不再自动重试）。 */
+function markPrefetchFailed(clusterId: string) {
+  failedClusters.add(clusterId);
+  try {
+    globalThis.sessionStorage?.setItem(
+      FAILED_NS_KEY,
+      JSON.stringify([...failedClusters]),
+    );
+  } catch {
+    // 隐私模式：仅内存生效
+  }
+}
+
 /** 集群键 ⇒ 树里要回显的勾选键（`cid/*` ⇒ `cid`）。 */
 function toCheckedKeys(scopes: string[]): string[] {
   return scopes.map((key) => (key.endsWith('/*') ? key.slice(0, -2) : key));
@@ -119,6 +160,12 @@ function applyChecked() {
 /** 打一个集群的名称空间（结果进缓存，并回抛给父组件）。 */
 async function loadNamespaces(clusterId: string) {
   if (!clusterId || requested.has(clusterId)) return;
+  // 已知失败的集群不再自动重试（手动展开会先清掉记录，见 onExpand）。
+  if (failedClusters.has(clusterId)) {
+    nsByCluster.value = { ...nsByCluster.value, [clusterId]: [] };
+    rebuild();
+    return;
+  }
   requested.add(clusterId);
   try {
     const res: any = await k8sNamespaces(clusterId);
@@ -129,6 +176,8 @@ async function loadNamespaces(clusterId: string) {
     emit('namespacesLoaded', { ...nsByCluster.value });
     rebuild();
   } catch {
+    // 静默降级：记下失败、给空列表，不再自动重试（控制台也不再报错）。
+    markPrefetchFailed(clusterId);
     requested.delete(clusterId);
     nsByCluster.value = { ...nsByCluster.value, [clusterId]: [] };
     emit('namespacesLoaded', { ...nsByCluster.value });
@@ -140,6 +189,8 @@ async function loadNamespaces(clusterId: string) {
 function onExpand(node: TreeNode) {
   if (!node?.key || node.key.includes('/')) return;
   if (nsByCluster.value[node.key]) return;
+  // 用户主动展开 ⇒ 允许对「上次预载失败」的集群重试一次。
+  failedClusters.delete(node.key);
   void loadNamespaces(node.key);
 }
 
@@ -174,7 +225,11 @@ watch(
   () => props.clusters,
   (list) => {
     rebuild();
-    for (const cluster of list ?? []) void loadNamespaces(cluster.id);
+    for (const cluster of list ?? []) {
+      // 导入失败的集群不预载：它必然 401，白打一次请求还刷一条控制台错误。
+      if (cluster.importable === false) continue;
+      void loadNamespaces(cluster.id);
+    }
   },
   { deep: true, immediate: true },
 );

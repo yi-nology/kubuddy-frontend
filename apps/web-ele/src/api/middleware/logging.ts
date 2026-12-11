@@ -13,6 +13,14 @@ import { createLogger, describeError, SLOW_THRESHOLD_MS } from '#/utils/logger';
 
 const log = createLogger('api');
 
+/** 集群代理上「预期内」的拒绝状态码（凭据失效 / 无权限 / 资源不存在）。 */
+const CLUSTER_PROXY_FAILURES = new Set([401, 403, 404]);
+
+/** 是否集群代理路径（`/k8s-api/…` 或 `/k8s-proxy/…`）。 */
+function isClusterProxyPath(url: string): boolean {
+  return /(^|\/)(k8s-api|k8s-proxy)\//.test(url);
+}
+
 export interface RequestOutcome {
   /** 业务码（信封里的 code，仅业务失败时有）。 */
   businessCode?: number;
@@ -61,6 +69,27 @@ export function logRequestOutcome(outcome: RequestOutcome): void {
       log.warn(`请求被拒 ${method} ${url} 令牌失效`, detail);
       return;
     }
+
+    /*
+     * 集群代理的 4xx 是**预期内的**拒绝 ⇒ 记 debug，不刷 error（用户决定：收敛成静默失败）。
+     *
+     * 来源：k8s 列表页的范围树会对每个集群预载一次
+     * `/k8s-api/<clusterId>/api/v1/namespaces`。有的集群导入凭据已失效（apiserver 回
+     * 原生 Status 401），或当前用户在该集群没有列名称空间的权限（403）——这不是
+     * KuBuddy 的故障，页面本身已优雅降级（该集群在范围树里没有子节点）。此前按 error
+     * 级打进控制台，等于每次打开列表页都刷一条红色错误，反而掩盖真正的故障。
+     *
+     * 只降级**集群代理路径**：`/api/**` 上的 4xx 仍按 error 记，避免吞掉真正的接口故障。
+     * 原始数据仍在环形缓冲里（`__KUBUDDY_LOG__.dump()` 可取）。
+     */
+    if (
+      CLUSTER_PROXY_FAILURES.has(outcome.status ?? -1) &&
+      isClusterProxyPath(url)
+    ) {
+      log.debug(`集群代理拒绝 ${method} ${url} ${outcome.status}`, detail);
+      return;
+    }
+
     log.error(`请求失败 ${method} ${url}`, detail);
   } catch {
     // 日志失败不影响请求结果

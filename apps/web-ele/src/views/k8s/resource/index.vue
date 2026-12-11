@@ -1236,10 +1236,17 @@ const capacityClusterIds = computed(() => {
   return ids.length > 0 ? ids : current ? [current] : [];
 });
 
-/** 范围栏/树用的集群候选（id = uid，name = 集群显示名）。 */
+/**
+ * 范围栏/树用的集群候选（id = uid，name = 集群显示名）。
+ *
+ * `importable` 用于「名称空间预载」的取舍：导入失败的集群（凭据坏掉）连 apiserver
+ * 都进不去，预载必然失败 —— 直接不请求（否则每次打开列表页都刷一条 401/403）。
+ * 只有**明确失败**才置 false：状态缺失的按可用处理，避免误伤。
+ */
 const clusterOptions = computed(() =>
   (clusters.value ?? []).map((c: any) => ({
     id: String(c?.metadata?.uid ?? c?.uid ?? ''),
+    importable: c?.status?.importStatus !== 'failed',
     name: String(c?.metadata?.name ?? c?.metadata?.uid ?? ''),
   })),
 );
