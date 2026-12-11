@@ -43,6 +43,15 @@ export const overridesPreferences = defineOverridesPreferences({
     // 关闭的理由消失 ⇒ 打开。空值仍回落静态 /logo.svg（store/branding.ts）。
     enable: true,
   },
+  header: {
+    // 顶栏高度对齐原版 Kuboard（2026-12-11 实测 30895 vs 30893）：
+    // 原版 el-header 恒为 56px（--kb-header-height: 56px），
+    // vben 默认 50px ⇒ 复刻内容区整体上移 6px。
+    // 在**应用级覆盖**（而不是改框架默认 config.ts）——已存过偏好的用户
+    // 不会被框架默认值影响，但会被这里的覆盖强制刷成 56px
+    // （与同处 sidebar.width=211 的做法一致）。
+    height: 56,
+  },
   navigation: {
     accordion: true,
     split: false,
