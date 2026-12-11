@@ -113,6 +113,15 @@ const showHeaderNav = computed(() => {
   );
 });
 
+/**
+ * 顶栏面包屑只显示**当前页名**（对齐原版 Kuboard）。
+ *
+ * 原版顶栏左侧是「汉堡 + 当前页名」（实测 30895 的 /helm/releases/list 顶栏只有
+ * 一个「Release 列表」），没有「应用管理 › Helm Release › …」的多级路径；
+ * 复刻此前用完整路径，打开本开关后与上游一致。
+ */
+const BREADCRUMB_ONLY_CURRENT = true;
+
 const logoTheme = computed(() => {
   const showLogoInHeader =
     !isSideMode.value ||
@@ -316,6 +325,7 @@ const headerSlots = computed(() => {
         >
           <Breadcrumb
             :hide-when-only-one="preferences.breadcrumb.hideOnlyOne"
+            :only-current="BREADCRUMB_ONLY_CURRENT"
             :show-home="preferences.breadcrumb.showHome"
             :show-icon="preferences.breadcrumb.showIcon"
             :type="preferences.breadcrumb.styleType"

@@ -53,12 +53,21 @@ export const overridesPreferences = defineOverridesPreferences({
     // vben 默认 224 ⇒ 复刻此前内容区整体右移 13px。
     width: 211,
   },
+  /**
+   * 标签页栏**关闭**（2026-12-11 用户决定）。
+   *
+   * 原版 Kuboard 顶部只有一条面包屑（顶栏里是「当前页名 + 汉堡」），没有多标签页；
+   * 复刻此前开着 vben 的多标签 ⇒ 每个页面顶部同时出现「面包屑 + 标签页」两条导航
+   * （实测 /helm/releases/list：面包屑「应用管理 › Helm Release › Release 列表」
+   * + 标签页「首页 | Release 列表」，比原版多 38px 一条）。
+   * 关掉后顶部只剩一条面包屑，与原版一致。其余字段保留（上游 schema 需要）。
+   */
   tabbar: {
-    enable: true,
-    persist: true,
+    enable: false,
+    persist: false,
     showIcon: true,
     styleType: 'plain',
-    visitHistory: true,
+    visitHistory: false,
   },
   theme: {
     mode: 'light',
