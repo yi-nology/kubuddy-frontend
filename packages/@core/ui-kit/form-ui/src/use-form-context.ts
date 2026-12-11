@@ -51,7 +51,8 @@ export function useFormInitial(
   function generateInitialValues() {
     const initialValues: Record<string, any> = {};
 
-    const zodObject: ZodRawShape = {};
+    // zod4 的 ZodRawShape 是只读的，这里用可变对象收集后再转换
+    const zodObject: Record<string, any> = {};
     (unref(props).schema || []).forEach((item) => {
       if (Reflect.has(item, 'defaultValue')) {
         set(initialValues, item.fieldName, item.defaultValue);
@@ -65,7 +66,9 @@ export function useFormInitial(
       }
     });
 
-    const schemaInitialValues = getDefaultsForSchema(object(zodObject));
+    const schemaInitialValues = getDefaultsForSchema(
+      object(zodObject as ZodRawShape),
+    );
 
     const zodDefaults: Record<string, any> = {};
     for (const key in schemaInitialValues) {

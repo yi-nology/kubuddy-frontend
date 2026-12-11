@@ -15,14 +15,17 @@ import { Form } from '@kubuddy-core/shadcn-ui';
 import {
   cn,
   isFunction,
-  isString,
   mergeWithArrayOverride,
 } from '@kubuddy-core/shared/utils';
 
 import { provideFormRenderProps } from './context';
 import { useExpandable } from './expandable';
 import FormField from './form-field.vue';
-import { getBaseRules, getDefaultValueInZodStack } from './helper';
+import {
+  getBaseRules,
+  getDefaultValueInZodStack,
+  getSchemaType,
+} from './helper';
 
 interface Props extends FormRenderProps {}
 
@@ -62,17 +65,19 @@ const shapes = computed(() => {
     const { fieldName } = schema;
     const rules = schema.rules as ZodTypeAny;
 
-    let typeName = '';
-    if (rules && !isString(rules)) {
-      typeName = rules._def.typeName;
-    }
+    const typeName = getSchemaType(rules);
 
     const baseRules = getBaseRules(rules) as ZodTypeAny;
 
     resultShapes.push({
       default: getDefaultValueInZodStack(rules),
       fieldName,
-      required: !['ZodNullable', 'ZodOptional'].includes(typeName),
+      required: ![
+        'nullable',
+        'optional',
+        'ZodNullable',
+        'ZodOptional',
+      ].includes(typeName),
       rules: baseRules,
     });
   });

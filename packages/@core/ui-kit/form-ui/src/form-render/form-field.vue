@@ -37,7 +37,7 @@ import { injectComponentRefMap } from '../use-form-context';
 import { injectRenderFormProps, useFormContext } from './context';
 import useDependencies from './dependencies';
 import FormLabel from './form-label.vue';
-import { isEventObjectLike } from './helper';
+import { getSchemaType, isEventObjectLike } from './helper';
 
 interface Props extends FormFieldProps {}
 
@@ -144,9 +144,9 @@ const shouldRequired = computed(() => {
   let isOptional = currentRules?.value?.isOptional?.();
 
   // 如果有设置默认值，则不是必填，需要特殊处理
-  const typeName = currentRules?.value?._def?.typeName;
-  if (typeName === 'ZodDefault') {
-    const innerType = currentRules?.value?._def.innerType;
+  const typeName = getSchemaType(currentRules.value);
+  if (typeName === 'default' || typeName === 'ZodDefault') {
+    const innerType = (currentRules?.value as any)?._def?.innerType;
     if (innerType) {
       isOptional = innerType.isOptional?.();
     }
