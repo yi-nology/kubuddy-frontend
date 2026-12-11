@@ -36,10 +36,26 @@ export default {
         'stylelint-config-recommended-vue/scss/index.js',
       ],
       files: ['*.scss', '**/*.scss'],
+      rules: {
+        // at-rule-prelude-no-invalid 用 css-tree 校验 prelude ⇒ 不认 SCSS 的
+        // `@mixin b($block)` / `@mixin e($name)` 语法（SCSS 变量不是 CSS 值）。
+        // 该规则只在 scss 语法下失真，css/vue 侧的 @apply 豁免见上方 rules 段。
+        'at-rule-prelude-no-invalid': null,
+      },
     },
   ],
   plugins: ['stylelint-order', '@stylistic/stylelint-plugin', 'stylelint-scss'],
   rules: {
+    // stylelint 18 新增：用 css-tree 校验 at-rule 的 prelude 语法。
+    // `@apply` 的 prelude 是 **Tailwind 工具类**（bg-primary / size-4 / z-1031…），
+    // 不是 CSS 语法 ⇒ css-tree 必然判非法（103 处里 101 处是它）。
+    // 同款豁免已存在于下方 at-rule-no-unknown 的 ignoreAtRules 列表里。
+    'at-rule-prelude-no-invalid': [
+      true,
+      {
+        ignoreAtRules: ['apply'],
+      },
+    ],
     'at-rule-no-deprecated': null,
     'at-rule-no-unknown': [
       true,
@@ -71,6 +87,21 @@ export default {
           'utility',
           'custom-variant',
         ],
+      },
+    ],
+    // accent-color 的值走 var(--primary)，而 --primary 存的是 **oklch 三元组**
+    // （"217 43% 39%"）⇒ css-tree 无法把自定义属性解析成具体颜色，判为未知值。
+    // 同一模式在 design-tokens/default.css 里是刻意写法（主色 token 直接复用）。
+    'declaration-property-value-no-unknown': [
+      true,
+      {
+        // ignoreProperties 是「属性名 ⇒ 值模式」的映射（两者都要匹配才豁免）。
+        // accent-color 的值走 var(--primary)，而 --primary 存的是 **oklch 三元组**
+        // （"217 43% 39%"）⇒ css-tree 无法把自定义属性解析成具体颜色，判为未知值。
+        // 同一模式在 design-tokens/default.css 里是刻意写法（主色 token 直接复用）。
+        ignoreProperties: {
+          'accent-color': ['var(--primary)'],
+        },
       },
     ],
     'font-family-no-missing-generic-family-keyword': null,
