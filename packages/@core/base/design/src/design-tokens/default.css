@@ -31,7 +31,10 @@
 
   /* 主题颜色 */
 
-  --primary: 212 100% 45%;
+  /* 主色对齐原版 kuboard v4.3.7.2：--kb-color-primary 的 fallback 即 rgb(57 90 143)
+     = #395A8F（= hsl(217 43% 39%)）。此前是 212 100% 45%（亮蓝 #0072EE）⇒
+     主按钮/链接/焦点环等所有 primary 观感与原版差一整个色相。 */
+  --primary: 217 43% 39%;
   --primary-foreground: 0 0% 98%;
 
   /* Used for destructive actions such as <Button variant="destructive"> */

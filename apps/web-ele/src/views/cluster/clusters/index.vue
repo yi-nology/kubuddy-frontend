@@ -383,13 +383,13 @@ onBeforeUnmount(() => {
 /**
  * 是否处于「收起」态。
  *
- * ⚠️ 默认 **展开**：43 原版实测（2026-12-10，1600 视口全新会话）
- * /cluster/clusters 首屏 6 个筛选项（编号 / 集群名称 / 导入方式 / 导入状态 /
- * 集群状态 / 创建时间）全部可见，工具条上的「展开/合并」并不隐藏它们。
- * 此前按 20 环境的 ProTable collapsed 语义默认收起（只显 3 项），与 43 不符；
- * 按产品要求恢复成 6 项常驻，收起机制保留在手动「合并」里。
+ * ⚠️ 默认 **收起**（原版活体实测，2026-12-11）：原版 /cluster/clusters 首屏只显
+ * 前 cols−1 项 —— 1100 视口 1 项（编号）、1440 视口 2 项（编号 + 集群名称）、
+ * 1920 视口 3 项（+ 导入方式），工具条显示「展开」；点开后 6 项全显、按钮变「合并」。
+ * 20 环境原版（30896）与本机原版（19082）两次实测一致；此前记的「43 环境 1600 视口
+ * 6 项常驻」与原版活体不符，已作废 ⇒ 这里按原版 ProTable 的 collapsed 语义默认收起。
  */
-const filterCollapsed = ref(false);
+const filterCollapsed = ref(true);
 /** 视口宽（原版 Grid 量 window.innerWidth；断点 xl=1920，见 utils/searchCollapse）。 */
 const viewport = ref(viewportWidth());
 
@@ -471,35 +471,10 @@ function sortStates() {
 <template>
   <div ref="tableRoot" v-loading="loading" class="page">
     <!--
-      工具条：左侧「导入集群」（原版放在表格头部），右侧三个**圆形图标按钮**
-      —— 刷新 / 列设置 / 搜索面板开关（原版 ProTable 的 toolButton）。
-      原版这三个按钮没有文案也没有 tooltip ⇒ 这里同样不加 title。
+      筛选卡（搜索面板）：收起态只显示前 N 项（原版响应式 collapsed 语义）。
+      ⚠️ 位置：原版这页的**筛选卡在上、表格头部在下**（工具条次序实测为
+      查询 / 重置 / 展开 → 导入集群）⇒ 「导入集群」必须排在筛选卡之后。
     -->
-    <div class="toolbar">
-      <el-button
-        type="primary"
-        @click="router.push('/cluster/clusters/create')"
-      >
-        导入集群
-      </el-button>
-      <div class="toolbar-spacer"></div>
-      <el-button circle size="small" @click="load">
-        <AuthIcon name="refresh" />
-      </el-button>
-      <el-button circle size="small" @click="openColumnDrawer">
-        <AuthIcon name="operation" />
-      </el-button>
-      <el-button
-        circle
-        data-testid="kb-table-search-toggle"
-        size="small"
-        @click="filterCollapsed = !filterCollapsed"
-      >
-        <AuthIcon name="search" />
-      </el-button>
-    </div>
-
-    <!-- 筛选卡（搜索面板）：收起态只显示前 N 项（原版响应式 collapsed 语义） -->
     <div class="cluster-search">
       <!--
         筛选标签走 el-form-item（差异 C3）：原版是 ProTable search ⇒
@@ -587,6 +562,35 @@ function sortStates() {
       <!-- 原版表单里的「展开/合并」控制的是**筛选项收起**（不是行展开） -->
       <el-button @click="filterCollapsed = !filterCollapsed">
         {{ filterCollapsed ? '展开' : '合并' }}
+      </el-button>
+    </div>
+
+    <!--
+      表格头部：左侧「导入集群」（原版放在表格头部、筛选卡之下），右侧三个**圆形
+      图标按钮** —— 刷新 / 列设置 / 搜索面板开关（原版 ProTable 的 toolButton）。
+      原版这三个按钮没有文案也没有 tooltip ⇒ 这里同样不加 title。
+    -->
+    <div class="toolbar">
+      <el-button
+        type="primary"
+        @click="router.push('/cluster/clusters/create')"
+      >
+        导入集群
+      </el-button>
+      <div class="toolbar-spacer"></div>
+      <el-button circle size="small" @click="load">
+        <AuthIcon name="refresh" />
+      </el-button>
+      <el-button circle size="small" @click="openColumnDrawer">
+        <AuthIcon name="operation" />
+      </el-button>
+      <el-button
+        circle
+        data-testid="kb-table-search-toggle"
+        size="small"
+        @click="filterCollapsed = !filterCollapsed"
+      >
+        <AuthIcon name="search" />
       </el-button>
     </div>
 
