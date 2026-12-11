@@ -1223,6 +1223,19 @@ const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
 
 const clusters = computed(() => clusterStore.clusters);
 
+/**
+ * 节点页容量汇总条参与汇总的集群 uid（**全集群口径** —— 原版节点页汇总条旁标注
+ * 「全集群口径」：20 环境活体 DOM .kb-table-info-group 内可见该文案）。
+ * 取不到集群列表时退回当前集群，避免整条不显示。
+ */
+const capacityClusterIds = computed(() => {
+  const ids = (clusters.value ?? [])
+    .map((c: any) => String(c?.metadata?.uid ?? c?.uid ?? ''))
+    .filter(Boolean);
+  const current = String(ctx.value.clusterId || clusterStore.currentId || '');
+  return ids.length > 0 ? ids : current ? [current] : [];
+});
+
 /** 范围栏/树用的集群候选（id = uid，name = 集群显示名）。 */
 const clusterOptions = computed(() =>
   (clusters.value ?? []).map((c: any) => ({
@@ -3253,6 +3266,15 @@ onMounted(async () => {
                 批量打标签
               </el-button>
               <el-button @click="exportVisible = true">导出 CSV</el-button>
+              <!--
+                节点页的资源占用条（原版节点页**表头工具条内**的三条 el-progress，
+                活体 DOM：.header-button-lf > .kb-table-info-group > .node-list-indicators
+                + 文本「全集群口径」）⇒ 位置与口径都对齐原版。
+              -->
+              <NodeCapacityStrip
+                v-if="isNodeResource"
+                :cluster-ids="capacityClusterIds"
+              />
               <el-button
                 v-if="WORKLOAD_RESOURCES.has(ctx.resource)"
                 type="warning"
@@ -3400,15 +3422,6 @@ onMounted(async () => {
               </el-button>
             </div>
           </div>
-          <!--
-            节点页的资源占用条（原版节点页表格上方的三条 el-progress）。
-            此前这里还有一整块「可分配 CPU / 请求 / 已调度 Pods」汇总面板 —— 原版没有，
-            已按对齐要求删除（见 NodeCapacityStrip.vue 的说明）。
-          -->
-          <NodeCapacityStrip
-            v-if="isNodeResource"
-            :cluster-id="ctx.clusterId || clusterStore.currentId"
-          />
           <!-- 单范围没选集群 ⇒ 整块换成空态（上游把整张表换掉，连表头都不渲染） -->
           <div v-if="pickCluster" class="table-box__blank">
             <KbEmptyState
