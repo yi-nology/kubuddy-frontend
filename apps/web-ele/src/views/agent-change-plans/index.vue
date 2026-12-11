@@ -660,7 +660,7 @@ onMounted(async () => {
             </el-button>
             <el-button @click="gotoKeySecrets">去创建访问密钥</el-button>
             <el-button link type="primary" @click="openMcpDoc">
-              阅读 kuboard mcp 使用文档
+              阅读 KuBuddy mcp 使用文档
             </el-button>
           </div>
         </div>

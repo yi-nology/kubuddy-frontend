@@ -310,9 +310,14 @@ onMounted(async () => {
                 :value="c?.metadata?.uid"
               />
             </el-select>
-            <span class="sep">，</span>
           </el-form-item>
-          <el-form-item label="名称空间：">
+          <!--
+            原版（index-KvIxkXxy.js）：namespace 标签的文案本身以「， 」开头
+            （i18n key `namespace` = "， 名称空间："）⇒ 逗号在**标签前**，不在
+            集群选择器之后。复刻此前把逗号做成集群选择器后的 <span class="sep">
+            ⇒ 采集到的标签文本是「名称空间：」，与原版不一致。此处照抄原版口径。
+          -->
+          <el-form-item label="， 名称空间：">
             <el-select
               v-model="namespace"
               class="full-width text-mono"
@@ -436,6 +441,7 @@ onMounted(async () => {
   margin-bottom: 20px;
 }
 
+/* 原版把「， 」放在 namespace 标签文案开头（见上方注释）⇒ 此处不再需要分隔符样式。 */
 .sep {
   margin-left: 4px;
   color: var(--el-text-color-secondary);

@@ -64,9 +64,9 @@ export const OIDC_ERROR_MESSAGES: Record<string, string> = {
     'id_token 校验未通过（签名 / 签发方 / 受众 / nonce / 有效期）。请确认两个 Issuer URI 属于同一个 Realm，且服务器时间准确。',
   oidc_mfa_required: 'IdP 未完成 MFA，请到 IdP 启用 MFA 后重试。',
   oidc_mfa_stale: 'IdP MFA 认证已过期，请在 IdP 重新进行 MFA 认证。',
-  oidc_not_configured: '当前 Kuboard 尚未配置 OIDC，请改用用户名密码登录。',
+  oidc_not_configured: '当前 KuBuddy 尚未配置 OIDC，请改用用户名密码登录。',
   oidc_origin_not_allowed:
-    '当前访问 Kuboard 的地址不在 OIDC 白名单中，请联系管理员在「系统管理 → 设置 → 系统设置 → 用户登录设置 → OIDC SSO」中添加。',
+    '当前访问 KuBuddy 的地址不在 OIDC 白名单中，请联系管理员在「系统管理 → 设置 → 系统设置 → 用户登录设置 → OIDC SSO」中添加。',
   oidc_allowed_origins_not_configured:
     '已启用 OIDC 但回调白名单为空，所有 OIDC 登录都会被拒绝。请管理员先完成配置。',
   state_invalid: '登录会话已过期或被重复使用，请回到本页重新发起 OIDC 登录。',

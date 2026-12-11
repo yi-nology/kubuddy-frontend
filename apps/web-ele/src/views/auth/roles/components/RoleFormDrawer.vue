@@ -122,7 +122,7 @@ async function submit() {
       </el-form-item>
       <el-form-item label="作用域类型" prop="spec.scopeType">
         <el-select v-model="form.spec.scopeType" style="width: 220px">
-          <el-option label="Kuboard" value="kuboard" />
+          <el-option label="KuBuddy" value="kuboard" />
           <el-option label="集群" value="cluster" />
         </el-select>
       </el-form-item>

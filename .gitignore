@@ -59,3 +59,9 @@ vite.config.ts.*
 skills-lock.json
 .atomcode
 datalog
+
+# 本地 git 工作树（按约定在仓内 .worktrees/ 下开工作树，不入库）
+.worktrees/
+
+# 本地采集/截图产物（不入库；仓内只留 tools/ 里的可重放脚本）
+/work/

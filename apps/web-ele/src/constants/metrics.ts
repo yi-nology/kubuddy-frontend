@@ -170,10 +170,10 @@ export const METRICS_TEXT = {
   metricsInstallMs: '一键安装 metrics-scraper 及 metrics-server',
   metricsInstallProm: '一键安装 Prometheus 套件',
   metricsMsDesc:
-    'metrics-server 提供标准 metrics.k8s.io API（仅实时采样点）；metrics-scraper 负责存储最近采样点，装上它 Kuboard 才能在刷新页面后仍画出 CPU/内存曲线。',
+    'metrics-server 提供标准 metrics.k8s.io API（仅实时采样点）；metrics-scraper 负责存储最近采样点，装上它 KuBuddy 才能在刷新页面后仍画出 CPU/内存曲线。',
   metricsNoData: '暂无数据',
   metricsPromDesc:
-    '推荐方案。一键安装 Kuboard 资源层监控套件（Prometheus + Grafana），适用于任何 K8s 1.16+ 集群。',
+    '推荐方案。一键安装 KuBuddy 资源层监控套件（Prometheus + Grafana），适用于任何 K8s 1.16+ 集群。',
   metricsRealtimeTip:
     'metrics-server 只提供最新一个采样点，本身没有历史数据。曲线由本页每 30 秒累积，刷新页面后从头开始。安装 Prometheus 或 metrics-scraper 才能获得服务端存储的历史曲线。',
   metricsRefresh: '刷新',

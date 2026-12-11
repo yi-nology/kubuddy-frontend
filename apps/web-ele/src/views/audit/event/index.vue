@@ -544,7 +544,7 @@ onMounted(load);
             clearable
             placeholder="请选择作用域"
           >
-            <el-option label="Kuboard" value="kuboard" />
+            <el-option label="KuBuddy" value="kuboard" />
             <el-option label="集群" value="cluster" />
             <el-option label="名称空间" value="namespace" />
           </el-select>

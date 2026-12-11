@@ -205,7 +205,7 @@ const jwtLoading = ref(false);
 const regenerating = ref(false);
 
 const JWT_DESC =
-  'authTimeSalt/jwtTokenPublicKey/jwtTokenPrivateKey 这三项信息用于生成登录用的 JWT Token，以及校验 Token 有效性。每一套 Kuboard （可能是使用同一个 Kuboard 数据库的多实例 Kuboard 集群）在初次安装时会自动生成，并保存到数据库中，以确保不同 Kuboard 不会串用 JWT Token。您可以不定期重新生成这些参数，但是每次生成，将导致所有用户都需要重新登录。';
+  'authTimeSalt/jwtTokenPublicKey/jwtTokenPrivateKey 这三项信息用于生成登录用的 JWT Token，以及校验 Token 有效性。每一套 KuBuddy （可能是使用同一个 KuBuddy 数据库的多实例 KuBuddy 集群）在初次安装时会自动生成，并保存到数据库中，以确保不同 KuBuddy 不会串用 JWT Token。您可以不定期重新生成这些参数，但是每次生成，将导致所有用户都需要重新登录。';
 
 function toPem(buffer: ArrayBuffer, label: string): string {
   const b64 = btoa(String.fromCodePoint(...new Uint8Array(buffer)));

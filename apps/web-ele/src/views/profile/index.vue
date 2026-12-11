@@ -78,6 +78,13 @@ const sourceText = computed(
     SOURCE_TEXT[String(profile.value?.spec?.source ?? '')] ??
     (profile.value?.spec?.source || '-'),
 );
+/**
+ * 「内建用户库」来源判定（原版 isDao：spec.source === 'dao'）。
+ *
+ * 原版用它门控两处：①「编号」表单项；②「修改密码」页签。
+ */
+const isDao = computed(() => profile.value?.spec?.source === 'dao');
+
 const statusText = computed(() =>
   profile.value?.status?.status === 'enabled' ? '已启用' : '已停用',
 );
@@ -216,12 +223,33 @@ onMounted(load);
 <template>
   <div v-loading="loading" class="page">
     <div class="page-head"><span class="page-title">个人信息</span></div>
-    <el-tabs :model-value="tab" @tab-change="(k: any) => switchTab(k)">
+    <!--
+      原版（index-BvChVQpY.js）：
+        <el-tabs v-model="tab" tab-position="left" type="border-card"
+                  class="height-full" style="height: calc(100% - 2px)">
+      ⇒ 左侧标签栏 + 卡片边框；复刻此前是默认（顶部）标签栏，结构与原版不一致。
+    -->
+    <el-tabs
+      :model-value="tab"
+      tab-position="left"
+      type="border-card"
+      class="height-full"
+      style="height: calc(100% - 2px)"
+      @tab-change="(k: any) => switchTab(k)"
+    >
       <el-tab-pane label="基本信息" name="profile">
         <!-- 原版是 el-form.kb-form（label-width=150px）+ el-form-item 承载
              「基本信息 / 状态信息」两块只读字段 + 一个「编辑」入口；
              编辑仍走对话框（原版是行内切换编辑，本轮不改交互）。 -->
+        <!--
+          原版：每个页签的内容是**按当前 tab 条件渲染**的
+          （index-BvChVQpY.js：`o.value === "profile" ? <Profile/> : ""`，其余页签同理）
+          ⇒ 非激活页签的内容根本不在 DOM 里。
+          复刻此前靠 Element Plus 的页签显隐把「访问密钥」表格一并渲染出来，
+          于是它的分页器出现在首屏（原版没有）⇒ 对拍差异表 /profile 的 pager 行。
+        -->
         <el-form
+          v-if="tab === 'profile'"
           :model="profile ?? {}"
           class="kb-form profile-form"
           label-width="150px"
@@ -230,7 +258,12 @@ onMounted(load);
           <el-form-item label="来源">
             <span>{{ sourceText }}</span>
           </el-form-item>
-          <el-form-item label="编号">
+          <!--
+            原版：「编号」只在 user.spec.source == dao 时渲染
+            （index-BvChVQpY.js → Profile-1qzY5EYw.js 的 `_.value ? (编号) : ""`，
+            `_` = isDao = spec.source === dao）。OIDC/Webhook 来源不显示该行。
+          -->
+          <el-form-item v-if="isDao" label="编号">
             <span>{{ profile?.metadata?.uid ?? '-' }}</span>
           </el-form-item>
           <el-form-item label="用户名">
@@ -267,8 +300,17 @@ onMounted(load);
         </el-form>
       </el-tab-pane>
 
-      <el-tab-pane label="修改密码" name="password">
-        <el-form :model="passwordForm" label-width="120px" class="form">
+      <!--
+        原版：修改密码页签整体只在 source == dao 时存在
+        （index-BvChVQpY.js：`c.user.spec.source == dao ? (modifyPassword 页签) : ""`）。
+      -->
+      <el-tab-pane v-if="isDao" label="修改密码" name="password">
+        <el-form
+          v-if="tab === 'password'"
+          :model="passwordForm"
+          label-width="120px"
+          class="form"
+        >
           <el-form-item label="新密码">
             <el-input v-model="passwordForm.newPassword" type="password" />
           </el-form-item>
@@ -284,7 +326,7 @@ onMounted(load);
       </el-tab-pane>
 
       <el-tab-pane v-if="showMfa" label="MFA 认证" name="mfa">
-        <div class="form">
+        <div v-if="tab === 'mfa'" class="form">
           <p>状态：{{ profile?.status?.mfaEnabled ? '已开启' : '未开启' }}</p>
           <div class="mfa-actions">
             <el-button type="primary" @click="router.push('/profile/mfa')">
@@ -305,7 +347,12 @@ onMounted(load);
       </el-tab-pane>
 
       <el-tab-pane label="所属分组" name="groups">
-        <el-table :data="groups" empty-text="暂无数据" size="small">
+        <el-table
+          v-if="tab === 'groups'"
+          :data="groups"
+          empty-text="暂无数据"
+          size="small"
+        >
           <el-table-column label="用户组 ID" prop="kbGroupId" width="200" />
           <el-table-column label="状态" prop="status" width="120" />
           <el-table-column label="用户名称" prop="username" width="200" />
@@ -314,6 +361,7 @@ onMounted(load);
 
       <el-tab-pane label="权限信息" name="authorities">
         <el-table
+          v-if="tab === 'authorities'"
           :data="authorities"
           border
           empty-text="暂无权限条目"
@@ -328,7 +376,10 @@ onMounted(load);
       </el-tab-pane>
 
       <el-tab-pane label="访问密钥" name="keySecrets">
-        <UserKeySecretTab />
+        <!--
+          访问密钥页签的内容按当前 tab 条件渲染（原版同理）⇒ 首屏不渲染它的分页器。
+        -->
+        <UserKeySecretTab v-if="tab === 'keySecrets'" />
       </el-tab-pane>
     </el-tabs>
 
