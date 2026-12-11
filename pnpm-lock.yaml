@@ -388,8 +388,8 @@ catalogs:
       specifier: ^41.1.0
       version: 41.1.0
     stylelint-order:
-      specifier: ^8.1.1
-      version: 8.1.1
+      specifier: ^9.0.0
+      version: 9.0.0
     stylelint-scss:
       specifier: ^7.1.1
       version: 7.5.0
@@ -792,7 +792,7 @@ importers:
         version: 5.1.0(stylelint@18.2.0)
       stylelint-config-recess-order:
         specifier: 'catalog:'
-        version: 7.10.2(stylelint-order@8.1.1(stylelint@18.2.0))(stylelint@18.2.0)
+        version: 7.10.2(stylelint-order@9.0.0(stylelint@18.2.0))(stylelint@18.2.0)
       stylelint-scss:
         specifier: 'catalog:'
         version: 7.5.0(stylelint@18.2.0)
@@ -823,7 +823,7 @@ importers:
         version: 41.1.0(stylelint@18.2.0)
       stylelint-order:
         specifier: 'catalog:'
-        version: 8.1.1(stylelint@18.2.0)
+        version: 9.0.0(stylelint@18.2.0)
 
   internal/node-utils:
     dependencies:
@@ -8220,8 +8220,8 @@ packages:
     resolution: {integrity: sha512-GwxlMgTTXwIom+ebC7an3k6RaJDwklRQQnfiXsLPGicu8FYV/k/+1/9YY2OU2+r938H2t4X0TDxoif+HP2rjzQ==}
     engines: {node: '>=4'}
 
-  postcss-sorting@10.0.0:
-    resolution: {integrity: sha512-TXbU+h6vVRW+86c/+ewhWq9k7pr7ijASTnepVhCQiC87zAOTkvB1v2dHyWP+ggstSTX/PNvjzS+IOqzejndz9w==}
+  postcss-sorting@11.0.0:
+    resolution: {integrity: sha512-7+2QRoi+2f1h/KP0ZTHQZiwKG5DDQo504XbnY5YB9nmLdTfQ1DKCIB86Zhm3WHGAT13Q+iYBByz9Lj4eedE5cg==}
     peerDependencies:
       postcss: ^8.4.20
 
@@ -9011,11 +9011,11 @@ packages:
     peerDependencies:
       stylelint: ^18.0.0
 
-  stylelint-order@8.1.1:
-    resolution: {integrity: sha512-LqsEB6VggJuu5v10RtkrQsBObcdwBE7GuAOlwfc/LR3VL/w8UqKX2BOLIjhyGt0Gne/njo7gRNGiJAKhfmPMNw==}
+  stylelint-order@9.0.0:
+    resolution: {integrity: sha512-zcDFbwWU6yDpjkhsiZiv3T27nLYqleYZJS/pSe0pdwp3lHLeR8eXFjRUHyr0D/iEVkZ4yFSGoAS3nesPeggzTg==}
     engines: {node: '>=20.19.0'}
     peerDependencies:
-      stylelint: ^16.18.0 || ^17.0.0
+      stylelint: ^16.18.0 || ^17.0.0 || ^18.0.0
 
   stylelint-scss@7.5.0:
     resolution: {integrity: sha512-oRbhTDu8ocyWbgRfp7nWCvIX1DP50qnD9zPrtOxkIasJSiGZaMWKP0gcdl0HzNU1PRe5ZTfpHtvBIurtDjvilw==}
@@ -16628,7 +16628,7 @@ snapshots:
     dependencies:
       util-deprecate: 1.0.2
 
-  postcss-sorting@10.0.0(postcss@8.5.34):
+  postcss-sorting@11.0.0(postcss@8.5.34):
     dependencies:
       postcss: 8.5.34
 
@@ -17498,10 +17498,10 @@ snapshots:
       postcss-html: 2.0.1(postcss@8.5.34)
       stylelint: 18.2.0
 
-  stylelint-config-recess-order@7.10.2(stylelint-order@8.1.1(stylelint@18.2.0))(stylelint@18.2.0):
+  stylelint-config-recess-order@7.10.2(stylelint-order@9.0.0(stylelint@18.2.0))(stylelint@18.2.0):
     dependencies:
       stylelint: 18.2.0
-      stylelint-order: 8.1.1(stylelint@18.2.0)
+      stylelint-order: 9.0.0(stylelint@18.2.0)
 
   stylelint-config-recommended-scss@18.0.0(postcss@8.5.34)(stylelint@18.2.0):
     dependencies:
@@ -17531,10 +17531,10 @@ snapshots:
       stylelint: 18.2.0
       stylelint-config-recommended: 19.1.0(stylelint@18.2.0)
 
-  stylelint-order@8.1.1(stylelint@18.2.0):
+  stylelint-order@9.0.0(stylelint@18.2.0):
     dependencies:
       postcss: 8.5.34
-      postcss-sorting: 10.0.0(postcss@8.5.34)
+      postcss-sorting: 11.0.0(postcss@8.5.34)
       stylelint: 18.2.0
 
   stylelint-scss@7.5.0(stylelint@18.2.0):
