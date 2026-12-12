@@ -940,6 +940,27 @@ export function kindSummary(
 }
 
 /**
+ * 递归统计一棵分组树里的**全部节点数**（组 + 对象，含折叠组里的成员）。
+ *
+ * 对齐原版 `Ca()`（GraphCanvas-*.js）：`let t=0; const n=[e]; while(n.length){const o=n.pop();
+ * t++; o.nodes && n.push(...o.nodes)}`。原版用它算 `graphSize`，Toolbar 再据
+ * `graphSize < 50 && graphSize > 0` 决定是否渲染「全部展开」。
+ *
+ * 注意：这是**树里所有节点**，不是「画到画布上的节点」——折叠组的成员也要算，
+ * 否则大图会被误判成小图而多出「全部展开」。
+ */
+export function countTreeNodes(node: GraphNode): number {
+  let total = 0;
+  const stack: GraphNode[] = [node];
+  while (stack.length > 0) {
+    const current = stack.pop() as GraphNode;
+    total += 1;
+    if (current.nodes) stack.push(...current.nodes);
+  }
+  return total;
+}
+
+/**
  * 是否是分组节点（有子节点）。
  *
  * 原版里「组」= 带 nodes 的节点（命名空间组 / 连通分量组），

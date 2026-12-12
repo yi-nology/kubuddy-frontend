@@ -65,6 +65,7 @@ import {
 } from './dataErrors';
 import {
   buildEdges,
+  countTreeNodes,
   crdSources,
   DATA_SOURCE_GROUPS,
   dedupeNodes,
@@ -1065,16 +1066,20 @@ watch(layoutSignature, scheduleLayout, { immediate: true });
 const omittedCount = computed(() => renderSet.value.omitted);
 
 /**
- * 图规模（节点 + 关系），原版用它决定是否显示「全部展开」
- * （原版 Toolbar：`i.graphSize < 50 && i.graphSize > 0` 才渲染该按钮）。
+ * 图规模 —— 原版用它决定是否显示「全部展开」（Toolbar：`graphSize < 50 && > 0`）。
  *
- * ⚠️ 口径必须是**当前渲染出来的图**（布局后的节点 + 关系），不是「已加载的全部
- * 对象」—— 折叠组里的对象不占画布。原版在窄口径（argus：3 张节点卡 + 2 个组）
- * 下按钮可见；此前复刻用 visibleNodes/visibleEdges（把折叠组里的对象也算进去）
- * ⇒ 图规模虚高 ⇒ 按钮被条件挡住，复刻侧「全部展开」整条缺失。
+ * 原版口径（GraphCanvas 里 `l.value = Ca(ue)`，`Ca` 是**递归**计数）：
+ * 统计「分组树里的**全部节点**」——组本身 + 组内对象都算，哪怕该组正折叠着、
+ * 成员并没有画到画布上。
+ *
+ * 实测校验（30895，namespaces=argus）：树 = root + 1 命名空间组 + 4 个连通分量组
+ * + 56 个成员对象 = 62 > 50 ⇒ 原版**不显示**「全部展开」；而按「渲染后节点 + 边」
+ * 算只有 9 ⇒ 会把按钮错误地显示出来（2026-12-12 合并进来的 d7e888b 就是按后者改的，
+ * 已按原版口径回改）。
  */
 const graphSize = computed(
-  () => layout.value.nodes.length + (layout.value.edges?.length ?? 0),
+  // +1 = 原版那棵树的虚拟 root（`Ca({id:'root', nodes:r})` 把 root 也算进去）。
+  () => 1 + groups.value.reduce((sum, g) => sum + countTreeNodes(g), 0),
 );
 
 /**
@@ -1701,6 +1706,16 @@ function centerOnResults() {
   const hit = searchHits.value[0];
   if (hit) focusNode(hit.id);
 }
+
+/**
+ * 图太大时不允许「全部展开」（原版：`if (expandAll && graphSize > 50) expandAll = false`）。
+ *
+ * 按钮在 graphSize ≥ 50 时本来就不渲染，但用户可能在小图上点了「全部展开」、
+ * 再改筛选把图放大 —— 那种情况要退回默认规则，否则一次渲染几百个组。
+ */
+watch(graphSize, (size) => {
+  if (size > 50 && expandAll.value === true) expandAll.value = null;
+});
 
 /** 切换「全部展开 / 全部折叠」。 */
 function toggleExpandAll() {
