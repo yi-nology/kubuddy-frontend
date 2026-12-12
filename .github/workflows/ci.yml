@@ -32,6 +32,8 @@ jobs:
         uses: ./.github/actions/setup-node
       - name: Lint
         run: pnpm run lint
+      - name: Spellcheck
+        run: pnpm run check:cspell
 
   check:
     name: Typecheck
