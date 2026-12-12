@@ -69,7 +69,7 @@ const VERDICT_TEXT: Record<string, string> = {
 const VERDICT_HINT: Record<string, string> = {
   OK: '该容器可正常接收文件。若用户仍反馈上传失败，请检查浏览器网络 / 反向代理。',
   STREAM_UNSTABLE:
-    '现象与文件大小无关：每次 exec 会话只能写入有限字节。请检查集群 kubelet / containerd（或换集群验证）；Kuboard 会自动续传，但速度会变慢。',
+    '现象与文件大小无关：每次 exec 会话只能写入有限字节。请检查集群 kubelet / containerd（或换集群验证）；KuBuddy 会自动续传，但速度会变慢。',
   DD_MISSING:
     '该镜像没有 dd，文件浏览器无法上传；请更换镜像，或使用 kubectl cp。',
   DISK_FULL:

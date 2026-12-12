@@ -287,7 +287,7 @@ async function runProbe() {
       class="health-reqsize__env"
       size="small"
     >
-      <el-descriptions-item label="服务端上限（Kuboard）">
+      <el-descriptions-item label="服务端上限（KuBuddy）">
         {{ backendLimit }}
       </el-descriptions-item>
       <el-descriptions-item label="链路实测上限">

@@ -41,8 +41,8 @@ const VERBS: { key: string; text: string }[] = [
 const SCOPES: { addText: string; key: Scope; title: string }[] = [
   {
     key: 'kuboard',
-    title: 'Kuboard 接口审计规则',
-    addText: '添加 Kuboard 接口审计规则',
+    title: 'KuBuddy 接口审计规则',
+    addText: '添加 KuBuddy 接口审计规则',
   },
   {
     key: 'cluster',
@@ -247,10 +247,10 @@ onMounted(load);
       <div class="desc">
         <div class="desc-title">审计策略说明</div>
         <div>
-          审计策略只在 Kuboard 生效，对 kubectl 或其他 K8S 管理工具不生效；
+          审计策略只在 KuBuddy 生效，对 kubectl 或其他 K8S 管理工具不生效；
         </div>
         <div>
-          用户通过 Kuboard 界面执行操作或调用 Kuboard
+          用户通过 KuBuddy 界面执行操作或调用 KuBuddy
           提供的接口时，将按顺序校验列表中的规则：
         </div>
         <ul>

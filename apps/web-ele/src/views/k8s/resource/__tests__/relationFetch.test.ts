@@ -165,7 +165,9 @@ describe('关系图取数：按锚点引用窄化（对齐原版 gt/xe/narrow）
   it('深度 2 取到 owner 链与名字引用的对象', async () => {
     const { fetchDirect } = makeCluster();
     const { objects } = await collectRelationPool(ANCHOR, 2, fetchDirect);
-    const uids = objects.map((item) => item.data.metadata.uid).toSorted();
+    const uids = objects
+      .map((item) => item.data.metadata.uid)
+      .toSorted((a, b) => a.localeCompare(b));
     // pod + RS(owner) + Deployment(owner 的 owner) + SA/PVC/ConfigMap(名字引用)
     // + Service/EndpointSlice（反向候补）
     expect(uids).toEqual(
@@ -272,7 +274,7 @@ describe('关系图取数：按锚点引用窄化（对齐原版 gt/xe/narrow）
     const names = objects
       .filter((item) => item.data.kind === 'ReplicaSet')
       .map((item) => item.data.metadata.name)
-      .toSorted();
+      .toSorted((a, b) => a.localeCompare(b));
     expect(names).toEqual(['rs-1', 'rs-stale']);
   });
 

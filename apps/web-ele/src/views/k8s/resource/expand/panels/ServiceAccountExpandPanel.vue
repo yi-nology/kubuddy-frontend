@@ -38,7 +38,7 @@ const isNewer = computed(() => isK8sAtLeast124(props.clusterVersion));
 
 const hintText = computed(() =>
   isNewer.value
-    ? 'K8s 1.24+ 不再自动为 SA 创建 token Secret。如需在 Kuboard 内使用该 SA 的 token，请进入编辑页创建长效 token Secret'
+    ? 'K8s 1.24+ 不再自动为 SA 创建 token Secret。如需在 KuBuddy 内使用该 SA 的 token，请进入编辑页创建长效 token Secret'
     : '当前集群（K8s < 1.24）会为每个 SA 自动创建 token Secret 并填充到此处，此字段通常无需手动维护。',
 );
 </script>

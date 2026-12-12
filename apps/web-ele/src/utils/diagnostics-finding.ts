@@ -93,7 +93,7 @@ export const FINDING_DETAIL: Record<string, string> = {
   'proxy-probe-failed':
     '浏览器侧探测未通过（结论 {status}）：请求到达后端 {reachedBackend}，WebSocket 升级头透传 {upgradeForwarded}，认证信息透传 {authForwarded}。请对照官方文档检查反向代理配置。',
   'proxy-probe-unreachable':
-    '浏览器侧探测未通过（结论 {status}）：请求没有到达 Kuboard 后端，说明反向代理没有把 /k8s-ws 路径路由到后端。请为该路径配置转发规则，并放行 WebSocket 升级。',
+    '浏览器侧探测未通过（结论 {status}）：请求没有到达 KuBuddy 后端，说明反向代理没有把 /k8s-ws 路径路由到后端。请为该路径配置转发规则，并放行 WebSocket 升级。',
   'request-size-backend-default':
     '服务端单次 HTTP 请求（请求行 + 请求头）的解析上限为 {limitText}（默认 {defaultLimitText}），约可同时选择 {approxNamespaces} 个名称空间。资源列表页多选名称空间后，请求会超过该上限并在鉴权之前被拒绝（HTTP 400），表现为列表打不开。把环境变量 KUBOARD_MAX_HTTP_REQUEST_HEADER_SIZE 调高（如 32KB）即可；前置 Nginx / 网关 / 云负载均衡的请求行与请求头长度限制需同步放宽。',
   'request-size-headroom-low':
@@ -105,7 +105,7 @@ export const FINDING_DETAIL: Record<string, string> = {
   'backup-stale-never':
     '本平台从未导出过配置快照（提醒周期 {reminderIntervalDays} 天，严重阈值 {criticalThresholdDays} 天）。配置快照是角色、用户组、用户、系统配置、集群等平台配置的还原依据，建议立即导出一次并妥善保存。',
   'oidc-allowed-origins-empty':
-    '已启用 OIDC 登录，但「前端 Origin 白名单」为空（当前 {allowedOriginsCount} 条）。此时所有 OIDC 登录都会在跳转 IdP 之前被拒绝，而登录页仍然显示 OIDC 按钮。请填写用户实际访问 Kuboard 的地址（协议 + 主机 + 端口），然后在 OIDC 配置卡片上点「开始自检」确认。',
+    '已启用 OIDC 登录，但「前端 Origin 白名单」为空（当前 {allowedOriginsCount} 条）。此时所有 OIDC 登录都会在跳转 IdP 之前被拒绝，而登录页仍然显示 OIDC 按钮。请填写用户实际访问 KuBuddy 的地址（协议 + 主机 + 端口），然后在 OIDC 配置卡片上点「开始自检」确认。',
   'oidc-issuer-invalid':
     'OIDC 的 Issuer 配置不完整：后端 Issuer URI 为 "{issuerUri}"，浏览器 Issuer URI 为 "{issuerExternalUri}"。后端 Issuer 为空会让所有 OIDC 端点返回 503；后端 Issuer 以 / 结尾会让 discovery 地址变成 //.well-known/openid-configuration，多数 IdP 会返回 404。',
   'oidc-client-secret-unreadable':
@@ -113,7 +113,7 @@ export const FINDING_DETAIL: Record<string, string> = {
   'oidc-client-secret-missing':
     'OIDC Client Secret 为空。只有公共客户端可以这样配置；机密客户端（Keycloak 开启 client authentication、Azure AD、Okta 等）会在令牌交换阶段拒绝。',
   'redis-key-prefix-unset':
-    '当前使用共享 Redis 缓存，但没有设置 key 前缀（环境变量 KUBOARD_CACHE_REDIS_KEY_PREFIX）。单套部署没有问题；若同一个 Redis database 上还运行着另一套 Kuboard，两套会互相干扰：只有一套能拿到调度 leader（另一套的同步调度与巡检停摆），菜单 / 权限 / 系统配置缓存互相覆盖，页面事件也会互相投递。请为每套部署设置独立前缀（如 prod、staging），或改用独立的 KUBOARD_CACHE_REDIS_DATABASE。切换前缀会让旧缓存不可见，必须在一次全量重启中完成（滚动升级期间新旧前缀并存，最长约 2 分钟会出现两套调度 leader）。',
+    '当前使用共享 Redis 缓存，但没有设置 key 前缀（环境变量 KUBOARD_CACHE_REDIS_KEY_PREFIX）。单套部署没有问题；若同一个 Redis database 上还运行着另一套 KuBuddy，两套会互相干扰：只有一套能拿到调度 leader（另一套的同步调度与巡检停摆），菜单 / 权限 / 系统配置缓存互相覆盖，页面事件也会互相投递。请为每套部署设置独立前缀（如 prod、staging），或改用独立的 KUBOARD_CACHE_REDIS_DATABASE。切换前缀会让旧缓存不可见，必须在一次全量重启中完成（滚动升级期间新旧前缀并存，最长约 2 分钟会出现两套调度 leader）。',
 };
 
 /** 未登记详情时的兜底：把 evidence 摊成 `k=v`，不编造句子。 */
