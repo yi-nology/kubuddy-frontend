@@ -1,12 +1,18 @@
 /**
  * Release 列表的分页器配置 —— 对齐活体原版的可测落点。
  *
- * 2026-12-10 实测（43 上两侧，`/helm/releases/list`，两侧都是 0 条）：
- *   原版 :footers = **[]**（页脚整个不渲染）
- *   复刻 :footers = `.vxe-pager`「共 0 条记录 1」
+ * 原版口径（产物 `index-V_Z4P82Z.js` 反查，`/src/views/k8s/helm/releases/index.vue`）：
+ * ```
+ * p(ee, { ref_key:"proTable", ref:y, columns:B, "request-api":G,
+ *        pagination:!1, "request-error":L, "row-key":"name" }, {...})
+ * ```
+ * ⇒ `pagination: !1` ⇒ **原版恒不渲染分页器**（与有无行无关）。
  *
- * ⇒ 分页器只在**有行**时渲染。有行时保持原档位（20 条/页，档位 10·20·50·100，
- * 与 k8s 资源页同一口径）。
+ * 2026-12-12 r11 现网复采（两侧同刻，`tools/kb_ab_capture.mjs` + `kb_ab_diff.mjs`）：
+ *   原版 pager = {total:-1, pageSize:-1}、pagerText = ""（空）
+ *   复刻 pager = {total:1, pageSize:-1}、pagerText = "共 1 条记录 1"
+ * ⇒ 之前「0 行不渲染、有行渲染」的口径是**基于 0 行样本的过拟合**，本轮按
+ * bundle 证据 + 有行实测收敛为「恒不渲染」。
  */
 export interface ReleasePagerConfig {
   enabled: boolean;
@@ -14,8 +20,11 @@ export interface ReleasePagerConfig {
   pageSizes?: number[];
 }
 
-/** 按当前行数给出分页器配置。 */
-export function releasePagerConfig(rowCount: number): ReleasePagerConfig {
-  if (!(rowCount > 0)) return { enabled: false };
-  return { enabled: true, pageSize: 20, pageSizes: [10, 20, 50, 100] };
+/**
+ * 原版 `pagination: !1` ⇒ 任何行数都不渲染分页器。
+ *
+ * @param _rowCount 当前行数（原版不参与判定，保留入参只为调用方语义清晰）
+ */
+export function releasePagerConfig(_rowCount: number): ReleasePagerConfig {
+  return { enabled: false };
 }

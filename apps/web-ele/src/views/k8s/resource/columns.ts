@@ -130,7 +130,12 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
     { field: 'name', title: '名称', width: 220 },
     { field: 'namespace', title: '名称空间', width: 140 },
     { field: 'type', title: '类型', width: 110 },
-    { field: 'involvedObject', title: '关联对象', width: 200 },
+    {
+      field: 'involvedObject',
+      slots: { default: 'involvedObject' },
+      title: '关联对象',
+      width: 200,
+    },
     { field: 'reason', title: '原因', width: 160 },
     { field: 'count', title: '次数', width: 90 },
     { field: 'createdAt', title: '创建时间', width: 100 },
@@ -928,6 +933,13 @@ export function toRow(obj: any, clusterName: string): Record<string, any> {
     internalIP,
     // 原版节点内部 IP 是**每个地址一个 span**（活体实测 IPv4 与 IPv6 并排两段）。
     internalIPList: internalIPs,
+    // 原版（产物 index-SEIesUJP.js）：关联对象列渲染成
+    //   <el-tag size=small>{kind}</el-tag> + <el-link type=primary class=ml5>{name}</el-link>
+    //   （两段紧邻，探针 innerText 读出来是「Podxxx」这种**无分隔符**拼接）
+    // ⇒ 这里拆成 kind / name 两字段，由页面插槽渲染；involvedObject 保留拼接串
+    //    供其它取值处使用。
+    involvedKind: involved.kind ?? '',
+    involvedName: involved.name ?? '',
     involvedObject: [involved.kind, involved.name].filter(Boolean).join(' / '),
     isDefault:
       meta.annotations?.['ingressclass.kubernetes.io/is-default-class'] ===

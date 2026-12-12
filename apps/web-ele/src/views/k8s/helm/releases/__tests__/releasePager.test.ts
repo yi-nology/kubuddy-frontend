@@ -3,24 +3,23 @@ import { describe, expect, it } from 'vitest';
 import { releasePagerConfig } from '../pager';
 
 /**
- * `/helm/releases/list` 的页脚策略 —— 2026-12-10 在 43 上两侧实测（都 0 条）：
- *   · 原版：页脚**整个不渲染**（footers = []）
- *   · 复刻（修复前）：渲染 `.vxe-pager`「共 0 条记录 1」
- * ⇒ 0 行关闭分页器；有行时保持原档位（20 条/页，10·20·50·100）。
+ * `/helm/releases/list` 的页脚策略 —— 原版 `pagination:!1` ⇒ **恒不渲染**。
+ *
+ * 证据：原版产物 `index-V_Z4P82Z.js` 的 `pagination:!1`；
+ * 2026-12-12 r11 现网复采：原版 pager total=-1 / pagerText 空，
+ * 复刻（修复前）total=1 / "共 1 条记录 1"。
  */
 describe('release 列表页脚', () => {
   it('0 行时不渲染页脚', () => {
     expect(releasePagerConfig(0).enabled).toBe(false);
   });
 
-  it('有行时启用，且档位与原版一致', () => {
-    const c = releasePagerConfig(3);
-    expect(c.enabled).toBe(true);
-    expect(c.pageSize).toBe(20);
-    expect(c.pageSizes).toEqual([10, 20, 50, 100]);
+  it('有行时也**不**渲染（原版 pagination:!1）', () => {
+    expect(releasePagerConfig(3).enabled).toBe(false);
+    expect(releasePagerConfig(1).enabled).toBe(false);
   });
 
-  it('负数/非法输入按 0 行处理', () => {
+  it('负数/非法输入同样不渲染', () => {
     expect(releasePagerConfig(-1).enabled).toBe(false);
     expect(releasePagerConfig(Number.NaN).enabled).toBe(false);
   });

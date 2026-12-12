@@ -209,9 +209,12 @@ onMounted(async () => {
       <el-button type="success" @click="router.push('/helm/releases/install')">
         安装
       </el-button>
-      <el-button @click="router.push('/helm/marketplace/repos')">
-        仓库管理
-      </el-button>
+      <!--
+        原版工具条只有「安装」（表格头 tableHeader 段，产物 index-V_Z4P82Z.js）。
+        「仓库管理」是**复刻自加**的（原版在 /helm/marketplace/repos 页才有），
+        2026-12-12 r11 现网复采证实：原版 toolbar = [查询, 重置, 安装]，
+        复刻 = [查询, 重置, 安装, 仓库管理] ⇒ 本轮删除以对齐。
+      -->
     </div>
 
     <Grid>

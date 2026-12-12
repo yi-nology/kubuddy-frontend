@@ -1926,6 +1926,36 @@ function goReference(row: any) {
   }
 }
 
+/**
+ * events「关联对象」列的跳转目标（原版 routeToInvolvedObject-B4K6roxW.js）。
+ *
+ * 原版口径：取 involvedObject 的 apiVersion（v1/null ⇒ "api/v1"）、namespace、
+ * kind ⇒ 按 kind 换算出 resource ⇒ 跳该对象的详情页；
+ * 找不到对应详情页时报「系统中没有与 {apiVersion}/{resource} 对应的详情页」。
+ */
+function involvedTarget(row: any): any {
+  const involved = (row?.__raw ?? row)?.involvedObject ?? {};
+  if (!involved?.kind || !involved?.name) return null;
+  return involved;
+}
+
+/** events「关联对象」名称可点 ⇒ 跳被关联对象详情。 */
+function goInvolvedObject(row: any) {
+  const target = involvedTarget(row);
+  if (!target) return;
+  const path = objectDetailPath({
+    apiVersion: target.apiVersion,
+    clusterId:
+      row?.__clusterId || ctx.value.clusterId || clusterStore.currentId,
+    name: target.name,
+    namespace: target.namespace,
+    resource: kindToResource(target.kind),
+  });
+  if (path) {
+    router.push(path).catch(() => undefined);
+  }
+}
+
 /** 行展开面板要用的集群 id（优先行上的，兼容多集群缓存行）。 */
 function expandClusterId(row: any): string {
   return String(
@@ -3753,6 +3783,27 @@ onMounted(async () => {
               </el-button>
               <span v-else>{{ row.reference }}</span>
             </template>
+            <!--
+              events「关联对象」：原版（产物 index-SEIesUJP.js）是
+              <el-tag size=small>{kind}</el-tag> + <el-link type=primary class=ml5>{name}</el-link>
+              —— 两段紧邻（探针 innerText 读出来无分隔符），名称可点跳详情。
+            -->
+            <template #involvedObject="{ row }">
+              <div
+                v-if="row.involvedKind || row.involvedName"
+                class="involved-cell"
+              >
+                <el-tag size="small">{{ row.involvedKind || '-' }}</el-tag>
+                <el-link
+                  class="involved-link"
+                  type="primary"
+                  @click.stop="goInvolvedObject(row)"
+                >
+                  {{ row.involvedName || '-' }}
+                </el-link>
+              </div>
+              <span v-else class="text-mono text-color-secondary">-</span>
+            </template>
             <!-- 行展开（B1）：原版每行「展开当前行」，内容按资源类型分面板渲染。 -->
             <template #expand="{ row }">
               <ResourceExpandedRow
@@ -4233,5 +4284,23 @@ onMounted(async () => {
   align-items: center;
   justify-content: center;
   min-height: 260px;
+}
+
+/**
+ * events「关联对象」单元格。
+ *
+ * 原版（产物 index-SEIesUJP.js）：
+ *   <div style="text-align:left">
+ *     <el-tag size="small">{kind}</el-tag>
+ *     <el-link class="ml5" type="primary">{name}</el-link>
+ *   </div>
+ * ⇒ 两段紧邻、名称与 kind 之间留 5px（`.ml5` = margin-left:5px，原版同名类）。
+ */
+.involved-cell {
+  text-align: left;
+}
+
+.involved-link {
+  margin-left: 5px;
 }
 </style>

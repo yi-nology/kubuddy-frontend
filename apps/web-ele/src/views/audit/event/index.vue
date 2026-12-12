@@ -688,9 +688,16 @@ onMounted(load);
           <span v-else>{{ row.clientName || '--' }}</span>
         </template>
       </el-table-column>
+      <!--
+        原版口径（产物 `index-DnZxYhtB.js` 反查）：
+        `{prop:"spec.requestId", label:r("requestId"), width:100,
+           render:e=>l(J,{textContent:e.row.metadata.uid, type:"primary"})}`
+        ⇒ **el-link（primary 样式）**，不是 el-tag；且取值是 `metadata.uid`（已对齐）。
+        原版这个 el-link **没有 onClick**（点不动，只是链接外观）⇒ 复刻同样不挂跳转。
+      -->
       <el-table-column label="请求编号" width="120">
         <template #default="{ row }">
-          <el-tag effect="light" type="primary">{{ row.requestId }}</el-tag>
+          <el-link type="primary">{{ row.requestId }}</el-link>
         </template>
       </el-table-column>
       <el-table-column label="操作人">
