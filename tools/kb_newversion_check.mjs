@@ -1,5 +1,10 @@
 // 验证「检测到新版本」：拦截 GitHub Releases 响应喂一个更高版本，
 // 断言通知出现 + 文案/链接 + 「忽略此版本」写 localStorage 且刷新后不再提示。
+//
+// --mock 0（不拦截）时必须同时看 out.release：**「不弹」有两种可能**
+//   ① 真实 Releases 成功返回且 tag == 当前版本 ⇒ 正确的不误报；
+//   ② 请求失败 ⇒ 实现静默（catch 里什么都不做）。
+//   只看「没弹」无法区分 ⇒ 本探针记录真实响应的 status / tag_name / body 供判别。
 import { chromium } from 'playwright';
 
 const arg = (n, d) => {
@@ -21,6 +26,28 @@ const ctx = await browser.newContext({
   locale: 'zh-CN',
 });
 const page = await ctx.newPage();
+
+// 记录真实 Releases 的响应（--mock 0 时用来证明「不弹」是因为版本相同，而不是请求失败）。
+const release = { requested: false, status: 0, tag: '', ok: false, error: '' };
+page.on('request', (req) => {
+  if (req.url().includes('/releases/latest')) release.requested = true;
+});
+page.on('response', async (res) => {
+  if (!res.url().includes('/releases/latest')) return;
+  release.status = res.status();
+  release.ok = res.ok();
+  try {
+    const j = await res.json();
+    release.tag = String(j?.tag_name ?? '');
+  } catch {
+    release.error = 'json parse failed';
+  }
+});
+page.on('requestfailed', (req) => {
+  if (req.url().includes('/releases/latest')) {
+    release.error = req.failure()?.errorText ?? 'request failed';
+  }
+});
 
 // 拦截最新版本接口：喂一个比当前(0.3.1)更高的版本
 // 拦截最新版本接口：喂一个比当前(0.3.1)更高的版本。
@@ -126,6 +153,7 @@ const afterReload = await readNotify();
 const out = {
   base: BASE,
   fake: FAKE,
+  release,
   first,
   ignoredBefore,
   hasIgnore: hasIgnore > 0,
