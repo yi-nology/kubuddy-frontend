@@ -4,6 +4,7 @@ import { onMounted } from 'vue';
 import { useElementPlusDesignTokens } from '@kubuddy/hooks';
 
 import { ElConfigProvider } from '#/adapter/element-plus';
+import { useNewVersionNotice } from '#/composables/useNewVersionNotice';
 import { useOidcSilentRefresh } from '#/composables/useOidcSilentRefresh';
 import { elementLocale } from '#/locales';
 import { useBrandingStore } from '#/store';
@@ -29,9 +30,16 @@ const { start: startOidcSilentRefresh } = useOidcSilentRefresh();
  */
 const brandingStore = useBrandingStore();
 
+/**
+ * 「检测到新版本」提示（对齐原版 App setup 的版本检测：启动时查一次最新版本，
+ * 比当前版本新就弹「检测到新版本」，可「忽略此版本」）。
+ */
+const { checkLatestVersion } = useNewVersionNotice();
+
 onMounted(() => {
   startOidcSilentRefresh();
   void brandingStore.loadBranding();
+  void checkLatestVersion();
 });
 </script>
 
