@@ -84,11 +84,12 @@ if (/\/login/.test(page.url())) {
 }
 await page.waitForTimeout(4000);
 
-const target =
-  BASE +
-  '/k8s/resource-map' +
-  (CLUSTER ? '?clusterId=' + CLUSTER : '') +
-  (NS ? (CLUSTER ? '&' : '?') + 'namespaces=' + NS : '');
+const target = arg('path', '')
+  ? BASE + arg('path', '')
+  : BASE +
+    '/k8s/resource-map' +
+    (CLUSTER ? '?clusterId=' + CLUSTER : '') +
+    (NS ? (CLUSTER ? '&' : '?') + 'namespaces=' + NS : '');
 await page
   .goto(target, { waitUntil: 'domcontentloaded', timeout: 120000 })
   .catch(() => {});
