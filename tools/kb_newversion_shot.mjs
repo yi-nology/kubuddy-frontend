@@ -29,14 +29,16 @@ const ctx = await browser.newContext({
 });
 const page = await ctx.newPage();
 
-await page.route('**/repos/yi-nology/kubuddy-service/releases/latest', (route) =>
-  route.fulfill({
-    contentType: 'application/json',
-    body: JSON.stringify({
-      tag_name: FAKE,
-      html_url: `https://github.com/yi-nology/kubuddy-service/releases/tag/${FAKE}`,
+await page.route(
+  '**/repos/yi-nology/kubuddy-service/releases/latest',
+  (route) =>
+    route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        tag_name: FAKE,
+        html_url: `https://github.com/yi-nology/kubuddy-service/releases/tag/${FAKE}`,
+      }),
     }),
-  }),
 );
 
 const fs = await import('node:fs');
@@ -52,14 +54,25 @@ async function fillStable(sel, val) {
   }
 }
 
-await page.goto(BASE + '/login', { waitUntil: 'domcontentloaded', timeout: 120000 }).catch(() => {});
-await page.locator('input[type="password"]').first().waitFor({ state: 'visible', timeout: 400000 });
+await page
+  .goto(BASE + '/login', { waitUntil: 'domcontentloaded', timeout: 120000 })
+  .catch(() => {});
+await page
+  .locator('input[type="password"]')
+  .first()
+  .waitFor({ state: 'visible', timeout: 400000 });
 await page.waitForTimeout(2000);
 for (let round = 1; round <= 3; round++) {
   await fillStable('input[type="text"], input:not([type])', 'admin');
   await fillStable('input[type="password"]', PASS);
-  await page.locator('button[type="submit"], button:has-text("登录")').first().click({ timeout: 60000 }).catch(() => {});
-  await page.waitForURL((u) => !/\/login/.test(String(u)), { timeout: 180000 }).catch(() => {});
+  await page
+    .locator('button[type="submit"], button:has-text("登录")')
+    .first()
+    .click({ timeout: 60000 })
+    .catch(() => {});
+  await page
+    .waitForURL((u) => !/\/login/.test(String(u)), { timeout: 180000 })
+    .catch(() => {});
   if (!/\/login/.test(page.url())) break;
   await page.waitForTimeout(3000);
 }
@@ -79,8 +92,11 @@ const geo = await page.evaluate(() => {
     h: Math.round(r.height),
     viewport: { w: window.innerWidth, h: window.innerHeight },
     cls: el.className,
-    title: el.querySelector('.el-notification__title')?.textContent?.trim() ?? '',
-    body: (el.querySelector('.el-notification__content')?.innerText ?? '').replace(/\s+/g, ' ').trim(),
+    title:
+      el.querySelector('.el-notification__title')?.textContent?.trim() ?? '',
+    body: (el.querySelector('.el-notification__content')?.innerText ?? '')
+      .replace(/\s+/g, ' ')
+      .trim(),
   };
 });
 
