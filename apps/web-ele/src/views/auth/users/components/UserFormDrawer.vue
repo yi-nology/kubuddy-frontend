@@ -24,7 +24,11 @@ import { computed, reactive, ref, watch } from 'vue';
 
 import { ElMessage } from '#/adapter/element-plus';
 import { createUser, getUser, updateUser } from '#/api/core/auth';
-import { formatJacksonDate, parseJacksonDate } from '#/utils/date-format';
+import {
+  formatDisplayDateTime,
+  formatJacksonDate,
+  parseJacksonDate,
+} from '#/utils/date-format';
 
 defineOptions({ name: 'UserFormDrawer' });
 
@@ -163,10 +167,6 @@ async function submit() {
     submitting.value = false;
   }
 }
-
-function dash(v: unknown): string {
-  return v === undefined || v === null || v === '' ? '--' : String(v);
-}
 </script>
 
 <template>
@@ -216,11 +216,12 @@ function dash(v: unknown): string {
         />
       </el-form-item>
       <el-form-item label="失效日期" prop="spec.userExpiryDate">
+        <!-- 原版是**日期**控件（活体实测：输入框只显示 2099-12-31，不带时分秒）⇒ 对齐 -->
         <el-date-picker
           v-model="form.spec.userExpiryDate"
-          format="YYYY-MM-DD HH:mm:ss"
+          format="YYYY-MM-DD"
           placeholder="请选择用户有效日期"
-          type="datetime"
+          type="date"
         />
       </el-form-item>
 
@@ -233,19 +234,34 @@ function dash(v: unknown): string {
           />
         </el-form-item>
         <el-form-item label="最近登录时间">
-          <span class="ro">{{ dash(form.status.lastLoginTime) }}</span>
+          <span class="ro">{{
+            formatDisplayDateTime(form.status.lastLoginTime)
+          }}</span>
         </el-form-item>
         <el-form-item label="密码尝试时间">
-          <span class="ro">{{ dash(form.status.passwordTryTime) }}</span>
+          <span class="ro">{{
+            formatDisplayDateTime(form.status.passwordTryTime)
+          }}</span>
         </el-form-item>
         <el-form-item label="尝试次数">
-          <span class="ro">{{ dash(form.status.passwordTryCount) }}</span>
+          <span class="ro">{{ form.status.passwordTryCount ?? '' }}</span>
+        </el-form-item>
+        <!-- 原版这一行确实重复出现（上游 UserDrawer 模板里 lastLoginTime 渲染两次）：
+             用户状态块一次、只读信息块一次 ⇒ 1:1 复刻保留。 -->
+        <el-form-item label="最近登录时间">
+          <span class="ro">{{
+            formatDisplayDateTime(form.status.lastLoginTime)
+          }}</span>
         </el-form-item>
         <el-form-item label="创建时间">
-          <span class="ro">{{ dash(form.metadata.createTime) }}</span>
+          <span class="ro">{{
+            formatDisplayDateTime(form.metadata.createTime)
+          }}</span>
         </el-form-item>
         <el-form-item label="更新时间">
-          <span class="ro">{{ dash(form.metadata.updateTime) }}</span>
+          <span class="ro">{{
+            formatDisplayDateTime(form.metadata.updateTime)
+          }}</span>
         </el-form-item>
       </template>
     </el-form>

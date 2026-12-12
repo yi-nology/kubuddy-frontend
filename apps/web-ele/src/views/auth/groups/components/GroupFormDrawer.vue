@@ -1,24 +1,32 @@
 <script setup lang="ts">
 /**
- * 新增用户组抽屉（对齐原版 auth/groups 的「新增用户组」）。
+ * 新增 / 编辑用户组抽屉（对齐原版 auth/groups）。
  *
- * 原版实测（43 环境 v4.3.7.1，2026-12-08）：
- *   · 弹层是 el-drawer，标题「新增用户组」，字段 = ID / 名称 / 描述，底部「取消 / 确认」；
- *   · 提交体 `POST /api/auth.kuboard.cn/v4/group`：
- *     `{apiVersion, kind:"KuboardGroup", metadata:{name, uid:""}, spec:{description}, status:{status:"enabled"}}`
- *     —— 界面上的 **ID 不进请求体**（服务端 authNextUid() 生成），名称→metadata.name，描述→spec.description；
- *   · 响应 `{code:200, data:"<uid>"}`，前端随即跳到 /auth/groups/<uid> 详情页。
- *
- * 修的是 ISSUE-131：此前「新增用户组」只弹一句「新增用户组表单待接入」。
+ * 原版实测（官方镜像 v4.3.7.2 活体 + v4.3.7.1 产物）：
+ *   · 新增态字段 = ID / 名称 / 描述，底部「取消 / 确认」；
+ *   · **编辑态是抽屉**（行内「编辑」打开抽屉，URL 不变）——
+ *     复刻此前点「编辑」直接跳详情页 ⇒ 交互形态不同，本批对齐；
+ *   · 编辑态字段 = ID(=uid) / 名称 / 描述 / 状态(开关) / 创建时间 / 更新时间；
+ *   · 提交体：新增 POST /v4/group，编辑 PUT /v4/group/{uid}。
  */
 import { computed, reactive, ref, watch } from 'vue';
 
 import { ElMessage } from '#/adapter/element-plus';
-import { createUserGroup } from '#/api/core/auth';
+import {
+  createUserGroup,
+  getUserGroup,
+  updateUserGroup,
+} from '#/api/core/auth';
+import { formatDisplayDateTime } from '#/utils/date-format';
 
 defineOptions({ name: 'GroupFormDrawer' });
 
-const props = defineProps<{ modelValue: boolean }>();
+const props = defineProps<{
+  modelValue: boolean;
+  /** 编辑态的用户组 uid（给了就是编辑态）。 */
+  uid?: string;
+}>();
+
 const emit = defineEmits<{
   saved: [uid: string];
   'update:modelValue': [value: boolean];
@@ -30,23 +38,55 @@ const visible = computed({
 });
 
 const submitting = ref(false);
+const loading = ref(false);
 const formRef = ref<any>();
+
 const form = reactive<any>({
   metadata: { name: '', uid: '' },
   spec: { description: '' },
+  status: { status: 'enabled' },
+  meta: { createTime: '', updateTime: '' },
 });
+
+const isEdit = computed(() => Boolean(props.uid));
+const title = computed(() => (isEdit.value ? '编辑用户组' : '新增用户组'));
 
 const rules = {
   'metadata.name': [{ message: '请填写用户组名称', required: true }],
 };
 
-watch(visible, (open) => {
+watch(visible, async (open) => {
   if (!open) {
     return;
   }
-  form.metadata = { name: '', uid: '' };
-  form.spec = { description: '' };
   formRef.value?.clearValidate?.();
+  if (!props.uid) {
+    form.metadata = { name: '', uid: '' };
+    form.spec = { description: '' };
+    form.status = { status: 'enabled' };
+    form.meta = { createTime: '', updateTime: '' };
+    return;
+  }
+  loading.value = true;
+  try {
+    const detail: any = await getUserGroup(props.uid);
+    form.metadata = {
+      ...detail?.metadata,
+      name: detail?.metadata?.name ?? '',
+      uid: detail?.metadata?.uid ?? props.uid,
+    };
+    form.spec = { description: detail?.spec?.description ?? '' };
+    form.status = { status: detail?.status?.status ?? 'enabled' };
+    form.meta = {
+      createTime: detail?.metadata?.createTime ?? '',
+      updateTime: detail?.metadata?.updateTime ?? '',
+    };
+  } catch (error: any) {
+    ElMessage.error(error?.message ?? '读取用户组失败');
+    visible.value = false;
+  } finally {
+    loading.value = false;
+  }
 });
 
 async function submit() {
@@ -64,12 +104,17 @@ async function submit() {
     const body = {
       apiVersion: 'auth.kuboard.cn/v4',
       kind: 'KuboardGroup',
-      metadata: { name: form.metadata.name, uid: '' },
+      metadata: { ...form.metadata },
       spec: { description: form.spec.description ?? '' },
-      status: { status: 'enabled' },
+      status: { status: form.status.status },
     };
-    // createUserGroup 的类型标的是列表实体，实际响应是 `{code:200, data:"<uid>"}`
-    // （facade 已拆信封）⇒ 这里按原版取 uid 字符串。
+    if (isEdit.value) {
+      await updateUserGroup(String(form.metadata.uid || props.uid), body);
+      ElMessage.success('修改用户组成功！');
+      visible.value = false;
+      emit('saved', String(form.metadata.uid || props.uid));
+      return;
+    }
     const uid: any = await createUserGroup(body);
     ElMessage.success('新增用户组成功！');
     visible.value = false;
@@ -83,7 +128,7 @@ async function submit() {
 </script>
 
 <template>
-  <el-drawer v-model="visible" destroy-on-close size="600px" title="新增用户组">
+  <el-drawer v-model="visible" destroy-on-close size="600px" :title="title">
     <template #footer>
       <el-button @click="visible = false">取消</el-button>
       <el-button :loading="submitting" type="primary" @click="submit">
@@ -99,7 +144,11 @@ async function submit() {
       @submit.prevent
     >
       <el-form-item label="ID">
-        <el-input disabled placeholder="自动生成 UID" />
+        <el-input
+          v-model="form.metadata.uid"
+          disabled
+          :placeholder="isEdit ? '' : '自动生成 UID'"
+        />
       </el-form-item>
       <el-form-item label="名称" prop="metadata.name">
         <el-input
@@ -117,6 +166,25 @@ async function submit() {
           type="textarea"
         />
       </el-form-item>
+      <template v-if="isEdit">
+        <el-form-item label="状态">
+          <el-switch
+            v-model="form.status.status"
+            active-value="enabled"
+            inactive-value="disabled"
+          />
+        </el-form-item>
+        <el-form-item label="创建时间">
+          <span class="ro">{{
+            formatDisplayDateTime(form.meta.createTime)
+          }}</span>
+        </el-form-item>
+        <el-form-item label="更新时间">
+          <span class="ro">{{
+            formatDisplayDateTime(form.meta.updateTime)
+          }}</span>
+        </el-form-item>
+      </template>
     </el-form>
   </el-drawer>
 </template>

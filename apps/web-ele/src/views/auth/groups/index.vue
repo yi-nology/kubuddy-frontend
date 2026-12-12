@@ -35,10 +35,28 @@ const router = useRouter();
 const createVisible = ref(false);
 
 function openCreate() {
+  editUid.value = '';
   createVisible.value = true;
 }
 
+/** 编辑态抽屉（原版行内「编辑」打开的是抽屉，不是详情页 ⇒ 交互形态对齐）。 */
+const editUid = ref('');
+
+function openEdit(row: any) {
+  editUid.value = String(row?.uid ?? '');
+  if (editUid.value) {
+    createVisible.value = true;
+  }
+}
+
 function onCreateSaved(uid: string) {
+  // 编辑态保存 ⇒ 留在列表并刷新（原版编辑抽屉保存后不跳页）；
+  // 新增态保存 ⇒ 跳详情页（原版同款）。
+  if (editUid.value) {
+    editUid.value = '';
+    load();
+    return;
+  }
   if (uid) {
     router.push(`/auth/groups/${uid}`);
     return;
@@ -231,7 +249,7 @@ onMounted(load);
     @sort-change="onSort"
     @batch-delete="onBatchDelete"
     @delete="onDelete"
-    @edit="(row: any) => router.push(`/auth/groups/${row.uid}`)"
+    @edit="openEdit"
     @page-change="onPageChange"
     @page-size-change="onPageSizeChange"
     @refresh="onQuery"
@@ -291,11 +309,7 @@ onMounted(load);
       <!-- 行内动作（差异 C6）：原版是 button.el-button.is-link + div.kb-op-actions，
            间距来自 EP 的 .el-button + .el-button{margin-left:12px}。 -->
       <div class="kb-op-actions">
-        <KbRowAction
-          icon="edit"
-          label="编辑"
-          @click.stop="router.push(`/auth/groups/${row.uid}`)"
-        />
+        <KbRowAction icon="edit" label="编辑" @click.stop="openEdit(row)" />
         <KbRowAction
           icon="delete"
           label="删除"
@@ -352,7 +366,11 @@ onMounted(load);
     </template>
   </AuthListPage>
 
-  <GroupFormDrawer v-model="createVisible" @saved="onCreateSaved" />
+  <GroupFormDrawer
+    v-model="createVisible"
+    :uid="editUid"
+    @saved="onCreateSaved"
+  />
 </template>
 
 <style scoped lang="scss">

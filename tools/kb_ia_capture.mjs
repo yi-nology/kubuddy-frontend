@@ -493,7 +493,12 @@ const ACTIONS = [
     async run(page, ctx) {
       const th = page
         .locator(
-          '.el-table__header th .sort-caret.ascending, .vxe-header--column.sortable',
+          '.el-table__header th .sort-caret.ascending, ' +
+            '.vxe-header--column.sortable, ' +
+            '.el-table__header th .caret-wrapper, ' +
+            '.vxe-header--column .vxe-sort-icon, ' +
+            '.vxe-header--column .caret-wrapper, ' +
+            '.vxe-header--column .sort-caret',
         )
         .first();
       if ((await th.count()) === 0) return { skipped: '无可排序表头' };
