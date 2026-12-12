@@ -108,39 +108,96 @@ for (const p of PAGES) {
   results.push({ path: p.path, file, ...info });
 }
 
-// events「关联对象」跳转验证：点若干个链接，检查落地 URL
+// events「关联对象」跳转验证：
+//   ① 等表格稳定后，点**首个**链接一次，断言 URL 变化并落到详情页；
+//   ② 拦截接口，注入一条**未知 kind** 的事件，点它的关联对象，验证不抛 JS 异常、有明确兜底。
 let nav = [];
 if (SIDE === 'mine') {
   await page
     .goto(BASE + '/k8s/api/events', { waitUntil: 'domcontentloaded' })
     .catch(() => {});
-  await page.waitForTimeout(12000);
-  const links = page.locator('.involved-link');
-  const n = Math.min(await links.count(), 3);
-  for (let i = 0; i < n; i++) {
-    const before = page.url();
-    await links
-      .nth(i)
-      .click({ timeout: 15000 })
-      .catch(() => {});
-    await page.waitForTimeout(5000);
-    const after = page.url();
-    nav.push({
-      index: i,
-      text: (
-        await links
-          .nth(i)
-          .innerText()
-          .catch(() => '')
-      ).trim(),
-      changed: after !== before,
-      landed: after,
-    });
-    await page
-      .goto(BASE + '/k8s/api/events', { waitUntil: 'domcontentloaded' })
-      .catch(() => {});
-    await page.waitForTimeout(8000);
-  }
+  await page
+    .locator('.involved-link')
+    .first()
+    .waitFor({ state: 'visible', timeout: 60000 })
+    .catch(() => {});
+  await page.waitForTimeout(6000);
+
+  const firstLink = page.locator('.involved-link').first();
+  const firstText = (await firstLink.innerText().catch(() => '')).trim();
+  const before = page.url();
+  await firstLink.click({ timeout: 15000 }).catch(() => {});
+  await page.waitForTimeout(6000);
+  const after = page.url();
+  nav.push({
+    case: 'first-link',
+    text: firstText,
+    changed: after !== before,
+    landed: after,
+  });
+
+  // ② 未知 kind：拦下事件接口，在列表头部塞一条 kind="NotARealKind" 的事件
+  await page.route('**/events*', async (route) => {
+    const resp = await route.fetch().catch(() => null);
+    if (!resp) return route.fulfill({ json: { items: [] } });
+    try {
+      const body = await resp.json();
+      const list = body?.items ?? body?.data?.items;
+      if (Array.isArray(list) && list.length > 0) {
+        const sample = structuredClone(list[0]);
+        sample.metadata = {
+          ...(sample.metadata ?? {}),
+          name: 'unknown-kind-probe.0001',
+          namespace: 'default',
+          uid: 'unknown-kind-probe-uid',
+        };
+        sample.involvedObject = {
+          apiVersion: 'example.com/v1',
+          kind: 'NotARealKind',
+          name: 'no-such-object-xyz',
+          namespace: 'default',
+        };
+        list.unshift(sample);
+        return route.fulfill({ response: resp, json: body });
+      }
+    } catch {
+      // 非 JSON 响应原样放行
+    }
+    return route.fulfill({ response: resp });
+  });
+  const errors = [];
+  const onPageErr = (e) => errors.push(String(e));
+  page.on('pageerror', onPageErr);
+  await page
+    .goto(BASE + '/k8s/api/events', { waitUntil: 'domcontentloaded' })
+    .catch(() => {});
+  await page
+    .locator('.involved-link')
+    .first()
+    .waitFor({ state: 'visible', timeout: 60000 })
+    .catch(() => {});
+  await page.waitForTimeout(5000);
+  const unknownBefore = page.url();
+  await page
+    .locator('.involved-link')
+    .first()
+    .click({ timeout: 15000 })
+    .catch(() => {});
+  await page.waitForTimeout(5000);
+  const unknownAfter = page.url();
+  const toast = await page.evaluate(() =>
+    [...document.querySelectorAll('.el-message')]
+      .map((el) => (el.innerText || '').trim())
+      .filter(Boolean),
+  );
+  page.off('pageerror', onPageErr);
+  nav.push({
+    case: 'unknown-kind',
+    changed: unknownAfter !== unknownBefore,
+    landed: unknownAfter,
+    toast,
+    pageErrors: errors,
+  });
 }
 
 const out = { side: SIDE, base: BASE, results, nav };
