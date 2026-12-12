@@ -199,7 +199,13 @@ async function nav(path) {
     const r = el && el.__vue_app__.config.globalProperties.$router;
     if (!r) return { ok: false, why: 'no-router' };
     try {
-      await r.push(p);
+      // 2026-12-12 r12 实测：某些路由守卫会 await 慢接口，r.push 永不 resolve ⇒
+      // page.evaluate 永久挂起（10 页跑了 16 分钟还没写完）。加 8s 超时回退硬导航。
+      const pushed = await Promise.race([
+        r.push(p).then(() => true),
+        new Promise((resolve) => setTimeout(() => resolve(false), 8000)),
+      ]);
+      if (!pushed) return { ok: false, why: 'push-timeout' };
     } catch (e) {
       return { ok: false, why: 'push-rejected:' + String(e).slice(0, 80) };
     }

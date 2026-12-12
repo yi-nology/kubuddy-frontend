@@ -73,7 +73,7 @@ async function loadStatus() {
     const t = res?.lastExportTime;
     lastExport.value = t
       ? `${dayjs(t).format('YYYY-MM-DD HH:mm:ssZ')}（${res?.daysSinceLastExport ?? 0} 天前）`
-      : '';
+      : '从未导出过配置快照';
   } catch {
     lastExport.value = '';
   }
@@ -234,77 +234,103 @@ onMounted(async () => {
 
     <el-card shadow="never" class="mt">
       <div class="card-title">导出配置快照</div>
-      <span class="intro">
-        把角色与授权规则、用户组、用户、系统配置、集群、Helm 仓库、License
-        打包成一份可读可 diff 的文件。
-      </span>
-
-      <div class="kv">
-        <span class="k">上次导出</span><span class="v">{{ lastExport }}</span>
-      </div>
-
-      <label class="block-title">包含内容</label>
-      <el-checkbox-group v-model="sections">
-        <el-checkbox v-for="s in SECTION_ITEMS" :key="s.value" :value="s.value">
-          {{ s.label }}
-        </el-checkbox>
-      </el-checkbox-group>
-
-      <div class="block-title">敏感信息</div>
-      <el-checkbox-group v-model="sensitive">
-        <el-checkbox v-for="s in SENSITIVE_ITEMS" :key="s.key" :value="s.key">
-          {{ s.label }}
-        </el-checkbox>
-      </el-checkbox-group>
-
-      <label class="block-title">导出格式</label>
-      <el-radio-group v-model="format">
-        <el-radio value="json">JSON</el-radio>
-        <el-radio value="yaml">YAML</el-radio>
-      </el-radio-group>
-
-      <div class="mt-sm">
-        <el-button type="primary" :loading="exporting" @click="onExport">
-          导出配置快照
-        </el-button>
-      </div>
+      <!--
+        原版版式（产物 index-p0dlnnbI.js 反查）：
+          · 说明是 <el-alert type="info" :closable="false" show-icon class="mb10" />，不是纯文本；
+          · 表单是 <el-form label-width="140px" label-position="left">，
+            每项用 <el-form-item label="...">（不是自定义 span/label，对齐方式不同）；
+          · 导出按钮也包在无 label 的 <el-form-item> 里，与上方内容列左对齐。
+      -->
+      <el-alert
+        class="mb10"
+        :closable="false"
+        show-icon
+        title="把角色与授权规则、用户组、用户、系统配置、集群、Helm 仓库、License 打包成一份可读可 diff 的文件。"
+        type="info"
+      />
+      <el-form label-position="left" label-width="140px">
+        <el-form-item label="上次导出">
+          <span class="last-export">{{ lastExport }}</span>
+        </el-form-item>
+        <el-form-item label="包含内容">
+          <el-checkbox-group v-model="sections">
+            <el-checkbox
+              v-for="s in SECTION_ITEMS"
+              :key="s.value"
+              :value="s.value"
+            >
+              {{ s.label }}
+            </el-checkbox>
+          </el-checkbox-group>
+        </el-form-item>
+        <el-form-item label="敏感信息">
+          <el-checkbox-group v-model="sensitive">
+            <el-checkbox
+              v-for="s in SENSITIVE_ITEMS"
+              :key="s.key"
+              :value="s.key"
+            >
+              {{ s.label }}
+            </el-checkbox>
+          </el-checkbox-group>
+        </el-form-item>
+        <el-form-item label="导出格式">
+          <el-radio-group v-model="format">
+            <el-radio value="json">JSON</el-radio>
+            <el-radio value="yaml">YAML</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" :loading="exporting" @click="onExport">
+            导出配置快照
+          </el-button>
+        </el-form-item>
+      </el-form>
     </el-card>
 
     <el-card shadow="never" class="mt">
       <div class="card-title">导入配置快照</div>
-      <span class="intro"
-        >选择一份配置快照文件。导入前会先做差异预检，确认无误后再落库。</span
-      >
-
-      <div class="file-row">
-        <div class="file-label">选择文件</div>
-        <el-button size="small" @click="pickFile">选择文件</el-button>
-        <span v-if="fileName" class="file-name">{{ fileName }}</span>
-        <input
-          ref="fileInput"
-          type="file"
-          accept=".json,application/json"
-          hidden
-          @change="onFile"
-        />
-        <el-button
-          v-if="snapshot"
-          size="small"
-          :loading="prechecking"
-          @click="runPrecheck"
-        >
-          差异预检
-        </el-button>
-        <el-button
-          v-if="hasPrecheck"
-          type="primary"
-          size="small"
-          :loading="importing"
-          @click="runImport"
-        >
-          执行导入
-        </el-button>
-      </div>
+      <el-alert
+        class="mb10"
+        :closable="false"
+        show-icon
+        title="选择一份配置快照文件。导入前会先做差异预检，确认无误后再落库。"
+        type="info"
+      />
+      <el-form label-position="left" label-width="140px">
+        <el-form-item :label="fileName ? '重新选择文件' : '选择文件'">
+          <div class="file-row">
+            <el-button @click="pickFile">
+              {{ fileName ? '重新选择文件' : '选择文件' }}
+            </el-button>
+            <span v-if="fileName" class="file-name">{{ fileName }}</span>
+            <input
+              ref="fileInput"
+              type="file"
+              accept=".json,application/json"
+              hidden
+              @change="onFile"
+            />
+            <el-button
+              v-if="snapshot"
+              size="small"
+              :loading="prechecking"
+              @click="runPrecheck"
+            >
+              差异预检
+            </el-button>
+            <el-button
+              v-if="hasPrecheck"
+              type="primary"
+              size="small"
+              :loading="importing"
+              @click="runImport"
+            >
+              执行导入
+            </el-button>
+          </div>
+        </el-form-item>
+      </el-form>
 
       <div class="block-title">差异预检结果</div>
       <template v-if="!hasPrecheck">
@@ -377,19 +403,12 @@ p {
   color: var(--el-text-color-secondary);
 }
 
-.intro {
-  display: inline-block;
+.mb10 {
+  margin-bottom: 10px;
+}
+
+.last-export {
   color: var(--el-text-color-regular);
-}
-
-.kv {
-  display: flex;
-  gap: 10px;
-  margin: 10px 0;
-}
-
-.kv .k {
-  color: var(--el-text-color-secondary);
 }
 
 .block-title {
@@ -403,10 +422,6 @@ p {
   gap: 10px;
   align-items: center;
   margin: 10px 0;
-}
-
-.file-label {
-  font-weight: 600;
 }
 
 .file-name {

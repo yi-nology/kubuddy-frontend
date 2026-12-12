@@ -282,19 +282,48 @@ watch(
         </div>
       </template>
 
+      <!--
+        列属性对齐原版（产物 index-fldTmccB.js 反查）：
+          · 类型/名称/创建时间/副本数：header-align="center" align="center"；
+          · 名称：prop="metadata.name" width="200" **sortable**（客户端按名称排序）；
+          · 创建时间：width="120"；镜像版本：header-align="center"。
+      -->
       <el-table :data="rows" border stripe>
-        <el-table-column prop="kind" label="类型" width="120" />
-        <el-table-column label="名称" min-width="200">
+        <el-table-column
+          prop="kind"
+          label="类型"
+          width="120"
+          align="center"
+          header-align="center"
+        />
+        <el-table-column
+          prop="metadata.name"
+          label="名称"
+          width="200"
+          sortable
+          align="center"
+          header-align="center"
+        >
           <template #default="{ row }">
             <span class="text-mono">{{ row?.metadata?.name }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="创建时间" width="180">
+        <el-table-column
+          label="创建时间"
+          width="120"
+          align="center"
+          header-align="center"
+        >
           <template #default="{ row }">
             {{ row?.metadata?.creationTimestamp }}
           </template>
         </el-table-column>
-        <el-table-column label="副本数" width="150">
+        <el-table-column
+          label="副本数"
+          width="150"
+          align="center"
+          header-align="center"
+        >
           <template #default="{ row }">
             <el-input-number
               v-if="row?.imageModified === true"
@@ -309,7 +338,7 @@ watch(
             </span>
           </template>
         </el-table-column>
-        <el-table-column label="镜像版本" min-width="320">
+        <el-table-column label="镜像版本" min-width="320" header-align="center">
           <template #default="{ row }">
             <div
               v-for="c in containersOf(row)"
