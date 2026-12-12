@@ -21,7 +21,7 @@ import dayjs from 'dayjs';
 
 import { ElMessage } from '#/adapter/element-plus';
 import { requestClient } from '#/api/request';
-import { toYaml } from '#/utils/yaml-lite';
+import { parseSnapshotText, toYaml } from '#/utils/yaml-lite';
 
 defineOptions({ name: 'ConfigBackup' });
 
@@ -121,14 +121,15 @@ async function onFile(evt: Event) {
   const file = (evt.target as HTMLInputElement).files?.[0];
   if (!file) return;
   try {
-    snapshot.value = JSON.parse(await file.text());
+    // 原版支持 .json/.yaml/.yml（Oe()）：先 JSON.parse，失败回退 YAML，校验根节点为对象。
+    snapshot.value = parseSnapshotText(await file.text());
     fileName.value = file.name;
     precheck.value = null;
     imported.value = null;
-  } catch {
+  } catch (error: any) {
     snapshot.value = null;
     fileName.value = '';
-    ElMessage.error('快照文件不是合法 JSON');
+    ElMessage.error(`快照文件解析失败：${error?.message ?? error}`);
   } finally {
     (evt.target as HTMLInputElement).value = '';
   }
@@ -307,7 +308,7 @@ onMounted(async () => {
             <input
               ref="fileInput"
               type="file"
-              accept=".json,application/json"
+              accept=".json,.yaml,.yml"
               hidden
               @change="onFile"
             />
