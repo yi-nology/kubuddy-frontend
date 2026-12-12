@@ -41,7 +41,6 @@
     "@kubuddy-core/shadcn-ui": "workspace:*",
     "@kubuddy-core/shared": "workspace:*",
     "@kubuddy-core/typings": "workspace:*",
-    "@vee-validate/zod": "catalog:",
     "@vueuse/core": "catalog:",
     "vee-validate": "catalog:",
     "vue": "catalog:",

@@ -30,7 +30,6 @@ import {
 } from '@kubuddy-core/shadcn-ui';
 import { cn, isFunction, isObject, isString } from '@kubuddy-core/shared/utils';
 
-import { toTypedSchema } from '@vee-validate/zod';
 import { useFieldError, useFormValues } from 'vee-validate';
 
 import { injectComponentRefMap } from '../use-form-context';
@@ -38,6 +37,7 @@ import { injectRenderFormProps, useFormContext } from './context';
 import useDependencies from './dependencies';
 import FormLabel from './form-label.vue';
 import { getSchemaType, isEventObjectLike } from './helper';
+import { toTypedSchema } from './zod-typed-schema';
 
 interface Props extends FormFieldProps {}
 
