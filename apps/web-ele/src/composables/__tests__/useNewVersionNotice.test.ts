@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { compareVersion, shouldPromptForVersion } from '../useNewVersionNotice';
+// 只引零依赖的纯函数模块（composable 本身引 element-plus，其 CSS 在 node 环境下加载不了）
+import { compareVersion, shouldPromptForVersion } from '../../utils/version';
 
 describe('compareVersion', () => {
   it('按点分数字段比较', () => {
