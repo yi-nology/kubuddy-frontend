@@ -532,24 +532,73 @@ const ACTIONS = [
 ];
 
 async function main() {
-  const browser = await chromium.launch({
+  let browser = await chromium.launch({
     headless: true,
     executablePath: EXE,
   });
-  const page = await browser.newPage({
+  let page = await browser.newPage({
     viewport: { width: VIEWPORT_W, height: VIEWPORT_H },
     locale: 'zh-CN',
   });
 
   const requests = [];
-  page.on('request', (req) => {
-    const u = req.url();
-    if (!REQ_RE.test(u)) return;
-    if (REQ_DEV_RE.test(u)) return;
-    requests.push(
-      norm(req.method() + ' ' + u.replace(/^https?:\/\/[^/]+/, '')),
-    );
-  });
+  const attachRequestLogger = (pg) => {
+    pg.on('request', (req) => {
+      const u = req.url();
+      if (!REQ_RE.test(u)) return;
+      if (REQ_DEV_RE.test(u)) return;
+      requests.push(
+        norm(req.method() + ' ' + u.replace(/^https?:\/\/[^/]+/, '')),
+      );
+    });
+  };
+  attachRequestLogger(page);
+
+  // 登录（会话崩了要能重建 ⇒ 抽成函数）
+  const login = async () => {
+    await page
+      .goto(BASE + '/login', { waitUntil: 'domcontentloaded', timeout: 120000 })
+      .catch(() => {});
+    await page
+      .locator('input[type="password"]')
+      .first()
+      .waitFor({ state: 'visible', timeout: 180000 });
+    await page.waitForTimeout(1200);
+    await page
+      .locator('input[type="text"], input:not([type])')
+      .first()
+      .fill(USER);
+    await page.locator('input[type="password"]').first().fill(PASS);
+    await page
+      .locator(
+        'button[type="submit"], button:has-text("登录"), button:has-text("登 录")',
+      )
+      .first()
+      .click();
+    await page
+      .waitForURL((u) => !/\/login/.test(String(u)), { timeout: 120000 })
+      .catch(() => {});
+    await page.waitForTimeout(1500);
+  };
+
+  /**
+   * 重建浏览器会话（长跑时页面偶发崩溃：'Target page, context or browser has been closed'）。
+   * ⇒ 崩了就换一条会话重来当前页，而不是整轮采集中断。
+   */
+  const reopenSession = async () => {
+    try {
+      await browser.close();
+    } catch {
+      /* ignore */
+    }
+    browser = await chromium.launch({ headless: true, executablePath: EXE });
+    page = await browser.newPage({
+      viewport: { width: VIEWPORT_W, height: VIEWPORT_H },
+      locale: 'zh-CN',
+    });
+    attachRequestLogger(page);
+    await login();
+  };
 
   // 登录
   await page
@@ -587,33 +636,85 @@ async function main() {
     const target = CLUSTER_ID
       ? p + '?clusterId=' + encodeURIComponent(CLUSTER_ID)
       : p;
-    requests.length = 0;
-    await page
-      .goto(BASE + target, { waitUntil: 'domcontentloaded', timeout: 120000 })
-      .catch(() => {});
-    await page.waitForTimeout(SETTLE);
-    const base = await baseFingerprint(page);
-    const pageEntry = { path: p, base, actions: [] };
-    for (const act of ACTIONS) {
-      requests.length = 0;
-      let res;
+    let pageEntry = null;
+    // 崩了 ⇒ 重建会话重试本页（最多 2 次），仍失败则记一条占位并继续下一页
+    for (let attempt = 0; attempt < 3 && !pageEntry; attempt++) {
       try {
-        res = await act.run(page, {});
+        requests.length = 0;
+        await page
+          .goto(BASE + target, {
+            waitUntil: 'domcontentloaded',
+            timeout: 120000,
+          })
+          .catch(() => {});
+        await page.waitForTimeout(SETTLE);
+        const base = await baseFingerprint(page);
+        pageEntry = { path: p, base, actions: [] };
+        for (const act of ACTIONS) {
+          requests.length = 0;
+          let res;
+          try {
+            res = await act.run(page, {});
+          } catch (e) {
+            res = { error: String(e?.message ?? e).slice(0, 200) };
+          }
+          let toast = [];
+          try {
+            toast = await toasts(page);
+          } catch {
+            toast = [];
+          }
+          pageEntry.actions.push({
+            id: act.id,
+            label: act.label,
+            ...res,
+            requests: [...new Set(requests)].slice(0, 12),
+            toast,
+          });
+          // 关掉可能打开的弹窗/抽屉，避免串味
+          await page.keyboard.press('Escape').catch(() => {});
+          await page.waitForTimeout(600);
+        }
       } catch (e) {
-        res = { error: String(e?.message ?? e).slice(0, 200) };
+        console.error(
+          '[ia] ' +
+            SIDE +
+            ' ' +
+            p +
+            ' 第 ' +
+            (attempt + 1) +
+            ' 次异常：' +
+            String(e?.message ?? e).slice(0, 120),
+        );
+        pageEntry = null;
+        try {
+          await reopenSession();
+        } catch (e2) {
+          console.error(
+            '[ia] 会话重建失败：' + String(e2?.message ?? e2).slice(0, 120),
+          );
+        }
       }
-      pageEntry.actions.push({
-        id: act.id,
-        label: act.label,
-        ...res,
-        requests: [...new Set(requests)].slice(0, 12),
-        toast: await toasts(page),
-      });
-      // 关掉可能打开的弹窗/抽屉，避免串味
-      await page.keyboard.press('Escape').catch(() => {});
-      await page.waitForTimeout(600);
+    }
+    if (!pageEntry) {
+      pageEntry = {
+        path: p,
+        base: {
+          url: '',
+          headers: [],
+          toolbar: [],
+          filter: [],
+          pager: null,
+          rows: 0,
+          empty: [],
+        },
+        actions: [],
+        error: '采集失败（浏览器崩溃，已重试 3 次）',
+      };
     }
     result.pages.push(pageEntry);
+    // 每页落盘 ⇒ 中途崩溃也不丢前面的页
+    writeFileSync(OUT, JSON.stringify(result, null, 2));
     console.error('[ia] ' + SIDE + ' ' + p + ' done');
   }
 
