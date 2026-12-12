@@ -30,11 +30,42 @@ jobs:
       - name: Resolve version
         id: version
         run: |
+          set -euo pipefail
           raw_tag="${{ inputs.tag }}"
-          [ -z "$raw_tag" ] && raw_tag="${GITHUB_REF_NAME}"
+          # 2026-12-12 收紧：空输入时只在「本次确实是 tag 推送」时回落 GITHUB_REF_NAME。
+          # 旧实现无条件回落 ⇒ workflow_dispatch 下拿到的是**分支名**（如 main）⇒ 版本号变成 "vmain"。
+          if [ -z "$raw_tag" ] && [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            raw_tag="${GITHUB_REF_NAME}"
+          fi
+          [ -n "$raw_tag" ] || { echo "::error::必须指定要发布的 tag（workflow_dispatch 的 tag 输入，或推送 vX.Y.Z tag）"; exit 1; }
           [ "${raw_tag:0:1}" = "v" ] || raw_tag="v${raw_tag}"
           echo "tag=${raw_tag}" >> "$GITHUB_OUTPUT"
           echo "version=${raw_tag#v}" >> "$GITHUB_OUTPUT"
+
+      # 2026-12-12 新增：**发布 tag 必须真实存在且指向本次构建的提交**，且**不得覆盖既有 Release**。
+      # 前端已有 scripts/check-version-consistency.mjs（tag ↔ package.json 对齐），
+      # 但它管不到「tag 是否真的存在于仓库」「Release 是否已被占用」⇒ 这里补齐。
+      - name: Verify release tag exists and matches HEAD
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if ! git rev-parse --verify "refs/tags/${TAG}" >/dev/null 2>&1; then
+            echo "::error::tag ${TAG} 在仓库里不存在 —— 发布版本必须是已存在的 tag（先 git tag + push）"
+            exit 1
+          fi
+          TAG_SHA=$(git rev-list -n1 "${TAG}")
+          HEAD_SHA=$(git rev-parse HEAD)
+          if [ "$TAG_SHA" != "$HEAD_SHA" ]; then
+            echo "::error::tag ${TAG} 指向 ${TAG_SHA}，与本次构建提交 ${HEAD_SHA} 不一致"
+            exit 1
+          fi
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            echo "::error::Release ${TAG} 已存在 —— 拒绝覆盖既有 Release（要重发请换 tag，或先删除该 Release）"
+            exit 1
+          fi
+          echo "ok: tag=${TAG} sha=${HEAD_SHA}"
 
       # 版本号唯一真相源是 tag：tag 必须与 package.json 的 version 对齐
       - name: Verify version consistency
