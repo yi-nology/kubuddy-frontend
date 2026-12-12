@@ -147,7 +147,7 @@ function dash(v: unknown): string {
     width="50%"
   >
     <template #footer>
-      <el-button type="primary" @click="visible = false">关 闭</el-button>
+      <el-button type="primary" @click="visible = false">关闭</el-button>
     </template>
 
     <el-descriptions border :column="2" size="small">

@@ -92,9 +92,9 @@ function dash(v: unknown): string {
     width="520px"
   >
     <template #footer>
-      <el-button @click="visible = false">取 消</el-button>
+      <el-button @click="visible = false">取消</el-button>
       <el-button :loading="submitting" type="primary" @click="submit">
-        确 定
+        确认
       </el-button>
     </template>
 

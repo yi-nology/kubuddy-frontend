@@ -12,7 +12,7 @@
  *       apply / create / delete）+ 上传文件（拖拽提示）+ 准备导入 / 依赖镜像
  *       （替换镜像标签 / 私有镜像仓库）
  *     步骤 2 选择导入对象 → 3 调整存储卷参数 → 4 调整 NodePort
- *     → 5 调整 Ingress 参数 → 6 确认（确 定）
+ *     → 5 调整 Ingress 参数 → 6 确认（确认）
  *
  * 写入目标集群走 /k8s-api 代理（原样转发给 apiserver）：
  *   导入 = POST（不存在则建），已存在（409）⇒ PUT 覆盖；删除 = DELETE。
@@ -534,7 +534,7 @@ onMounted(async () => {
       ├─ .kb-page__title-row.width-full.flx-justify-between
       │   ├─ div[flex] > i.el-icon.kb-page-title-icon（下载图标） + span.kb-page__title「导入 K8S 对象」
       │   ├─ .kb-page__pre-buttons > span.el-tag--primary.is-round（当前全局操作 apply/create/delete）
-      │   └─ .kb-page__buttons > .el-button-group.kb-page__buttons（上一步 / 下一步｜确 定）
+      │   └─ .kb-page__buttons > .el-button-group.kb-page__buttons（上一步 / 下一步｜确认）
       └─ .kb-page__content[gap 12px]
           ├─ div.card（步骤条；原版 .el-step 同时渲染 __title 与 __description，文案相同）
           └─ .kb-page-main.card.height-full（步骤主体）
@@ -573,7 +573,7 @@ onMounted(async () => {
             type="primary"
             @click="applyAll"
           >
-            确 定
+            确认
           </el-button>
         </div>
       </div>

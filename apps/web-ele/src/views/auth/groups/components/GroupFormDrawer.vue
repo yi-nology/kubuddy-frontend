@@ -85,21 +85,20 @@ async function submit() {
 <template>
   <el-drawer v-model="visible" destroy-on-close size="600px" title="新增用户组">
     <template #footer>
-      <el-button @click="visible = false">取 消</el-button>
+      <el-button @click="visible = false">取消</el-button>
       <el-button :loading="submitting" type="primary" @click="submit">
-        确 定
+        确认
       </el-button>
     </template>
 
     <el-form
       ref="formRef"
-      label-suffix=" :"
       label-width="150px"
       :model="form"
       :rules="rules"
       @submit.prevent
     >
-      <el-form-item label="编号">
+      <el-form-item label="ID">
         <el-input disabled placeholder="自动生成 UID" />
       </el-form-item>
       <el-form-item label="名称" prop="metadata.name">

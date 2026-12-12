@@ -7,7 +7,7 @@
  *
  * 上游语义：
  *   - 抽屉 size 600px、destroy-on-close，标题「新增用户」/「编辑用户」；
- *   - label-width 150px、label-suffix " :"；
+ *   - label-width 150px；
  *   - 字段：编号（始终 disabled，占位「自动生成 UID」）/ 用户名（必填，正则
  *     \`/[a-zA-Z][a-zA-Z0-9-_.][a-zA-Z0-9]+$/\`，**编辑态禁用**）/ 姓名（必填）/
  *     邮箱（必填 + 邮箱格式）/ 失效日期（必填）/ 仅编辑态：用户状态开关 ＋
@@ -172,16 +172,15 @@ function dash(v: unknown): string {
 <template>
   <el-drawer v-model="visible" destroy-on-close :title="title" size="600px">
     <template #footer>
-      <el-button @click="visible = false">取 消</el-button>
+      <el-button @click="visible = false">取消</el-button>
       <el-button :loading="submitting" type="primary" @click="submit">
-        确 定
+        确认
       </el-button>
     </template>
 
     <el-form
       ref="formRef"
       v-loading="loading"
-      label-suffix=" :"
       label-width="150px"
       :model="form"
       :rules="rules"

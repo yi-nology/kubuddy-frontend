@@ -108,9 +108,9 @@ async function copyAll() {
     width="520px"
   >
     <template #footer>
-      <el-button v-if="codes.length === 0" @click="close">取 消</el-button>
+      <el-button v-if="codes.length === 0" @click="close">取消</el-button>
       <el-button v-else :disabled="!saved" type="primary" @click="close">
-        完 成
+        完成
       </el-button>
       <el-button
         v-if="codes.length === 0"
@@ -119,7 +119,7 @@ async function copyAll() {
         type="primary"
         @click="submit"
       >
-        确 定
+        确认
       </el-button>
     </template>
 

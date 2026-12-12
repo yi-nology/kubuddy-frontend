@@ -165,7 +165,7 @@ async function onCopy() {
       <el-button :disabled="!configText" type="primary" @click="onCopy">
         复制
       </el-button>
-      <el-button @click="visible = false">关 闭</el-button>
+      <el-button @click="visible = false">关闭</el-button>
     </template>
 
     <div class="mcp-config">
