@@ -126,7 +126,7 @@ const EVENT_LIMIT = 10;
  * 让「适应屏幕」只显示左上角一块、右侧大片空白。下限取 0.02 保证大图能整体
  * 入屏，同时仍挡住「缩到看不见」。
  */
-const MIN_ZOOM = 0.02;
+const MIN_ZOOM = 0.1;
 
 /**
  * 视口语义（对齐原版 GraphCanvas-C2k9xXte.js）：
@@ -148,6 +148,13 @@ const VIEWPORT_MODE_KEY = 'kuboard-resource-map-viewport-mode';
  * 且内容始终**居中**（实测左右各留 133px、上下各 169px）。
  */
 const FIT_PADDING_RATIO = 0.1;
+
+/**
+ * 右下「适应屏幕」的 padding（原版 `fitView({padding:.2,duration:300})`）。
+ *
+ * 左下 vue-flow 的 fit-view 用默认 padding 0.1 ⇒ 两个 fit 的 padding 不同。
+ */
+const FIT_SCREEN_PADDING_RATIO = 0.2;
 
 /** 视口模式（持久化；原版同键名同取值域）。 */
 const viewportMode = ref<'100%' | 'fit'>('fit');
@@ -1552,6 +1559,13 @@ const viewTouched = ref(false);
 /** 自动适配被可读下限夹住（提示「已按 N% 显示，可缩放/平移」）。 */
 /** 是否已经做过首帧自动「适应屏幕」（只做一次）。 */
 let autoFitDone = false;
+/**
+ * 画布上是否有内容（原版整个 VueFlow 被 `nodes.length>0` 门控，
+ * 无内容时小地图 / 缩放控件 / 右下 Panel **都不渲染**）。
+ */
+const hasCanvasContent = computed(
+  () => layout.value.nodes.length > 0 || layout.value.groups.length > 0,
+);
 /** 画布变换。 */
 const canvasTransform = computed(
   () => `translate(${pan.value.x},${pan.value.y}) scale(${zoom.value})`,
@@ -1573,7 +1587,10 @@ const dotOffset = computed(() => ({
  * 包围盒优先用 ELK 根图宽高（含分组 padding，比节点极值更贴真实内容）；
  * 手写回落布局没有根图宽高时，才退回节点/分组极值。
  */
-function fitMetrics(minZoom: number = MIN_ZOOM): null | {
+function fitMetrics(
+  minZoom: number = MIN_ZOOM,
+  padding: number = FIT_PADDING_RATIO,
+): null | {
   fit: number;
   panX: number;
   panY: number;
@@ -1597,8 +1614,8 @@ function fitMetrics(minZoom: number = MIN_ZOOM): null | {
   const contentW = layout.value.width > 0 ? layout.value.width : maxX;
   const contentH = layout.value.height > 0 ? layout.value.height : maxY;
   // vue-flow fitView 口径：avail = size / (1 + 2 × padding)。
-  const availW = Math.max(1, w / (1 + 2 * FIT_PADDING_RATIO));
-  const availH = Math.max(1, h / (1 + 2 * FIT_PADDING_RATIO));
+  const availW = Math.max(1, w / (1 + 2 * padding));
+  const availH = Math.max(1, h / (1 + 2 * padding));
   const fit = Math.min(availW / contentW, availH / contentH);
   const next = Math.min(MAX_ZOOM, Math.max(minZoom, fit));
   const scaledW = contentW * next;
@@ -1613,8 +1630,11 @@ function fitMetrics(minZoom: number = MIN_ZOOM): null | {
 }
 
 /** 应用「适应屏幕」；返回 fit 是否被可读下限夹住。 */
-function fitToScreen(minZoom: number = MIN_ZOOM): boolean {
-  const m = fitMetrics(minZoom);
+function fitToScreen(
+  minZoom: number = MIN_ZOOM,
+  padding: number = FIT_PADDING_RATIO,
+): boolean {
+  const m = fitMetrics(minZoom, padding);
   if (!m) return false;
   zoom.value = m.zoom;
   pan.value = { x: m.panX, y: m.panY };
@@ -1626,6 +1646,19 @@ function onFitToScreenClick() {
   viewTouched.value = true;
   persistViewportMode('fit');
   fitToScreen();
+}
+
+/**
+ * 右下「适应屏幕」（原版 Panel 的第一个按钮，**纯图标**）。
+ *
+ * 原版产物 `GraphCanvas-C2k9xXte.js` 逐字：
+ *   function R(){h.value="fit",localStorage.setItem(l,"fit"),Re(()=>b({padding:.2,duration:300}))}
+ * ⇒ 与左下 vue-flow fit-view（padding 0.1）**是两个不同的 fit**，这里按 0.2 实现。
+ */
+function onFitScreenClick() {
+  viewTouched.value = true;
+  persistViewportMode('fit');
+  fitToScreen(MIN_ZOOM, FIT_SCREEN_PADDING_RATIO);
 }
 
 /**
@@ -1662,8 +1695,17 @@ function autoFitIfNeeded() {
 function zoom100() {
   viewTouched.value = true;
   persistViewportMode('100%');
+  // 原版 zoomTo(1) = d3 scaleTo(1)：以**视口中心**为锚缩放（不是左上角固定偏移）。
+  const el = svgRef.value;
+  const rect = el?.getBoundingClientRect();
+  const cx = (rect?.width || 800) / 2;
+  const cy = (rect?.height || 600) / 2;
+  const k = 1 / (zoom.value || 1);
+  pan.value = {
+    x: cx - (cx - pan.value.x) * k,
+    y: cy - (cy - pan.value.y) * k,
+  };
   zoom.value = 1;
-  pan.value = { x: 24, y: 24 };
 }
 
 /** 缩放上限（原版画布同为 3 倍；滚轮与按钮共用）。 */
@@ -1948,54 +1990,6 @@ const minimapViewport = computed(() => {
     y: MINI_PAD + (-pan.value.y / zoom.value) * scale,
   };
 });
-
-const miniRef = ref<null | SVGSVGElement>(null);
-
-/** 小地图指针 → 内容坐标。 */
-function minimapPoint(ev: PointerEvent) {
-  const el = miniRef.value;
-  const { scale } = minimapGeometry.value;
-  if (!el || !scale) return null;
-  const rect = el.getBoundingClientRect();
-  if (rect.width < 1) return null;
-  const mx = ((ev.clientX - rect.left) / rect.width) * MINI_W;
-  const my = ((ev.clientY - rect.top) / rect.height) * MINI_H;
-  return { x: (mx - MINI_PAD) / scale, y: (my - MINI_PAD) / scale };
-}
-
-/** 把内容坐标点挪到画布中心（小地图点击/拖拽同款，原版 MiniMap 行为）。 */
-function centerOnContentPoint(pt: { x: number; y: number }) {
-  const el = svgRef.value;
-  if (!el) return;
-  const rect = el.getBoundingClientRect();
-  pan.value = {
-    x: rect.width / 2 - pt.x * zoom.value,
-    y: rect.height / 2 - pt.y * zoom.value,
-  };
-}
-
-let miniDragging = false;
-
-function onMinimapPointerDown(ev: PointerEvent) {
-  if (viewLocked.value) return;
-  ev.preventDefault();
-  viewTouched.value = true;
-  miniDragging = true;
-  const pt = minimapPoint(ev);
-  if (pt) centerOnContentPoint(pt);
-  (ev.target as Element).setPointerCapture?.(ev.pointerId);
-}
-
-function onMinimapPointerMove(ev: PointerEvent) {
-  if (!miniDragging || viewLocked.value) return;
-  viewTouched.value = true;
-  const pt = minimapPoint(ev);
-  if (pt) centerOnContentPoint(pt);
-}
-
-function onMinimapPointerUp() {
-  miniDragging = false;
-}
 
 /* ------------------------------------------------------------------ */
 /* 深链（URL 参数，对齐原版可分享链接）                                */
@@ -2714,18 +2708,18 @@ onBeforeUnmount(() => {
         </div>
 
         <!-- 缩略图（对齐原版 150×100） -->
+        <!--
+          小地图（原版 vue-flow MiniMap：150×100）。
+          原版参数：pannable=false、zoomable=false ⇒ **不可拖拽也不可缩放**，
+          原版也没有 <title> 提示文案 ⇒ 此处去掉 is-interactive / 拖拽事件与 title。
+        -->
         <svg
-          ref="miniRef"
-          class="rm-minimap is-interactive"
+          v-if="hasCanvasContent"
+          class="rm-minimap"
           height="100"
           viewBox="0 0 150 100"
           width="150"
-          @pointerdown="onMinimapPointerDown"
-          @pointerleave="onMinimapPointerUp"
-          @pointermove="onMinimapPointerMove"
-          @pointerup="onMinimapPointerUp"
         >
-          <title>小地图（点击或拖拽定位视口）</title>
           <rect
             v-for="r in minimap"
             :key="r.id"
@@ -2749,7 +2743,7 @@ onBeforeUnmount(() => {
         </svg>
 
         <!-- 左下角缩放控件（对齐原版 vue-flow controls：放大 / 缩小 / 适应 / 锁定） -->
-        <div class="rm-zoom-controls">
+        <div v-if="hasCanvasContent" class="rm-zoom-controls">
           <el-button size="small" title="放大" @click="zoomBy(1.2)">
             <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
               <path
@@ -2790,29 +2784,56 @@ onBeforeUnmount(() => {
             :type="viewLocked ? 'primary' : ''"
             @click="toggleViewLock"
           >
-            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-              <rect
-                x="3.5"
-                y="7"
-                width="9"
-                height="6"
-                rx="1.2"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.4"
-              />
+            <!--
+              原版第 4 个画布控件 = vue-flow 的 interactive 按钮（图标在 lock / unlock 之间切换），
+              字形取自原版 vue-flow 图标集（style-D7AHmKC4.js）。
+            -->
+            <svg
+              v-if="viewLocked"
+              viewBox="0 0 25 32"
+              width="12"
+              height="15"
+              aria-hidden="true"
+            >
               <path
-                d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.4"
+                fill="currentColor"
+                d="M21.333 10.667H19.81V7.619C19.81 3.429 16.38 0 12.19 0 8 0 4.571 3.429 4.571 7.619v3.048H3.048A3.056 3.056 0 0 0 0 13.714v15.238A3.056 3.056 0 0 0 3.048 32h18.285a3.056 3.056 0 0 0 3.048-3.048V13.714a3.056 3.056 0 0 0-3.048-3.047zM12.19 24.533a3.056 3.056 0 0 1-3.047-3.047 3.056 3.056 0 0 1 3.047-3.048 3.056 3.056 0 0 1 3.048 3.048 3.056 3.056 0 0 1-3.048 3.047zm4.724-13.866H7.467V7.619c0-2.59 2.133-4.724 4.723-4.724 2.591 0 4.724 2.133 4.724 4.724v3.048z"
+              />
+            </svg>
+            <svg
+              v-else
+              viewBox="0 0 25 32"
+              width="12"
+              height="15"
+              aria-hidden="true"
+            >
+              <path
+                fill="currentColor"
+                d="M21.333 10.667H19.81V7.619C19.81 3.429 16.38 0 12.19 0c-4.114 1.828-1.37 2.133.305 2.438 1.676.305 4.42 2.59 4.42 5.181v3.048H3.047A3.056 3.056 0 0 0 0 13.714v15.238A3.056 3.056 0 0 0 3.048 32h18.285a3.056 3.056 0 0 0 3.048-3.048V13.714a3.056 3.056 0 0 0-3.048-3.047zM12.19 24.533a3.056 3.056 0 0 1-3.047-3.047 3.056 3.056 0 0 1 3.047-3.048 3.056 3.056 0 0 1 3.048 3.048 3.056 3.056 0 0 1-3.048 3.047z"
               />
             </svg>
           </el-button>
         </div>
 
         <!-- 右下角：缩放比例 + 居中（对齐原版 custom-controls） -->
-        <div class="rm-view-controls">
+        <!--
+          右下 Panel（原版 custom-controls）：适应屏幕（纯图标）/ 100% / 居中到搜索结果。
+        -->
+        <div v-if="hasCanvasContent" class="rm-view-controls">
+          <el-button size="small" title="适应屏幕" @click="onFitScreenClick">
+            <!-- Element Plus Aim（原版 ElIconAim）字形逐字取自原版产物 -->
+            <svg
+              viewBox="0 0 1024 1024"
+              width="14"
+              height="14"
+              aria-hidden="true"
+            >
+              <path
+                fill="currentColor"
+                d="M512 896a384 384 0 1 0 0-768 384 384 0 0 0 0 768m0 64a448 448 0 1 1 0-896 448 448 0 0 1 0 896"
+              />
+            </svg>
+          </el-button>
           <el-button size="small" title="缩放至 100%" @click="zoom100">
             100%
           </el-button>

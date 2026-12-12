@@ -633,6 +633,30 @@ const canCreate = computed(() => {
   return meta.canCreateFromYaml !== false;
 });
 
+/**
+ * 「名称」单元格是否可点（原版判据）。
+ *
+ * 取证基准（原版前端产物）：
+ *   · 列表壳 index-BQlyqNJs.js（K8sObjectList）：
+ *       name: I(d=>[k(Va,{name:...,deleting:...,link:Pt(d.row),onOpen:...})])
+ *     ⇒ 名称始终用 K8sObjectName 渲染，**是否可点由 link 决定**；
+ *   · Pt 逐字：
+ *       const Pt=e=>!!b.meta.hasDetailsPage&&se({..._e,authCluster:e.clusterId,authNamespace:e.data.metadata.namespace,authVerb:"get"})
+ *     ⇒ **只有「该资源有详情页」时名称才是链接**（再叠加 get 权限）。
+ *
+ * 实测（2026-12-12 现网两侧 login-menu 对账）：
+ *   · /k8s/api/events → meta.hasDetailsPage = **false**（两侧一致）
+ *   · /k8s/apiextensions.k8s.io/customresourcedefinitions → **false**
+ *   · /k8s/api/nodes → true
+ * ⇒ 事件 / CRD 的名称在原版是**纯文本**（r10 对拍里两页 cellLink 差异的真实来源），
+ *   复制侧此前无条件可点 ⇒ 与原版相反。
+ *
+ * 注：原版还叠加了 get 权限判定（se(...)），复制侧前端不做权限判定
+ * （权限在后端拦截）；当前测试账号是 admin（全权限）⇒ 两侧渲染一致。
+ */
+const nameLinkEnabled = computed(
+  () => currentMenuNode.value?.meta?.hasDetailsPage === true,
+);
 /** 「新增」弹窗（原版 create 弹窗）。 */
 const createDialogRef = ref<any>(null);
 /** 左侧范围树（用于把焦点送到过滤框，见 openScopePanel）。 */
@@ -3756,11 +3780,13 @@ onMounted(async () => {
                 原版名称单元格 = K8sObjectName（link 型 el-button + 中段省略；
                 删除中给 spinner + danger + 删除线）—— 差异 C9 + C5。
                 @click.stop 保住旧语义：点名称只跳详情，不冒泡到行（展开等行级事件）。
+                ⚠️ link 取原版判据 hasDetailsPage（+get 权限）：无详情页的资源
+                （事件 / CRD …）在原版是**纯文本**，此处不再无条件可点。
               -->
               <KbObjectName
                 :deleting="deleting === String(row?.name ?? '')"
+                :link="nameLinkEnabled"
                 :name="row.name"
-                link
                 @click.stop
                 @open="goDetail(row)"
               />
