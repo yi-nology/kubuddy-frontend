@@ -710,19 +710,29 @@ function isTabShown(tab: TabDefinition) {
  * @param tab
  */
 function getTabKey(tab: RouteLocationNormalized | RouteRecordNormalized) {
+  //
+  // meta / query 在**运行时**可能缺失：标签页对象可能不带 meta，
+  // RouteRecordNormalized 也没有 query ⇒ 这两个默认值是**必需的**
+  // （删掉后 tabbar.test.ts 的 4 个用例会直接抛 TypeError）。
+  //
+  // ⚠️ 这里把类型放宽成「meta / query 可选」，而不是按 RouteLocationNormalized
+  // 去断言 —— 后者会让 oxlint 的 no-useless-default-assignment 误判默认值为死代码。
   const {
     fullPath,
     path,
     meta: { fullPathKey } = {},
     query = {},
-  } = tab as RouteLocationNormalized;
+  } = tab as unknown as Omit<RouteLocationNormalized, 'meta' | 'query'> & {
+    meta?: { fullPathKey?: boolean };
+    query?: Record<string, unknown>;
+  };
   // pageKey可能是数组（查询参数重复时可能出现）
   const pageKey = Array.isArray(query.pageKey)
     ? query.pageKey[0]
     : query.pageKey;
-  let rawKey;
+  let rawKey: string;
   if (pageKey) {
-    rawKey = pageKey;
+    rawKey = String(pageKey);
   } else {
     rawKey = fullPathKey === false ? path : (fullPath ?? path);
   }

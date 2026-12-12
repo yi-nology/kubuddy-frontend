@@ -30,6 +30,7 @@ import {
   ElMessageBox,
 } from '#/adapter/element-plus';
 import { getDiagnostics, runDiagnosticsAction } from '#/api/core/diagnostics';
+import AuthIcon from '#/components/AuthIcon.vue';
 import { findingActionText } from '#/utils/diagnostics-finding';
 import {
   formatBytes,
@@ -354,11 +355,21 @@ onUnmounted(stopTimer);
   <div v-loading="loading" class="kb-page health-page">
     <div class="kb-page__title-row">
       <span>平台健康诊断</span>
+      <!--
+        自动刷新控件：原版 KbPage 的自动刷新是**圆形图标按钮**（无文案），
+        位置在页头右侧（index-BKoGh5c-.js 的 KbPage：
+        `!hideAutoRefresh && (...) ? <autoRefresh circle ref_key="autoRefresh"> : ""`）。
+        复刻此前是带文案「自动刷新」的文字按钮 ⇒ 页头多出一个原版没有的可见文案
+        （对拍差异表 /config/health 行：toolbar onlyMine=["自动刷新"]）。
+        此处改为同款圆形图标按钮（house pattern 见 cluster/clusters 页），文案去掉。
+      -->
       <el-button
+        circle
+        size="small"
         :type="autoRefresh ? 'primary' : 'default'"
         @click="toggleAutoRefresh"
       >
-        自动刷新
+        <AuthIcon name="refresh" />
       </el-button>
     </div>
 

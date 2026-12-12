@@ -66,13 +66,26 @@ const ROW_WAIT = Number(arg('rowwait', '30000'));
 const NO_PAGER_OPTS = process.argv.includes('--no-pageropts');
 /** 指定浏览器可执行文件（本机 playwright 的 headless shell 缺失时用系统 Chrome）。 */
 const EXE = arg('exe', '');
+/** 视口宽（px）—— 原版按窗口宽断点收起筛选区 ⇒ 1440 / 1920 两态必须分别采。 */
+const WIDTH = Number(arg('width', '1440'));
+/** 视口高（px）。 */
+const HEIGHT = Number(arg('height', '900'));
+/**
+ * 登录等待上限（ms）。
+ *
+ * ⚠️ 2026-12-11：10.10.10.x 链路下单 GET 可到 3.5s、登录页表单要 30s+ 才渲染，
+ *    固定 90s 会在慢链路下把「两侧都超时」误报成登录失败（两侧同时报同样的错 ⇒ 链路问题）。
+ */
+const LOGIN_TIMEOUT = Number(arg('logintimeout', '180000'));
+/** 登录重试次数（链路抖动时重跑一次整段登录）。 */
+const LOGIN_RETRIES = Number(arg('loginretries', '2'));
 
 const browser = await chromium.launch({
   headless: true,
   ...(EXE ? { executablePath: EXE } : {}),
 });
 const ctx = await browser.newContext({
-  viewport: { width: 1440, height: 900 },
+  viewport: { width: WIDTH, height: HEIGHT },
   locale: 'zh-CN',
   extraHTTPHeaders: { 'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8' },
 });
@@ -122,7 +135,7 @@ async function login() {
   await page
     .locator('input[type="password"]')
     .first()
-    .waitFor({ state: 'visible', timeout: 90000 });
+    .waitFor({ state: 'visible', timeout: LOGIN_TIMEOUT });
   await page
     .locator('input[type="text"], input:not([type])')
     .first()
@@ -557,7 +570,30 @@ try {
     await page.waitForTimeout(1200);
     console.error('[' + SIDE + '] 免登录模式');
   } else {
-    const after = await login();
+    // 链路抖动时重跑整段登录（两侧同时报同一个错 ⇒ 多半是链路，不是口令）。
+    let after = '';
+    let lastErr;
+    for (let attempt = 1; attempt <= Math.max(1, LOGIN_RETRIES); attempt++) {
+      try {
+        after = await login();
+        lastErr = undefined;
+        break;
+      } catch (error) {
+        lastErr = error;
+        console.error(
+          '[' +
+            SIDE +
+            '] 登录第 ' +
+            attempt +
+            '/' +
+            LOGIN_RETRIES +
+            ' 次失败：' +
+            (error?.message ?? error),
+        );
+        await page.waitForTimeout(3000);
+      }
+    }
+    if (lastErr) throw lastErr;
     console.error('[' + SIDE + '] 登录成功 → ' + after);
     routes = await runtimeRoutes();
     console.error('[' + SIDE + '] 运行时路由 ' + routes.length + ' 条');

@@ -283,7 +283,7 @@ onMounted(() => {
             sortable="custom"
           />
           <el-table-column
-            label="授权 Kuboard 访问地址"
+            label="授权 KuBuddy 访问地址"
             min-width="240"
             prop="status.content.kuboardAccessEndpoint"
           >
@@ -357,7 +357,7 @@ onMounted(() => {
       <el-tab-pane label="我的订单" lazy name="orders">
         <div class="license-orders-pane">
           <el-alert class="mb10" :closable="false" show-icon type="info">
-            用户中心使用手机号登录，与 Kuboard 账号无关。
+            用户中心使用手机号登录，与 KuBuddy 账号无关。
           </el-alert>
           <iframe :src="ucHomeUrl" class="uc-frame" title="我的订单"></iframe>
         </div>
@@ -368,14 +368,14 @@ onMounted(() => {
     <el-dialog v-model="rulesVisible" title="查看授权信息" width="560px">
       <div class="rules-title">授权文件使用规则：</div>
       <ul class="rules-list">
-        <li>每套 Kuboard 可以免费管理三套 K8S 集群</li>
+        <li>每套 KuBuddy 可以免费管理三套 K8S 集群</li>
         <li>
-          每超过一套，需要导入一份 Kuboard 授权文件。例如，使用 Kuboard 管理 4
+          每超过一套，需要导入一份 KuBuddy 授权文件。例如，使用 KuBuddy 管理 4
           套 K8S 集群，需要 1 份授权文件； 管理 5 套 K8S 集群，需要 2
           份授权文件；以此类推。
         </li>
         <li>
-          Kuboard V3 版本时，已经获得的授权文件，可以用于 Kuboard V4 版本。
+          KuBuddy V3 版本时，已经获得的授权文件，可以用于 KuBuddy V4 版本。
         </li>
       </ul>
       <div class="rules-extra">

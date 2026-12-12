@@ -2094,13 +2094,13 @@ const cachePanelMode = computed(() => {
   if (cacheSyncType.value === 'watch') {
     return {
       label: '实时',
-      lead: '列表数据来自 Kuboard 本地缓存，无需每次打开都直连集群',
+      lead: '列表数据来自 KuBuddy 本地缓存，无需每次打开都直连集群',
     };
   }
   if (cacheSyncType.value === 'polling') {
     return {
       label: '轮询',
-      lead: `列表数据来自 Kuboard 本地缓存，每 ${minutes} 分钟刷新一次`,
+      lead: `列表数据来自 KuBuddy 本地缓存，每 ${minutes} 分钟刷新一次`,
     };
   }
   if (cacheSyncType.value === 'none') {
@@ -2293,6 +2293,20 @@ const WORKLOAD_RESOURCES = new Set([
   'deployments',
   'statefulsets',
 ]);
+
+/**
+ * 支持**副本伸缩**的工作负载（复刻原版逐 chunk 矩阵）。
+ *
+ * 真相源：原版前端产物逐 chunk 反查（`frontend/dist/assets/js/`）：
+ *   - `index-CK330gch.js`（apps/deployments）  → tableButtons: 批量重启 + 批量伸缩
+ *   - `index-D_HRd2ks.js`（apps/statefulsets） → tableButtons: 批量重启 + 批量伸缩
+ *   - `index-Q50WvkOb.js`（apps/daemonsets）   → tableButtons: **只有批量重启**
+ *     （该 chunk 的 tableButtons 段里没有 batchScale 键 ⇒ 原版 daemonsets 页
+ *      **不渲染**「批量伸缩」按钮）
+ *   - 其余 111 个资源页 chunk 两种按钮都没有。
+ * 语义上也自洽：daemonsets 没有 replicas / scale 子资源，伸缩对它无意义。
+ */
+const SCALABLE_RESOURCES = new Set(['deployments', 'statefulsets']);
 
 /** 行级「日志/终端」入口（对齐原版：容器组与工作负载行都有）。 */
 const LOGGABLE_RESOURCES = new Set([
@@ -2958,7 +2972,7 @@ onMounted(async () => {
               <el-button
                 class="kb-cache-trigger"
                 plain
-                title="本列表的数据来自 Kuboard 本地缓存"
+                title="本列表的数据来自 KuBuddy 本地缓存"
                 type="success"
               >
                 缓存生效
@@ -3291,8 +3305,12 @@ onMounted(async () => {
               >
                 批量重启
               </el-button>
+              <!--
+                批量伸缩只对**有 replicas 的工作负载**渲染（对齐原版：daemonsets 页
+                原版只有「批量重启」，没有「批量伸缩」—— 见 SCALABLE_RESOURCES 注释）。
+              -->
               <el-button
-                v-if="WORKLOAD_RESOURCES.has(ctx.resource)"
+                v-if="SCALABLE_RESOURCES.has(ctx.resource)"
                 type="warning"
                 :disabled="!batchable"
                 :loading="batchRunning"

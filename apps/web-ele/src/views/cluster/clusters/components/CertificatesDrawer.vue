@@ -153,7 +153,7 @@ function remainingTextOf(item: ClusterCertificate): string {
 /** 采集告警文案（对齐上游 warning.<code>）。 */
 const WARNING_TEXT: Record<string, string> = {
   'apiserver-cert-host-mismatch':
-    'APIServer 证书未覆盖 Kuboard 实际连接的地址。',
+    'APIServer 证书未覆盖 KuBuddy 实际连接的地址。',
   'apiserver-cert-probe-failed': '无法连接 API Server 读取其证书。',
   'apiserver-collect-failed': '读取 API Server 证书失败。',
   'apiserver-not-tls': 'API Server 地址为明文 HTTP，没有证书可检测。',

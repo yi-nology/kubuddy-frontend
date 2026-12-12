@@ -331,7 +331,7 @@ onUnmounted(() => {
         </el-card>
       </el-tab-pane>
 
-      <el-tab-pane label="Kuboard 套件" name="addon" lazy>
+      <el-tab-pane label="KuBuddy 套件" name="addon" lazy>
         <el-card shadow="never">
           <el-button
             link

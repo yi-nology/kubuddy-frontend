@@ -155,7 +155,7 @@ const TOKEN_SCRIPT = [
   'EOF',
   '',
   'kubectl apply -f kuboard-create-token.yaml',
-  String.raw`echo -e "\033[1;34m将下面这一行红色输出结果填入到 Kuboard 界面的 Token 字段：\033[0m"`,
+  String.raw`echo -e "\033[1;34m将下面这一行红色输出结果填入到 KuBuddy 界面的 Token 字段：\033[0m"`,
   String.raw`echo -e "\033[31m$(kubectl -n kuboard get secret $(kubectl -n kuboard get secret kuboard-admin-token | grep kuboard-admin-token | awk '{print $1}') -o go-template='{{.data.token}}' | base64 -d)\033[0m"`,
 ].join('\n');
 
@@ -467,7 +467,7 @@ function submit() {
       <el-input
         v-model="proxyUrl"
         class="mono"
-        placeholder="如果 Kuboard 所在服务器需要通过代理服务才能访问到 apiServer，请填写代理服务 URL"
+        placeholder="如果 KuBuddy 所在服务器需要通过代理服务才能访问到 apiServer，请填写代理服务 URL"
       />
     </el-form-item>
 

@@ -195,6 +195,8 @@ interface RelationRow {
 /* ------------------------------------------------------------------ */
 
 const clusters = ref<ClusterOpt[]>([]);
+/** 集群列表加载失败的原因（空态文案用；空串 = 没失败）。 */
+const clustersLoadError = ref<string>('');
 const clusterId = ref('');
 const selectedSources = ref<string[]>(defaultSourceIds());
 const enabledCategories = ref<string[]>([...DEFAULT_RELATION_CATEGORIES]);
@@ -519,8 +521,13 @@ async function loadClusters() {
     // 原版 Toolbar：可访问集群恰好 1 个 ⇒ 自动选中（并全选命名空间）。
     if (!clusterId.value && opts.length === 1 && opts[0])
       clusterId.value = opts[0].uid;
-  } catch {
+  } catch (error) {
     clusters.value = [];
+    // 原版区分「集群列表加载失败」与「无可访问的集群」两个空态分支
+    // （i18n: clustersLoadFailed / noAccessibleClusters），这里留错误原因供画布空态用。
+    clustersLoadError.value = String(
+      (error as any)?.message ?? error ?? '',
+    ).slice(0, 120);
   }
 }
 
@@ -1057,9 +1064,17 @@ watch(layoutSignature, scheduleLayout, { immediate: true });
 /** 被裁掉、未渲染的节点数。 */
 const omittedCount = computed(() => renderSet.value.omitted);
 
-/** 图规模（节点 + 关系），原版用它决定是否显示「全部展开」。 */
+/**
+ * 图规模（节点 + 关系），原版用它决定是否显示「全部展开」
+ * （原版 Toolbar：`i.graphSize < 50 && i.graphSize > 0` 才渲染该按钮）。
+ *
+ * ⚠️ 口径必须是**当前渲染出来的图**（布局后的节点 + 关系），不是「已加载的全部
+ * 对象」—— 折叠组里的对象不占画布。原版在窄口径（argus：3 张节点卡 + 2 个组）
+ * 下按钮可见；此前复刻用 visibleNodes/visibleEdges（把折叠组里的对象也算进去）
+ * ⇒ 图规模虚高 ⇒ 按钮被条件挡住，复刻侧「全部展开」整条缺失。
+ */
 const graphSize = computed(
-  () => visibleNodes.value.length + visibleEdges.value.length,
+  () => layout.value.nodes.length + (layout.value.edges?.length ?? 0),
 );
 
 /**
@@ -2221,186 +2236,201 @@ onBeforeUnmount(() => {
       </template>
     </el-popover>
 
-    <!-- 工具条（顺序对齐原版：数据源 / 集群 / 命名空间 / 分组方式 / 状态 / 关系类别 / 搜索 / 刷新） -->
+    <!--
+      工具条（对齐原版 Toolbar 的两段结构）：
+      左段 .toolbar-left = 数据源 / 集群 / 命名空间 / 状态 / 关系类别 / 全部展开；
+      右段 .toolbar-right = 搜索数据源 + 刷新，**整段换行到第二行**（原版同款）。
+    -->
     <div class="rm-toolbar">
-      <el-popover
-        v-model:visible="sourcePickerVisible"
-        placement="bottom-start"
-        :width="320"
-        trigger="click"
-      >
-        <template #reference>
-          <el-button class="toolbar-select">
-            数据源
-            <el-tag class="count-tag" effect="plain" size="small" type="info">
-              {{ selectedSources.length }}
-            </el-tag>
-          </el-button>
-        </template>
-        <div class="source-picker">
-          <el-input
-            v-model="sourceKeyword"
-            clearable
-            placeholder="搜索数据源"
-            size="small"
-          />
-          <div class="picker-actions">
-            <el-button size="small" @click="selectUsableSources">
-              全选可用
+      <div class="rm-toolbar-left">
+        <el-popover
+          v-model:visible="sourcePickerVisible"
+          placement="bottom-start"
+          :width="320"
+          trigger="click"
+        >
+          <template #reference>
+            <el-button class="toolbar-select">
+              数据源
+              <el-tag class="count-tag" effect="plain" size="small" type="info">
+                {{ selectedSources.length }}
+              </el-tag>
             </el-button>
-            <el-button size="small" @click="selectAllSources">全选</el-button>
-            <el-button size="small" @click="clearSources">取消全选</el-button>
-          </div>
-          <div class="picker-list">
-            <div
-              v-for="g in filteredSourceGroups"
-              :key="g.id"
-              class="picker-group"
-            >
-              <el-checkbox
-                :indeterminate="groupIndeterminate(g)"
-                :model-value="groupAllChecked(g)"
-                class="picker-group-title"
-                @change="(v: any) => toggleGroup(g, v)"
+          </template>
+          <div class="source-picker">
+            <el-input
+              v-model="sourceKeyword"
+              clearable
+              placeholder="搜索数据源"
+              size="small"
+            />
+            <div class="picker-actions">
+              <el-button size="small" @click="selectUsableSources">
+                全选可用
+              </el-button>
+              <el-button size="small" @click="selectAllSources">全选</el-button>
+              <el-button size="small" @click="clearSources">取消全选</el-button>
+            </div>
+            <div class="picker-list">
+              <div
+                v-for="g in filteredSourceGroups"
+                :key="g.id"
+                class="picker-group"
               >
-                {{ g.label }}
-                <el-tag
-                  v-if="
-                    g.sources.length > 0 &&
-                    g.sources.every((s) => metaOf(s).cached === false)
-                  "
-                  class="source-uncached"
-                  effect="plain"
-                  size="small"
-                  type="info"
-                >
-                  未缓存
-                </el-tag>
-              </el-checkbox>
-              <el-checkbox-group v-model="selectedSources">
                 <el-checkbox
-                  v-for="s in g.sources"
-                  :key="`${g.id}:${s.resource}`"
-                  :disabled="isSourceForbidden(s)"
-                  :label="s.resource"
-                  :title="
-                    isSourceForbidden(s)
-                      ? `无权限访问 ${s.resource}`
-                      : undefined
-                  "
+                  :indeterminate="groupIndeterminate(g)"
+                  :model-value="groupAllChecked(g)"
+                  class="picker-group-title"
+                  @change="(v: any) => toggleGroup(g, v)"
                 >
-                  <span class="source-item">
-                    <span class="source-item-label">{{ s.label }}</span>
-                    <el-tag
-                      v-if="metaOf(s).count !== undefined"
-                      class="source-count"
-                      effect="plain"
-                      size="small"
-                      type="info"
-                    >
-                      {{ metaOf(s).count }}
-                    </el-tag>
-                    <el-tag
-                      v-if="metaOf(s).cached === false"
-                      class="source-uncached"
-                      effect="plain"
-                      size="small"
-                      type="info"
-                    >
-                      未缓存
-                    </el-tag>
-                  </span>
+                  {{ g.label }}
+                  <el-tag
+                    v-if="
+                      g.sources.length > 0 &&
+                      g.sources.every((s) => metaOf(s).cached === false)
+                    "
+                    class="source-uncached"
+                    effect="plain"
+                    size="small"
+                    type="info"
+                  >
+                    未缓存
+                  </el-tag>
                 </el-checkbox>
-              </el-checkbox-group>
+                <el-checkbox-group v-model="selectedSources">
+                  <el-checkbox
+                    v-for="s in g.sources"
+                    :key="`${g.id}:${s.resource}`"
+                    :disabled="isSourceForbidden(s)"
+                    :label="s.resource"
+                    :title="
+                      isSourceForbidden(s)
+                        ? `无权限访问 ${s.resource}`
+                        : undefined
+                    "
+                  >
+                    <span class="source-item">
+                      <span class="source-item-label">{{ s.label }}</span>
+                      <el-tag
+                        v-if="metaOf(s).count !== undefined"
+                        class="source-count"
+                        effect="plain"
+                        size="small"
+                        type="info"
+                      >
+                        {{ metaOf(s).count }}
+                      </el-tag>
+                      <el-tag
+                        v-if="metaOf(s).cached === false"
+                        class="source-uncached"
+                        effect="plain"
+                        size="small"
+                        type="info"
+                      >
+                        未缓存
+                      </el-tag>
+                    </span>
+                  </el-checkbox>
+                </el-checkbox-group>
+              </div>
             </div>
           </div>
-        </div>
-      </el-popover>
+        </el-popover>
 
-      <el-select v-model="clusterId" class="rm-cluster" placeholder="选择集群">
-        <el-option
-          v-for="c in clusters"
-          :key="c.uid"
-          :label="c.name"
-          :value="c.uid"
-        />
-      </el-select>
+        <el-select
+          v-model="clusterId"
+          class="rm-cluster"
+          placeholder="选择集群"
+        >
+          <el-option
+            v-for="c in clusters"
+            :key="c.uid"
+            :label="c.name"
+            :value="c.uid"
+          />
+        </el-select>
 
-      <el-select
-        v-model="namespaceFilter"
-        class="rm-namespaces"
-        collapse-tags
-        collapse-tags-tooltip
-        multiple
-        placeholder="命名空间"
-      >
-        <el-option v-for="ns in namespaces" :key="ns" :label="ns" :value="ns" />
-      </el-select>
+        <el-select
+          v-model="namespaceFilter"
+          class="rm-namespaces"
+          collapse-tags
+          collapse-tags-tooltip
+          multiple
+          placeholder="命名空间"
+        >
+          <el-option
+            v-for="ns in namespaces"
+            :key="ns"
+            :label="ns"
+            :value="ns"
+          />
+        </el-select>
 
-      <el-select v-model="groupMode" class="rm-group" placeholder="分组方式">
-        <el-option label="命名空间" value="namespace" />
-        <el-option label="实例" value="instance" />
-        <el-option label="节点" value="node" />
-      </el-select>
+        <el-select v-model="groupMode" class="rm-group" placeholder="分组方式">
+          <el-option label="命名空间" value="namespace" />
+          <el-option label="实例" value="instance" />
+          <el-option label="节点" value="node" />
+        </el-select>
 
-      <el-select
-        v-model="statusFilter"
-        class="rm-status"
-        clearable
-        multiple
-        placeholder="状态"
-      >
-        <el-option label="正常" value="success" />
-        <el-option label="警告" value="warning" />
-        <el-option label="错误" value="error" />
-      </el-select>
+        <el-select
+          v-model="statusFilter"
+          class="rm-status"
+          clearable
+          multiple
+          placeholder="状态"
+        >
+          <el-option label="正常" value="success" />
+          <el-option label="警告" value="warning" />
+          <el-option label="错误" value="error" />
+        </el-select>
 
-      <el-popover placement="bottom-start" :width="300" trigger="click">
-        <template #reference>
-          <el-button class="toolbar-select">
-            关系类别
-            <el-tag class="count-tag" effect="plain" size="small" type="info">
-              {{ enabledCategories.length }}/{{ RELATION_CATEGORIES.length }}
-            </el-tag>
-          </el-button>
-        </template>
-        <div class="relation-picker">
-          <div class="picker-actions">
-            <el-button link size="small" @click="selectAllCategories">
-              全选
+        <el-popover placement="bottom-start" :width="300" trigger="click">
+          <template #reference>
+            <el-button class="toolbar-select">
+              关系类别
+              <el-tag class="count-tag" effect="plain" size="small" type="info">
+                {{ enabledCategories.length }}/{{ RELATION_CATEGORIES.length }}
+              </el-tag>
             </el-button>
-            <el-button link size="small" @click="clearCategories">
-              全不选
-            </el-button>
+          </template>
+          <div class="relation-picker">
+            <div class="picker-actions">
+              <el-button link size="small" @click="selectAllCategories">
+                全选
+              </el-button>
+              <el-button link size="small" @click="clearCategories">
+                全不选
+              </el-button>
+            </div>
+            <el-checkbox-group v-model="enabledCategories" class="picker-list">
+              <el-checkbox
+                v-for="c in RELATION_CATEGORIES"
+                :key="c.id"
+                :label="c.id"
+              >
+                {{ c.label }}
+              </el-checkbox>
+            </el-checkbox-group>
           </div>
-          <el-checkbox-group v-model="enabledCategories" class="picker-list">
-            <el-checkbox
-              v-for="c in RELATION_CATEGORIES"
-              :key="c.id"
-              :label="c.id"
-            >
-              {{ c.label }}
-            </el-checkbox>
-          </el-checkbox-group>
-        </div>
-      </el-popover>
+        </el-popover>
 
-      <el-input
-        v-model="keyword"
-        class="rm-keyword"
-        clearable
-        placeholder="搜索数据源"
-      />
+        <el-button
+          v-if="graphSize > 0 && graphSize < 50"
+          :type="expandAll ? 'primary' : 'default'"
+          @click="toggleExpandAll"
+        >
+          {{ expandAll ? '全部折叠' : '全部展开' }}
+        </el-button>
+      </div>
 
-      <el-button
-        v-if="graphSize > 0 && graphSize < 50"
-        :type="expandAll ? 'primary' : 'default'"
-        @click="toggleExpandAll"
-      >
-        {{ expandAll ? '全部折叠' : '全部展开' }}
-      </el-button>
-
-      <div class="toolbar-right">
+      <!-- 右段：搜索数据源 + 刷新（窄宽度时整段落到第二行，与原版同款） -->
+      <div class="rm-toolbar-right">
+        <el-input
+          v-model="keyword"
+          class="rm-keyword"
+          clearable
+          placeholder="搜索数据源"
+        />
         <el-tag v-if="loading" size="small" type="info">加载中...</el-tag>
         <el-button @click="load">刷新</el-button>
       </div>
@@ -2781,15 +2811,35 @@ onBeforeUnmount(() => {
           </el-button>
         </div>
 
+        <!--
+          空态对齐原版五种分支（i18n: emptyLoading / clustersLoadFailed(+Hint) /
+          emptyNoAccessibleCluster(+Hint) / emptyNoCluster / empty）——
+          原版按「加载中 / 集群列表加载失败 / 无可访问集群 / 未选集群 / 范围内无资源」
+          给不同文案，复刻此前只有后两种（未选集群 / 无资源）。
+        -->
         <div
           v-if="
-            !loading && layout.nodes.length === 0 && layout.groups.length === 0
+            loading || (layout.nodes.length === 0 && layout.groups.length === 0)
           "
           class="rm-empty rm-empty-canvas"
         >
-          {{
-            clusterId ? '当前选择范围下没有资源' : '请选择集群以查看资源全景图'
-          }}
+          <template v-if="loading">正在加载资源数据...</template>
+          <template v-else-if="clustersLoadError">
+            集群列表加载失败
+            <div class="rm-empty-hint">
+              无法获取集群列表（{{
+                clustersLoadError
+              }}）。这是接口请求故障，请稍后重试；若持续失败请检查后端服务与网络。
+            </div>
+          </template>
+          <template v-else-if="clusters.length === 0">
+            无可访问的集群
+            <div class="rm-empty-hint">
+              当前账号没有任何集群的访问权限，请联系管理员
+            </div>
+          </template>
+          <template v-else-if="!clusterId">请选择集群以查看资源全景图</template>
+          <template v-else>当前选择范围下没有资源</template>
         </div>
       </section>
     </div>
@@ -3035,6 +3085,30 @@ onBeforeUnmount(() => {
   gap: 8px;
   align-items: center;
   margin-left: auto;
+}
+
+/*
+ * 工具条两段结构（对齐原版 Toolbar）：
+ *   左段 = 数据源 / 集群 / 命名空间 / 状态 / 关系类别 / 全部展开；
+ *   右段 = 搜索数据源 + 刷新，**整段换行到第二行**（原版 1440 宽下的同款排布）。
+ */
+.rm-toolbar-left {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+
+.rm-toolbar-right {
+  display: flex;
+  flex: 0 0 100%;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.rm-toolbar-right .rm-keyword {
+  flex: 0 0 220px;
 }
 
 .source-picker,
@@ -3487,6 +3561,13 @@ onBeforeUnmount(() => {
   top: 50%;
   left: 0;
   width: 100%;
+}
+
+/* 空态的补充说明（对齐原版 emptyNoAccessibleClusterHint / clustersLoadFailedHint）。 */
+.rm-empty-hint {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--el-text-color-placeholder);
 }
 
 /* --- 详情抽屉 --- */

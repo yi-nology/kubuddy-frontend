@@ -79,28 +79,46 @@ page.on('response', async (resp) => {
 const norm = (s) => (s || '').replace(/\s+/g, ' ').trim();
 
 async function login() {
-  await page.goto(BASE + '/login', { waitUntil: 'domcontentloaded' });
-  await page.waitForTimeout(900);
-  const user = page.locator('input[type="text"], input:not([type])').first();
-  const pass = page.locator('input[type="password"]').first();
-  await user.fill(USER, { timeout: 20000 });
-  await pass.fill(PASS, { timeout: 20000 });
-  const btn = page
-    .locator(
-      'button[type="submit"], button:has-text("登录"), button:has-text("Login")',
-    )
-    .first();
-  await btn.click({ timeout: 20000 });
-  await page.waitForTimeout(2600);
-  if (/\/login/.test(page.url())) {
+  // 慢链路容错：goto 加宽到 90s、等密码框真正可见再填、整轮登录最多重试 3 次
+  // （2026-12-11 实测：瞬时抖动会让 30s goto / 20s fill 超时，重试即过）。
+  for (let round = 1; round <= 3; round++) {
+    await page
+      .goto(BASE + '/login', { waitUntil: 'domcontentloaded', timeout: 90000 })
+      .catch(() => {});
+    // 上一轮其实已登录 ⇒ /login 会重定向到首页，永远等不到密码框 ⇒ 直接算成功。
+    if (!/\/login/.test(page.url())) return page.url();
+    await page
+      .locator('input[type="password"]')
+      .first()
+      .waitFor({ state: 'visible', timeout: 400000 });
+    await page.waitForTimeout(2000);
+    const user = page.locator('input[type="text"], input:not([type])').first();
+    const pass = page.locator('input[type="password"]').first();
+    await user.fill(USER, { timeout: 60000 });
+    await pass.fill(PASS, { timeout: 60000 });
+    const btn = page
+      .locator(
+        'button[type="submit"], button:has-text("登录"), button:has-text("Login")',
+      )
+      .first();
+    await btn.click({ timeout: 60000 });
+    // 慢链路上登录 API + 跳转可能要 1 分钟+：等 URL **真正离开 /login**
+    // （固定等 3s 会把「其实已登录」误判成失败 ⇒ 下一轮重开 /login 被重定向到首页）。
+    await page
+      .waitForURL((u) => !/\/login/.test(String(u)), { timeout: 180000 })
+      .catch(() => {});
+    if (!/\/login/.test(page.url())) return page.url();
     const msg = await page
       .locator('.el-message, [class*="error"]')
       .first()
       .innerText()
       .catch(() => '');
-    throw new Error('登录失败：' + norm(msg).slice(0, 120));
+    console.error(
+      '[login] 第 ' + round + ' 轮仍在 /login：' + norm(msg).slice(0, 80),
+    );
+    await page.waitForTimeout(3000);
   }
-  return page.url();
+  throw new Error('登录失败（3 轮）');
 }
 
 /** 页面语义快照（结构无关）。 */

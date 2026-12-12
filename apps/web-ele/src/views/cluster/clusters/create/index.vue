@@ -37,8 +37,8 @@ async function onSubmit(payload: any) {
     </div>
     <div class="header-card">
       <span class="header-text"
-        >将 Kubernetes 集群导入到 Kuboard 之后，并不影响 Kubernetes
-        集群的独立性。 也就是说，即使在 Kuboard 不可用的情况下，Kubernetes
+        >将 Kubernetes 集群导入到 KuBuddy 之后，并不影响 Kubernetes
+        集群的独立性。 也就是说，即使在 KuBuddy 不可用的情况下，Kubernetes
         集群仍然可以正常工作。</span
       >
     </div>
