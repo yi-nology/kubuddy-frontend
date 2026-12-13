@@ -345,39 +345,45 @@ function onBatchDelete() {
       </el-form>
     </div>
 
-    <div class="toolbar">
-      <el-button size="small" type="primary" @click="emit('add')">
-        {{ addText }}
-      </el-button>
-      <el-button size="small" type="danger" @click="onBatchDelete">
-        {{ batchDeleteText }}
-      </el-button>
-      <!-- 额外动作插槽（如「+ 预创建 OIDC 用户」）：紧跟新增/批量删除之后 -->
-      <slot name="toolbar-extra" />
-      <div class="toolbar-spacer"></div>
-      <!--
+    <div class="content">
+      <div class="table-side">
+        <!--
+          表格卡片的**顶部条**：原版 /auth/users 实测，新增用户 / 批量删除用户在
+          `.card.table-main > .table-header > .header-button-lf` 里（即**表格卡片内部**
+          的头部条），右侧是三个圆形图标按钮；复刻此前把它们放在表格卡片**外面**
+          的独立一行（.toolbar）⇒ 入口位置与原版不一致，本批移进卡片内。
+        -->
+        <div class="toolbar">
+          <el-button size="small" type="primary" @click="emit('add')">
+            {{ addText }}
+          </el-button>
+          <el-button size="small" type="danger" @click="onBatchDelete">
+            {{ batchDeleteText }}
+          </el-button>
+          <!-- 额外动作插槽（如「+ 预创建 OIDC 用户」）：紧跟新增/批量删除之后 -->
+          <slot name="toolbar-extra" />
+          <div class="toolbar-spacer"></div>
+          <!--
         工具栏右侧三个圆形图标按钮，对齐原版 ProTable 的 toolButton：
           刷新（ElIconRefresh）/ 列设置（ElIconOperation）/ 搜索面板开关（ElIconSearch）。
         原版这三个**没有文案也没有 tooltip**，所以这里同样不加 title。
       -->
-      <el-button circle size="small" @click="emit('refresh')">
-        <AuthIcon name="refresh" />
-      </el-button>
-      <el-button circle size="small" @click="drawerOpen = true">
-        <AuthIcon name="operation" />
-      </el-button>
-      <el-button
-        circle
-        data-testid="kb-table-search-toggle"
-        size="small"
-        @click="searchVisible = !searchVisible"
-      >
-        <AuthIcon name="search" />
-      </el-button>
-    </div>
+          <el-button circle size="small" @click="emit('refresh')">
+            <AuthIcon name="refresh" />
+          </el-button>
+          <el-button circle size="small" @click="drawerOpen = true">
+            <AuthIcon name="operation" />
+          </el-button>
+          <el-button
+            circle
+            data-testid="kb-table-search-toggle"
+            size="small"
+            @click="searchVisible = !searchVisible"
+          >
+            <AuthIcon name="search" />
+          </el-button>
+        </div>
 
-    <div class="content">
-      <div class="table-side">
         <Grid v-loading="loading">
           <!-- 展开列内容：页面没给 #expand 时退回 #detail（两处展示同一份详情）。 -->
           <template #expand="{ row }">
@@ -510,10 +516,20 @@ function onBatchDelete() {
   min-height: 0;
 }
 
+/* 卡片内的子项也要允许收缩（否则表格固有宽度顶开容器）。 */
+.content > * {
+  min-width: 0;
+}
+
 .table-side {
   display: flex;
   flex: 1;
   flex-direction: column;
+
+  /* ⚠️ flex 子项默认 min-width:auto ⇒ 表格的固有宽度会把卡片撑破，
+     右侧的三个圆形按钮（刷新 / 列设置 / 搜索）与常驻详情面板被挤出视口。
+     原版这三个按钮始终可见 ⇒ 这里让表格在自己的卡片内横向滚动。 */
+  min-width: 0;
   min-height: 0;
   padding: 12px;
   background: var(--el-bg-color);

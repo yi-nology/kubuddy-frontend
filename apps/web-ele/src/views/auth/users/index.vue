@@ -62,6 +62,12 @@ const pageSize = ref(AUTH_PAGE_SIZE_DEFAULT);
 
 /** 「+ 预创建 OIDC 用户」入口是否可用（OIDC 已启用才有意义）。 */
 const oidcEnabled = ref(false);
+/**
+ * 「仅看不可用」（原版 /auth/users 表格头部左侧的开关，原版实现在服务端：
+ * 请求带 `accessState=unavailable` ⇒ 只列当前**无法登录**的账号
+ * —— 被禁用 / 账号已过期 / 口令已过期 / 被锁定）。
+ */
+const onlyUnavailable = ref(false);
 /** 预创建对话框是否显示。 */
 const prebindVisible = ref(false);
 
@@ -196,6 +202,7 @@ async function load() {
           uid: uid.value,
           sortBy: sortBy.value || undefined,
           sortOrder: sortDir.value || undefined,
+          accessState: onlyUnavailable.value ? 'unavailable' : undefined,
           ...buildAuthTimeRange(createRange.value),
         },
         { pageNum: pageNum.value, pageSize: pageSize.value },
@@ -379,6 +386,24 @@ onMounted(async () => {
     @reset="onReset"
   >
     <template #toolbar-extra>
+      <!--
+        「仅看不可用」开关（原版 /auth/users 表格头部左侧，排在「批量删除用户」之后）：
+        打开后只列当前无法登录的账号（禁用 / 过期 / 口令过期 / 锁定），服务端过滤。
+      -->
+      <el-tooltip
+        content="Show only accounts that cannot sign in now (disabled / expired / password expired / locked)"
+        placement="top"
+      >
+        <label class="only-unavailable">
+          <el-switch
+            v-model="onlyUnavailable"
+            data-testid="kb-users-only-unavailable"
+            size="small"
+            @change="onQuery"
+          />
+          <span>仅看不可用</span>
+        </label>
+      </el-tooltip>
       <el-button
         v-if="oidcEnabled"
         :icon="Plus"
@@ -728,5 +753,15 @@ onMounted(async () => {
   font-family:
     ui-monospace, sfmono-regular, 'SF Mono', 'JetBrains Mono', menlo, consolas,
     'Liberation Mono', monospace;
+}
+
+/* 「仅看不可用」开关：开关 + 文案同行（原版表格头部左侧的形态）。 */
+.only-unavailable {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+  cursor: pointer;
 }
 </style>
