@@ -52,6 +52,14 @@ const namespaces = ref<string[]>([]);
 const clusterId = ref('');
 const namespace = ref('');
 const loading = ref(false);
+/**
+ * 筛选区的展开/合并态（原版 ProTable 的通用按钮）。
+ *
+ * ⚠️ 实测原版 /helm/releases/list：集群/命名空间两个搜索项**始终可见**，
+ * 「展开 / 合并」按钮点了也不增减字段（原版该列表只有两个搜索项，没有更多可展开的）
+ * ⇒ 这里同样只切换按钮文案，不隐藏字段（与原版可见行为一致）。
+ */
+const filterCollapsed = ref(true);
 
 const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
   gridOptions: {
@@ -254,6 +262,20 @@ onMounted(async () => {
 <template>
   <div v-loading="loading" class="page">
     <!--
+      页面标题行（原版 .kb-page__title-row.width-full.flx-justify-between）：
+      标题「Release 列表」+ 右侧按钮组（复刻此前整行缺失）。
+      ⚠️ 原版标题左侧还有一枚 helm 图标（sprite #icon-helm），
+      本仓无对应图标资源 ⇒ 本批只补标题文字（图标缺口记档）。
+    -->
+    <div class="kb-page__title-row width-full flx-justify-between">
+      <div class="kb-page__title-left">
+        <span class="kb-page__title">Release 列表</span>
+      </div>
+      <div class="kb-page__pre-buttons"></div>
+      <div class="kb-page__buttons"></div>
+    </div>
+
+    <!--
       搜索区（原版 ProTable 的 table-search）：两个带标签的选择器 + 查询 / 重置。
       原版没有「请输入 Release 名称」输入框 ⇒ 此处不再自加关键字输入。
     -->
@@ -299,6 +321,10 @@ onMounted(async () => {
             查询
           </el-button>
           <el-button @click="onReset">重置</el-button>
+          <!-- 原版文案：收起态「展开」/ 展开态「合并」 -->
+          <el-button @click="filterCollapsed = !filterCollapsed">
+            {{ filterCollapsed ? '展开' : '合并' }}
+          </el-button>
         </el-form-item>
       </el-form>
     </div>
@@ -313,6 +339,27 @@ onMounted(async () => {
       <div class="table-header">
         <div class="header-button-lf">
           <el-button type="primary" @click="goInstall">安装</el-button>
+        </div>
+        <!--
+          表头右侧的圆形搜索钮（原版 .header-button-rf 里的 is-circle 钮，
+          data-testid=kb-table-search-toggle）：点它折叠/展开筛选区。
+        -->
+        <div class="header-button-ri">
+          <el-button
+            circle
+            data-testid="kb-table-search-toggle"
+            @click="filterCollapsed = !filterCollapsed"
+          >
+            <el-icon>
+              <!-- ElIconSearch 的两条 path（本仓未声明 @element-plus/icons-vue 依赖 ⇒ 自绘内联 svg） -->
+              <svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+                <path
+                  d="m795.904 750.72 124.992 124.928a32 32 0 0 1-45.248 45.248L750.656 795.904a416 416 0 1 1 45.248-45.248zM480 832a352 352 0 1 0 0-704 352 352 0 0 0 0 704"
+                  fill="currentColor"
+                />
+              </svg>
+            </el-icon>
+          </el-button>
         </div>
       </div>
 
@@ -349,6 +396,35 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+/* 页面标题行（原版 .kb-page__title-row）：左侧标题 + 右侧按钮组。 */
+.kb-page__title-row {
+  display: flex;
+  align-items: center;
+  padding: 12px 0;
+}
+
+.flx-justify-between {
+  justify-content: space-between;
+}
+
+.kb-page__title-left {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.kb-page__title {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--el-color-primary);
+}
+
+.kb-page__pre-buttons,
+.kb-page__buttons {
+  display: flex;
+  align-items: center;
+}
+
 .page {
   padding: 12px;
 }
@@ -391,5 +467,13 @@ onMounted(async () => {
   display: flex;
   gap: 8px;
   align-items: center;
+}
+
+/* 表头右侧操作区（原版 .header-button-rf）：圆形搜索钮。 */
+.header-button-ri {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-left: auto;
 }
 </style>
