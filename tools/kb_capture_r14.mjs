@@ -118,6 +118,15 @@ const EXE = arg('exe', '');
  *    「Looks like Playwright was just installed or updated」。
  */
 const CHANNEL = arg('channel', 'chrome');
+/**
+ * 硬导航模式：每页都用 page.goto 整页重载（不软跳）。
+ *
+ * ⚠️ 软导航会把**上一页残留的 UI 状态**带进下一页：实测原版的
+ *    /auth/users、/auth/roles、/500、/agent-change-plans、/profile/mfa、/layout
+ *    在软导航下被采到「详情抽屉打开」态（toolbar = 详情/重新加载、0 行、无表头）
+ *    ⇒ 被误判成结构差异。r13 采集器每页前先回首页重载，正是因此没有这个假差。
+ */
+const HARDNAV = process.argv.includes('--hardnav');
 /** 视口宽（px）—— 原版按窗口宽断点收起筛选区 ⇒ 1440 / 1920 两态必须分别采。 */
 const WIDTH = Number(arg('width', '1920'));
 /** 视口高（px）。 */
@@ -229,11 +238,14 @@ async function login() {
  *    当成目标页采下来 => 整页 rows=0 / th=0 的**采集侧假差**。
  */
 async function atLogin() {
+  // ⚠️ 判据只认**路由**：被踢回登录时路由会变成 /login?to=…
+  //    早先还顺带查了「页面上有没有 password 输入框」，结果把
+  //    /config/systemconfigs 误判成被踢（该页表单里有口令类输入框）
+  //    ⇒ 该页连续 7 次采不到。**不能**用页面内容判登录态。
   return await page
     .evaluate(() => {
       const p = location.pathname;
-      if (p === '/login' || p.startsWith('/login')) return true;
-      return !!document.querySelector('input[type="password"]');
+      return p === '/login' || p.startsWith('/login');
     })
     .catch(() => false);
 }
@@ -294,6 +306,15 @@ async function runtimeRoutes() {
 
 /** 客户端路由跳转（不重下 JS/CSS）+ 落定判定。 */
 async function nav(path) {
+  // 硬导航：整页重载 ⇒ 页面状态干净，不带上一页残留。
+  if (HARDNAV) {
+    await page
+      .goto(BASE + path, { waitUntil: 'domcontentloaded' })
+      .catch(() => {});
+    await page.waitForTimeout(NAV_WAIT);
+    await settlePage();
+    return;
+  }
   // 软导航可能「push 成功但渲染失败」或被守卫改写路由（复刻端实测：/auth/users 采到首页表格）。
   // 判据取两条：push 是否被拒 + 落点 currentRoute 是否真的是目标路径；不满足就走硬导航。
   const res = await page.evaluate(async (p) => {
