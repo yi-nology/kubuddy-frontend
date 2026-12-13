@@ -461,9 +461,14 @@ const ACTIONS = [
     id: 'row-action-first',
     label: '行内第一个操作',
     async run(page, ctx) {
+      // 行内动作：原版不只用 .el-button（还有 a / .el-link / span）⇒ 选择器放宽，
+      // 否则「原版无行内操作按钮」会把「原版那页没数据」误报成差异。
       const btn = page
         .locator(
-          '.el-table__body-wrapper tbody tr.el-table__row .el-button, .vxe-body--row .el-button',
+          '.el-table__body-wrapper tbody tr.el-table__row .el-button, ' +
+            '.el-table__body-wrapper tbody tr.el-table__row a, ' +
+            '.el-table__body-wrapper tbody tr.el-table__row .el-link, ' +
+            '.vxe-body--row .el-button, .vxe-body--row a, .vxe-body--row .el-link',
         )
         .first();
       if ((await btn.count()) === 0) return { skipped: '无行内操作按钮' };
@@ -646,6 +651,15 @@ async function main() {
             waitUntil: 'domcontentloaded',
             timeout: 120000,
           })
+          .catch(() => {});
+        // ⚠️ 固定 settle 会把「表格/分页器还没渲染完」的页采成空态
+        // （实测：20 环境 3.5s settle 时 pods 页分页器尚未出现 ⇒ 误报「无分页条数选择器」）。
+        // ⇒ 先等「页面主体就位」的信号，再等 settle。
+        await page
+          .waitForSelector(
+            '.el-table, .vxe-table, .el-pagination, .vxe-pager, .kb-list, .kb-empty, [class*="pagination"]',
+            { timeout: 20000, state: 'attached' },
+          )
           .catch(() => {});
         await page.waitForTimeout(SETTLE);
         const base = await baseFingerprint(page);
