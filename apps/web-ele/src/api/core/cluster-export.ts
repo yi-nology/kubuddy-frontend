@@ -47,6 +47,12 @@ export interface ExportRequest {
   resource: string;
   /** 集群/名称空间 scope（空 = 授权范围内全部）。 */
   scopes?: string[];
+  /** 页码（导出范围「当前页 N 行」；缺省 = 不分页）。 */
+  pageNum?: number;
+  /** 每页行数（导出范围「当前页 N 行」；缺省 = 不分页）。 */
+  pageSize?: number;
+  /** 指定导出的缓存行 id（导出范围「已选 N 项」；空 = 不按 id 过滤）。 */
+  rowIds?: string[];
 }
 
 /** 导出结果：CSV 二进制 + 响应头提示。 */

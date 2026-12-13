@@ -1,15 +1,20 @@
 <script setup lang="ts">
 /**
- * 导出 CSV 对话框（对齐上游 v4.3.7.1 的 ExportCsvDialog 组件）。
+ * 导出 CSV 对话框（对齐原版 v4.3.7.1 / v4.3.7.2 的 ExportCsvDialog）。
  *
- * 与上游的差异（有意为之）：
- *  - 上游首版的「已选 / 当前页」两个范围是**前端**拼 CSV，
- *    「当前筛选结果 / 全部」才是服务端导出（上游把后两个选项标成
- *    「后续版本提供」）；复刻端后端已实现 cluster-cache/export ⇒
- *    这里直接提供**服务端导出**的两个范围，语义与上游同名同义：
- *      filtered = 按当前筛选条件生成；
- *      all      = 当前范围内的全部数据（忽略筛选条件）。
- *  - 导出列按服务端**白名单**给（见 exportColumns.ts），不接受任意列。
+ * ⚠️ 2026-12-13 现网原版活体实测（:30896）—— 本轮按它重做：
+ *   · 四个范围 radio 的**值与文案**逐字对齐：
+ *     selected =「已选 N 项」/ page =「当前页 N 行」/ filtered =「当前筛选结果」/ all =「全部」；
+ *   · 默认选中 **page**（原版默认档）；
+ *   · filtered 档带副文案「范围内共 N 行」、all 档带「当前范围内的全部数据（忽略筛选条件）」；
+ *   · 导出列默认**全选**，标题行是「已选 M / 共 M」；
+ *   · 底部说明「UTF-8 with BOM · RFC 4180 · 数值不带单位后缀」；
+ *   · 底部按钮是「取消 / **确认**」（原版没有「行数上限」输入框 ⇒ 本版移除）。
+ *
+ * 实现差异（有意为之，已记档）：
+ *   原版的前两档（已选 / 当前页）是**前端拼 CSV**；复刻端改成**服务端**按 id / 页码切片
+ *   （kubuddy-service 的 cluster-cache/export 新增 rowIds / pageNum / pageSize）——
+ *   列序与取值仍由服务端白名单投影 ⇒ CSV 内容与原版等价。
  */
 import type { ExportColumn, ExportFilters } from '#/api/core/cluster-export';
 
@@ -32,12 +37,24 @@ const props = defineProps<{
   modelValue: boolean;
   /** 是否命名空间级资源。 */
   namespaced: boolean;
+  /** 当前页码（scope=page 时下发）。 */
+  pageNum?: number;
+  /** 当前页实际行数（radio 文案「当前页 N 行」）。 */
+  pageRowCount?: number;
+  /** 每页行数（scope=page 时下发）。 */
+  pageSize?: number;
   /** 复数资源名。 */
   resource: string;
   /** 资源中文名（标题用）。 */
   resourceLabel?: string;
   /** 导出范围（clusterId 或 clusterId/namespace；空 = 授权范围内全部）。 */
   scopes?: string[];
+  /** 已选行数（radio 文案「已选 N 项」）。 */
+  selectedCount?: number;
+  /** 已选行的缓存行 id（scope=selected 时下发）。 */
+  selectedIds?: string[];
+  /** 范围内总行数（filtered 档副文案「范围内共 N 行」）。 */
+  totalCount?: number;
 }>();
 
 const emit = defineEmits<{ 'update:modelValue': [boolean] }>();
@@ -50,18 +67,16 @@ const visible = computed({
   set: (v: boolean) => emit('update:modelValue', v),
 });
 
-/** 导出范围。 */
-const scope = ref<'all' | 'filtered'>('filtered');
+/** 导出范围（值与原版 radio 同名）。 */
+const scope = ref<'all' | 'filtered' | 'page' | 'selected'>('page');
 /** 选中的列 key。 */
 const selectedKeys = ref<string[]>([]);
-/** 行数上限。 */
 const limit = ref(DEFAULT_LIMIT);
 const exporting = ref(false);
 
 /** 该资源的可导出列（白名单）。 */
 const columns = computed(() => exportColumnsOf(props.apiGroup, props.resource));
 
-/** 标题。 */
 const title = computed(() =>
   props.resourceLabel ? `导出 CSV · ${props.resourceLabel}` : '导出 CSV',
 );
@@ -71,16 +86,29 @@ const canConfirm = computed(
   () => selectedKeys.value.length > 0 && !exporting.value,
 );
 
-/** 打开时重置为「全选 + 当前筛选结果」。 */
+/** 「已选 N 项」在没勾选时不可用（原版同款：已选 0 项时不导出）。 */
+const selectedDisabled = computed(() => (props.selectedCount ?? 0) <= 0);
+
+/** 打开时重置为「全选 + 当前页」（原版默认档 = page）。 */
 watch(
   () => props.modelValue,
   (open) => {
     if (!open) return;
-    scope.value = 'filtered';
+    scope.value = 'page';
     selectedKeys.value = columns.value.map((c) => c.key);
     limit.value = DEFAULT_LIMIT;
   },
 );
+
+/** 前端拼 CSV 的两档（已选 / 当前页）在原版里不带集群段文件名。 */
+function localFileName(): string {
+  const d = new Date();
+  const p = (n: number, w = 2) => String(n).padStart(w, '0');
+  const stamp =
+    `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}` +
+    `-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+  return `${props.resource}-${stamp}.csv`;
+}
 
 /** 发起导出（服务端返回 CSV 流 ⇒ blob 下载 + 响应头提示）。 */
 async function onConfirm() {
@@ -90,24 +118,31 @@ async function onConfirm() {
     const picked: ExportColumn[] = columns.value
       .filter((c) => selectedKeys.value.includes(c.key))
       .map((c) => ({ header: c.header, key: c.key }));
-    const result = await exportClusterCacheCsv({
-      apiGroup: props.apiGroup || '',
+    const body: any = {
+      apiGroup: props.apiGroup,
       clusterId: props.clusterId,
       columns: picked,
-      filters: scope.value === 'filtered' ? props.filters : undefined,
       limit: limit.value,
       namespaced: props.namespaced,
       resource: props.resource,
       scopes: props.scopes,
-    });
+      filters: scope.value === 'all' ? {} : (props.filters ?? {}),
+    };
+    if (scope.value === 'page') {
+      body.pageNum = props.pageNum ?? 1;
+      body.pageSize = props.pageSize ?? props.pageRowCount ?? 20;
+    } else if (scope.value === 'selected') {
+      body.rowIds = props.selectedIds ?? [];
+    }
+    const result = await exportClusterCacheCsv(body);
+    // 前端拼的两档文件名不带集群段（原版实测：nodes-20261213-092218.csv）。
+    if (scope.value === 'page' || scope.value === 'selected') {
+      result.fileName = localFileName();
+    }
     downloadCsv(result);
-
-    // 响应头提示（上游靠这三个头告知用户结果是否被裁剪 / 有无 scope 被跳过）。
     const hints: string[] = [`已导出 ${result.exportedRows} 行`];
     if (result.truncated) {
-      hints.push(
-        `结果超过 ${limit.value} 行上限，只导出了前 ${result.exportedRows} 行`,
-      );
+      hints.push('超出上限已截断');
     }
     if (result.skippedScopes > 0) {
       hints.push(
@@ -134,9 +169,27 @@ async function onConfirm() {
     <div class="export-csv">
       <section class="export-csv__section">
         <div class="export-csv__label">导出范围</div>
-        <el-radio-group v-model="scope">
-          <el-radio value="filtered">当前筛选结果</el-radio>
-          <el-radio value="all">全部（忽略筛选条件）</el-radio>
+        <el-radio-group v-model="scope" class="export-csv__scopes">
+          <div class="export-csv__scope">
+            <el-radio value="selected" :disabled="selectedDisabled">
+              已选 {{ selectedCount ?? 0 }} 项
+            </el-radio>
+          </div>
+          <div class="export-csv__scope">
+            <el-radio value="page">当前页 {{ pageRowCount ?? 0 }} 行</el-radio>
+          </div>
+          <div class="export-csv__scope">
+            <el-radio value="filtered">当前筛选结果</el-radio>
+            <div class="export-csv__hint">
+              范围内共 {{ totalCount ?? 0 }} 行
+            </div>
+          </div>
+          <div class="export-csv__scope">
+            <el-radio value="all">全部</el-radio>
+            <div class="export-csv__hint">
+              当前范围内的全部数据（忽略筛选条件）
+            </div>
+          </div>
         </el-radio-group>
       </section>
 
@@ -155,11 +208,6 @@ async function onConfirm() {
         <div v-else class="export-csv__hint">本页暂无可导出列</div>
       </section>
 
-      <section class="export-csv__section">
-        <div class="export-csv__label">行数上限</div>
-        <el-input-number v-model="limit" :min="1" :max="10000" :step="1000" />
-      </section>
-
       <div class="export-csv__format">
         UTF-8 with BOM · RFC 4180 · 数值不带单位后缀
       </div>
@@ -168,7 +216,7 @@ async function onConfirm() {
     <template #footer>
       <el-button @click="visible = false">取消</el-button>
       <el-button :disabled="!canConfirm" type="primary" @click="onConfirm">
-        导出
+        确认
       </el-button>
     </template>
   </el-dialog>
@@ -184,6 +232,17 @@ async function onConfirm() {
   font-weight: 600;
 }
 
+.export-csv__scopes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+}
+
+.export-csv__scope {
+  line-height: 1.5;
+}
+
 .export-csv__meta {
   margin-left: 8px;
   font-size: 12px;
@@ -192,7 +251,7 @@ async function onConfirm() {
 }
 
 .export-csv__hint {
-  font-size: 13px;
+  font-size: 12px;
   color: var(--el-text-color-secondary);
 }
 

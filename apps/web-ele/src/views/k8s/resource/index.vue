@@ -486,6 +486,15 @@ async function submitBatchLabel() {
 
 /** 导出 CSV 弹窗（对齐上游 v4.3.7.1 的 ExportCsvDialog）。 */
 const exportVisible = ref(false);
+
+/** 打开导出对话框：此刻取一次已选行的缓存行 id（vxe 状态非响应式）。 */
+function openExport() {
+  selectedRowIds.value = pickedRows()
+    // 表格行上的缓存行 id 是 __cacheId（= clusterId/uid，与服务端导出的行 id 同形）
+    .map((r: any) => String(r?.__cacheId ?? r?.id ?? ''))
+    .filter(Boolean);
+  exportVisible.value = true;
+}
 /** 标签筛选（kubectl -l 语法），由 LabelKeyFilter 上抛。 */
 const labelSelector = ref('');
 
@@ -2317,6 +2326,33 @@ function syncSelection() {
   selectedCount.value = pickedRows().length;
 }
 
+/**
+ * 已选行的缓存行 id（导出对话框「已选 N 项」档下发）。
+ *
+ * ⚠️ 不能用 computed：pickedRows() 读的是 vxe grid 的内部状态，**不是响应式源**，
+ *    computed 会把第一次求值的结果缓存住 ⇒ 勾选后拿到的仍是空数组。
+ *    ⇒ 在打开导出对话框的那一刻取值（openExport）。
+ */
+const selectedRowIds = ref<string[]>([]);
+
+/**
+ * 当前页展示的行数（导出对话框「当前页 N 行」口径）。
+ *
+ * 直连族：服务端分页 ⇒ 按 pageNum/pageSize 与 totalRows 算；
+ * 缓存族：客户端分页（vxe）⇒ 取表格当前页的行数。
+ */
+const currentPageRowCount = computed(() => {
+  const grid: any = (gridApi as any)?.grid;
+  const paged = grid?.getData?.();
+  if (Array.isArray(paged) && paged.length > 0) {
+    const page = grid?.getPageData?.();
+    if (Array.isArray(page)) return page.length;
+  }
+  const from = (pageNum.value - 1) * pageSize.value;
+  const total = totalRows.value || 0;
+  return Math.max(0, Math.min(pageSize.value, total - from));
+});
+
 /** 工作负载类资源才支持批量重启 / 伸缩 / 创建副本（对齐原版行级能力）。 */
 const WORKLOAD_RESOURCES = new Set([
   'daemonsets',
@@ -3320,7 +3356,7 @@ onMounted(async () => {
               >
                 批量打标签
               </el-button>
-              <el-button @click="exportVisible = true">导出 CSV</el-button>
+              <el-button @click="openExport">导出 CSV</el-button>
               <!--
                 节点页的资源占用条（原版节点页**表头工具条内**的三条 el-progress，
                 活体 DOM：.header-button-lf > .kb-table-info-group > .node-list-indicators
@@ -4037,9 +4073,15 @@ onMounted(async () => {
       :cluster-id="ctx.clusterId || clusterStore.currentId"
       :filters="exportFilters"
       :namespaced="namespaced"
+      :page-num="pageNum"
+      :page-row-count="currentPageRowCount"
+      :page-size="pageSize"
       :resource="ctx.resource"
       :resource-label="resourceTitle"
       :scopes="exportScopes"
+      :selected-count="selectedCount"
+      :selected-ids="selectedRowIds"
+      :total-count="totalRows"
     />
     <el-dialog v-model="yamlVisible" title="YAML" width="720px">
       <pre class="yaml-body">{{ yamlText }}</pre>
