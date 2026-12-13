@@ -2937,12 +2937,15 @@ onMounted(async () => {
     typeof route.query.clusterId === 'string' &&
     route.query.clusterId
   ) {
-    scopes.value = normalizeScopes([
-      scopeKeyOf({
-        clusterId: route.query.clusterId,
-        namespace: namespaced.value ? String(directNamespace.value ?? '') : '',
-      }),
-    ]);
+    // ⚠️ 与原版对齐（2026-12-13 现网取证）：
+    // 原版只带 ?clusterId= 时，请求是 clusterIdNamespaces=<cid>（**裸集群 id**），
+    // 名称空间级资源因此**首屏 0 行**（需在左侧范围卡勾选命名空间才出行）；
+    // 复刻此前派生成 <cid>/* ⇒ 首屏直接给全量 121 行 ⇒ 首屏数据量与原版不同。
+    // 两侧后端对裸 id 的语义实测一致（裸=0 行 / cid/*=121 / cid/default=1），
+    // ⇒ 只需前端派生口径对齐。
+    const cid = route.query.clusterId;
+    const routeNs = namespaced.value ? String(directNamespace.value ?? '') : '';
+    scopes.value = normalizeScopes(routeNs ? [`${cid}/${routeNs}`] : [cid]);
   } else if (!scopeReady.value && ctx.value.clusterId) {
     // 族 B（路径里带集群）⇒ 用路由参数派生初始范围。
     // ⚠️ 上游这个分支在页面包装层完成、产物里只看到 `?scopes=`/`?clusterId=` 两种恢复，
@@ -2951,9 +2954,10 @@ onMounted(async () => {
     if (scopeMode.value === 'search') {
       scopeStore.setSingleNode(ctx.value.clusterId, routeNs || '*');
     } else {
-      scopes.value = normalizeScopes([
-        scopeKeyOf({ clusterId: ctx.value.clusterId, namespace: routeNs }),
-      ]);
+      // 同上：路径派生也用裸集群 id（原版口径），不擅自放大成 <cid>/*。
+      scopes.value = normalizeScopes(
+        routeNs ? [`${ctx.value.clusterId}/${routeNs}`] : [ctx.value.clusterId],
+      );
     }
   }
   // 单范围要先把集群的名称空间下拉填上（否则下拉是空的）
