@@ -925,38 +925,58 @@ try {
       const target = CLUSTER_ID
         ? p + '?clusterId=' + encodeURIComponent(CLUSTER_ID)
         : p;
-      // 自愈重试：被别的会话顶掉（/login）⇒ 重登后重采本页，最多 3 次。
+      // 自愈重试：被别的会话顶掉（/login）⇒ 重登后重采本页，最多 4 次。
+      // ⚠️ 采集期异常也要重试：「Execution context was destroyed」= 采集中页面被
+      //    导航掉（重登录 / 路由守卫跳转）⇒ 瞬时错误，不该直接判该页失败。
       let snap = null;
-      for (let attempt = 1; attempt <= 3; attempt++) {
-        await nav(target);
-        if (await atLogin()) {
+      let lastErr = '';
+      for (let attempt = 1; attempt <= 4; attempt++) {
+        try {
+          await nav(target);
+          if (await atLogin()) {
+            console.error(
+              '[' +
+                SIDE +
+                '] 会话被顶掉(/login) ⇒ 重登后重采 ' +
+                p +
+                ' 第 ' +
+                attempt +
+                ' 次',
+            );
+            await login();
+            continue;
+          }
+          // 点掉原版左下角「检测到新版本」提示（遮住缩放控件 ⇒ 假差）。
+          await dismissToast();
+          const rowWait = await waitForRows();
+          const s2 = await settled();
+          s2.rowWait = rowWait;
+          s2.errors = consoleErrors.slice(0, 3);
+          s2.struct = await structSnapshot();
+          if (await atLogin()) {
+            console.error('[' + SIDE + '] 采集中被顶掉 ⇒ 重试 ' + p);
+            continue;
+          }
+          snap = s2;
+          break;
+        } catch (e) {
+          lastErr = String((e && e.message) || e).slice(0, 200);
           console.error(
             '[' +
               SIDE +
-              '] 会话被顶掉(/login) ⇒ 重登后重采 ' +
+              '] 采 ' +
               p +
-              ' 第 ' +
+              ' 异常（第 ' +
               attempt +
-              ' 次',
+              ' 次）：' +
+              lastErr.slice(0, 90),
           );
-          await login();
-          continue;
+          await page.waitForTimeout(1500);
         }
-        // 点掉原版左下角「检测到新版本」提示（遮住缩放控件 ⇒ 假差）。
-        await dismissToast();
-        const rowWait = await waitForRows();
-        const s2 = await settled();
-        s2.rowWait = rowWait;
-        s2.errors = consoleErrors.slice(0, 3);
-        s2.struct = await structSnapshot();
-        if (await atLogin()) {
-          console.error('[' + SIDE + '] 采集中被顶掉 ⇒ 重试 ' + p);
-          continue;
-        }
-        snap = s2;
-        break;
       }
-      result.pages[p] = snap || { error: 'session-kicked-after-3-retries' };
+      result.pages[p] = snap || {
+        error: lastErr || 'capture-failed-after-retries',
+      };
     } catch (e) {
       result.pages[p] = { error: String(e).slice(0, 200) };
     }
