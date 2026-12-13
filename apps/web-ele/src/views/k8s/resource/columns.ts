@@ -32,6 +32,14 @@ export interface ResourceColumn {
    * 1920 视口下 336（吃掉剩余空间）⇒ 不能写死 width。
    */
   minWidth?: number;
+  /**
+   * 可选列（原版 `isShow:false` + 列宽预算自适应）。
+   *
+   * 原版每个 K8s 资源页都有「自适应列」：资源专属列默认不显示，运行时按
+   * 表格内容宽决定是否显示（见 columnBudget.ts）。复刻此前没有这套判定，
+   * 于是原版 1920 宽下出现的列（镜像 / 策略 / 操作范围）复刻恒不出现。
+   */
+  optional?: boolean;
 }
 
 /** 默认列（未登记的资源类型）。 */
@@ -113,12 +121,43 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
     { field: 'name', minWidth: 120, title: '名称' },
     { field: 'namespace', title: '名称空间', width: 140 },
     { field: 'ready', slots: { default: 'ready' }, title: '就绪', width: 100 },
+    // 原版自适应可选列（列宽取自原版 daemonsets 页 chunk index-Q50WvkOb.js）。
+    {
+      field: 'image',
+      minWidth: 220,
+      optional: true,
+      slots: { default: 'imageTag' },
+      title: '镜像',
+    },
+    {
+      field: 'strategy',
+      minWidth: 110,
+      optional: true,
+      slots: { default: 'strategyTag' },
+      title: '策略',
+    },
     { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   deployments: [
     { field: 'name', minWidth: 120, title: '名称' },
     { field: 'namespace', title: '名称空间', width: 140 },
     { field: 'ready', slots: { default: 'ready' }, title: '就绪', width: 100 },
+    // 原版自适应可选列（默认不显示，按列宽预算显示；见 columnBudget.ts）。
+    // 列宽与顺序逐字取自原版 deployments 页 chunk（index-CK330gch.js）。
+    {
+      field: 'image',
+      optional: true,
+      slots: { default: 'imageTag' },
+      title: '镜像',
+      width: 240,
+    },
+    {
+      field: 'strategy',
+      optional: true,
+      slots: { default: 'strategyTag' },
+      title: '策略',
+      width: 120,
+    },
     { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   endpointslices: [
@@ -381,6 +420,14 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
     { field: 'namespace', title: '名称空间', width: 140 },
     { field: 'ruleCount', title: '规则数', width: 110 },
     { field: 'roleScope', title: '权限范围', width: 120 },
+    // 原版自适应可选列「操作范围」（原版 rbac roles 页 chunk index-D1ObGq7I.js）。
+    {
+      field: 'verbScope',
+      minWidth: 160,
+      optional: true,
+      slots: { default: 'verbScope' },
+      title: '操作范围',
+    },
     { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   runtimeclasses: [
@@ -435,6 +482,21 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
     { field: 'name', minWidth: 120, title: '名称' },
     { field: 'namespace', title: '名称空间', width: 140 },
     { field: 'ready', slots: { default: 'ready' }, title: '就绪', width: 100 },
+    // 原版自适应可选列（列宽取自原版 statefulsets 页 chunk index-D_HRd2ks.js）。
+    {
+      field: 'image',
+      minWidth: 220,
+      optional: true,
+      slots: { default: 'imageTag' },
+      title: '镜像',
+    },
+    {
+      field: 'strategy',
+      minWidth: 110,
+      optional: true,
+      slots: { default: 'strategyTag' },
+      title: '策略',
+    },
     { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   storageclasses: [
@@ -695,6 +757,73 @@ function roleScopeText(obj: any): string {
   const head = sorted.slice(0, 3).join(', ');
   const rest = sorted.length - 3;
   return rest > 0 ? `${head} +${rest}` : head;
+}
+
+/**
+ * Role 的「操作范围」列 —— 规则里出现过的 verb 去重 + 按字典序排序，最多列 3 个，
+ * 其余记「+N」。
+ *
+ * 原版实测（2026-12-13 活体）：「get, list, watch +4」。
+ * 取证：原版 rbac roles 页 chunk（index-D1ObGq7I.js）的 verbScope 渲染。
+ */
+function roleVerbScopeText(obj: any): string {
+  const rules = obj?.rules ?? [];
+  const verbs = new Set<string>();
+  for (const r of rules) {
+    for (const v of r?.verbs ?? []) {
+      if (v) verbs.add(String(v));
+    }
+  }
+  const sorted = [...verbs].toSorted();
+  if (sorted.length === 0) return '';
+  const head = sorted.slice(0, 3).join(', ');
+  const rest = sorted.length - 3;
+  return rest > 0 ? `${head} +${rest}` : head;
+}
+
+/**
+ * 工作负载的「镜像」列 —— 原版渲染**第一个容器**的镜像；多容器时右侧再加「+N」。
+ *
+ * 取证：原版 deployments 页 chunk（index-CK330gch.js）的 image 渲染 ——
+ * 取 containers[0] 放进 el-tag（type=info / effect=plain），
+ * 容器数 > 1 时追加 multiImageMore（zh 文案「+{count}」）。
+ */
+function workloadImageText(obj: any): string {
+  const containers = obj?.spec?.template?.spec?.containers ?? [];
+  return String(containers[0]?.image ?? '');
+}
+
+/** 工作负载镜像列右侧的「+N」（容器数 − 1；≤1 时无）。 */
+function workloadImageMore(obj: any): number {
+  const containers = obj?.spec?.template?.spec?.containers ?? [];
+  const rest = containers.length - 1;
+  return Math.max(rest, 0);
+}
+
+/**
+ * 工作负载的「策略」列 —— 原版**两类资源文案不同**：
+ *   - Deployment  ：spec.strategy.type ⇒ Recreate=删除重建 / RollingUpdate=滚动更新
+ *   - StatefulSet ：spec.updateStrategy.type ⇒ RollingUpdate=滚动更新 / OnDelete=删除更新
+ *   - DaemonSet   ：同 StatefulSet（spec.updateStrategy.type）
+ *
+ * 取证：原版 deployments（index-CK330gch.js）、statefulsets（index-D_HRd2ks.js）、
+ * daemonsets（index-Q50WvkOb.js）三个 chunk 的策略渲染函数 + 其 zh 字典
+ * （strategyRecreate=删除重建 / strategyRolling=滚动更新 /
+ *   strategyRollingUpdate=滚动更新 / strategyOnDelete=删除更新）。
+ */
+function workloadStrategyText(obj: any): string {
+  const kind = obj?.kind ?? '';
+  const spec = obj?.spec ?? {};
+  if (kind === 'Deployment') {
+    const type = String(spec.strategy?.type ?? '');
+    if (type === 'Recreate') return '删除重建';
+    if (type === 'RollingUpdate') return '滚动更新';
+    return '';
+  }
+  const type = String(spec.updateStrategy?.type ?? '');
+  if (type === 'RollingUpdate') return '滚动更新';
+  if (type === 'OnDelete') return '删除更新';
+  return '';
 }
 
 /**
@@ -1052,6 +1181,11 @@ export function toRow(obj: any, clusterName: string): Record<string, any> {
     // 权限范围：原版列的是**规则里的资源**（去重 + 排序，最多 3 个，多的记「+N」），
     // 活体实测 argocd-application-controller →「applications, applicationsets, appprojects +4」。
     roleScope: roleScopeText(obj),
+    // 原版自适应可选列的取值（2026-12-13 取证；列的显隐见 columnBudget.ts）。
+    image: workloadImageText(obj),
+    imageMore: workloadImageMore(obj),
+    strategy: workloadStrategyText(obj),
+    verbScope: roleVerbScopeText(obj),
     // Kind：CRD 行要的是**定制资源的 Kind**（spec.names.kind），不是 CRD 自己的 kind。
     kind: spec.names?.kind ?? obj?.kind ?? '',
     // 状态列：HPA / CRD 各自用原版的判定（见 cellFormat.ts），其余走通用口径。
