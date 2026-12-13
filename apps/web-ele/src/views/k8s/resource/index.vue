@@ -60,6 +60,7 @@ import {
   k8sPutPath,
 } from '#/api/core/k8s';
 import { restartWorkload } from '#/api/core/k8s-ops';
+import AuthIcon from '#/components/AuthIcon.vue';
 import KbRowAction from '#/components/KbRowAction.vue';
 import { useClusterStore } from '#/store/cluster';
 import { useMenuStore } from '#/store/menu';
@@ -1509,6 +1510,7 @@ function applyFilter() {
       rows,
       statusItems: cacheStatusItems.value,
     });
+    currentPageRows.value = groupedRows;
     gridApi.setGridOptions({
       columns: buildColumns(),
       data: groupedRows,
@@ -1523,6 +1525,8 @@ function applyFilter() {
     return;
   }
   filteredRowCount.value = rows.length;
+  // 导出列推导要用当前页行数据（判断哪些列「取不到值」）⇒ 留一份引用。
+  currentPageRows.value = rows;
   // CRD 打印列的取值按 JSONPath 现算（行对象里的原对象在 __raw）
   const defs = printerColumnDefs.value;
   gridApi.setGridOptions({
@@ -2450,6 +2454,18 @@ const selectedRowIds = ref<string[]>([]);
  * 直连族：服务端分页 ⇒ 按 pageNum/pageSize 与 totalRows 算；
  * 缓存族：客户端分页（vxe）⇒ 取表格当前页的行数。
  */
+/**
+ * 当前页的**表格行数据**（导出列推导用）。
+ *
+ * 原版 `Ja(apiGroup, resource, tableData)` 用当前页数据判断
+ * 「哪些列取不到值 ⇒ 只界面展示、不导出」⇒ 需要行对象。
+ *
+ * ⚠️ 不能从 vxe 实例取：复刻是**服务端分页**（数据直接 setGridOptions 灌进 grid），
+ * vxe 内部的 getTableData/getData 在这种模式下不一定返回当前页数据
+ * ⇒ 这里在装载处直接留一份引用（口径与 grid 里的行对象完全一致）。
+ */
+const currentPageRows = ref<Record<string, any>[]>([]);
+
 const currentPageRowCount = computed(() => {
   const grid: any = (gridApi as any)?.grid;
   const paged = grid?.getData?.();
@@ -2460,6 +2476,20 @@ const currentPageRowCount = computed(() => {
   const from = (pageNum.value - 1) * pageSize.value;
   const total = totalRows.value || 0;
   return Math.max(0, Math.min(pageSize.value, total - from));
+});
+
+/**
+ * 导出按钮的禁用态（原版 `disabled: !!te.value`）。
+ *
+ * 原版 `te`：
+ *   · 没有可导出列 ⇒ 「本页暂无可导出列」；
+ *   · 有列但当前页无数据、也没有已选行 ⇒ 「暂无可导出数据」。
+ * ⇒ 无数据且无已选时禁用；已有专属列的资源（nodes/pods/deployments）按原版
+ *   `xe` 短路（专属列存在时 te 恒为空）⇒ 永不禁用。
+ */
+const exportButtonDisabled = computed(() => {
+  if (selectedCount.value > 0) return false;
+  return currentPageRows.value.length === 0;
 });
 
 /** 工作负载类资源才支持批量重启 / 伸缩 / 创建副本（对齐原版行级能力）。 */
@@ -3465,7 +3495,22 @@ onMounted(async () => {
               >
                 批量打标签
               </el-button>
-              <el-button @click="openExport">导出 CSV</el-button>
+              <!--
+                导出入口（原版活体实测 2026-12-13）：
+                  · 带 **Download（下载）图标**（ElIconDownload 的 path）；
+                  · `data-testid="kb-list-export-csv"`；
+                  · **当前页无数据且无已选行 ⇒ 禁用**（原版 tooltip「暂无可导出数据」）。
+                原版所有资源页都有该按钮（`exportable` 默认 true），
+                非 nodes/pods/deployments 的资源打开对话框用「表格当前列」。
+              -->
+              <el-button
+                data-testid="kb-list-export-csv"
+                :disabled="exportButtonDisabled"
+                @click="openExport"
+              >
+                <AuthIcon name="download" />
+                导出 CSV
+              </el-button>
               <!--
                 节点页的资源占用条（原版节点页**表头工具条内**的三条 el-progress，
                 活体 DOM：.header-button-lf > .kb-table-info-group > .node-list-indicators
@@ -4245,6 +4290,7 @@ onMounted(async () => {
       :page-size="pageSize"
       :resource="ctx.resource"
       :resource-label="resourceTitle"
+      :rows="currentPageRows"
       :scopes="exportScopes"
       :selected-count="selectedCount"
       :selected-ids="selectedRowIds"

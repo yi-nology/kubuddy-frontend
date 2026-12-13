@@ -24,6 +24,7 @@ import { ElMessage } from '#/adapter/element-plus';
 import { downloadCsv, exportClusterCacheCsv } from '#/api/core/cluster-export';
 
 import { exportColumnsOf } from '../exportColumns';
+import { exportColumnsFromTable } from '../exportColumnsFromTable';
 
 defineOptions({ name: 'ExportCsvDialog' });
 
@@ -47,6 +48,11 @@ const props = defineProps<{
   resource: string;
   /** 资源中文名（标题用）。 */
   resourceLabel?: string;
+  /**
+   * 当前页的表格行数据（原版推导导出列时用：取不到值的列算「仅界面展示」）。
+   * 行对象是 `toRow()` 的产物（字段名 = 表格列的 field）。
+   */
+  rows?: Record<string, any>[];
   /** 导出范围（clusterId 或 clusterId/namespace；空 = 授权范围内全部）。 */
   scopes?: string[];
   /** 已选行数（radio 文案「已选 N 项」）。 */
@@ -74,8 +80,26 @@ const selectedKeys = ref<string[]>([]);
 const limit = ref(DEFAULT_LIMIT);
 const exporting = ref(false);
 
-/** 该资源的可导出列（白名单）。 */
-const columns = computed(() => exportColumnsOf(props.apiGroup, props.resource));
+/**
+ * 该资源的可导出列（原版口径 `ke = Te ?? ze.columns`）：
+ *   · 有**专属**列（nodes / pods / deployments）⇒ 用专属列；
+ *   · 其余资源 ⇒ 用**表格当前列**（且当前页数据里取不到值的列算「仅界面展示」）。
+ */
+const tableDerived = computed(() =>
+  exportColumnsFromTable(props.resource, props.rows ?? []),
+);
+const dedicated = computed(() =>
+  exportColumnsOf(props.apiGroup, props.resource),
+);
+const columns = computed(() =>
+  dedicated.value.length > 0 ? dedicated.value : tableDerived.value.columns,
+);
+/** 「N 列仅界面展示，不会导出」（原版 csvSkippedColumns）。 */
+const skippedCount = computed(() =>
+  dedicated.value.length > 0 ? 0 : tableDerived.value.skipped.length,
+);
+/** 服务端两档是否可用（原版 `server-export-enabled = !!专属列`）。 */
+const serverExportEnabled = computed(() => dedicated.value.length > 0);
 
 const title = computed(() =>
   props.resourceLabel ? `导出 CSV · ${props.resourceLabel}` : '导出 CSV',
@@ -178,15 +202,52 @@ async function onConfirm() {
           <div class="export-csv__scope">
             <el-radio value="page">当前页 {{ pageRowCount ?? 0 }} 行</el-radio>
           </div>
+          <!--
+            服务端两档（当前筛选结果 / 全部）**只有有专属导出列的资源可用**
+            （原版 server-export-enabled = !!专属列 ⇒ nodes / pods / deployments）；
+            其余资源这两档锁定，tooltip =「服务端稍后支持」。
+          -->
           <div class="export-csv__scope">
-            <el-radio value="filtered">当前筛选结果</el-radio>
-            <div class="export-csv__hint">
-              范围内共 {{ totalCount ?? 0 }} 行
+            <el-tooltip
+              content="服务端稍后支持"
+              placement="right"
+              :disabled="serverExportEnabled"
+            >
+              <span class="export-csv__range-locked">
+                <el-radio value="filtered" :disabled="!serverExportEnabled">
+                  当前筛选结果
+                </el-radio>
+              </span>
+            </el-tooltip>
+            <div
+              v-if="
+                serverExportEnabled &&
+                typeof totalCount === 'number' &&
+                totalCount >= 0
+              "
+              class="export-csv__scope-hint"
+              data-testid="kb-export-filtered-hint"
+            >
+              范围内共 {{ totalCount }} 行
             </div>
           </div>
           <div class="export-csv__scope">
-            <el-radio value="all">全部</el-radio>
-            <div class="export-csv__hint">
+            <el-tooltip
+              content="服务端稍后支持"
+              placement="right"
+              :disabled="serverExportEnabled"
+            >
+              <span class="export-csv__range-locked">
+                <el-radio value="all" :disabled="!serverExportEnabled"
+                  >全部</el-radio
+                >
+              </span>
+            </el-tooltip>
+            <div
+              v-if="serverExportEnabled"
+              class="export-csv__scope-hint"
+              data-testid="kb-export-all-hint"
+            >
               当前范围内的全部数据（忽略筛选条件）
             </div>
           </div>
@@ -206,6 +267,10 @@ async function onConfirm() {
           </el-checkbox>
         </el-checkbox-group>
         <div v-else class="export-csv__hint">本页暂无可导出列</div>
+        <!-- 「N 列仅界面展示，不会导出」（原版 csvSkippedColumns） -->
+        <div v-if="skippedCount > 0" class="export-csv__hint">
+          {{ skippedCount }} 列仅界面展示，不会导出
+        </div>
       </section>
 
       <div class="export-csv__format">
