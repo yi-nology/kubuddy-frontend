@@ -128,9 +128,22 @@ function toScopeKeys(keys: string[]): string[] {
   return keys.map((key) => (key.includes('/') ? key : `${key}/*`));
 }
 
-/** 重建树：集群层按 props 顺序，名称空间层用已预载的缓存。 */
+/**
+ * 重建树：集群层按 props 顺序，名称空间层用已预载的缓存。
+ *
+ * ⚠️ **只有一个集群时不渲染它的父节点**（台账差异 6 的树结构项，2026-12-13 现网双侧实测）：
+ *    原版 `/k8s/api/pods` 的 `cluster-namespace-tree` 数据虽含父层
+ *    `{id: <cid>, name: home-k8s, children: [19 个命名空间]}`，但**树 DOM 只渲染 19 个
+ *    命名空间节点**（实测 `el-tree-node` 计数 = 19 = 命名空间数）；
+ *    复刻渲染成 20 个（多一个 home-k8s 集群节点）⇒ 与原版不一致。
+ *    多集群时保留集群节点（原版多集群形态本环境只有一个集群、未取证 ⇒ 记档待验）。
+ *
+ * 语义影响：单集群时树里**没有「整个集群」节点可勾** ⇒ 多范围只能勾具体命名空间；
+ *    这与原版一致（原版单范围模式的 `KbSelectNamespace` 带 `can-select-star`
+ *    才是选 `*` 整集群的入口；空态「使用当前集群」按钮也仍走 `cid/*`）。
+ */
 function rebuild() {
-  nodes.value = props.clusters.map((cluster) => {
+  const list = props.clusters.map((cluster) => {
     const namespaces = nsByCluster.value[cluster.id];
     return {
       children: namespaces?.length
@@ -144,6 +157,8 @@ function rebuild() {
       label: cluster.name,
     };
   });
+  const single = list.length === 1 ? list[0] : undefined;
+  nodes.value = single?.children?.length ? single.children : list;
   applyChecked();
 }
 
