@@ -47,6 +47,8 @@ const VIEWPORT_W = Number(arg('width', '1440'));
 const VIEWPORT_H = Number(arg('height', '900'));
 
 const SETTLE = Number(arg('settle', '2500'));
+/** 采集前把范围拨成「全命名空间」，两侧同范围才可比。 */
+const SCOPE_ALL = !process.argv.includes('--no-scope-all');
 
 /** 采集到的请求白名单前缀：只关心交互动作触发的业务请求。 */
 const REQ_RE = /\/api\/|\/k8s-api\/|\/k8s-proxy\//;
@@ -170,6 +172,19 @@ async function headers(page) {
   const out = [];
   const n = await th.count();
   for (let i = 0; i < n; i++) {
+    // ⚠️ 必须过滤不可见：复刻的页面 DOM 里同时挂着**隐藏的分组视图表**，
+    // 不过滤会把它的列名（已缓存对象 / 最近同步）算成平铺列表的表头
+    // ⇒ 误报「原版已缓存对象数 / 最近更新 vs 复刻已缓存对象 / 最近同步」。
+    const visible = await th
+      .nth(i)
+      .evaluate((e) => {
+        const st = getComputedStyle(e);
+        if (st.display === 'none' || st.visibility === 'hidden') return false;
+        const r = e.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      })
+      .catch(() => false);
+    if (!visible) continue;
     const t = await th
       .nth(i)
       .innerText()
@@ -536,6 +551,36 @@ const ACTIONS = [
   },
 ];
 
+/** 把范围卡里未勾选的命名空间全部勾上（两侧拨到同一范围）。 */
+async function alignScope(page) {
+  try {
+    const added = await page.evaluate(() => {
+      const boxes = [
+        ...document.querySelectorAll('input[type="checkbox"]:not(:checked)'),
+      ].filter((b) => {
+        const r = b.getBoundingClientRect();
+        const st = getComputedStyle(b);
+        return (
+          st.display !== 'none' &&
+          st.visibility !== 'hidden' &&
+          r.width > 0 &&
+          r.height > 0
+        );
+      });
+      // 只点「范围卡」里的（左侧栏前 60 个可见勾选框），避免误点表格多选列
+      for (const b of boxes.slice(0, 60)) {
+        b.click();
+      }
+      return boxes.slice(0, 60).length;
+    });
+    if (added > 0) {
+      await page.waitForTimeout(2500);
+    }
+  } catch {
+    /* 范围卡不存在（表单页）⇒ 忽略 */
+  }
+}
+
 async function main() {
   let browser = await chromium.launch({
     headless: true,
@@ -652,6 +697,12 @@ async function main() {
             timeout: 120000,
           })
           .catch(() => {});
+        // 范围对齐：原版资源列表默认**不勾任何命名空间**（请求 clusterIdNamespaces=<cid> ⇒ 0 行），
+        // 复刻默认全选（<cid>/* ⇒ 全量）。两侧范围不同 ⇒ 数据层不可比（全是假差异）。
+        // ⇒ 采集时把两侧拨到同一范围：勾上范围内所有未勾的命名空间。
+        if (SCOPE_ALL) {
+          await alignScope(page);
+        }
         // ⚠️ 固定 settle 会把「表格/分页器还没渲染完」的页采成空态
         // （实测：20 环境 3.5s settle 时 pods 页分页器尚未出现 ⇒ 误报「无分页条数选择器」）。
         // ⇒ 先等「页面主体就位」的信号，再等 settle。
