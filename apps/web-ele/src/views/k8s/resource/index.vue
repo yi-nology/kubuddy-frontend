@@ -72,6 +72,12 @@ import {
 } from '#/utils/vxe-a11y';
 
 import {
+  adaptiveProfileOf,
+  baseMinWidth,
+  pickOptional,
+  WIDE_VIEWPORT,
+} from './columnBudget';
+import {
   apiRefUrl,
   columnsOf,
   DEFAULT_COLUMNS,
@@ -970,6 +976,75 @@ function applyActionColumnWidth() {
  * CRD 打印列只在「未登记资源」上出现（见 isCustomResource + loadPrinterColumns）。
  */
 /**
+ * 自适应可选列的可见集合（字段名）。
+ *
+ * 原版（dist 的 useAdaptiveColumns chunk）：资源专属列默认 isShow:false，
+ * 运行时用 ResizeObserver 量表格内容宽，再按**列宽预算**决定是否显示。
+ * 复刻此前没有这套判定 ⇒ 原版 1920 宽下出现的列（镜像 / 策略 / 操作范围）
+ * 复刻恒不出现（2026-12-13 全量对拍实测到的 6 页新增结构差里有 5 页是这个根因）。
+ *
+ * 判定规则见 columnBudget.ts（逐字照抄原版 columnBudget chunk）。
+ */
+const adaptiveVisible = ref<Set<string>>(new Set());
+
+/** 表格内容宽（复刻 vxe-table 宽 = 原版 .el-table .el-scrollbar__wrap 宽）。 */
+function measureTableWidth(): number {
+  const el = document.querySelector('.vxe-table');
+  return el ? el.clientWidth : 0;
+}
+
+/**
+ * 重算自适应可选列的可见集合；集合变了才重建列（返回是否变了）。
+ *
+ * 原版实测校准（2026-12-13 活体）：1920 ⇒ 表格内容宽 1397（deployments 出「镜像」、
+ * statefulsets/daemonsets 出「策略」、rbac roles 出「操作范围」）；
+ * 1600 ⇒ 1077、1280 ⇒ 757 ⇒ 可选列**全部不出现**。复刻表格宽与原版逐档一致
+ * （1397 / 1077 / 757）⇒ 同一套预算判定在复刻侧得到同样结果。
+ */
+function syncAdaptiveColumns(): boolean {
+  const profile = adaptiveProfileOf(ctx.value.resource);
+  if (!profile) {
+    if (adaptiveVisible.value.size === 0) return false;
+    adaptiveVisible.value = new Set();
+    return true;
+  }
+  const available = measureTableWidth();
+  if (available < 1) return false;
+  const base = baseMinWidth({
+    namespaced: namespaced.value,
+    isWide: window.innerWidth >= WIDE_VIEWPORT,
+    operationColumnWidth: profile.operationColumnWidth,
+    ownWidth: profile.ownWidth,
+  });
+  const picked = pickOptional(available, base, profile.optional);
+  const next = new Set(picked);
+  const cur = adaptiveVisible.value;
+  if (next.size === cur.size && [...next].every((f) => cur.has(f)))
+    return false;
+  adaptiveVisible.value = next;
+  return true;
+}
+
+/** 测量 + 应用（列集变了要重建）。 */
+function applyAdaptiveColumns() {
+  if (!syncAdaptiveColumns()) return;
+  gridApi.setGridOptions({ columns: buildColumns() });
+}
+
+/** 表格尺寸变化 ⇒ 重算（原版用 ResizeObserver 观察表格容器）。 */
+let adaptiveObserver: ResizeObserver | undefined;
+function observeAdaptiveColumns() {
+  if (typeof ResizeObserver === 'undefined') return;
+  const el = document.querySelector('.vxe-table');
+  if (!el) return;
+  adaptiveObserver?.disconnect();
+  adaptiveObserver = new ResizeObserver(() => {
+    void nextTick(() => applyAdaptiveColumns());
+  });
+  adaptiveObserver.observe(el);
+}
+
+/**
  * 列设置：被隐藏的列（原版 ProTable 的 columnsStateMap；这里按资源记在内存里）。
  *
  * ⚠️ 原版节点页工具条有 4 个圆形图标按钮（刷新 / 列设置 / 筛选 / 分组），
@@ -988,7 +1063,7 @@ const FIXED_COLUMN_TYPES = new Set(['checkbox', 'expand']);
 function buildColumns() {
   const cols = buildColumnsRaw();
   const hidden = hiddenColumns.value;
-  if (hidden.length === 0) return cols;
+  const adaptive = adaptiveVisible.value;
   return cols.filter((c) => {
     if (FIXED_COLUMN_TYPES.has(String(c.type ?? ''))) return true;
     const field = String(c.field ?? '');
@@ -1000,6 +1075,10 @@ function buildColumns() {
     ) {
       return true;
     }
+    // 自适应可选列（原版 isShow 由列宽预算实时改写）：只有被预算选中的才可见。
+    // ⚠️ 用户在「列设置」里手动关掉它时也保持隐藏（原版下一次 resize 会改回，
+    //    这里以用户显式操作为准，避免列「自己长回来」）。
+    if (c.optional) return adaptive.has(field) && !hidden.includes(field);
     return !hidden.includes(field);
   });
 }
@@ -1581,6 +1660,11 @@ async function loadItems(force = false) {
   } finally {
     inflight.exit(inflightKey);
   }
+  // 表格渲染完才能量到内容宽 ⇒ 取数后下一帧量 + 挂观察器。
+  void nextTick(() => {
+    observeAdaptiveColumns();
+    applyAdaptiveColumns();
+  });
 }
 
 /** 单次取数：列表 + 缓存空时的直连兜底（由 loadItems 在飞去重后调用）。 */
@@ -2311,6 +2395,7 @@ onMounted(() => {
   window.addEventListener('resize', () => {
     actionColumnResized = true;
     syncActionColumnWidth();
+    void nextTick(() => applyAdaptiveColumns());
   });
   // 注册排序态来源 ⇒ 全局观察器持续把 vxe 的排序控件换成原版同构的
   // button.caret-wrapper，并按页面三态刷新高亮与 aria-sort。
@@ -3814,6 +3899,62 @@ onMounted(async () => {
               >
                 {{ readyText(row) }}
               </el-tag>
+            </template>
+
+            <!--
+              原版自适应可选列「镜像」：渲染**第一个容器**的镜像（el-tag
+              type=info / effect=plain），容器数 > 1 时右侧追加「+N」
+              （原版 multiImageMore 文案）；无容器时显示「-」。
+              取证：原版 deployments / statefulsets / daemonsets 页 chunk。
+            -->
+            <template #imageTag="{ row }">
+              <div class="kb-image-cell">
+                <el-tag
+                  v-if="row.image"
+                  class="text-mono"
+                  effect="plain"
+                  type="info"
+                >
+                  {{ row.image }}
+                </el-tag>
+                <span v-else class="text-mono text-color-secondary"> - </span>
+                <span
+                  v-if="Number(row.imageMore) > 0"
+                  class="text-mono text-color-secondary"
+                >
+                  +{{ row.imageMore }}
+                </span>
+              </div>
+            </template>
+
+            <!--
+              原版自适应可选列「策略」：Deployment 用 spec.strategy.type
+              （Recreate=删除重建 / RollingUpdate=滚动更新），
+              StatefulSet/DaemonSet 用 spec.updateStrategy.type
+              （RollingUpdate=滚动更新 / OnDelete=删除更新）；
+              原版按 tag 色区分（滚动更新=primary，其余=warning），其余显示「-」。
+            -->
+            <template #strategyTag="{ row }">
+              <el-tag
+                v-if="row.strategy"
+                class="text-mono"
+                effect="dark"
+                :type="row.strategy === '滚动更新' ? 'primary' : 'warning'"
+              >
+                {{ row.strategy }}
+              </el-tag>
+              <span v-else class="text-mono text-color-secondary"> - </span>
+            </template>
+
+            <!--
+              原版自适应可选列「操作范围」：规则里出现过的 verb 去重后
+              最多列 3 个，多余记「+N」（原版实测「get, list, watch +4」）。
+            -->
+            <template #verbScope="{ row }">
+              <span v-if="row.verbScope" class="text-mono">
+                {{ row.verbScope }}
+              </span>
+              <span v-else class="text-mono text-color-secondary"> - </span>
             </template>
             <template #nameLink="{ row }">
               <!--
