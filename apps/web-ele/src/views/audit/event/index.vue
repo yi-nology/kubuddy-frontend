@@ -28,6 +28,7 @@ import {
   nextTick,
   onBeforeUnmount,
   onMounted,
+  reactive,
   ref,
   watch,
 } from 'vue';
@@ -36,6 +37,7 @@ import dayjs from 'dayjs';
 
 import { ElMessage } from '#/adapter/element-plus';
 import { listAuditEvents, listAuditSessionSummary } from '#/api/core/audit';
+import AuthIcon from '#/components/AuthIcon.vue';
 import { collapsedItemCount, viewportWidth } from '#/utils/searchCollapse';
 
 import AuditEventDialog from './components/AuditEventDialog.vue';
@@ -212,6 +214,11 @@ function toRow(e: AuditEvent) {
     //    操作对象 colspan=6 → 作用域/集群/名称空间/资源分组/资源类型/ID/名称；
     //    操作 colspan=3 → 操作/状态码/耗时）。所以这里不再有 operator/target 两个字段。
     clientKind: spec.clientKind ?? '',
+    // 原版「列设置」里的 4 个默认隐藏列的取值来源（2026-12-13 现网实测列名与顺序）：
+    clientType: dash(spec.clientKind ?? spec.clientName ?? ''),
+    sessionId: dash(spec.sessionId ?? ''),
+    planId: dash(spec.planId ?? ''),
+    accessKeyId: dash(spec.accessKeyId ?? ''),
     clientName: dash(spec.clientName),
     clientVersion: spec.clientVersion ?? '',
     remoteIp: dash(spec.remoteIp),
@@ -230,6 +237,112 @@ function toRow(e: AuditEvent) {
 }
 
 const eventView = computed(() => eventRows.value.map((e) => toRow(e)));
+
+/**
+ * 列设置（原版 /audit/event 的「列设置」抽屉，2026-12-13 现网 v4.3.7.1 活体实测）：
+ *
+ *   · 抽屉 450px（direction rtl）、标题「列设置」、**无底部按钮**；
+ *   · 表头三列：**列名 / 显示 / 排序**，逐行两个 el-switch；
+ *   · 「显示」开关 22 行全部可用；「排序」开关**只有服务端支持排序的 5 列可用**
+ *     （用户名 / 操作 / 状态码 / 耗时 / 发起时间 —— 原版其余 17 列的排序开关是禁用态）；
+ *   · 22 行列名与顺序（原版逐字）：
+ *     客户端 / 客户端类型 / 会话 ID / 关联 Plan / 访问密钥 ID / 请求编号 /
+ *     操作人 / 用户 ID / 用户名 / 客户端 IP / 操作对象 / 作用域 / 集群 / 名称空间 /
+ *     资源分组 / 资源类型 / ID-名称 / 操作 / 操作 / 状态码 / 耗时 / 发起时间；
+ *   · 默认态：18 列显示（其中 4 列默认隐藏：客户端类型 / 会话 ID / 关联 Plan / 访问密钥 ID），
+ *     5 列可排序。
+ */
+interface AuditColumnOption {
+  /** 列键（表格列的 v-if / sortable 都按它取）。 */
+  key: string;
+  /** 列名（原版逐字）。 */
+  label: string;
+  /** 服务端排序键（可排序列才填）。 */
+  sortableKey?: string;
+  /** 默认显示。 */
+  show: boolean;
+  /** 默认可排序（仅服务端支持的列为 true）。 */
+  sort: boolean;
+}
+
+const AUDIT_COLUMN_OPTIONS: AuditColumnOption[] = [
+  { key: 'client', label: '客户端', show: true, sort: false },
+  { key: 'clientType', label: '客户端类型', show: false, sort: false },
+  { key: 'sessionId', label: '会话 ID', show: false, sort: false },
+  { key: 'planId', label: '关联 Plan', show: false, sort: false },
+  { key: 'accessKeyId', label: '访问密钥 ID', show: false, sort: false },
+  { key: 'requestId', label: '请求编号', show: true, sort: false },
+  { key: 'groupActor', label: '操作人', show: true, sort: false },
+  { key: 'userId', label: '用户 ID', show: true, sort: false },
+  {
+    key: 'userName',
+    label: '用户名',
+    show: true,
+    sort: true,
+    sortableKey: 'userName',
+  },
+  { key: 'remoteIp', label: '客户端 IP', show: true, sort: false },
+  { key: 'groupTarget', label: '操作对象', show: true, sort: false },
+  { key: 'scope', label: '作用域', show: true, sort: false },
+  { key: 'cluster', label: '集群', show: true, sort: false },
+  { key: 'namespace', label: '名称空间', show: true, sort: false },
+  { key: 'resourceGroup', label: '资源分组', show: true, sort: false },
+  { key: 'resourceType', label: '资源类型', show: true, sort: false },
+  { key: 'instance', label: 'ID/名称', show: true, sort: false },
+  { key: 'groupOperation', label: '操作', show: true, sort: false },
+  {
+    key: 'verb',
+    label: '操作',
+    show: true,
+    sort: true,
+    sortableKey: 'verb',
+  },
+  {
+    key: 'status',
+    label: '状态码',
+    show: true,
+    sort: true,
+    sortableKey: 'status',
+  },
+  {
+    key: 'duration',
+    label: '耗时',
+    show: true,
+    sort: true,
+    sortableKey: 'duration',
+  },
+  {
+    key: 'reqTime',
+    label: '发起时间',
+    show: true,
+    sort: true,
+    sortableKey: 'reqTime',
+  },
+];
+
+/** 列设置抽屉的行（v-model 直接改这两列）。 */
+const columnRows = reactive(
+  AUDIT_COLUMN_OPTIONS.map((o) => ({
+    ...o,
+    show: o.show,
+    sort: o.sort,
+  })),
+);
+
+/** 列设置抽屉是否打开。 */
+const columnDrawerOpen = ref(false);
+
+/** 列是否显示。 */
+function colVisible(key: string): boolean {
+  const row = columnRows.find((o) => o.key === key);
+  return row ? row.show : true;
+}
+
+/** 列是否可排序（原版：只有服务端支持的 5 列可开排序开关）。 */
+function colSortable(key: string): boolean {
+  const row = columnRows.find((o) => o.key === key);
+  return row ? row.sort && Boolean(row.sortableKey) : false;
+}
 
 /** 时间窗（清空日期选择器时回落到「今天 00:00–23:59」，后端必填 startTime）。 */
 function bounds(): [Date, Date] {
@@ -657,6 +770,52 @@ onMounted(load);
       按会话聚合查看 MCP 操作，点击会话行下钻查看该会话的事件明细
     </div>
 
+    <!--
+      表格头部右侧三个**圆形图标按钮**（原版 /audit/event 实测：刷新 / 列设置 / 搜索面板开关），
+      与集群列表 / 账号列表同款形态（原版这三个按钮无文案、无 tooltip）。
+    -->
+    <div class="toolbar">
+      <div class="toolbar-spacer"></div>
+      <el-button circle size="small" @click="load">
+        <AuthIcon name="refresh" />
+      </el-button>
+      <el-button circle size="small" @click="columnDrawerOpen = true">
+        <AuthIcon name="operation" />
+      </el-button>
+      <el-button
+        circle
+        data-testid="kb-table-search-toggle"
+        size="small"
+        @click="filterCollapsed = !filterCollapsed"
+      >
+        <AuthIcon name="search" />
+      </el-button>
+    </div>
+
+    <!--
+      列设置抽屉（原版 450px / rtl / 标题「列设置」/ 表头「列名 显示 排序」/ 无底部按钮）
+    -->
+    <el-drawer
+      v-model="columnDrawerOpen"
+      direction="rtl"
+      size="450px"
+      title="列设置"
+    >
+      <el-table :data="columnRows" class="column-picker" size="small">
+        <el-table-column label="列名" prop="label" />
+        <el-table-column label="显示" width="80">
+          <template #default="{ row }">
+            <el-switch v-model="row.show" />
+          </template>
+        </el-table-column>
+        <el-table-column label="排序" width="80">
+          <template #default="{ row }">
+            <el-switch v-model="row.sort" :disabled="!row.sortableKey" />
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-drawer>
+
     <!-- 按事件 -->
     <el-table
       v-if="viewMode === 'event'"
@@ -675,7 +834,12 @@ onMounted(load);
                   操作 状态码 耗时
         ⚠️ 必须用 el-table-column 嵌套表达分组，否则表头少两行合并、列名对不上。
       -->
-      <el-table-column label="客户端" prop="client" width="120">
+      <el-table-column
+        v-if="colVisible('client')"
+        label="客户端"
+        prop="client"
+        width="120"
+      >
         <template #default="{ row }">
           <el-tag
             v-if="row.clientKind === 'mcp'"
@@ -689,50 +853,121 @@ onMounted(load);
         </template>
       </el-table-column>
       <!--
+        原版「列设置」里默认隐藏的 4 列（2026-12-13 现网实测：客户端类型 / 会话 ID /
+        关联 Plan / 访问密钥 ID，紧跟在「客户端」之后）。
+      -->
+      <el-table-column
+        v-if="colVisible('clientType')"
+        label="客户端类型"
+        prop="clientType"
+        width="110"
+      />
+      <el-table-column
+        v-if="colVisible('sessionId')"
+        label="会话 ID"
+        prop="sessionId"
+        width="150"
+      />
+      <el-table-column
+        v-if="colVisible('planId')"
+        label="关联 Plan"
+        prop="planId"
+        width="140"
+      />
+      <el-table-column
+        v-if="colVisible('accessKeyId')"
+        label="访问密钥 ID"
+        prop="accessKeyId"
+        width="150"
+      />
+      <!--
         原版口径（产物 `index-DnZxYhtB.js` 反查）：
         `{prop:"spec.requestId", label:r("requestId"), width:100,
            render:e=>l(J,{textContent:e.row.metadata.uid, type:"primary"})}`
         ⇒ **el-link（primary 样式）**，不是 el-tag；且取值是 `metadata.uid`（已对齐）。
         原版这个 el-link **没有 onClick**（点不动，只是链接外观）⇒ 复刻同样不挂跳转。
       -->
-      <el-table-column label="请求编号" width="120">
+      <el-table-column
+        v-if="colVisible('requestId')"
+        label="请求编号"
+        width="120"
+      >
         <template #default="{ row }">
           <el-link type="primary">{{ row.requestId }}</el-link>
         </template>
       </el-table-column>
-      <el-table-column label="操作人">
-        <el-table-column label="用户 ID" prop="userId" width="100" />
+      <el-table-column v-if="colVisible('groupActor')" label="操作人">
         <el-table-column
+          v-if="colVisible('userId')"
+          label="用户 ID"
+          prop="userId"
+          width="100"
+        />
+        <el-table-column
+          v-if="colVisible('userName')"
           label="用户名"
           prop="userName"
-          sortable="custom"
+          :sortable="colSortable('userName') ? 'custom' : false"
           min-width="110"
         />
-        <el-table-column label="客户端 IP" prop="remoteIp" width="120" />
-      </el-table-column>
-      <el-table-column label="操作对象">
-        <el-table-column label="作用域" prop="scope" width="90" />
-        <el-table-column label="集群" prop="cluster" min-width="140" />
-        <el-table-column label="名称空间" prop="namespace" width="130" />
         <el-table-column
+          v-if="colVisible('remoteIp')"
+          label="客户端 IP"
+          prop="remoteIp"
+          width="120"
+        />
+      </el-table-column>
+      <el-table-column v-if="colVisible('groupTarget')" label="操作对象">
+        <el-table-column
+          v-if="colVisible('scope')"
+          label="作用域"
+          prop="scope"
+          width="90"
+        />
+        <el-table-column
+          v-if="colVisible('cluster')"
+          label="集群"
+          prop="cluster"
+          min-width="140"
+        />
+        <el-table-column
+          v-if="colVisible('namespace')"
+          label="名称空间"
+          prop="namespace"
+          width="130"
+        />
+        <el-table-column
+          v-if="colVisible('resourceGroup')"
           label="资源分组"
           prop="resourceGroup"
           min-width="140"
         />
-        <el-table-column label="资源类型" prop="resourceType" min-width="130" />
-        <el-table-column label="ID/名称" prop="instance" min-width="150" />
-      </el-table-column>
-      <el-table-column label="操作">
         <el-table-column
+          v-if="colVisible('resourceType')"
+          label="资源类型"
+          prop="resourceType"
+          min-width="130"
+        />
+        <el-table-column
+          v-if="colVisible('instance')"
+          label="ID/名称"
+          prop="instance"
+          min-width="150"
+        />
+      </el-table-column>
+      <el-table-column v-if="colVisible('groupOperation')" label="操作">
+        <el-table-column
+          v-if="colVisible('verb')"
           label="操作"
           prop="verb"
-          sortable="custom"
+          :sortable="colSortable('verb') ? 'custom' : false"
           width="90"
         />
         <el-table-column
+          v-if="colVisible('status')"
           label="状态码"
           prop="status"
-          sortable="custom"
+          :sortable="colSortable('status') ? 'custom' : false"
           width="90"
         >
           <template #default="{ row }">
@@ -749,16 +984,18 @@ onMounted(load);
           </template>
         </el-table-column>
         <el-table-column
+          v-if="colVisible('duration')"
           label="耗时"
           prop="duration"
-          sortable="custom"
+          :sortable="colSortable('duration') ? 'custom' : false"
           width="90"
         />
       </el-table-column>
       <el-table-column
+        v-if="colVisible('reqTime')"
         label="发起时间"
         prop="reqTime"
-        sortable="custom"
+        :sortable="colSortable('reqTime') ? 'custom' : false"
         width="200"
       />
     </el-table>
@@ -871,6 +1108,16 @@ onMounted(load);
   gap: 8px;
   align-items: center;
   margin-bottom: 12px;
+}
+
+/* 圆形图标按钮推到右侧（原版表格头部右侧三枚）。 */
+.toolbar-spacer {
+  flex: 1 1 auto;
+}
+
+/* 列设置抽屉里的三列（列名 / 显示 / 排序）。 */
+.column-picker :deep(.el-table__cell) {
+  padding: 2px 0;
 }
 
 .advanced-filters {
