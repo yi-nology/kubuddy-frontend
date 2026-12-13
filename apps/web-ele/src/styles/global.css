@@ -22,3 +22,49 @@ html::-webkit-scrollbar {
 html {
   scrollbar-width: none;
 }
+
+/*
+ * 表单标签全角冒号 —— 对齐原版。
+ *
+ * 原版产物（kuboard:v4 的 index-BE1sUuAM.css，2026-12-13 取证）：
+ *   :root { --kb-label-colon: "："; }
+ *   .el-form-item__label:after { content: var(--kb-label-colon); }          ← 全局
+ *   html[lang^=zh] .kb-form .el-form-item__label:after { ... }             ← kb-form 作用域
+ *   .kb-label-colon .el-form-item__label:after { ... }                     ← kb-label-colon 作用域
+ *   .kb-colon:after { ... }                                                ← 单元素
+ *   .kb-descriptions .el-descriptions__label:after { ... }                 ← 描述列表
+ *   必填项另有覆盖：.el-form-item.is-required:not(.is-no-asterisk)
+ *     .asterisk-right > .el-form-item__label:after { content:"*"; color: danger }
+ *   （asterisk-right 模式下星号**替换**冒号；默认 asterisk-left 时星号在前、冒号在后 ⇒ 两者共存）
+ *
+ * ⚠️ 族0 §3.5.1 曾按「原版产物 grep 不到 label-suffix」判定「原版全站标签无冒号」，
+ *    并去掉 UserFormDrawer / RoleFormDrawer / GroupFormDrawer 的 label-suffix ——
+ *    那是**误判**，造成回归：
+ *      ① 原版根本不用 label-suffix，用的是上面这套 CSS ::after；
+ *      ② 当时的活体证据用 element.innerText 读标签，而 innerText **不含伪元素内容**
+ *         ⇒ 看不到冒号就判成「无」。
+ *    2026-12-13 视觉 + computed 双证：原版账号页筛选区「编号：」「用户名：」、
+ *    新增用户弹窗「编号：」「* 用户名：」均带全角冒号（getComputedStyle(label,'::after').content === '"："）。
+ *    ⇒ 此处补回全局规则，弹窗与筛选区一并修。
+ *
+ * ⚠️ label 文字自带冒号的写法要同步去掉，否则会渲染成「：：」。
+ *    已处理：views/cluster/export/index.vue 的两处（见该文件）。
+ */
+:root {
+  --kb-label-colon: '：';
+}
+
+.el-form-item__label::after {
+  content: var(--kb-label-colon);
+}
+
+/*
+ * 例外：/config/backup（配置备份页）的表单标签**无**冒号 ——
+ * 2026-12-13 实测原版该页 5 个 label（上次导出 / 包含内容 / 敏感信息 /
+ * 导出格式 / 选择文件）三者皆无：label::after = none、无 .kb-colon 子元素、
+ * 文字也不带冒号（同批其它页 auth/users、auth/roles、cluster/clusters
+ * 则 100% 带冒号）⇒ 原版这页的表单不在 .kb-form / .kb-label-colon 作用域内。
+ */
+.config-backup-page .el-form-item__label::after {
+  content: none;
+}

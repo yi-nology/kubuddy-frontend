@@ -193,7 +193,8 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div v-loading="loading" class="page">
+  <!-- class="config-backup-page"：本页表单在原版**不在** .kb-form 作用域内 ⇒ 标签无冒号（见 global.css 例外规则）。 -->
+  <div v-loading="loading" class="page config-backup-page">
     <div class="page-head"><span class="page-title">配置备份</span></div>
 
     <el-card shadow="never" class="mt">
