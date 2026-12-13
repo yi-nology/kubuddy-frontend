@@ -303,37 +303,48 @@ onMounted(async () => {
       </el-form>
     </div>
 
-    <!-- 表头左侧（原版 tableHeader 槽）：只有「安装」一个按钮。 -->
-    <div class="grid-header">
-      <el-button type="primary" @click="goInstall">安装</el-button>
-    </div>
+    <!--
+      表格卡片（原版 .card.table-main）：卡片里先一条表头（.table-header > .header-button-lf），
+      「安装」按钮在这条表头里 —— 原版实测容器链
+      .header-button-lf > .table-header > .card.table-main（卡片内的头部条）。
+      复刻此前把它放在卡片**外面**的 .grid-header ⇒ 入口位置与原版不一致，本批移进卡片内。
+    -->
+    <div class="table-card">
+      <div class="table-header">
+        <div class="header-button-lf">
+          <el-button type="primary" @click="goInstall">安装</el-button>
+        </div>
+      </div>
 
-    <Grid>
-      <template #name="{ row }">
-        <span data-testid="release-row">
-          <el-link type="primary" underline="never" @click="goDetail(row)">
-            {{ row.name }}
-          </el-link>
-        </span>
-      </template>
-      <template #status="{ row }">
-        <el-tag
-          :type="statusType(row.status)"
-          data-testid="status-badge"
-          effect="dark"
-          size="small"
-        >
-          {{ row.status || 'unknown' }}
-        </el-tag>
-      </template>
-      <template #updated="{ row }">
-        {{ formatDateTime(row.updated) }}
-      </template>
-      <template #action="{ row }">
-        <el-button link type="primary" @click="goDetail(row)">详情</el-button>
-        <el-button link type="primary" @click="goUpgrade(row)">升级</el-button>
-      </template>
-    </Grid>
+      <Grid>
+        <template #name="{ row }">
+          <span data-testid="release-row">
+            <el-link type="primary" underline="never" @click="goDetail(row)">
+              {{ row.name }}
+            </el-link>
+          </span>
+        </template>
+        <template #status="{ row }">
+          <el-tag
+            :type="statusType(row.status)"
+            data-testid="status-badge"
+            effect="dark"
+            size="small"
+          >
+            {{ row.status || 'unknown' }}
+          </el-tag>
+        </template>
+        <template #updated="{ row }">
+          {{ formatDateTime(row.updated) }}
+        </template>
+        <template #action="{ row }">
+          <el-button link type="primary" @click="goDetail(row)">详情</el-button>
+          <el-button link type="primary" @click="goUpgrade(row)">
+            升级
+          </el-button>
+        </template>
+      </Grid>
+    </div>
   </div>
 </template>
 
@@ -360,8 +371,25 @@ onMounted(async () => {
   min-width: 260px;
 }
 
-/* 表头左侧操作区（原版 tableHeader 槽）。 */
-.grid-header {
+/* 表格卡片（原版 .card.table-main）：卡片内先表头，再表格。 */
+.table-card {
+  padding: 12px;
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-light);
+  border-radius: var(--el-border-radius-base);
+}
+
+/* 卡片内的表头条（原版 .table-header）。 */
+.table-header {
+  display: flex;
+  align-items: center;
   margin-bottom: 8px;
+}
+
+/* 表头左侧操作区（原版 .header-button-lf）。 */
+.header-button-lf {
+  display: flex;
+  gap: 8px;
+  align-items: center;
 }
 </style>

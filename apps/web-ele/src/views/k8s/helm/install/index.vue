@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+
 /**
  * 安装 Helm Release（菜单路由 /helm/releases/install）。
  *
@@ -12,9 +15,6 @@
  *   · Schema    GET /api/helm.kubuddy.cn/v4/{clusterId}/namespaces/{ns}/charts/{repo}/{name}/values-schema
  *   · 安装      POST /api/helm.kubuddy.cn/v4/{clusterId}/namespaces/{ns}/releases
  */
-import { onMounted, ref, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
-
 import { ElMessage } from '#/adapter/element-plus';
 import { listClusters } from '#/api/core/cluster';
 import {
@@ -321,6 +321,47 @@ onMounted(async () => {
 
 <template>
   <div class="page">
+    <!--
+      页头（原版 .kb-page__title-row.width-full.flx-justify-between）：
+      左侧标题「安装 Helm Release」，右侧按钮组「安装」(primary) / 「取消」，
+      再加一颗圆形返回钮（ElIconBack，data-testid=kb-page-back）。
+      复刻此前把「安装 / 取消」放在表单**底部** ⇒ 入口位置与原版不一致，本批移到页头。
+    -->
+    <div class="kb-page__title-row width-full flx-justify-between">
+      <div class="kb-page__title-left">
+        <span class="kb-page__title">安装 Helm Release</span>
+      </div>
+      <div class="kb-page__pre-buttons"></div>
+      <div class="kb-page__buttons">
+        <div class="el-button-group kb-page__buttons">
+          <el-button
+            data-testid="install-submit-btn"
+            :loading="submitting"
+            type="primary"
+            @click="submit"
+          >
+            安装
+          </el-button>
+          <el-button @click="router.back()">取消</el-button>
+        </div>
+        <el-button circle data-testid="kb-page-back" @click="router.back()">
+          <!-- ElIconBack 的两条 path（本仓未声明 @element-plus/icons-vue 依赖 ⇒ 自绘内联 svg） -->
+          <el-icon>
+            <svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+              <path
+                d="M224 480h640a32 32 0 1 1 0 64H224a32 32 0 0 1 0-64"
+                fill="currentColor"
+              />
+              <path
+                d="m237.248 512 265.408 265.344a32 32 0 0 1-45.312 45.312l-288-288a32 32 0 0 1 0-45.312l288-288a32 32 0 1 1 45.312 45.312z"
+                fill="currentColor"
+              />
+            </svg>
+          </el-icon>
+        </el-button>
+      </div>
+    </div>
+
     <el-card shadow="never">
       <el-form :model="form" label-width="150px">
         <el-form-item label="集群">
@@ -515,19 +556,48 @@ onMounted(async () => {
             </template>
           </div>
         </el-form-item>
-
-        <el-form-item>
-          <el-button :loading="submitting" type="primary" @click="submit">
-            安装
-          </el-button>
-          <el-button @click="router.back()">取消</el-button>
-        </el-form-item>
       </el-form>
     </el-card>
   </div>
 </template>
 
 <style scoped>
+/* 页头（原版 .kb-page__title-row）：左侧标题 + 右侧按钮组。 */
+.kb-page__title-row {
+  display: flex;
+  align-items: center;
+  padding: 12px 0;
+}
+
+.flx-justify-between {
+  justify-content: space-between;
+}
+
+.kb-page__title-left {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.kb-page__title {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--el-color-primary);
+}
+
+.kb-page__pre-buttons {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-right: 12px;
+  margin-left: auto;
+}
+
+.kb-page__buttons {
+  display: flex;
+  align-items: center;
+}
+
 .page {
   padding: 12px;
 }
