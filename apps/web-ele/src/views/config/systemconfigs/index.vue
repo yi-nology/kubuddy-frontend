@@ -346,6 +346,11 @@ onMounted(load);
           </template>
 
           <template v-else-if="t.kind === 'audit'">
+            <!--
+              原版「审计策略设置」页签**页内就有 5 个表单项**（取证：
+              ConfigAudit-CK3funPk.js），规则集合则是卡片列表（在原版对应的审计策略页）。
+            -->
+            <ConfigFieldEditor :label="t.label" :name="t.name" :uid="t.uid" />
             <p class="hint">
               审计规则按「先命中先生效」的顺序匹配，具体规则在审计策略页编辑。
             </p>
@@ -373,7 +378,7 @@ onMounted(load);
               客户端配置片段可在「个人设置 → 访问密钥 →
               查看访问密钥」中一键复制。
             </el-alert>
-            <ConfigFieldEditor :label="t.label" :uid="t.uid" />
+            <ConfigFieldEditor :label="t.label" :name="t.name" :uid="t.uid" />
           </template>
         </el-tab-pane>
       </el-tabs>
