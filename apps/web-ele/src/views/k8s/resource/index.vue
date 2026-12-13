@@ -2479,6 +2479,17 @@ const currentPageRowCount = computed(() => {
 });
 
 /**
+ * 导出列的**运行时追加列**（原版「集群」列由表格列组装时插在名称之后，
+ * 不在静态列定义里 ⇒ 原版导出列同样含「集群」）。
+ */
+const exportExtraColumns = computed(() => [
+  // 「集群」列在名称之后（与原版表格列序一致）。
+  { after: 'name', field: 'clusterName', title: '集群' },
+  // 「操作」列在末尾，且原版也在排除集里（type=operation）⇒ 计入「仅界面展示，不会导出」。
+  { after: 'end', exportable: false, field: 'action', title: '操作' },
+]);
+
+/**
  * 导出按钮的禁用态（原版 `disabled: !!te.value`）。
  *
  * 原版 `te`：
@@ -4291,6 +4302,7 @@ onMounted(async () => {
       :resource="ctx.resource"
       :resource-label="resourceTitle"
       :rows="currentPageRows"
+      :extra-columns="exportExtraColumns"
       :scopes="exportScopes"
       :selected-count="selectedCount"
       :selected-ids="selectedRowIds"

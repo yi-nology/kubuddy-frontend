@@ -33,6 +33,24 @@ export interface ResourceColumn {
    */
   minWidth?: number;
   /**
+   * 该列是否**参与 CSV 导出**（原版 `Ja` 的判据）。
+   *
+   * 原版规则（产物 `index-SI1CU9pZ.js` 的 `Ja(apiGroup, resource, tableData)`）：
+   * 表格列只有当它的**取值路径在原始 K8s 对象上真实存在**时才能导出；
+   * 取不到值的列进 `skipped` ⇒ 对话框提示「N 列仅界面展示，不会导出」。
+   *   · 原版主表通用列的 prop 是 `metadata.name` / `metadata.namespace` /
+   *     `metadata.labels` / `metadata.annotations` / `creationTimestamp` 等**真实路径**
+   *     ⇒ 可导出（名称 / 集群 / 名称空间 / 创建时间 …）；
+   *   · 而 configmaps 的「不可修改 / 数据条目 / 二进制 / 大小」在原版 prop 是
+   *     `data.immutable` / `data.data` / `data.binaryData` —— **对象上没有这条路径**
+   *     ⇒ 取不到值 ⇒ skipped（界面展示但不导出）。
+   *
+   * 复刻的行对象是 `toRow()` 的产物（已把派生值算好）⇒ 复刻无法靠「取不到值」判定，
+   * 改为**按列显式标注** `exportable`（默认 true）。
+   * 标成 false = 该列在原版也是取不到值的（派生列）⇒ 归入 skipped。
+   */
+  exportable?: boolean;
+  /**
    * 可选列（原版 `isShow:false` + 列宽预算自适应）。
    *
    * 原版每个 K8s 资源页都有「自适应列」：资源专属列默认不显示，运行时按
@@ -53,14 +71,14 @@ export const DEFAULT_COLUMNS: ResourceColumn[] = [
 export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
   clusterrolebindings: [
     { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'roleRef', title: '绑定角色', width: 220 },
-    { field: 'subjectCount', title: '主体数', width: 100 },
+    { field: 'roleRef', exportable: false, title: '绑定角色', width: 220 },
+    { field: 'subjectCount', exportable: false, title: '主体数', width: 100 },
     { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   clusterroles: [
     { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'ruleCount', title: '规则数', width: 110 },
-    { field: 'roleScope', title: '权限范围', width: 120 },
+    { field: 'ruleCount', exportable: false, title: '规则数', width: 110 },
+    { field: 'roleScope', exportable: false, title: '权限范围', width: 120 },
     { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   configmaps: [
@@ -68,22 +86,28 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
     { field: 'namespace', title: '名称空间', width: 140 },
     {
       field: 'immutable',
+      exportable: false,
       slots: { default: 'immutableTag' },
       title: '不可修改',
       width: 100,
     },
-    { field: 'dataCount', title: '数据条目', width: 120 },
-    { field: 'binaryCount', title: '二进制', width: 100 },
-    { field: 'sizeText', title: '大小', width: 120 },
+    { field: 'dataCount', exportable: false, title: '数据条目', width: 120 },
+    { field: 'binaryCount', exportable: false, title: '二进制', width: 100 },
+    { field: 'sizeText', exportable: false, title: '大小', width: 120 },
     { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   cronjobs: [
     { field: 'name', minWidth: 120, title: '名称' },
     { field: 'namespace', title: '名称空间', width: 140 },
-    { field: 'phase', title: '状态', width: 120 },
-    { field: 'schedule', title: '调度计划', width: 180 },
-    { field: 'active', title: '活跃任务', width: 100 },
-    { field: 'lastScheduleTime', title: '上次调度', width: 180 },
+    { field: 'phase', exportable: false, title: '状态', width: 120 },
+    { field: 'schedule', exportable: false, title: '调度计划', width: 180 },
+    { field: 'active', exportable: false, title: '活跃任务', width: 100 },
+    {
+      field: 'lastScheduleTime',
+      exportable: false,
+      title: '上次调度',
+      width: 180,
+    },
     { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   csidrivers: [
@@ -103,14 +127,16 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
     { field: 'name', minWidth: 120, title: '名称' },
     {
       field: 'statusText',
+      exportable: false,
       slots: { default: 'crdStatusTag' },
       title: '状态',
       width: 120,
     },
     { field: 'group', title: 'API 组', width: 220 },
-    { field: 'kind', title: 'Kind', width: 200 },
+    { field: 'kind', exportable: false, title: 'Kind', width: 200 },
     {
       field: 'scope',
+      exportable: false,
       slots: { default: 'crdScopeTag' },
       title: '作用范围',
       width: 120,
@@ -120,10 +146,17 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
   daemonsets: [
     { field: 'name', minWidth: 120, title: '名称' },
     { field: 'namespace', title: '名称空间', width: 140 },
-    { field: 'ready', slots: { default: 'ready' }, title: '就绪', width: 100 },
+    {
+      field: 'ready',
+      exportable: false,
+      slots: { default: 'ready' },
+      title: '就绪',
+      width: 100,
+    },
     // 原版自适应可选列（列宽取自原版 daemonsets 页 chunk index-Q50WvkOb.js）。
     {
       field: 'image',
+      exportable: false,
       minWidth: 220,
       optional: true,
       slots: { default: 'imageTag' },
@@ -131,6 +164,7 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
     },
     {
       field: 'strategy',
+      exportable: false,
       minWidth: 110,
       optional: true,
       slots: { default: 'strategyTag' },
@@ -141,11 +175,18 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
   deployments: [
     { field: 'name', minWidth: 120, title: '名称' },
     { field: 'namespace', title: '名称空间', width: 140 },
-    { field: 'ready', slots: { default: 'ready' }, title: '就绪', width: 100 },
+    {
+      field: 'ready',
+      exportable: false,
+      slots: { default: 'ready' },
+      title: '就绪',
+      width: 100,
+    },
     // 原版自适应可选列（默认不显示，按列宽预算显示；见 columnBudget.ts）。
     // 列宽与顺序逐字取自原版 deployments 页 chunk（index-CK330gch.js）。
     {
       field: 'image',
+      exportable: false,
       optional: true,
       slots: { default: 'imageTag' },
       title: '镜像',
@@ -153,6 +194,7 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
     },
     {
       field: 'strategy',
+      exportable: false,
       optional: true,
       slots: { default: 'strategyTag' },
       title: '策略',
@@ -168,9 +210,10 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
   events: [
     { field: 'name', title: '名称', width: 220 },
     { field: 'namespace', title: '名称空间', width: 140 },
-    { field: 'type', title: '类型', width: 110 },
+    { field: 'type', exportable: false, title: '类型', width: 110 },
     {
       field: 'involvedObject',
+      exportable: false,
       slots: { default: 'involvedObject' },
       title: '关联对象',
       width: 200,
@@ -178,8 +221,8 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
     { field: 'reason', title: '原因', width: 160 },
     { field: 'count', title: '次数', width: 90 },
     { field: 'createdAt', title: '创建时间', width: 100 },
-    { field: 'aliveText', title: '存活状态', width: 120 },
-    { field: 'expireTime', title: '失效时间', width: 180 },
+    { field: 'aliveText', exportable: false, title: '存活状态', width: 120 },
+    { field: 'expireTime', exportable: false, title: '失效时间', width: 180 },
   ],
   flowschemas: [
     { field: 'name', minWidth: 120, title: '名称' },
@@ -194,17 +237,22 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
   gateways: [
     { field: 'name', minWidth: 120, title: '名称' },
     { field: 'namespace', title: '名称空间', width: 140 },
-    { field: 'gatewayClassName', title: '网关类', width: 200 },
-    { field: 'listenerCount', title: '监听器', width: 120 },
-    { field: 'addresses', title: '地址', width: 220 },
+    {
+      field: 'gatewayClassName',
+      exportable: false,
+      title: '网关类',
+      width: 200,
+    },
+    { field: 'listenerCount', exportable: false, title: '监听器', width: 120 },
+    { field: 'addresses', exportable: false, title: '地址', width: 220 },
     { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   grpcroutes: [
     { field: 'name', minWidth: 120, title: '名称' },
     { field: 'namespace', title: '名称空间', width: 140 },
-    { field: 'hostnames', title: '主机名', width: 200 },
-    { field: 'parentRefs', title: '父引用', width: 200 },
-    { field: 'rules', title: '规则数', width: 100 },
+    { field: 'hostnames', exportable: false, title: '主机名', width: 200 },
+    { field: 'parentRefs', exportable: false, title: '父引用', width: 200 },
+    { field: 'rules', exportable: false, title: '规则数', width: 100 },
     { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   horizontalpodautoscalers: [
@@ -212,13 +260,15 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
     { field: 'namespace', title: '名称空间', width: 140 },
     {
       field: 'statusText',
+      exportable: false,
       slots: { default: 'hpaStatusTag' },
       title: '状态',
       width: 120,
     },
-    { field: 'reference', title: 'Reference', width: 200 },
+    { field: 'reference', exportable: false, title: 'Reference', width: 200 },
     {
       field: 'replicasText',
+      exportable: false,
       slots: { default: 'hpaReplicasTag' },
       title: '副本',
       width: 110,
@@ -228,30 +278,30 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
   httproutes: [
     { field: 'name', minWidth: 120, title: '名称' },
     { field: 'namespace', title: '名称空间', width: 140 },
-    { field: 'hostnames', title: '主机名', width: 200 },
-    { field: 'parentRefs', title: '父引用', width: 200 },
-    { field: 'rules', title: '规则数', width: 100 },
+    { field: 'hostnames', exportable: false, title: '主机名', width: 200 },
+    { field: 'parentRefs', exportable: false, title: '父引用', width: 200 },
+    { field: 'rules', exportable: false, title: '规则数', width: 100 },
     { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   ingressclasses: [
     { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'isDefault', title: '默认类', width: 120 },
+    { field: 'isDefault', exportable: false, title: '默认类', width: 120 },
     { field: 'controller', title: '控制器', width: 220 },
     { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   ingresses: [
     { field: 'name', minWidth: 120, title: '名称' },
     { field: 'namespace', title: '名称空间', width: 140 },
-    { field: 'addresses', title: '入口地址', width: 200 },
-    { field: 'pathsText', title: '路径 → 后端', width: 260 },
+    { field: 'addresses', exportable: false, title: '入口地址', width: 200 },
+    { field: 'pathsText', exportable: false, title: '路径 → 后端', width: 260 },
     { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   jobs: [
     { field: 'name', minWidth: 120, title: '名称' },
     { field: 'namespace', title: '名称空间', width: 140 },
-    { field: 'phase', title: '状态', width: 120 },
-    { field: 'succeeded', title: '完成', width: 100 },
-    { field: 'duration', title: '时长', width: 120 },
+    { field: 'phase', exportable: false, title: '状态', width: 120 },
+    { field: 'succeeded', exportable: false, title: '完成', width: 100 },
+    { field: 'duration', exportable: false, title: '时长', width: 120 },
     { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   leases: [
@@ -260,7 +310,7 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
     // 列头逐字对齐活体原版（2026-12-07 全量对拍实测：原版带空格/括号，复刻此前是驼峰无空格）
     { field: 'holderIdentity', title: 'Holder Identity', width: 220 },
     { field: 'leaseDuration', title: 'Lease Duration (s)', width: 150 },
-    { field: 'renewTime', title: 'Renew Time', width: 200 },
+    { field: 'renewTime', exportable: false, title: 'Renew Time', width: 200 },
     { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   limitranges: [
@@ -274,8 +324,8 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
   ],
   namespaces: [
     { field: 'name', title: '名称', width: 220 },
-    { field: 'phase', title: '状态', width: 120 },
-    { field: 'labels', title: '标签', width: 200 },
+    { field: 'phase', exportable: false, title: '状态', width: 120 },
+    { field: 'labels', exportable: false, title: '标签', width: 200 },
     { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   networkpolicies: [
@@ -283,13 +333,19 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
     { field: 'namespace', title: '名称空间', width: 140 },
     {
       field: 'policyTypes',
+      exportable: false,
       slots: { default: 'policyTypeTag' },
       title: '策略类型',
       width: 160,
     },
-    { field: 'podSelector', title: '容器组选择器', width: 200 },
-    { field: 'ingressRules', title: '入站规则', width: 110 },
-    { field: 'egressRules', title: '出站规则', width: 110 },
+    {
+      field: 'podSelector',
+      exportable: false,
+      title: '容器组选择器',
+      width: 200,
+    },
+    { field: 'ingressRules', exportable: false, title: '入站规则', width: 110 },
+    { field: 'egressRules', exportable: false, title: '出站规则', width: 110 },
     { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   nodes: [
@@ -297,15 +353,17 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
     // 角色：原版每个 node-role 渲染成一个 el-tag 徽章（不是逗号拼接的纯文本）
     {
       field: 'roleTags',
+      exportable: false,
       slots: { default: 'roleTags' },
       title: '角色',
       width: 160,
     },
-    { field: 'phase', title: '状态', width: 120 },
-    { field: 'unschedulable', title: '调度', width: 100 },
-    { field: 'kubeletVersion', title: '版本', width: 140 },
+    { field: 'phase', exportable: false, title: '状态', width: 120 },
+    { field: 'unschedulable', exportable: false, title: '调度', width: 100 },
+    { field: 'kubeletVersion', exportable: false, title: '版本', width: 140 },
     {
       field: 'internalIP',
+      exportable: false,
       slots: { default: 'internalIpTag' },
       title: '内部 IP',
       width: 150,
@@ -317,6 +375,7 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
     { field: 'namespace', title: '名称空间', width: 140 },
     {
       field: 'phase',
+      exportable: false,
       slots: { default: 'phaseTag' },
       title: '状态',
       width: 120,
@@ -324,6 +383,7 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
     { field: 'storageClass', title: '存储类', width: 160 },
     {
       field: 'capacity',
+      exportable: false,
       slots: { default: 'pvcStorage' },
       title: '容量',
       width: 120,
@@ -332,10 +392,10 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
   ],
   persistentvolumes: [
     { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'phase', title: '状态', width: 120 },
-    { field: 'capacity', title: '容量', width: 120 },
+    { field: 'phase', exportable: false, title: '状态', width: 120 },
+    { field: 'capacity', exportable: false, title: '容量', width: 120 },
     { field: 'storageClass', title: '存储类', width: 160 },
-    { field: 'claimRef', title: '绑定到 PVC', width: 200 },
+    { field: 'claimRef', exportable: false, title: '绑定到 PVC', width: 200 },
     { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   poddisruptionbudgets: [
@@ -349,15 +409,23 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
   pods: [
     { field: 'name', minWidth: 120, title: '名称' },
     { field: 'namespace', title: '名称空间', width: 140 },
-    { field: 'ready', slots: { default: 'ready' }, title: '就绪', width: 90 },
+    {
+      field: 'ready',
+      exportable: false,
+      slots: { default: 'ready' },
+      title: '就绪',
+      width: 90,
+    },
     {
       field: 'phase',
+      exportable: false,
       slots: { default: 'phasePill' },
       title: '状态',
       width: 100,
     },
     {
       field: 'restarts',
+      exportable: false,
       slots: { default: 'restartCell' },
       title: '重启',
       width: 110,
@@ -379,14 +447,20 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
   referencegrants: [
     { field: 'name', minWidth: 120, title: '名称' },
     { field: 'namespace', title: '名称空间', width: 140 },
-    { field: 'from', title: '来源', width: 200 },
-    { field: 'to', title: '目标', width: 200 },
+    { field: 'from', exportable: false, title: '来源', width: 200 },
+    { field: 'to', exportable: false, title: '目标', width: 200 },
     { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   replicasets: [
     { field: 'name', minWidth: 120, title: '名称' },
     { field: 'namespace', title: '名称空间', width: 140 },
-    { field: 'ready', slots: { default: 'ready' }, title: '就绪', width: 100 },
+    {
+      field: 'ready',
+      exportable: false,
+      slots: { default: 'ready' },
+      title: '就绪',
+      width: 100,
+    },
     { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   resourceclaims: [
@@ -411,18 +485,19 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
   rolebindings: [
     { field: 'name', minWidth: 120, title: '名称' },
     { field: 'namespace', title: '名称空间', width: 140 },
-    { field: 'roleRef', title: '绑定角色', width: 220 },
-    { field: 'subjectCount', title: '主体数', width: 100 },
+    { field: 'roleRef', exportable: false, title: '绑定角色', width: 220 },
+    { field: 'subjectCount', exportable: false, title: '主体数', width: 100 },
     { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   roles: [
     { field: 'name', minWidth: 120, title: '名称' },
     { field: 'namespace', title: '名称空间', width: 140 },
-    { field: 'ruleCount', title: '规则数', width: 110 },
-    { field: 'roleScope', title: '权限范围', width: 120 },
+    { field: 'ruleCount', exportable: false, title: '规则数', width: 110 },
+    { field: 'roleScope', exportable: false, title: '权限范围', width: 120 },
     // 原版自适应可选列「操作范围」（原版 rbac roles 页 chunk index-D1ObGq7I.js）。
     {
       field: 'verbScope',
+      exportable: false,
       minWidth: 160,
       optional: true,
       slots: { default: 'verbScope' },
@@ -439,17 +514,19 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
     { field: 'namespace', title: '名称空间', width: 140 },
     {
       field: 'type',
+      exportable: false,
       slots: { default: 'secretTypeTag' },
       title: '类型',
       width: 160,
     },
     {
       field: 'immutable',
+      exportable: false,
       slots: { default: 'immutableTag' },
       title: '不可修改',
       width: 100,
     },
-    { field: 'dataCount', title: '数据条目', width: 120 },
+    { field: 'dataCount', exportable: false, title: '数据条目', width: 120 },
     { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   serviceaccounts: [
@@ -457,17 +534,24 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
     { field: 'namespace', title: '名称空间', width: 140 },
     {
       field: 'secretRefs',
+      exportable: false,
       slots: { default: 'countCell' },
       title: '引用的 Secret',
       width: 200,
     },
     {
       field: 'imagePullSecrets',
+      exportable: false,
       slots: { default: 'countCell' },
       title: '镜像拉取 Secret',
       width: 180,
     },
-    { field: 'autoMountToken', title: '自动挂载 Token', width: 160 },
+    {
+      field: 'autoMountToken',
+      exportable: false,
+      title: '自动挂载 Token',
+      width: 160,
+    },
     { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   services: [
@@ -475,16 +559,23 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
     { field: 'namespace', title: '名称空间', width: 140 },
     { field: 'serviceType', title: '类型', width: 110 },
     { field: 'clusterIP', title: '集群IP', width: 160 },
-    { field: 'portsText', title: '端口', width: 180 },
+    { field: 'portsText', exportable: false, title: '端口', width: 180 },
     { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   statefulsets: [
     { field: 'name', minWidth: 120, title: '名称' },
     { field: 'namespace', title: '名称空间', width: 140 },
-    { field: 'ready', slots: { default: 'ready' }, title: '就绪', width: 100 },
+    {
+      field: 'ready',
+      exportable: false,
+      slots: { default: 'ready' },
+      title: '就绪',
+      width: 100,
+    },
     // 原版自适应可选列（列宽取自原版 statefulsets 页 chunk index-D_HRd2ks.js）。
     {
       field: 'image',
+      exportable: false,
       minWidth: 220,
       optional: true,
       slots: { default: 'imageTag' },
@@ -492,6 +583,7 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
     },
     {
       field: 'strategy',
+      exportable: false,
       minWidth: 110,
       optional: true,
       slots: { default: 'strategyTag' },
@@ -501,31 +593,36 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
   ],
   storageclasses: [
     { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'defaultClass', title: '默认存储类', width: 120 },
-    { field: 'provisioner', title: '制备器', width: 200 },
+    {
+      field: 'defaultClass',
+      exportable: false,
+      title: '默认存储类',
+      width: 120,
+    },
+    { field: 'provisioner', exportable: false, title: '制备器', width: 200 },
     { field: 'reclaimPolicy', title: '回收策略', width: 140 },
     { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   tcproutes: [
     { field: 'name', minWidth: 120, title: '名称' },
     { field: 'namespace', title: '名称空间', width: 140 },
-    { field: 'parentRefs', title: '父引用', width: 200 },
-    { field: 'rules', title: '规则数', width: 100 },
+    { field: 'parentRefs', exportable: false, title: '父引用', width: 200 },
+    { field: 'rules', exportable: false, title: '规则数', width: 100 },
     { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   tlsroutes: [
     { field: 'name', minWidth: 120, title: '名称' },
     { field: 'namespace', title: '名称空间', width: 140 },
-    { field: 'hostnames', title: '主机名', width: 200 },
-    { field: 'parentRefs', title: '父引用', width: 200 },
-    { field: 'rules', title: '规则数', width: 100 },
+    { field: 'hostnames', exportable: false, title: '主机名', width: 200 },
+    { field: 'parentRefs', exportable: false, title: '父引用', width: 200 },
+    { field: 'rules', exportable: false, title: '规则数', width: 100 },
     { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   udproutes: [
     { field: 'name', minWidth: 120, title: '名称' },
     { field: 'namespace', title: '名称空间', width: 140 },
-    { field: 'parentRefs', title: '父引用', width: 200 },
-    { field: 'rules', title: '规则数', width: 100 },
+    { field: 'parentRefs', exportable: false, title: '父引用', width: 200 },
+    { field: 'rules', exportable: false, title: '规则数', width: 100 },
     { field: 'createdAt', title: '创建时间', width: 100 },
   ],
   validatingadmissionpolicies: [

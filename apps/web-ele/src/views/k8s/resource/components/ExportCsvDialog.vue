@@ -33,6 +33,8 @@ const props = defineProps<{
   apiGroup: string;
   /** 集群 id（导出范围限定在当前集群）。 */
   clusterId?: string;
+  /** 运行时追加的导出列（原版「集群」列不在静态列定义里）。 */
+  extraColumns?: { field: string; title: string }[];
   /** 筛选条件（scope=filtered 时下发）。 */
   filters?: ExportFilters;
   modelValue: boolean;
@@ -86,7 +88,7 @@ const exporting = ref(false);
  *   · 其余资源 ⇒ 用**表格当前列**（且当前页数据里取不到值的列算「仅界面展示」）。
  */
 const tableDerived = computed(() =>
-  exportColumnsFromTable(props.resource, props.rows ?? []),
+  exportColumnsFromTable(props.resource, props.rows ?? [], props.extraColumns),
 );
 const dedicated = computed(() =>
   exportColumnsOf(props.apiGroup, props.resource),

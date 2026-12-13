@@ -61,8 +61,66 @@ const NON_EXPORT_FIELDS = new Set(['__check', 'action', 'operation']);
 export function exportColumnsFromTable(
   resource: string,
   rows: Record<string, any>[],
+  extraColumns: {
+    /** 插入位置（相对某个 field）：'name' = 名称之后；'end' = 末尾。 */
+    after?: string;
+    exportable?: boolean;
+    field: string;
+    title: string;
+  }[] = [],
 ): { columns: ExportColumnDef[]; skipped: ExportColumnDef[] } {
-  const defs = columnsOf(resource);
+  // `extraColumns`：运行时追加的通用列（原版「集群」列由 index.vue 插在名称之后，
+  // 不在 columns.ts 的静态定义里 ⇒ 原版导出列同样含「集群」）。
+  // ⚠️ 顺序要和原版一致（原版 configmaps 导出列 = 名称 / **集群** / 名称空间 / 创建时间）
+  // ⇒ 追加列按「插在名称之后」的位置插入，而不是堆到末尾。
+  const base = columnsOf(resource);
+  const defs: {
+    exportable?: boolean;
+    field: string;
+    title: string;
+  }[] = [];
+  // `after` 指定插入位置（相对某个 field）：
+  //   · 「集群」列在**名称之后**（原版表格列序：名称 → 集群 → 名称空间 → …）；
+  //   · 「操作」列在**末尾**（原版表格列序最后一列）。
+  const addExtra = (c: {
+    exportable?: boolean;
+    field: string;
+    title: string;
+  }) => {
+    defs.push({
+      exportable: c.exportable,
+      field: c.field,
+      title: c.title,
+    });
+  };
+  for (const def of base) {
+    defs.push(def);
+    if (def.field === 'name') {
+      for (const c of extraColumns) {
+        if (c.after === 'name') addExtra(c);
+      }
+    }
+  }
+  for (const c of extraColumns) {
+    if (!c.after || c.after === 'name') continue;
+    if (c.after === 'end') addExtra(c);
+    else {
+      const at = defs.findIndex((d) => d.field === c.after);
+      if (at === -1) {
+        defs.push({
+          exportable: c.exportable,
+          field: c.field,
+          title: c.title,
+        });
+      } else {
+        defs.splice(at + 1, 0, {
+          exportable: c.exportable,
+          field: c.field,
+          title: c.title,
+        });
+      }
+    }
+  }
   const columns: ExportColumnDef[] = [];
   const skipped: ExportColumnDef[] = [];
   const seen = new Set<string>();
@@ -77,8 +135,20 @@ export function exportColumnsFromTable(
     const type = String((def as any).type ?? '');
     if (type && EXCLUDED_COLUMN_TYPES.has(type)) continue;
     const field = String(def.field ?? '');
-    if (!field || NON_EXPORT_FIELDS.has(field)) continue;
+    if (!field) continue;
     const header = String(def.title ?? field);
+    // 原版：操作列（type=operation）也在排除集 Za 里 ⇒ 归入 skipped
+    // （原版 configmaps 表头 9 列 = 4 导出 + 5 skipped，skipped 含「操作」）。
+    if (NON_EXPORT_FIELDS.has(field)) {
+      skipped.push({ header, key: field });
+      continue;
+    }
+    // 原版：该列在原始 K8s 对象上取不到值 ⇒ 只界面展示、不导出（skipped）。
+    // 复刻的行对象已把派生值算好 ⇒ 靠 columns.ts 里显式标注的 `exportable` 区分。
+    if (def.exportable === false) {
+      skipped.push({ header, key: field });
+      continue;
+    }
     // 原版：当前页数据里所有行都取不到值的列 ⇒ 界面展示但不导出
     const hasValue = rows.some((row) => {
       const v = row?.[field];
