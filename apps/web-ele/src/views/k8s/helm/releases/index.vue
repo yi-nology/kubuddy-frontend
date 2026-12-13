@@ -28,7 +28,14 @@
  *   · 命名空间  GET /k8s-api/{clusterId}/api/v1/namespaces
  *   · Release   GET /api/helm.kubuddy.cn/v4/{clusterId}/namespaces/{ns}/releases
  */
-import { computed, onMounted, ref, watch } from 'vue';
+import {
+  computed,
+  onBeforeUnmount,
+  onMounted,
+  reactive,
+  ref,
+  watch,
+} from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { Search } from '@kubuddy/icons';
@@ -38,7 +45,13 @@ import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { listClusters } from '#/api/core/cluster';
 import { listReleases } from '#/api/core/helm';
 import { k8sNamespaces } from '#/api/core/k8s';
+import AuthIcon from '#/components/AuthIcon.vue';
 import { formatDateTime } from '#/utils/diagnostics-format';
+import {
+  collapsedItemCount,
+  searchColsForViewport,
+  viewportWidth,
+} from '#/utils/searchCollapse';
 
 import { releasePagerConfig } from './pager';
 
@@ -59,44 +72,132 @@ const loading = ref(false);
  * 「展开 / 合并」按钮点了也不增减字段（原版该列表只有两个搜索项，没有更多可展开的）
  * ⇒ 这里同样只切换按钮文案，不隐藏字段（与原版可见行为一致）。
  */
+/**
+ * 筛选区「收起 / 展开」与「筛选区整体显隐」是**两个独立状态**（原版实测）：
+ *   · 筛选区整体显隐 = 表头右侧第 3 枚圆钮（搜索）控制，点它整个 .operation 隐藏；
+ *   · 收起 / 展开 = 筛选区内的「展开 / 合并」按钮控制（收起态只露 cols−1 个筛选项）。
+ */
 const filterCollapsed = ref(true);
+/** 筛选区整体可见（表头第 3 枚圆钮切换）。 */
+const filterVisible = ref(true);
+
+/**
+ * 「展开 / 合并」按钮的出现条件（原版 ProTable 口径）：
+ *   搜索列数 ≥ searchColsForViewport(视口宽)。
+ * helm 列表有 2 个搜索列（集群 / 命名空间），由 20 环境与本机台架 5 个视口点实测钉死：
+ *   1920 / 1440 / 1200 → 无「展开」；1024 / 768 → 有「展开」。
+ */
+const SEARCH_COL_COUNT = 2;
+const viewport = ref(viewportWidth());
+function onViewportResize() {
+  viewport.value = viewportWidth();
+}
+const showExpandBtn = computed(
+  () => SEARCH_COL_COUNT >= searchColsForViewport(viewport.value),
+);
+/** 收起态可见的筛选项数（cols − 1）。 */
+const collapsedCount = computed(() => collapsedItemCount(viewport.value, 2));
+
+/**
+ * 列设置抽屉的 10 行（原版本机台架实测 2026-12-13，v4.3.7.2）：
+ *   · 行序与表格列序一致，前两行是**搜索列**（集群 / 命名空间，默认不进表格）；
+ *   · 「显示」开关真的控制表格列显隐（关掉「名称」⇒ 表格少一列；打开「集群」⇒ 表格多出该列）；
+ *   · 「排序」开关 10 行全部可用、默认全关，打开后表头该列获得 is-sortable（本地排序，无请求）；
+ *   · 抽屉 450px / rtl / 标题「列设置」/ 表头「列名 显示 排序」/ **无底部按钮**。
+ * ⚠️ 「操作」列不在抽屉里（原版 10 行里没有它）⇒ 它始终显示、不受开关控制。
+ */
+const columnRows = reactive(
+  [
+    { key: 'searchCluster', label: '集群', show: false },
+    { key: 'searchNamespace', label: '命名空间', show: false },
+    { key: 'name', label: '名称', show: true },
+    { key: 'namespace', label: '命名空间', show: true },
+    { key: 'revision', label: '修订号', show: true },
+    { key: 'status', label: '状态', show: true },
+    { key: 'chart', label: 'Chart', show: true },
+    { key: 'chartVersion', label: 'Chart 版本', show: true },
+    { key: 'appVersion', label: '应用版本', show: true },
+    { key: 'updated', label: '更新时间', show: true },
+  ].map((r) => ({ ...r, sort: false })),
+);
+
+/** 列设置抽屉是否打开。 */
+const columnDrawerOpen = ref(false);
+
+/**
+ * 列定义（列与顺序对齐原版 /helm/releases/list 的 B 数组，
+ * 宽度取原版逐字：name 160 / namespace 140 / revision 90 / status 120 /
+ * chart 200 / chartVersion 120 / appVersion 120 / updated 180 / operation 150）。
+ * 前两行是原版的隐藏搜索列（isShow:!1），打开「显示」后才进表格。
+ */
+const COLUMN_DEFS: Record<string, Record<string, any>> = {
+  searchCluster: { field: 'clusterName', minWidth: 140, title: '集群' },
+  searchNamespace: {
+    field: 'searchNamespace',
+    minWidth: 140,
+    title: '命名空间',
+  },
+  name: {
+    field: 'name',
+    minWidth: 160,
+    slots: { default: 'name' },
+    title: '名称',
+  },
+  namespace: { field: 'namespace', title: '命名空间', width: 140 },
+  revision: { field: 'revision', title: '修订号', width: 90 },
+  status: {
+    field: 'status',
+    slots: { default: 'status' },
+    title: '状态',
+    width: 120,
+  },
+  chart: { field: 'chart', title: 'Chart', width: 200 },
+  chartVersion: { field: 'chartVersion', title: 'Chart 版本', width: 120 },
+  appVersion: { field: 'appVersion', title: '应用版本', width: 120 },
+  updated: {
+    field: 'updated',
+    slots: { default: 'updated' },
+    title: '更新时间',
+    width: 180,
+  },
+};
+
+/** 依据抽屉开关生成表格列（show=false 的列不进表格；「操作」列固定追加在末尾）。 */
+function buildColumns() {
+  const cols: Record<string, any>[] = [];
+  for (const row of columnRows) {
+    if (!row.show) continue;
+    const def = COLUMN_DEFS[row.key];
+    if (!def) continue;
+    cols.push({ ...def, sortable: row.sort });
+  }
+  cols.push({
+    field: 'action',
+    fixed: 'right',
+    slots: { default: 'action' },
+    title: '操作',
+    width: 150,
+  });
+  return cols;
+}
 
 const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
   gridOptions: {
-    // 列与顺序对齐原版 /helm/releases/list（产物 index-V_Z4P82Z.js 的 B 数组）
-    columns: [
-      { field: 'name', slots: { default: 'name' }, title: '名称', width: 160 },
-      { field: 'namespace', title: '命名空间', width: 140 },
-      { field: 'revision', title: '修订号', width: 90 },
-      {
-        field: 'status',
-        slots: { default: 'status' },
-        title: '状态',
-        width: 120,
-      },
-      { field: 'chart', title: 'Chart', width: 200 },
-      { field: 'chartVersion', title: 'Chart 版本', width: 120 },
-      { field: 'appVersion', title: '应用版本', width: 120 },
-      {
-        field: 'updated',
-        slots: { default: 'updated' },
-        title: '更新时间',
-        width: 180,
-      },
-      {
-        field: 'action',
-        fixed: 'right',
-        slots: { default: 'action' },
-        title: '操作',
-        width: 150,
-      },
-    ],
+    columns: buildColumns(),
     data: [],
     height: 'auto',
     // 0 行时不渲染页脚（对齐原版，见 ./pager.ts 的实测记录）；有行时保持原档位
     pagerConfig: releasePagerConfig(0),
   },
 });
+
+/** 抽屉开关变化 ⇒ 重建列（原版「显示」开关真控列显隐、「排序」开关给列加 sortable）。 */
+watch(
+  () => columnRows.map((r) => `${r.key}:${r.show}:${r.sort}`).join(','),
+  () => {
+    gridApi.setGridOptions({ columns: buildColumns() });
+  },
+);
 
 /**
  * 统一的「设行 + 同步页脚」入口。
@@ -253,9 +354,14 @@ watch(namespace, () => {
 });
 
 onMounted(async () => {
+  window.addEventListener('resize', onViewportResize);
   await loadClusters();
   await loadNamespaces();
   await loadReleases();
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', onViewportResize);
 });
 </script>
 
@@ -279,13 +385,21 @@ onMounted(async () => {
       搜索区（原版 ProTable 的 table-search）：两个带标签的选择器 + 查询 / 重置。
       原版没有「请输入 Release 名称」输入框 ⇒ 此处不再自加关键字输入。
     -->
-    <div class="search-card">
+    <div v-show="filterVisible" class="search-card">
       <el-form
         :inline="true"
         class="search-form"
         @submit.prevent="loadReleases"
       >
-        <el-form-item label="集群">
+        <!--
+          收起态只露 collapsedCount 个筛选项（原版 ProTable：cols − 1）：
+          1440 视口 cols=3 ⇒ 收起露 2 项（恰好两项全露）；
+          1024 视口 cols=2 ⇒ 收起露 1 项（只露「集群」，点「展开」才见「命名空间」）。
+        -->
+        <el-form-item
+          v-if="!filterCollapsed || 0 < collapsedCount"
+          label="集群"
+        >
           <el-select
             v-model="clusterId"
             class="search-field"
@@ -300,7 +414,10 @@ onMounted(async () => {
             />
           </el-select>
         </el-form-item>
-        <el-form-item label="命名空间">
+        <el-form-item
+          v-if="!filterCollapsed || 1 < collapsedCount"
+          label="命名空间"
+        >
           <el-select
             v-model="namespace"
             class="search-field"
@@ -320,9 +437,19 @@ onMounted(async () => {
             <el-icon class="mr-1"><Search /></el-icon>
             查询
           </el-button>
-          <el-button @click="onReset">重置</el-button>
-          <!-- 原版文案：收起态「展开」/ 展开态「合并」 -->
-          <el-button @click="filterCollapsed = !filterCollapsed">
+          <!-- 原版「重置」按钮带 Delete（垃圾桶）图标，逐字 path 见 AuthIcon。 -->
+          <el-button @click="onReset">
+            <AuthIcon name="delete" />
+            重置
+          </el-button>
+          <!--
+            原版文案：收起态「展开」/ 展开态「合并」。
+            按钮**只在窄屏出现**（搜索列数 ≥ cols[断点]）——1920/1440/1200 实测无、1024/768 实测有。
+          -->
+          <el-button
+            v-if="showExpandBtn"
+            @click="filterCollapsed = !filterCollapsed"
+          >
             {{ filterCollapsed ? '展开' : '合并' }}
           </el-button>
         </el-form-item>
@@ -341,24 +468,25 @@ onMounted(async () => {
           <el-button type="primary" @click="goInstall">安装</el-button>
         </div>
         <!--
-          表头右侧的圆形搜索钮（原版 .header-button-rf 里的 is-circle 钮，
-          data-testid=kb-table-search-toggle）：点它折叠/展开筛选区。
+          表头右侧**三枚**圆形图标钮（原版 .header-button-rf 实测 2026-12-13：
+          刷新 / 列设置 / 搜索，逐字图标 path 见 AuthIcon，原版三钮无文案无 tooltip）：
+            · 刷新   → 重新拉 releases（原版实测发出 GET .../releases）；
+            · 列设置 → 打开「列设置」抽屉；
+            · 搜索   → 切换**筛选区整体显隐**（原版实测点它后 .operation 不可见）。
         -->
         <div class="header-button-ri">
+          <el-button circle @click="loadReleases">
+            <AuthIcon name="refresh" />
+          </el-button>
+          <el-button circle @click="columnDrawerOpen = true">
+            <AuthIcon name="operation" />
+          </el-button>
           <el-button
             circle
             data-testid="kb-table-search-toggle"
-            @click="filterCollapsed = !filterCollapsed"
+            @click="filterVisible = !filterVisible"
           >
-            <el-icon>
-              <!-- ElIconSearch 的两条 path（本仓未声明 @element-plus/icons-vue 依赖 ⇒ 自绘内联 svg） -->
-              <svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
-                <path
-                  d="m795.904 750.72 124.992 124.928a32 32 0 0 1-45.248 45.248L750.656 795.904a416 416 0 1 1 45.248-45.248zM480 832a352 352 0 1 0 0-704 352 352 0 0 0 0 704"
-                  fill="currentColor"
-                />
-              </svg>
-            </el-icon>
+            <AuthIcon name="search" />
           </el-button>
         </div>
       </div>
@@ -392,6 +520,32 @@ onMounted(async () => {
         </template>
       </Grid>
     </div>
+
+    <!--
+      列设置抽屉（原版实测 2026-12-13：450px / rtl / 标题「列设置」/
+      表头「列名 显示 排序」/ 10 行 / **无底部按钮**，只有右上角关闭钮）。
+      「显示」开关真控表格列显隐、「排序」开关给该列加 sortable（默认全关）。
+    -->
+    <el-drawer
+      v-model="columnDrawerOpen"
+      direction="rtl"
+      size="450px"
+      title="列设置"
+    >
+      <el-table :data="columnRows" class="column-picker" size="small">
+        <el-table-column label="列名" prop="label" />
+        <el-table-column label="显示" width="80">
+          <template #default="{ row }">
+            <el-switch v-model="row.show" />
+          </template>
+        </el-table-column>
+        <el-table-column label="排序" width="80">
+          <template #default="{ row }">
+            <el-switch v-model="row.sort" />
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-drawer>
   </div>
 </template>
 
@@ -438,8 +592,33 @@ onMounted(async () => {
   border-radius: var(--el-border-radius-base);
 }
 
+/*
+ * 表单改 flex 容器：element-plus 的 .el-form--inline 本身是普通块布局
+ * （.el-form-item 才是 inline-flex），只有把 form 变成 flex 才能让
+ * 操作区 form-item 的 margin-left:auto 把「查询 / 重置」推到行尾靠右。
+ */
+.search-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/*
+ * 原版筛选区是 grid 两列 1fr：每列约 380px、select 约 300px
+ * （2026-12-13 实测）。复刻用 flex 1 1 auto + max-width 收敛到同一宽度。
+ */
 .search-form :deep(.el-form-item) {
+  flex: 1 1 auto;
+  max-width: 420px;
   margin-bottom: 16px;
+}
+
+/* 操作区（查询 / 重置 / 展开）不参与伸缩，靠右。 */
+.search-form :deep(.el-form-item:last-child) {
+  flex: 0 0 auto;
+  width: auto;
+  max-width: none;
+  margin-left: auto;
 }
 
 .search-field {
@@ -469,11 +648,23 @@ onMounted(async () => {
   align-items: center;
 }
 
-/* 表头右侧操作区（原版 .header-button-rf）：圆形搜索钮。 */
+/* 表头右侧操作区（原版 .header-button-rf）：三枚圆形图标钮。 */
 .header-button-ri {
   display: flex;
   gap: 8px;
   align-items: center;
   margin-left: auto;
+}
+
+/* 列设置抽屉里的三列（列名 / 显示 / 排序），与审计页同款。 */
+.column-picker :deep(.el-table__header th) {
+  font-weight: 500;
+  color: var(--el-text-color-regular);
+  text-align: center;
+  background: var(--el-fill-color-light);
+}
+
+.column-picker :deep(.el-table__body td) {
+  text-align: center;
 }
 </style>
