@@ -9,9 +9,12 @@ import type { AuthColumn } from '#/components/auth-column';
  * 工具栏：新增角色 / 批量删除角色；表格列：编号 | 名称 | 描述 | 作用域类型 | 状态 |
  * 规则数 | 创建时间 | 操作（编辑 / 删除）；常驻详情面板：概览 + 更新时间 + 权限规则。
  *
- * ⚠️ 列集合按 **2026-12-05 重建后的活体原版**（v4.3.7.1）校准：原版角色列表**没有**
- *    「更新时间」列（用户组列表有、角色列表没有）⇒ 复刻这边同步去掉。
- *    取证：原版 /auth/roles 表头 = 编号|名称|描述|作用域类型|状态|规则数|创建时间|操作。
+ * ⚠️ 列集合按 **2026-12-14 活体原版**（v4.3.7.1，1920×1080，冻结口径 r15 采集）校准：原版角色列表
+ *    **有**「更新时间」列 ⇒ 取证二���：
+ *      · 原版产物 index-BsoWGqav.js（/auth/roles 列表）逐字：
+ *        {prop:"metadata.updateTime",label:o("updateTime"),width:160,isShow:!1,sortable:"custom",sortKey:"updateTime",render:d.getDateTimeRender("metadata.updateTime")}
+ *      · 现网活体采集（r15）：原版表头 = 编号|名称|描述|作用域类型|状态|规则数|创建时间|**更新时间**|操作。
+ *    （此前按 2026-12-05 的一次采集判成「原版没有」并去掉了该列 ⇒ 与原版相反，本批按上面两条证据补回。）
  */
 import { onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
@@ -87,6 +90,8 @@ const columns: AuthColumn[] = [
   { field: 'status', title: '状态', width: 110 },
   { field: 'ruleCount', title: '规则数', width: 100 },
   { field: 'createdAt', title: '创建时间', width: 180 },
+  // 「更新时间」列（原版 index-BsoWGqav.js 逐字：width 160，原版现网表头里有这一列）。
+  { field: 'updatedAt', title: '更新时间', width: 180 },
 ];
 
 function dash(v: any): string {
@@ -141,6 +146,9 @@ const SORT_KEYS: Record<string, string> = {
   description: 'description',
   name: 'name',
   scopeType: 'scopeType',
+  // 原版角色列表的「更新时间」列是 `sortable:"custom", sortKey:"updateTime"`
+  // （产物 index-BsoWGqav.js）⇒ 后端 listRole 的 sortBy 白名单里就有 updateTime。
+  updatedAt: 'updateTime',
 };
 
 function onSort({ field, dir }: { dir: '' | 'asc' | 'desc'; field: string }) {
@@ -259,7 +267,13 @@ onMounted(load);
     :page-num="pageNum"
     :page-size="pageSize"
     :total="total"
-    :sortable-fields="['name', 'description', 'scopeType', 'createdAt']"
+    :sortable-fields="[
+      'name',
+      'description',
+      'scopeType',
+      'createdAt',
+      'updatedAt',
+    ]"
     @add="openCreate"
     @sort-change="onSort"
     @batch-delete="onBatchDelete"
@@ -294,7 +308,7 @@ onMounted(load);
     </template>
 
     <template #filters-extra>
-      <el-form-item label="创建时间">
+      <el-form-item data-kb-span="2" label="创建时间">
         <el-date-picker
           v-model="createRange"
           class="w-300"

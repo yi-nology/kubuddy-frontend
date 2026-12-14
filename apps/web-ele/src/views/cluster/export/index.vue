@@ -296,7 +296,7 @@ onMounted(async () => {
       <el-card v-if="step === 1" class="kb-page-main" shadow="never">
         <div class="mb20 kb-title">请选择集群和名称空间</div>
         <el-form label-position="right" label-width="180px">
-          <el-form-item label="集群">
+          <el-form-item label="集群：">
             <el-select
               v-model="clusterId"
               class="full-width text-mono"
@@ -316,8 +316,10 @@ onMounted(async () => {
             （i18n key `namespace` = "， 名称空间："）⇒ 逗号在**标签前**，不在
             集群选择器之后。复刻此前把逗号做成集群选择器后的 <span class="sep">
             ⇒ 采集到的标签文本是「名称空间：」，与原版不一致。此处照抄原版口径。
+            ⚠️ 2026-12-14 补（r15 冻结口径采集）：原版两个标签**都带全角冒号**（「集群：」/「， 名称空间：」），
+            复制侧两个都少了冒号 ⇒ 采集报「集群」/「， 名称空间」与原版「集群：」/「， 名称空间：」不一致。
           -->
-          <el-form-item label="， 名称空间">
+          <el-form-item label="， 名称空间：">
             <el-select
               v-model="namespace"
               class="full-width text-mono"

@@ -104,6 +104,30 @@ function headerTitle(th: Element | null): string {
  *
  * ⚠️ 三角是自绘的（vxe 自己的图标是图标字体，类名对不上原版），高亮由页面三态驱动。
  */
+/**
+ * 清理「错位」的排序控件。
+ *
+ * 背景（2026-12-14 现网实测）：vxe 的**列集变化**（自适应可选列的显隐）后，Vue 按**下标**
+ * 复用表头 DOM ⇒ 已被替换成 button 的排序控件会随旧单元格漂到**别的列**上。
+ * 实测 deployments 页：排序控件跑到「镜像」列，aria-label 还写着「按 创建时间 排序」；
+ * 原版只有「创建时间」列有排序控件（产物 index-CK330gch.js 的列定义里其余列都没有 sortable）。
+ * ⇒ 页面上多出一个原版没有的排序控件（点它还会按「创建时间」排序，行为与所在列不符）。
+ *
+ * 判据：排序控件的 aria-label 必须等于它**所在 th** 的列名（`按 {列名} 排序`），
+ * 不等（或所在 th 没有列名）即漂移 ⇒ 删掉。
+ */
+export function dropMisplacedSortButtons(root?: null | ParentNode): void {
+  const scope = resolveRoot(root);
+  if (!scope) return;
+  scope.querySelectorAll<HTMLElement>('th').forEach((th) => {
+    const btn = th.querySelector<HTMLElement>('button.caret-wrapper');
+    if (!btn) return;
+    const title = headerTitle(th);
+    const label = btn.getAttribute('aria-label') ?? '';
+    if (!title || label !== `按 ${title} 排序`) btn.remove();
+  });
+}
+
 export function patchSortButton(root?: null | ParentNode): void {
   const scope = resolveRoot(root);
   if (!scope) return;
@@ -125,6 +149,8 @@ export function patchSortButton(root?: null | ParentNode): void {
       btn.dataset.kbSortBtn = '1';
       span.replaceWith(btn);
     });
+  // \u5217集\u53d8\u5316\u540e\u8868\u5934 DOM \u6309\u4e0b\u6807\u590d\u7528 \u21d2 \u6392\u5e8f\u63a7\u4ef6\u53ef\u80fd\u6f02\u5230\u522b\u7684\u5217\u4e0a \u21d2 \u6e05\u6389\u3002
+  dropMisplacedSortButtons(scope);
 }
 
 /**

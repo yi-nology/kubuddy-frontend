@@ -98,28 +98,53 @@ const filterCardRef = ref<HTMLElement | null>(null);
 /** 视口宽（原版 Grid 量 window.innerWidth；断点 xl=1920，见 utils/searchCollapse）。 */
 const viewport = ref(viewportWidth());
 
-/** 收起时可见项数（cols − 1，至少 1；与集群列表同一张表）。 */
-const collapsedCount = computed(() => collapsedItemCount(viewport.value, 2));
+/**
+ * 收起态可见的**格数**（原版 ProTable searchCol 网格：cols − 1，操作区占最后一格）。
+ *
+ * ⚠️ 是「格」不是「项」：原版的日期区间搜索项在列定义里是 `search:{el:"date-picker",span:2}`
+ * ⇒ **占 2 格**（产物：index-BsoWGqav.js 的 `search:{el:"date-picker",span:2,...}`）。
+ * 实测（2026-12-14 现网原版四页×四视口）：
+ *   · /auth/roles（搜索项 = 名称 + 作用域类型 + 日期区间）：1280/1600/1920 均只显示**2 项**（日期区间藏在「展开」后）；
+ *   · /auth/users（编号 + 用户名 + 用户状态 + 日期区间）：1920 显 3 项（1600/1280 显 2 项）；
+ *   · /cluster/clusters（6 项）：1920 显 3 项（1600/1280 显 2 项）。
+ * ⇒ 上述全部与「前 N 项的累计 span ≤ cols − 1」完全自洽。
+ */
+const collapsedCells = computed(() => collapsedItemCount(viewport.value, 2));
 
 function onViewportResize() {
   viewport.value = viewportWidth();
 }
 
-/** 按 first-N 显隐筛选项（文档顺序 = 基础项 → 高级项，与原版视觉顺序一致）。 */
+/**
+ * 按 first-N 显隐筛选项（文档顺序 = 基础项 → 高级项，与原版视觉顺序一致）。
+ *
+ * 算法 = **span 感知的前缀**：可见格数 = collapsedCells（cols − 1），
+ * 每个项的占格数 = `data-kb-span`（默认 1；原版 `search.span:2` 的日期区间 = 2）；
+ * 第一个放不下的项之后全部隐藏（原版网格一旦换行，后续项都在下一行 ⇒ 收起）。
+ */
 function applyFilterCollapse() {
   const card = filterCardRef.value;
   if (!card) return;
   const items = [...card.querySelectorAll('.el-form-item')];
-  const n = filterCollapsed.value
-    ? collapsedCount.value
+  const budget = filterCollapsed.value
+    ? collapsedCells.value
     : Number.POSITIVE_INFINITY;
-  items.forEach((el, i) => {
-    (el as HTMLElement).style.display = i < n ? '' : 'none';
+  let used = 0;
+  let stopped = false;
+  items.forEach((el) => {
+    const span = Number((el as HTMLElement).dataset.kbSpan ?? '1') || 1;
+    if (stopped || used + span > budget) {
+      (el as HTMLElement).style.display = 'none';
+      stopped = true;
+      return;
+    }
+    used += span;
+    (el as HTMLElement).style.display = '';
   });
 }
 
 watch(
-  [filterCollapsed, collapsedCount],
+  [filterCollapsed, collapsedCells],
   () => {
     void nextTick(applyFilterCollapse);
   },

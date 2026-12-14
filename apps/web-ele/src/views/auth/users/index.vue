@@ -463,7 +463,7 @@ onMounted(async () => {
           <el-option label="已禁用" value="disabled" />
         </el-select>
       </el-form-item>
-      <el-form-item label="创建时间">
+      <el-form-item data-kb-span="2" label="创建时间">
         <el-date-picker
           v-model="createRange"
           class="w-300"
