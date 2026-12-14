@@ -158,7 +158,9 @@ function localFileName(): string {
  *    所以「创建时间」是 **ISO 串**（`2026-11-12T16:29:47Z`）而非表格上的相对时间。
  */
 function exportClientSide(): number {
-  const picked = columns.value.filter((c) => selectedKeys.value.includes(c.key));
+  const picked = columns.value.filter((c) =>
+    selectedKeys.value.includes(c.key),
+  );
   const sourceRows =
     scope.value === 'selected'
       ? (props.selectedRows ?? [])
@@ -185,10 +187,7 @@ function exportClientSide(): number {
     headers,
     table.map((row) => picked.map((col) => row[col.key])),
   );
-  downloadCsvBlob(
-    exportCsvFileName(props.resource, ''),
-    body,
-  );
+  downloadCsvBlob(exportCsvFileName(props.resource, ''), body);
   return sourceRows.length;
 }
 

@@ -15,13 +15,19 @@ import { chromium } from 'playwright';
 import { createHash } from 'node:crypto';
 import { writeFileSync, readFileSync, mkdirSync } from 'node:fs';
 
-const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i >= 1 ? process.argv[i + 1] : d; };
+const arg = (n, d) => {
+  const i = process.argv.indexOf('--' + n);
+  return i >= 1 ? process.argv[i + 1] : d;
+};
 const BASE = arg('base').replace(/\/$/, '');
 const SIDE = arg('side', 'orig');
 const USER = arg('user', 'admin');
 const PASS = arg('pass', '');
 const CLUSTER = arg('cluster-id', '');
-const PATHS = (arg('paths', '/k8s/api/configmaps')).split(',').map((s) => s.trim()).filter(Boolean);
+const PATHS = arg('paths', '/k8s/api/configmaps')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
 const OUT = arg('out', '/tmp/csv.json');
 const DL_DIR = '/tmp/kb-csv-' + SIDE;
 const EXE = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -29,33 +35,59 @@ const EXE = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 mkdirSync(DL_DIR, { recursive: true });
 
 const browser = await chromium.launch({ executablePath: EXE, headless: true });
-const ctx = await browser.newContext({ viewport: { width: 1440, height: 950 }, locale: 'zh-CN', acceptDownloads: true });
+const ctx = await browser.newContext({
+  viewport: { width: 1440, height: 950 },
+  locale: 'zh-CN',
+  acceptDownloads: true,
+});
 const page = await ctx.newPage();
 
-await page.goto(BASE + '/login', { waitUntil: 'domcontentloaded', timeout: 120000 }).catch(() => {});
+await page
+  .goto(BASE + '/login', { waitUntil: 'domcontentloaded', timeout: 120000 })
+  .catch(() => {});
 for (let i = 0; i < 6; i++) {
-  const ok = await page.locator('input[type="password"]').first().waitFor({ state: 'visible', timeout: 15000 }).then(() => true).catch(() => false);
+  const ok = await page
+    .locator('input[type="password"]')
+    .first()
+    .waitFor({ state: 'visible', timeout: 15000 })
+    .then(() => true)
+    .catch(() => false);
   if (ok) break;
   await page.waitForTimeout(2000);
-  await page.goto(BASE + '/login', { waitUntil: 'domcontentloaded', timeout: 60000 }).catch(() => {});
+  await page
+    .goto(BASE + '/login', { waitUntil: 'domcontentloaded', timeout: 60000 })
+    .catch(() => {});
 }
-await page.locator('input[type="password"]').first().waitFor({ state: 'visible', timeout: 60000 });
+await page
+  .locator('input[type="password"]')
+  .first()
+  .waitFor({ state: 'visible', timeout: 60000 });
 await page.waitForTimeout(1500);
 await page.locator('input[type="text"], input:not([type])').first().fill(USER);
 await page.locator('input[type="password"]').first().fill(PASS);
 await page.locator('button:has-text("登录")').first().click();
-await page.waitForURL((u) => !/\/login/.test(String(u)), { timeout: 120000 }).catch(() => {});
+await page
+  .waitForURL((u) => !/\/login/.test(String(u)), { timeout: 120000 })
+  .catch(() => {});
 await page.waitForTimeout(2000);
 
 const result = { side: SIDE, pages: {} };
 
 for (const p of PATHS) {
-  const url = BASE + p + '?clusterId=' + CLUSTER + '&scopes=' + encodeURIComponent(CLUSTER + '/*');
+  const url =
+    BASE +
+    p +
+    '?clusterId=' +
+    CLUSTER +
+    '&scopes=' +
+    encodeURIComponent(CLUSTER + '/*');
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 120000 });
   await page.waitForTimeout(5000);
   for (let i = 0; i < 20; i++) {
-    const ready = await page.evaluate(() =>
-      document.querySelectorAll('.el-table__header th, .vxe-header--column').length > 0,
+    const ready = await page.evaluate(
+      () =>
+        document.querySelectorAll('.el-table__header th, .vxe-header--column')
+          .length > 0,
     );
     if (ready) break;
     await page.waitForTimeout(1000);
@@ -69,9 +101,17 @@ for (const p of PATHS) {
     await new Promise((r) => setTimeout(r, 2200));
     const box = document.querySelector('.export-csv');
     if (!box) return { skipped: 'no dialog' };
-    const cols = Array.from(box.querySelectorAll('.el-checkbox')).map((c) => (c.innerText || '').trim()).filter(Boolean);
-    const meta = (box.querySelector('.export-csv__meta')?.innerText || '').trim();
-    const hints = Array.from(box.querySelectorAll('.export-csv__hint, .export-csv__scope-hint')).map((h) => (h.innerText || '').trim()).filter(Boolean);
+    const cols = Array.from(box.querySelectorAll('.el-checkbox'))
+      .map((c) => (c.innerText || '').trim())
+      .filter(Boolean);
+    const meta = (
+      box.querySelector('.export-csv__meta')?.innerText || ''
+    ).trim();
+    const hints = Array.from(
+      box.querySelectorAll('.export-csv__hint, .export-csv__scope-hint'),
+    )
+      .map((h) => (h.innerText || '').trim())
+      .filter(Boolean);
     return { cols, meta, hints };
   });
   if (dlgCols.skipped) {
@@ -89,10 +129,14 @@ for (const p of PATHS) {
       // 选「当前页」radio（默认档就是它，仍显式点一次保证状态）
       const radio =
         document.querySelector('[data-testid="kb-export-scope-page"]') ||
-        Array.from(document.querySelectorAll('.el-radio')).find((r) => /当前页/.test(r.innerText || ''));
+        Array.from(document.querySelectorAll('.el-radio')).find((r) =>
+          /当前页/.test(r.innerText || ''),
+        );
       if (radio) radio.click();
       // 「确认」在弹窗 footer（在 .export-csv 之外）⇒ 用全局查找
-      const btn = Array.from(document.querySelectorAll('button')).find((b) => /确认/.test(b.innerText || ''));
+      const btn = Array.from(document.querySelectorAll('button')).find((b) =>
+        /确认/.test(b.innerText || ''),
+      );
       if (btn) btn.click();
     });
     const dl = await dlPromise;
