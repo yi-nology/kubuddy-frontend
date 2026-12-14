@@ -16,7 +16,11 @@
  * 判据:
  *   PASS   有数据行且无接口错误
  *   EMPTY  0 行（短窗重试一次后仍 0 行；需与原版/集群实数复核）
+ *          行数口径 = **主内容区**的行（ISSUE-145：全局口径会把范围树的名称空间行
+ *          数进来）；另记 pageTotal（分页「共 N 条」，跨分页总数）与 rowsAll（全局口径）。
  *   FAIL   前端路由缺失（渲染 404 页）/ 接口 4xx-5xx / 控制台 error
+ *          （例外：受限集群预载名称空间被 403 属**真实权限事实**，单列 rbacDenials，
+ *            不判红；见 ISSUE-143 / ISSUE-145）
  *   SLOW   耗时超阈值（默认 15s）
  *   INFRA  脚本自身异常（页面根本没打开）
  *
@@ -204,8 +208,41 @@ console.log(
 );
 
 // ── 逐页巡检 ───────────────────────────────────────────────────────────
+// 行数判据（ISSUE-145 修复，2026-12-14）：
+//   · 全局行选择器会把**范围树**（左侧名称空间树）等页面上的其它表格一起数进来 ——
+//     实测 /k8s/.../validatingadmissionpolicies 页面显示「16 行」，而集群里该资源
+//     **0 个对象**，那 16 行其实是范围树的 16 个名称空间；
+//   · ⇒ 行数只数**主内容区**（main.el-main / main#__vben_main_content / main）内的行，
+//     全局行数另存为 rowsAll（报告里可见，便于复核口径变化）；
+//   · 同时读分页器的「共 N 条」（.el-pagination__total / .vxe-pager--total）：它是
+//     **总条数**（跨分页），比「当前页行数」更接近集群实数 ⇒ 一并记进报告。
 const ROWSEL = '.vxe-body--row, .el-table__row, tbody tr';
+const MAIN_SEL = 'main.el-main, main#__vben_main_content, main';
 const results = [];
+
+/** 读主内容区的行数 / 全局行数 / 分页总条数。 */
+async function readRows() {
+  return page.evaluate((mainSel) => {
+    const vis = (e) => !!(e.offsetParent !== null || e.getClientRects().length);
+    const main = document.querySelector(mainSel) || document.body;
+    const rowsSel = '.vxe-body--row, .el-table__row, tbody tr';
+    const all = [...document.querySelectorAll(rowsSel)].filter(vis);
+    const inMain = [...main.querySelectorAll(rowsSel)].filter(vis);
+    const totals = [
+      ...main.querySelectorAll('.el-pagination__total, .vxe-pager--total'),
+    ]
+      .filter(vis)
+      .map((e) => (e.innerText || '').trim())
+      .filter(Boolean);
+    return { all: all.length, main: inMain.length, totals };
+  }, MAIN_SEL);
+}
+
+/** 从「共 N 条」文本里取 N（取不到就返回 null）。 */
+function parseTotal(text) {
+  const m = /(\d[\d,]*)\s*条/.exec(String(text || ''));
+  return m ? Number(m[1].replace(/,/g, '')) : null;
+}
 
 for (const p of pageList) {
   const mark = consoleErrors.length;
@@ -246,9 +283,16 @@ for (const p of pageList) {
   await page.waitForTimeout(SETTLE);
 
   let rows = 0;
+  let rowsAll = 0;
   let hasTable = 0;
+  let pageTotal = '';
+  let pageTotalN = null;
   try {
-    rows = await page.locator(ROWSEL).count();
+    const snap = await readRows();
+    rows = snap.main;
+    rowsAll = snap.all;
+    pageTotal = snap.totals[0] || '';
+    pageTotalN = parseTotal(pageTotal);
     hasTable = await page
       .locator(
         '.vxe-header--column, thead th, .el-table__header th, .vxe-table--header',
@@ -260,7 +304,11 @@ for (const p of pageList) {
   if (rows === 0) {
     await page.waitForTimeout(3000);
     try {
-      rows = await page.locator(ROWSEL).count();
+      const snap = await readRows();
+      rows = snap.main;
+      rowsAll = snap.all;
+      pageTotal = snap.totals[0] || '';
+      pageTotalN = parseTotal(pageTotal);
     } catch {}
   }
 
@@ -270,8 +318,25 @@ for (const p of pageList) {
     .catch(() => '');
   const cons = consoleErrors.slice(mark);
   const reqs = failedRequests.slice(markReq);
-  const apiFails = reqs.filter((r) => r.kind === 'api');
+  // ISSUE-143 / ISSUE-145：范围树对**受限集群**预载名称空间时被 apiserver 403
+  // （SA 没有 cluster 级 list namespaces）—— 这是**真实的权限事实**，不是缺陷：
+  //   · 前端对失败集群有 sessionStorage 级负缓存 ⇒ 每个会话只打一次、后续页面 0 次
+  //     （43 实测 2026-12-14：首访一次预载打 21 条、其中这 1 条 403；再访同页 0 条）；
+  //   · 但它会让「接口失败 ⇒ FAIL」把页面判红、回归门禁每轮随机红 ⇒ 这里单列成
+  //     rbacDenials，不参与 FAIL 判定，但仍进报告（可追溯、可复核）。
+  const isNamespaceRbacDenial = (r) =>
+    r.kind === 'api' &&
+    r.status === 403 &&
+    /\/k8s-api\/[^/]+\/api\/v1\/namespaces/.test(r.url);
+  const rbacDenials = reqs.filter(isNamespaceRbacDenial);
+  const apiFails = reqs.filter(
+    (r) => r.kind === 'api' && !isNamespaceRbacDenial(r),
+  );
   const notFound = /页面不存在/.test(text) || /^\s*404\s*$/m.test(text);
+  // 受限集群 403 的**控制台回声**（前端日志中间件会打一条 '... 403 (Forbidden)'）
+  // 与上面的 rbacDenials 是同一件事 ⇒ 不判红，但仍进报告。
+  const isRbacConsoleEcho = (c) =>
+    rbacDenials.length > 0 && /403\s*\(Forbidden\)/.test(String(c));
 
   let verdict = 'PASS';
   const reasons = [];
@@ -292,7 +357,7 @@ for (const p of pageList) {
           .map((r) => r.status + ' ' + r.url)
           .join(' | '),
     );
-  } else if (cons.length) {
+  } else if (cons.filter((c) => !isRbacConsoleEcho(c)).length) {
     verdict = 'FAIL';
     reasons.push('控制台 error: ' + cons.slice(0, 2).join(' | '));
   } else if (rows === 0 && hasTable > 0) {
@@ -316,11 +381,16 @@ for (const p of pageList) {
     path: p,
     verdict,
     rows,
+    rowsAll,
+    pageTotal,
+    pageTotalN,
     hasTable,
     dur,
     reasons,
     apiFails: apiFails.slice(0, 5),
+    rbacDenials: rbacDenials.slice(0, 5),
     consoleErrors: cons.slice(0, 5),
+    rbacConsoleErrors: cons.filter(isRbacConsoleEcho).slice(0, 5),
     staticFails: reqs.filter((r) => r.kind === 'static').length,
     textLen: text.length,
     sample: text.replace(/\s+/g, ' ').slice(-140),
@@ -341,6 +411,8 @@ for (const p of pageList) {
       p.padEnd(40) +
       ' rows=' +
       String(rows).padEnd(5) +
+      ' total=' +
+      String(pageTotalN ?? '-').padEnd(6) +
       String(dur).padStart(6) +
       'ms' +
       (reasons.length ? '  ← ' + reasons[0].slice(0, 110) : ''),
