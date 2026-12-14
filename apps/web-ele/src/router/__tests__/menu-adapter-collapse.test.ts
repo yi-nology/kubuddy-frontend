@@ -82,3 +82,47 @@ describe('convertKubuddyMenu · 单可见子项分组折叠（B7）', () => {
     expect(routes[0]?.children?.map((c) => c.path)).toEqual(['/p6']);
   });
 });
+
+describe('convertKubuddyMenu · 分组子路由顺序（参数路由沉底）', () => {
+  /**
+   * 回归背景（2026-12-14 43 环境页面回归实测）：
+   *   /k8s/workload 这个分组的子路由前两个是隐藏的参数页
+   *   （/k8s/:clusterId/.../pods/:name/log 与 /exec）。
+   *   vben 会给「有 children 的分组路由」自动加 redirect = 第一个子路由
+   *   ⇒ 跳到参数模板路径 ⇒ 浏览器把 :clusterId 当字面量段 ⇒ 前端拿
+   *   clusterId=":clusterId" 发 GET /api/cluster.kubuddy.cn/v4/cluster/:clusterId ⇒ 404。
+   *   ⇒ 转换后参数路由必须排在最后，自动 redirect 才落在真实页面上。
+   */
+  it('分组下带 :param 的子路由被排到最后', () => {
+    const routes = convertKubuddyMenu([
+      group('/k8s/workload', '工作负载', [
+        page(
+          '/k8s/:clusterId/api/v1/namespaces/:namespace/pods/:name/log',
+          '容器日志',
+        ),
+        page(
+          '/k8s/:clusterId/api/v1/namespaces/:namespace/pods/:name/exec',
+          '容器终端',
+        ),
+        page('/k8s/apps/deployments', 'Deployment'),
+        page('/k8s/api/pods', '容器组'),
+      ]),
+    ]);
+    const paths = routes[0]?.children?.map((c) => c.path) ?? [];
+    expect(paths).toEqual([
+      '/k8s/apps/deployments',
+      '/k8s/api/pods',
+      '/k8s/:clusterId/api/v1/namespaces/:namespace/pods/:name/log',
+      '/k8s/:clusterId/api/v1/namespaces/:namespace/pods/:name/exec',
+    ]);
+    // 首个子路由（= vben 自动 redirect 的落点）绝不能带路径参数
+    expect(paths[0]).not.toContain(':');
+  });
+
+  it('全部子路由都是参数页时保持原顺序（不丢路由）', () => {
+    const routes = convertKubuddyMenu([
+      group('/g-param', '全参数分组', [page('/a/:x', 'A'), page('/b/:y', 'B')]),
+    ]);
+    expect(routes[0]?.children?.map((c) => c.path)).toEqual(['/a/:x', '/b/:y']);
+  });
+});

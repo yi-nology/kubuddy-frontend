@@ -68,6 +68,26 @@ describe('global-errors', () => {
     expect(surface.error).toHaveBeenCalledTimes(1);
   });
 
+  it('浏览器良性通知（ResizeObserver 循环）不算应用错误、不提示用户', () => {
+    // 2026-12-14 页面回归实测：/config/health 等布局密集页会触发 Chrome 的
+    // "ResizeObserver loop completed with undelivered notifications."，
+    // 原版没有这层兜底、不会产生这类噪声 ⇒ 复刻侧也不该把它当错误上报。
+    const event: any = new Event('error');
+    event.message =
+      'ResizeObserver loop completed with undelivered notifications.';
+    event.filename = 'http://10.60.226.43:30893/config/health';
+    window.dispatchEvent(event);
+    expect(surface.error).not.toHaveBeenCalled();
+  });
+
+  it('真正的脚本错误仍会被提示', () => {
+    const event: any = new Event('error');
+    event.message = '真正炸了-gamma';
+    event.error = new Error('真正炸了-gamma');
+    window.dispatchEvent(event);
+    expect(surface.error).toHaveBeenCalledTimes(1);
+  });
+
   it('登出后同一文案的重复提示被节流（5s 内只弹一次）', () => {
     const event1: any = new Event('unhandledrejection');
     event1.reason = new Error('网络连接失败，请检查网络后重试');
