@@ -84,6 +84,21 @@ export function surfaceError(error: unknown): void {
   }
 }
 
+/**
+ * 浏览器自带的**良性通知**（不是应用缺陷）⇒ 不记成 error。
+ *
+ * 例：Chrome 在「测量 → 观察 → 再布局」的循环里抛
+ * "ResizeObserver loop completed with undelivered notifications."，
+ * 页面功能完全不受影响，只是控制台多一条。
+ * 原版没有这层兜底、也就不会有这类噪声 ⇒ 复刻侧同样不该把它算成错误。
+ */
+const BENIGN_BROWSER_NOTICES = [/^ResizeObserver loop/i];
+
+function isBenignBrowserNotice(message?: string): boolean {
+  if (!message) return false;
+  return BENIGN_BROWSER_NOTICES.some((re) => re.test(message));
+}
+
 /** 组件名（拿不到就退回 'unknown'）。 */
 function componentName(instance: ComponentPublicInstance | null): string {
   const options = (instance as any)?.$options;
@@ -141,6 +156,15 @@ export function installGlobalErrorHandlers(
         log.warn('资源加载失败', {
           src: target.src ?? target.href,
           tag: target.tagName,
+        });
+        return;
+      }
+      // 浏览器良性通知（ResizeObserver 循环等）不是应用缺陷 ⇒ 降级为 debug、不提示用户。
+      // 口径：原版没有这层兜底，不会有这类噪声（2026-12-14 页面回归实测发现）。
+      if (isBenignBrowserNotice(event.message)) {
+        log.debug('浏览器通知（已忽略）', {
+          file: event.filename,
+          message: event.message,
         });
         return;
       }

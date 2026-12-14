@@ -278,8 +278,22 @@ export function convertKubuddyMenu(
           );
           continue;
         }
-        // 分组节点（无 component）保留层级 ⇒ 侧边菜单的嵌套结构靠它
-        route.children = children;
+        // ④ **带路径参数的子路由必须排在最后**（2026-12-14 页面回归实测）：
+        //    vben 的 generateAccessible 会给「有 children 的分组路由」自动加
+        //    redirect = 第一个子路由。而 KuBuddy 的分组（如 /k8s/workload）前几个
+        //    子路由恰恰是隐藏的参数页（/k8s/:clusterId/.../pods/:name/log、/exec）。
+        //    redirect 到参数模板路径 ⇒ 浏览器把 ":clusterId" 当**字面量**段
+        //    ⇒ 详情页拿到 clusterId=":clusterId" 去请求
+        //    GET /api/cluster.kubuddy.cn/v4/cluster/:clusterId ⇒ 404，
+        //    控制台还会多两条 404（实测 /k8s/workload 命中）。
+        //    ⇒ 把参数路由沉到末尾，让自动 redirect 落在真实可访问的页面上。
+        //    （旧前端 registerMenuRoutes 同口径：落点选取跳过带路径参数的子页。）
+        const isParamRoute = (r: RouteRecordStringComponent) =>
+          typeof r.path === 'string' && r.path.includes(':');
+        route.children = [
+          ...children.filter((c) => !isParamRoute(c)),
+          ...children.filter((c) => isParamRoute(c)),
+        ];
       }
 
       out.push(route);
