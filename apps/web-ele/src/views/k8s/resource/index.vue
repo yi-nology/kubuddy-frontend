@@ -493,13 +493,23 @@ async function submitBatchLabel() {
 
 /** 导出 CSV 弹窗（对齐上游 v4.3.7.1 的 ExportCsvDialog）。 */
 const exportVisible = ref(false);
+/** 已选行的行对象（原版「已选」档前端拼 CSV 时取值用）。 */
+const selectedExportRows = ref<Record<string, any>[]>([]);
 
-/** 打开导出对话框：此刻取一次已选行的缓存行 id（vxe 状态非响应式）。 */
+/**
+ * 打开导出对话框：此刻取一次已选行（vxe 状态非响应式）。
+ *
+ * · `selectedRowIds`：表格行上的缓存行 id 是 __cacheId（= clusterId/uid，
+ *   与服务端导出的行 id 同形）⇒ 服务端档用；
+ * · `selectedExportRows`：**行对象**，原版「已选」档是**前端拼** CSV，
+ *   取值要从行对象上按原始 prop 路径取 ⇒ 前端拼档用。
+ */
 function openExport() {
-  selectedRowIds.value = pickedRows()
-    // 表格行上的缓存行 id 是 __cacheId（= clusterId/uid，与服务端导出的行 id 同形）
+  const picked = pickedRows();
+  selectedRowIds.value = picked
     .map((r: any) => String(r?.__cacheId ?? r?.id ?? ''))
     .filter(Boolean);
+  selectedExportRows.value = picked;
   exportVisible.value = true;
 }
 /** 标签筛选（kubectl -l 语法），由 LabelKeyFilter 上抛。 */
@@ -4306,6 +4316,7 @@ onMounted(async () => {
       :scopes="exportScopes"
       :selected-count="selectedCount"
       :selected-ids="selectedRowIds"
+      :selected-rows="selectedExportRows"
       :total-count="totalRows"
     />
     <el-dialog v-model="yamlVisible" title="YAML" width="720px">

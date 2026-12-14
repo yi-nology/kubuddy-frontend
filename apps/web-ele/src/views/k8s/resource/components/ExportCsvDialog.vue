@@ -25,6 +25,12 @@ import { downloadCsv, exportClusterCacheCsv } from '#/api/core/cluster-export';
 
 import { exportColumnsOf } from '../exportColumns';
 import { exportColumnsFromTable } from '../exportColumnsFromTable';
+import {
+  buildCsvText,
+  downloadCsvBlob,
+  exportCsvFileName,
+  exportCsvValue,
+} from '../exportCsv';
 
 defineOptions({ name: 'ExportCsvDialog' });
 
@@ -61,6 +67,8 @@ const props = defineProps<{
   selectedCount?: number;
   /** 已选行的缓存行 id（scope=selected 时下发）。 */
   selectedIds?: string[];
+  /** 已选行的**行对象**（原版前端拼档时从选中行取值）。 */
+  selectedRows?: Record<string, any>[];
   /** 范围内总行数（filtered 档副文案「范围内共 N 行」）。 */
   totalCount?: number;
 }>();
@@ -137,6 +145,60 @@ function localFileName(): string {
 }
 
 /** 发起导出（服务端返回 CSV 流 ⇒ blob 下载 + 响应头提示）。 */
+/**
+ * 前端拼 CSV（逐字照抄原版 `$t`）。
+ *
+ * 原版只有「已选 / 当前页」两档走前端拼；「当前筛选结果 / 全部」走服务端。
+ * 复刻此前**四档全走服务端** ⇒ 非专属资源（服务端白名单只有 nodes/pods/deployments）
+ * 点「确认」直接 400（现网实测）⇒ 这里按原版把前两档改回前端拼。
+ *
+ * 取值走**原始对象的 prop 路径**（原版 `Ha(row, prop)`）：
+ * 原版行对象是 `{data: <K8s obj>}`，复刻这边是 `toRow()` 产物 + `__raw` 原始对象
+ * ⇒ 用列的 `rawPath`（相对 `__raw`）取原始值，
+ *    所以「创建时间」是 **ISO 串**（`2026-11-12T16:29:47Z`）而非表格上的相对时间。
+ */
+function exportClientSide(): number {
+  const picked = columns.value.filter((c) => selectedKeys.value.includes(c.key));
+  const sourceRows =
+    scope.value === 'selected'
+      ? (props.selectedRows ?? [])
+      : (props.rows ?? []);
+  if (picked.length === 0 || sourceRows.length === 0) return 0;
+  const table: Record<string, any>[] = [];
+  for (const row of sourceRows) {
+    const raw = (row?.__raw ?? {}) as Record<string, any>;
+    table.push(
+      Object.fromEntries(
+        picked.map((col) => {
+          // 「集群」列不在 K8s 对象上（原版取行对象的 clusterName）⇒ 直接用行上的值。
+          if (col.key === 'clusterName') {
+            return [col.key, row.clusterName ?? row.cluster ?? ''];
+          }
+          const path = RAW_PATHS[col.key] ?? col.key;
+          return [col.key, exportCsvValue(raw, path)];
+        }),
+      ),
+    );
+  }
+  const headers = picked.map((col) => col.header);
+  const body = buildCsvText(
+    headers,
+    table.map((row) => picked.map((col) => row[col.key])),
+  );
+  downloadCsvBlob(
+    exportCsvFileName(props.resource, ''),
+    body,
+  );
+  return sourceRows.length;
+}
+
+/** 各导出列的原始取值路径（相对 `__raw`）。 */
+const RAW_PATHS: Record<string, string> = {
+  createdAt: 'metadata.creationTimestamp',
+  name: 'metadata.name',
+  namespace: 'metadata.namespace',
+};
+
 async function onConfirm() {
   if (!canConfirm.value) return;
   exporting.value = true;
@@ -144,6 +206,17 @@ async function onConfirm() {
     const picked: ExportColumn[] = columns.value
       .filter((c) => selectedKeys.value.includes(c.key))
       .map((c) => ({ header: c.header, key: c.key }));
+    // 原版：前两档（已选 / 当前页）前端拼；后两档（当前筛选结果 / 全部）服务端。
+    // 专属资源（nodes/pods/deployments）两路都走服务端（保持已验证的逐字节一致）。
+    const clientSide =
+      (scope.value === 'page' || scope.value === 'selected') &&
+      dedicated.value.length === 0;
+    if (clientSide) {
+      const count = exportClientSide();
+      ElMessage.success(`已导出 ${count} 行`);
+      visible.value = false;
+      return;
+    }
     const body: any = {
       apiGroup: props.apiGroup,
       clusterId: props.clusterId,

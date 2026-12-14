@@ -51,6 +51,20 @@ export interface ResourceColumn {
    */
   exportable?: boolean;
   /**
+   * 该列在**原始 K8s 对象**上的取值路径（原版 ProTable 列的 `prop`）。
+   *
+   * 原版前端拼 CSV（`$t`）用 `Ha(row, prop)` 按路径取**原始值**：
+   *   · 原版行对象是 `{data: <K8s obj>}`，列 prop 形如 `data.metadata.name` /
+   *     `data.metadata.creationTimestamp` / `data.spec.type`；
+   *   · 所以原版 CSV 里的「创建时间」是 **ISO 串**（`2026-11-12T16:29:47Z`），
+   *     **不是**表格上显示的相对时间（`10 天前`）——两者不可混用。
+   *
+   * 复刻的行对象是 `toRow()` 产物（扁平 + 派生），原始对象在 `__raw` 上
+   * ⇒ 这里给可导出列标注原始路径（相对 `__raw`，即去掉原版 prop 的 `data.` 前缀）。
+   * 不写 = 用字段名本身作路径（多数列的原始字段名与展示字段名一致）。
+   */
+  rawPath?: string;
+  /**
    * 可选列（原版 `isShow:false` + 列宽预算自适应）。
    *
    * 原版每个 K8s 资源页都有「自适应列」：资源专属列默认不显示，运行时按
@@ -62,28 +76,28 @@ export interface ResourceColumn {
 
 /** 默认列（未登记的资源类型）。 */
 export const DEFAULT_COLUMNS: ResourceColumn[] = [
-  { field: 'name', minWidth: 120, title: '名称' },
-  { field: 'namespace', title: '名称空间', width: 140 },
-  { field: 'createdAt', title: '创建时间', width: 100 },
+  { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+  { field: 'namespace', rawPath: 'metadata.namespace', title: '名称空间', width: 140 },
+  { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
 ];
 
 /** 各资源类型的列定义（与后端 menu-k8s.yaml 的 56 类资源一一对应）。 */
 export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
   clusterrolebindings: [
-    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
     { field: 'roleRef', exportable: false, title: '绑定角色', width: 220 },
     { field: 'subjectCount', exportable: false, title: '主体数', width: 100 },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   clusterroles: [
-    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
     { field: 'ruleCount', exportable: false, title: '规则数', width: 110 },
     { field: 'roleScope', exportable: false, title: '权限范围', width: 120 },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   configmaps: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'namespace', title: '名称空间', width: 140 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'namespace', rawPath: 'metadata.namespace', title: '名称空间', width: 140 },
     {
       field: 'immutable',
       exportable: false,
@@ -94,11 +108,11 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
     { field: 'dataCount', exportable: false, title: '数据条目', width: 120 },
     { field: 'binaryCount', exportable: false, title: '二进制', width: 100 },
     { field: 'sizeText', exportable: false, title: '大小', width: 120 },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   cronjobs: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'namespace', title: '名称空间', width: 140 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'namespace', rawPath: 'metadata.namespace', title: '名称空间', width: 140 },
     { field: 'phase', exportable: false, title: '状态', width: 120 },
     { field: 'schedule', exportable: false, title: '调度计划', width: 180 },
     { field: 'active', exportable: false, title: '活跃任务', width: 100 },
@@ -108,23 +122,23 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
       title: '上次调度',
       width: 180,
     },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   csidrivers: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   csinodes: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   csistoragecapacities: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'namespace', title: '名称空间', width: 140 },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'namespace', rawPath: 'metadata.namespace', title: '名称空间', width: 140 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   customresourcedefinitions: [
-    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
     {
       field: 'statusText',
       exportable: false,
@@ -132,7 +146,7 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
       title: '状态',
       width: 120,
     },
-    { field: 'group', title: 'API 组', width: 220 },
+    { field: 'group', rawPath: 'spec.group', title: 'API 组', width: 220 },
     { field: 'kind', exportable: false, title: 'Kind', width: 200 },
     {
       field: 'scope',
@@ -141,11 +155,11 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
       title: '作用范围',
       width: 120,
     },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   daemonsets: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'namespace', title: '名称空间', width: 140 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'namespace', rawPath: 'metadata.namespace', title: '名称空间', width: 140 },
     {
       field: 'ready',
       exportable: false,
@@ -170,11 +184,11 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
       slots: { default: 'strategyTag' },
       title: '策略',
     },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   deployments: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'namespace', title: '名称空间', width: 140 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'namespace', rawPath: 'metadata.namespace', title: '名称空间', width: 140 },
     {
       field: 'ready',
       exportable: false,
@@ -200,16 +214,16 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
       title: '策略',
       width: 120,
     },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   endpointslices: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'namespace', title: '名称空间', width: 140 },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'namespace', rawPath: 'metadata.namespace', title: '名称空间', width: 140 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   events: [
-    { field: 'name', title: '名称', width: 220 },
-    { field: 'namespace', title: '名称空间', width: 140 },
+    { field: 'name', rawPath: 'metadata.name', title: '名称', width: 220 },
+    { field: 'namespace', rawPath: 'metadata.namespace', title: '名称空间', width: 140 },
     { field: 'type', exportable: false, title: '类型', width: 110 },
     {
       field: 'involvedObject',
@@ -218,25 +232,25 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
       title: '关联对象',
       width: 200,
     },
-    { field: 'reason', title: '原因', width: 160 },
-    { field: 'count', title: '次数', width: 90 },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'reason', rawPath: 'reason', title: '原因', width: 160 },
+    { field: 'count', rawPath: 'count', title: '次数', width: 90 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
     { field: 'aliveText', exportable: false, title: '存活状态', width: 120 },
     { field: 'expireTime', exportable: false, title: '失效时间', width: 180 },
   ],
   flowschemas: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   gatewayclasses: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'controllerName', title: '控制器', width: 220 },
-    { field: 'description', title: '描述', width: 240 },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'controllerName', rawPath: 'spec.controller', title: '控制器', width: 220 },
+    { field: 'description', rawPath: 'description', title: '描述', width: 240 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   gateways: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'namespace', title: '名称空间', width: 140 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'namespace', rawPath: 'metadata.namespace', title: '名称空间', width: 140 },
     {
       field: 'gatewayClassName',
       exportable: false,
@@ -245,19 +259,19 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
     },
     { field: 'listenerCount', exportable: false, title: '监听器', width: 120 },
     { field: 'addresses', exportable: false, title: '地址', width: 220 },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   grpcroutes: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'namespace', title: '名称空间', width: 140 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'namespace', rawPath: 'metadata.namespace', title: '名称空间', width: 140 },
     { field: 'hostnames', exportable: false, title: '主机名', width: 200 },
     { field: 'parentRefs', exportable: false, title: '父引用', width: 200 },
     { field: 'rules', exportable: false, title: '规则数', width: 100 },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   horizontalpodautoscalers: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'namespace', title: '名称空间', width: 140 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'namespace', rawPath: 'metadata.namespace', title: '名称空间', width: 140 },
     {
       field: 'statusText',
       exportable: false,
@@ -273,64 +287,64 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
       title: '副本',
       width: 110,
     },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   httproutes: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'namespace', title: '名称空间', width: 140 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'namespace', rawPath: 'metadata.namespace', title: '名称空间', width: 140 },
     { field: 'hostnames', exportable: false, title: '主机名', width: 200 },
     { field: 'parentRefs', exportable: false, title: '父引用', width: 200 },
     { field: 'rules', exportable: false, title: '规则数', width: 100 },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   ingressclasses: [
-    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
     { field: 'isDefault', exportable: false, title: '默认类', width: 120 },
-    { field: 'controller', title: '控制器', width: 220 },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'controller', rawPath: 'spec.controller', title: '控制器', width: 220 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   ingresses: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'namespace', title: '名称空间', width: 140 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'namespace', rawPath: 'metadata.namespace', title: '名称空间', width: 140 },
     { field: 'addresses', exportable: false, title: '入口地址', width: 200 },
     { field: 'pathsText', exportable: false, title: '路径 → 后端', width: 260 },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   jobs: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'namespace', title: '名称空间', width: 140 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'namespace', rawPath: 'metadata.namespace', title: '名称空间', width: 140 },
     { field: 'phase', exportable: false, title: '状态', width: 120 },
     { field: 'succeeded', exportable: false, title: '完成', width: 100 },
     { field: 'duration', exportable: false, title: '时长', width: 120 },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   leases: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'namespace', title: '名称空间', width: 140 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'namespace', rawPath: 'metadata.namespace', title: '名称空间', width: 140 },
     // 列头逐字对齐活体原版（2026-12-07 全量对拍实测：原版带空格/括号，复刻此前是驼峰无空格）
-    { field: 'holderIdentity', title: 'Holder Identity', width: 220 },
-    { field: 'leaseDuration', title: 'Lease Duration (s)', width: 150 },
+    { field: 'holderIdentity', rawPath: 'spec.holderIdentity', title: 'Holder Identity', width: 220 },
+    { field: 'leaseDuration', rawPath: 'spec.leaseDurationSeconds', title: 'Lease Duration (s)', width: 150 },
     { field: 'renewTime', exportable: false, title: 'Renew Time', width: 200 },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   limitranges: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'namespace', title: '名称空间', width: 140 },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'namespace', rawPath: 'metadata.namespace', title: '名称空间', width: 140 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   mutatingwebhookconfigurations: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   namespaces: [
-    { field: 'name', title: '名称', width: 220 },
+    { field: 'name', rawPath: 'metadata.name', title: '名称', width: 220 },
     { field: 'phase', exportable: false, title: '状态', width: 120 },
     { field: 'labels', exportable: false, title: '标签', width: 200 },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   networkpolicies: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'namespace', title: '名称空间', width: 140 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'namespace', rawPath: 'metadata.namespace', title: '名称空间', width: 140 },
     {
       field: 'policyTypes',
       exportable: false,
@@ -346,10 +360,10 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
     },
     { field: 'ingressRules', exportable: false, title: '入站规则', width: 110 },
     { field: 'egressRules', exportable: false, title: '出站规则', width: 110 },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   nodes: [
-    { field: 'name', title: '名称', width: 200 },
+    { field: 'name', rawPath: 'metadata.name', title: '名称', width: 200 },
     // 角色：原版每个 node-role 渲染成一个 el-tag 徽章（不是逗号拼接的纯文本）
     {
       field: 'roleTags',
@@ -368,11 +382,11 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
       title: '内部 IP',
       width: 150,
     },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   persistentvolumeclaims: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'namespace', title: '名称空间', width: 140 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'namespace', rawPath: 'metadata.namespace', title: '名称空间', width: 140 },
     {
       field: 'phase',
       exportable: false,
@@ -380,7 +394,7 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
       title: '状态',
       width: 120,
     },
-    { field: 'storageClass', title: '存储类', width: 160 },
+    { field: 'storageClass', rawPath: 'spec.storageClassName', title: '存储类', width: 160 },
     {
       field: 'capacity',
       exportable: false,
@@ -388,27 +402,27 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
       title: '容量',
       width: 120,
     },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   persistentvolumes: [
-    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
     { field: 'phase', exportable: false, title: '状态', width: 120 },
     { field: 'capacity', exportable: false, title: '容量', width: 120 },
-    { field: 'storageClass', title: '存储类', width: 160 },
+    { field: 'storageClass', rawPath: 'spec.storageClassName', title: '存储类', width: 160 },
     { field: 'claimRef', exportable: false, title: '绑定到 PVC', width: 200 },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   poddisruptionbudgets: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'namespace', title: '名称空间', width: 140 },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'namespace', rawPath: 'metadata.namespace', title: '名称空间', width: 140 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   // 列宽取自 20 环境原版实测（1600 视口，2026-12-09）：
   //   勾选 56 / 展开 48 / 名称 120（**弹性列，min 120**）/ 集群 120 / 名称空间 140 /
   //   就绪 90 / 状态 100 / 重启 110 / 创建时间 100 / 操作 202（内容自适应，见 index.vue）
   pods: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'namespace', title: '名称空间', width: 140 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'namespace', rawPath: 'metadata.namespace', title: '名称空间', width: 140 },
     {
       field: 'ready',
       exportable: false,
@@ -430,30 +444,30 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
       title: '重启',
       width: 110,
     },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   podschedulingreadiness: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   priorityclasses: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   prioritylevelconfigurations: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   referencegrants: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'namespace', title: '名称空间', width: 140 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'namespace', rawPath: 'metadata.namespace', title: '名称空间', width: 140 },
     { field: 'from', exportable: false, title: '来源', width: 200 },
     { field: 'to', exportable: false, title: '目标', width: 200 },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   replicasets: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'namespace', title: '名称空间', width: 140 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'namespace', rawPath: 'metadata.namespace', title: '名称空间', width: 140 },
     {
       field: 'ready',
       exportable: false,
@@ -461,37 +475,37 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
       title: '就绪',
       width: 100,
     },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   resourceclaims: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'namespace', title: '名称空间', width: 140 },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'namespace', rawPath: 'metadata.namespace', title: '名称空间', width: 140 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   resourceclaimtemplates: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'namespace', title: '名称空间', width: 140 },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'namespace', rawPath: 'metadata.namespace', title: '名称空间', width: 140 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   resourcequotas: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'namespace', title: '名称空间', width: 140 },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'namespace', rawPath: 'metadata.namespace', title: '名称空间', width: 140 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   resourceslices: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   rolebindings: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'namespace', title: '名称空间', width: 140 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'namespace', rawPath: 'metadata.namespace', title: '名称空间', width: 140 },
     { field: 'roleRef', exportable: false, title: '绑定角色', width: 220 },
     { field: 'subjectCount', exportable: false, title: '主体数', width: 100 },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   roles: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'namespace', title: '名称空间', width: 140 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'namespace', rawPath: 'metadata.namespace', title: '名称空间', width: 140 },
     { field: 'ruleCount', exportable: false, title: '规则数', width: 110 },
     { field: 'roleScope', exportable: false, title: '权限范围', width: 120 },
     // 原版自适应可选列「操作范围」（原版 rbac roles 页 chunk index-D1ObGq7I.js）。
@@ -503,15 +517,15 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
       slots: { default: 'verbScope' },
       title: '操作范围',
     },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   runtimeclasses: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   secrets: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'namespace', title: '名称空间', width: 140 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'namespace', rawPath: 'metadata.namespace', title: '名称空间', width: 140 },
     {
       field: 'type',
       exportable: false,
@@ -527,11 +541,11 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
       width: 100,
     },
     { field: 'dataCount', exportable: false, title: '数据条目', width: 120 },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   serviceaccounts: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'namespace', title: '名称空间', width: 140 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'namespace', rawPath: 'metadata.namespace', title: '名称空间', width: 140 },
     {
       field: 'secretRefs',
       exportable: false,
@@ -552,19 +566,19 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
       title: '自动挂载 Token',
       width: 160,
     },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   services: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'namespace', title: '名称空间', width: 140 },
-    { field: 'serviceType', title: '类型', width: 110 },
-    { field: 'clusterIP', title: '集群IP', width: 160 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'namespace', rawPath: 'metadata.namespace', title: '名称空间', width: 140 },
+    { field: 'serviceType', rawPath: 'spec.type', title: '类型', width: 110 },
+    { field: 'clusterIP', rawPath: 'spec.clusterIP', title: '集群IP', width: 160 },
     { field: 'portsText', exportable: false, title: '端口', width: 180 },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   statefulsets: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'namespace', title: '名称空间', width: 140 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'namespace', rawPath: 'metadata.namespace', title: '名称空间', width: 140 },
     {
       field: 'ready',
       exportable: false,
@@ -589,10 +603,10 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
       slots: { default: 'strategyTag' },
       title: '策略',
     },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   storageclasses: [
-    { field: 'name', minWidth: 120, title: '名称' },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
     {
       field: 'defaultClass',
       exportable: false,
@@ -600,55 +614,55 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
       width: 120,
     },
     { field: 'provisioner', exportable: false, title: '制备器', width: 200 },
-    { field: 'reclaimPolicy', title: '回收策略', width: 140 },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'reclaimPolicy', rawPath: 'spec.reclaimPolicy', title: '回收策略', width: 140 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   tcproutes: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'namespace', title: '名称空间', width: 140 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'namespace', rawPath: 'metadata.namespace', title: '名称空间', width: 140 },
     { field: 'parentRefs', exportable: false, title: '父引用', width: 200 },
     { field: 'rules', exportable: false, title: '规则数', width: 100 },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   tlsroutes: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'namespace', title: '名称空间', width: 140 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'namespace', rawPath: 'metadata.namespace', title: '名称空间', width: 140 },
     { field: 'hostnames', exportable: false, title: '主机名', width: 200 },
     { field: 'parentRefs', exportable: false, title: '父引用', width: 200 },
     { field: 'rules', exportable: false, title: '规则数', width: 100 },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   udproutes: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'namespace', title: '名称空间', width: 140 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'namespace', rawPath: 'metadata.namespace', title: '名称空间', width: 140 },
     { field: 'parentRefs', exportable: false, title: '父引用', width: 200 },
     { field: 'rules', exportable: false, title: '规则数', width: 100 },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   validatingadmissionpolicies: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   validatingadmissionpolicybindings: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   validatingwebhookconfigurations: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   volumeattachments: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   volumesnapshotclasses: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
   volumesnapshots: [
-    { field: 'name', minWidth: 120, title: '名称' },
-    { field: 'namespace', title: '名称空间', width: 140 },
-    { field: 'createdAt', title: '创建时间', width: 100 },
+    { field: 'name', rawPath: 'metadata.name', minWidth: 120, title: '名称' },
+    { field: 'namespace', rawPath: 'metadata.namespace', title: '名称空间', width: 140 },
+    { field: 'createdAt', rawPath: 'metadata.creationTimestamp', title: '创建时间', width: 100 },
   ],
 };
 
