@@ -445,11 +445,12 @@ export function listGroupRoleBindings(params: {
 /**
  * 新增用户组-角色绑定。
  *
- * ⚠️ 已知缺口（台账 ISSUE-127）：body 同样必须是**顶层数组**，元素
+ * body 必须是**顶层数组**，元素
  * `{groupId, roleId, scopeCluster?, scopeNamespace?}`（`model/auth/auth.go:523`；
  * 上游 `GroupRoleAddRole-*.js` 按 `role.spec.scopeType` 决定是否带 scope 字段）。
- * 当前调用点仍发单个对象 ⇒ 后端 400；补齐需要「作用域选择」对话框
- * （集群 / 名称空间），留待下一轮。
+ * 作用域的选择由 `BindRoleToGroupDialog` / `BindGroupToRoleDialog` 负责
+ * （ISSUE-127 已收口：2026-12-14 第三十二轮 43 浏览器实测，body 确实是顶层数组
+ * 且带 `scopeCluster`）；发单个对象 ⇒ 后端 400。
  */
 export function bindGroupRole(data: Record<string, any>) {
   return requestClient.post<any>('/api/auth.kubuddy.cn/v4/group-role', data);
