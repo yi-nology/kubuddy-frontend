@@ -138,7 +138,7 @@ catalog:
   oxfmt: ^0.82.0
   oxlint: ^1.97.0
   oxlint-tsgolint: ^7.0.2009
-  pinia: ^3.0.4
+  pinia: ^4.1.0
   pinia-plugin-persistedstate: ^4.7.1
   pkg-types: ^2.3.1
   playwright: ^1.60.0
