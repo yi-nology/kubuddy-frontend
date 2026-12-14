@@ -20,6 +20,8 @@ import { ref, watch } from 'vue';
 
 import { k8sNamespaces } from '#/api/core/k8s';
 
+import { shouldPrefetchNamespaces } from '../scope-prefetch';
+
 interface ClusterOption {
   id: string;
   /**
@@ -30,6 +32,14 @@ interface ClusterOption {
    */
   importable?: boolean;
   name: string;
+  /**
+   * 已导入成功但健康状态为 error（凭据失效 / apiserver 不可达）。
+   *
+   * 这类集群预载名称空间必然 401（43 环境两个集群），白打请求还刷控制台错误；
+   * 但仍留在树里可点选（点选后能看到 apiserver 的真实报错）。判定收在
+   * `scope-prefetch.ts` 的 `shouldPrefetchNamespaces`，便于回归测试。
+   */
+  unhealthy?: boolean;
 }
 
 interface TreeNode {
@@ -252,8 +262,9 @@ watch(
   (list) => {
     rebuild();
     for (const cluster of list ?? []) {
-      // 导入失败的集群不预载：它必然 401，白打一次请求还刷一条控制台错误。
-      if (cluster.importable === false) continue;
+      // 导入失败、以及「导入成功但已失联」的集群都不预载：必然 401，
+      // 白打一次请求还刷一条控制台错误（43 环境实测两个集群如此）。
+      if (!shouldPrefetchNamespaces(cluster)) continue;
       void loadNamespaces(cluster.id);
     }
   },

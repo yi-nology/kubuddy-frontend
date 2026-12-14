@@ -1371,6 +1371,10 @@ const clusterOptions = computed(() =>
     id: String(c?.metadata?.uid ?? c?.uid ?? ''),
     importable: c?.status?.importStatus !== 'failed',
     name: String(c?.metadata?.name ?? c?.metadata?.uid ?? ''),
+    // 健康状态在 status.status（后端口径；healthStatus 为历史兜底）。
+    // 失联集群的 namespaces 预载必然 401 ⇒ 不预载（见 scope-prefetch.ts）。
+    unhealthy:
+      String(c?.status?.status ?? c?.status?.healthStatus ?? '') === 'error',
   })),
 );
 
