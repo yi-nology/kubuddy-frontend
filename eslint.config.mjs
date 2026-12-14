@@ -6,6 +6,11 @@ export default defineConfig([
     // 这些脚本以 console.log 输出探针结果为本职用途，不适用应用源码的
     // unicorn/no-console 等规则 ⇒ 排除出 eslint 判定面（与 oxlint.config.ts 同理）。
     ignores: [
+      // 本仓约定的 git worktree 目录（.gitignore 里有，但 flat config 的 ignores
+      // 与 .gitignore 不互通）：不加会递归进去加载**别的分支检出**自带的
+      // eslint.config.mjs，而那边依赖未必构建过 ⇒ 本地必报 ERR_MODULE_NOT_FOUND。
+      // CI 是干净 clone 没有该目录，故此条只影响本地。
+      '.worktrees/**',
       'tools/**',
       // public/ 下是 vendored 静态资源（swagger-ui 的压缩 bundle、字体、图标等），
       // 不属于源码判定面；否则 eslint 会对第三方 bundle 刷出上万条规则报错。

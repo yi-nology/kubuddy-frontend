@@ -47,6 +47,10 @@ const SKIP_DIRS = new Set([
   '.output',
   '.turbo',
   '.vite',
+  // 本仓约定的 git worktree 目录：里面是**别的分支**的检出，
+  // 其 package.json 版本跟随各自分支、本就可能与当前 HEAD 不同
+  // ⇒ 扫进来会把门禁变成误报（CI 是干净 clone 没有该目录，故只在本地暴露）。
+  '.worktrees',
   'coverage',
   'dist',
   'dist-ssr',
