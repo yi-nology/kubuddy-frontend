@@ -292,8 +292,8 @@ catalogs:
       specifier: ^0.2.0
       version: 0.2.0
     ora:
-      specifier: ^9.4.0
-      version: 9.4.0
+      specifier: ^10.0.0
+      version: 10.0.0
     oxfmt:
       specifier: ^0.82.0
       version: 0.82.0
@@ -829,7 +829,7 @@ importers:
         version: 9.6.1
       ora:
         specifier: 'catalog:'
-        version: 9.4.0
+        version: 10.0.0
       pkg-types:
         specifier: 'catalog:'
         version: 2.4.0
@@ -7505,6 +7505,11 @@ packages:
     cpu: [arm64]
     os: [openbsd]
 
+  lefthook-openbsd-x64@2.3.2:
+    resolution: {integrity: sha512-uiUSLXg0ngm7qSdvvgco7s83ypDne1mu+H7fGhIkQWySsSdmAQASyIR+O0wXeMGDXln5BRx4ugN3xvZoQb66lQ==}
+    cpu: [x64]
+    os: [openbsd]
+
   lefthook-windows-arm64@2.3.2:
     resolution: {integrity: sha512-+RuD6z3jEyl0iPbZV3ONGfsQTeRHbH4ppvG6CdrHfgjdqRWjmRr9dsS+QKFDsocPHHGOwEBmGuBIXBXUZjRnHQ==}
     cpu: [arm64]
@@ -7965,9 +7970,9 @@ packages:
     resolution: {integrity: sha512-6IpQ7mKUxRcZNLIObR0hz7lxsapSSIYNZJwXPGeF0mTVqGKFIXj1DQcMoT22S3ROcLyY/rz0PWaWZ9ayWmad9g==}
     engines: {node: '>= 0.8.0'}
 
-  ora@9.4.0:
-    resolution: {integrity: sha512-84cglkRILFxdtA8hAvLNdMrtBpPNBTrQ9/ulg0FA7xLMnD6mifv+enAIeRmvtv+WgdCE+LPGOfQmtJRrVaIVhQ==}
-    engines: {node: '>=20'}
+  ora@10.0.0:
+    resolution: {integrity: sha512-jlxvSlLi1aKgPUnRf8NMjwyor1CM4K+faxuycHYTvygjjtkM596tQBXGEp/PQAVqzftrCBMRJlw6+RAJS5nOtQ==}
+    engines: {node: '>=22'}
 
   orderedmap@2.1.1:
     resolution: {integrity: sha512-TvAWxi0nDe1j/rtMcWcIj94+Ffe6n7zhow33h40SKxmsmozs6dz/e+EajymfoFcHd7sxNn8yHM8839uixMOV6g==}
@@ -8913,10 +8918,6 @@ packages:
   string-width@7.2.0:
     resolution: {integrity: sha512-tsaTIkKW9b4N+AEj+SVA+WhJzV7/zMhcSu78mLKWSk7cXMOSHsBKFWUs0fWwq8QyK3MgJBQRX6Gbi4kYbdvGkQ==}
     engines: {node: '>=18'}
-
-  string-width@8.2.1:
-    resolution: {integrity: sha512-IIaP0g3iy9Cyy18w3M9YcaDudujEAVHKt3a3QJg1+sr/oX96TbaGUubG0hJyCjCBThFH+tFpcIyoUHUn1ogaLA==}
-    engines: {node: '>=20'}
 
   string-width@8.3.0:
     resolution: {integrity: sha512-ZbmZM0JCihQN91dWnxoipT2KOEyHqEyfRXUyjuRhW8b/xnqPDoq4gWEVApTVa9db2wN8mmoikgFBbjh71+cGeQ==}
@@ -15819,6 +15820,9 @@ snapshots:
   lefthook-openbsd-arm64@2.3.2:
     optional: true
 
+  lefthook-openbsd-x64@2.3.2:
+    optional: true
+
   lefthook-windows-arm64@2.3.2:
     optional: true
 
@@ -15835,6 +15839,7 @@ snapshots:
       lefthook-linux-arm64: 2.3.2
       lefthook-linux-x64: 2.3.2
       lefthook-openbsd-arm64: 2.3.2
+      lefthook-openbsd-x64: 2.3.2
       lefthook-windows-arm64: 2.3.2
       lefthook-windows-x64: 2.3.2
 
@@ -16353,16 +16358,16 @@ snapshots:
       type-check: 0.4.0
       word-wrap: 1.2.5
 
-  ora@9.4.0:
+  ora@10.0.0:
     dependencies:
-      chalk: 5.6.2
+      chalk: 6.0.1
       cli-cursor: 5.0.0
       cli-spinners: 3.4.0
       is-interactive: 2.0.0
       is-unicode-supported: 2.1.0
       log-symbols: 7.0.1
       stdin-discarder: 0.3.2
-      string-width: 8.2.1
+      string-width: 8.3.0
 
   orderedmap@2.1.1: {}
 
@@ -17455,11 +17460,6 @@ snapshots:
   string-width@7.2.0:
     dependencies:
       emoji-regex: 10.6.0
-      get-east-asian-width: 1.6.0
-      strip-ansi: 7.2.0
-
-  string-width@8.2.1:
-    dependencies:
       get-east-asian-width: 1.6.0
       strip-ansi: 7.2.0
 

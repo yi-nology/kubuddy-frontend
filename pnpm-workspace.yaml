@@ -134,7 +134,7 @@ catalog:
   lucide-vue-next: ^0.577.0
   nitropack: ^2.13.4
   nprogress: ^0.2.0
-  ora: ^9.4.0
+  ora: ^10.0.0
   oxfmt: ^0.82.0
   oxlint: ^1.97.0
   oxlint-tsgolint: ^7.0.2009
