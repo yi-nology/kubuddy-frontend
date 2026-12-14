@@ -89,6 +89,13 @@ jobs:
       # CHANGELOG 是 tag 的纯函数 ⇒ 与 tag 对不上就是漂移，必须红。
       - name: Check CHANGELOG is in sync with tags
         run: node scripts/gen-changelog.mjs --check
+      # 服务端发了版没同步抬前端 ⇒ 登录页「检测到新版本」提示常驻
+      # （2026-12-14 实测：前端停 0.3.1、服务端已 0.3.8，一天漂 7 版）。
+      # README 写了「三个仓版本同轨」，此前没有门禁 ⇒ 这条是那道门禁。
+      - name: Check version lockstep with kubuddy-service
+        run: node scripts/check-version-lockstep.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   ci-ok:
     name: CI OK
