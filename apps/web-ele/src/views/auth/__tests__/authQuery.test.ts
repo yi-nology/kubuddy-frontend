@@ -175,7 +175,10 @@ describe('三个列表页的接线', () => {
       'apps/web-ele/src/views/auth/roles/index.vue',
     ]) {
       const code = src(file);
-      expect(code).toContain('<el-form-item label="创建时间">');
+      // 日期区间项在原版占 **2 格**（search.span=2）⇒ 收起态下必藏在「展开」后；
+      expect(code).toContain(
+        '<el-form-item data-kb-span="2" label="创建时间">',
+      );
       expect(code).not.toContain('<span class="fl">');
     }
   });

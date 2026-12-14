@@ -8,8 +8,9 @@ import { formatAuthTime } from '../time';
 /**
  * auth 三页（用户 / 用户组 / 角色）对齐 2026-12-05 重建后的活体原版（v4.3.7.1）。
  *
- * 取证（2026-12-07，原版 :30895）：
- *   · /auth/roles  表头：编号|名称|描述|作用域类型|状态|规则数|创建时间|操作（**没有**「更新时间」）
+ * 取证（2026-12-14 现网原版，1920×1080，冻结口径 r15 采集；旧取证 2026-12-07 另见下方取证）：
+ *   · /auth/roles  表头：编号|名称|描述|作用域类型|状态|规则数|创建时间|**更新时间**|操作
+ *     （原版产物 index-BsoWGqav.js 逐字：{prop:"metadata.updateTime",label:o("updateTime"),width:160,isShow:!1,sortable:"custom",sortKey:"updateTime"}）
  *   · /auth/groups 表头：编号|名称|描述|状态|创建时间|**更新时间**|操作
  *   · /auth/users  表头：来源|编号|用户名|姓名|邮箱|用户状态|MFA|创建时间|操作
  *   · 分页器：div.el-pagination.is-background，文案「共 6 条 20条/页 1 前往 页」
@@ -42,8 +43,11 @@ describe('auth 列表页的活体原版口径', () => {
     expect(formatAuthTime(undefined)).toBe('--');
   });
 
-  it('角色列表没有「更新时间」列（用户组有）', () => {
-    expect(rolesVue).not.toContain("title: '更新时间'");
+  it('角色列表**有**「更新时间」列（与用户组一致）', () => {
+    // 取证：原版产物 index-BsoWGqav.js 的角色列表列定义里有 metadata.updateTime 列；
+    // 现网活体（2026-12-14，1920×1080，四视口）原版表头也含「更新时间」。
+    // 旧判据（2026-12-07 一次采集）说原版没有该列 ⇒ 已被上述两条证据取代。
+    expect(rolesVue).toContain("title: '更新时间'");
     expect(groupsVue).toContain("title: '更新时间'");
   });
 

@@ -278,7 +278,7 @@ onMounted(load);
     </template>
 
     <template #filters-extra>
-      <el-form-item label="创建时间">
+      <el-form-item data-kb-span="2" label="创建时间">
         <el-date-picker
           v-model="createRange"
           class="w-300"
