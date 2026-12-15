@@ -37,7 +37,7 @@ import {
 } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
-import { refDebounced } from '@vueuse/core';
+import { refDebounced, useDark } from '@vueuse/core';
 
 import { ElMessage } from '#/adapter/element-plus';
 import {
@@ -49,13 +49,14 @@ import {
   unwrapList,
 } from '#/api/core/cluster';
 import { createLogger } from '#/utils/logger';
-import DetailPanel from '#/views/_shared/DetailPanel.vue';
 import DebugContainerDialog from '#/views/k8s/resource/components/DebugContainerDialog.vue';
 import RestartWorkloadDialog from '#/views/k8s/resource/components/RestartWorkloadDialog.vue';
+import YamlViewer from '#/views/k8s/resource/components/YamlViewer.vue';
 import { objectDetailPath, podExecPath } from '#/views/k8s/resource/helpers';
 
 import { isUnavailable, probeCapabilities } from './capability';
 import NodeContextMenu from './components/NodeContextMenu.vue';
+import ResourceStatusPane from './components/ResourceStatusPane.vue';
 import ScaleDialog from './components/ScaleDialog.vue';
 import {
   dedupeErrors,
@@ -63,6 +64,7 @@ import {
   notCachedHint,
   toFetchError,
 } from './dataErrors';
+import { detailYaml } from './detailYaml';
 import {
   buildEdges,
   countTreeNodes,
@@ -76,11 +78,11 @@ import {
   layoutGraph,
   selectRenderSubset,
   toNode,
-  toYaml,
   truncate,
 } from './graph';
 import { kindIconUrl, kindInitials } from './kubeIcons';
 import { layoutWithElk } from './layout-elk';
+import { buildRelatedCards } from './relatedCards';
 import {
   DEFAULT_RELATION_CATEGORIES,
   RELATION_CATEGORIES,
@@ -89,7 +91,6 @@ import {
 import { canScale } from './scale';
 import { buildCacheStatusFlags, sourceKey } from './sourceMeta';
 import { objectStatus } from './status';
-import { GENERIC_HINT, statusDetails } from './statusDetails';
 
 defineOptions({ name: 'KubernetesResourceMap' });
 
@@ -116,7 +117,7 @@ const MAX_RENDER_NODES = 4000;
 const EDGE_LABEL_LIMIT = 60;
 
 /** 最近事件最多展示的条数。 */
-const EVENT_LIMIT = 10;
+const EVENT_LIMIT = 5;
 
 /**
  * 画布缩放下限。
@@ -180,22 +181,6 @@ interface ClusterOpt {
   uid: string;
   /** 集群名。 */
   name: string;
-}
-
-/** 关联关系条目（详情抽屉「相关」用）。 */
-interface RelationRow {
-  /** 关系类别。 */
-  category: string;
-  /** 唯一键。 */
-  key: string;
-  /** 关系标签（Owner / Selector / …）。 */
-  label: string;
-  /** 对端名称。 */
-  name: string;
-  /** 对端节点 id。 */
-  otherId: string;
-  /** 对端副标题。 */
-  sub: string;
 }
 
 /* ------------------------------------------------------------------ */
@@ -500,6 +485,24 @@ const expandAll = ref<boolean | null>(null);
 /** 最近事件。 */
 const events = ref<any[]>([]);
 const eventsLoading = ref(false);
+
+/** 详情抽屉 YAML 页的显示开关（对齐原版 KbCodeEditor：默认隐藏两项）。 */
+const yamlHideManagedFields = ref(true);
+const yamlHideStatus = ref(true);
+/** 编辑器主题：跟随界面主题 / 手动主题（对齐原版 ThemeSelector）。 */
+const yamlFollowApp = ref(true);
+const yamlTheme = ref('base16-light');
+const appIsDark = useDark();
+
+/** 编辑器主题选项（对齐原版 ThemeSelector）。 */
+const YAML_THEMES = [
+  { label: '（深色）material-palenight', value: 'material-palenight' },
+  { label: '（深色）nord', value: 'nord' },
+  { label: '（深色）yonce', value: 'yonce' },
+  { label: '（浅色）neo', value: 'neo' },
+  { label: '（浅色）base16-light', value: 'base16-light' },
+  { label: '（浅色）paraiso-light', value: 'paraiso-light' },
+];
 
 /* ------------------------------------------------------------------ */
 /* 取数                                                                */
@@ -1127,13 +1130,6 @@ const selectedNode = computed(
   () => visibleNodes.value.find((n) => n.id === selectedId.value) ?? null,
 );
 
-/** 选中对象 → 状态。 */
-const selectedStatus = computed<ObjStatus>(() =>
-  selectedId.value
-    ? (statusById.value.get(selectedId.value) ?? 'success')
-    : 'success',
-);
-
 /**
  * chips 文本宽度（11px 字号逐字符估算 + 左右 6px 内边距）。
  *
@@ -1204,88 +1200,52 @@ function ageText(value: unknown): string {
   return `${Math.floor(hour / 24)} 天前`;
 }
 
-/** 元数据行。 */
-const metaRows = computed(() => {
-  const n = selectedNode.value;
-  if (!n) return [];
-  const meta = n.kubeObject?.metadata ?? {};
-  const labels = Object.entries(meta?.labels ?? {})
-    .map(([k, v]) => `${k}=${v}`)
-    .join('\n');
-  const annotations = Object.entries(meta?.annotations ?? {})
-    .map(([k, v]) => `${k}: ${v}`)
-    .join('\n');
-  return [
-    { label: '名称', value: n.label },
-    { label: '类型', value: n.kind },
-    { label: '命名空间', value: n.namespace || '（集群级）' },
-    { label: 'UID', value: n.id },
-    { label: '集群', value: n.clusterId || clusterId.value },
-    { label: '创建时间', value: ageText(meta?.creationTimestamp) },
-    { label: '标签', value: labels || '（无）' },
-    { label: '注解', value: annotations || '（无）' },
-  ];
+/** 元数据：Labels 标签（仅非空时展示）。 */
+const metaLabels = computed<string[]>(() => {
+  const labels = selectedNode.value?.kubeObject?.metadata?.labels ?? {};
+  return Object.entries(labels).map(([k, v]) => `${k}: ${v}`);
 });
 
-/** 选中对象的下游（我指向的关系）。 */
-const relatedOut = computed<RelationRow[]>(() => {
-  const id = selectedId.value;
-  if (!id) return [];
-  const byId = new Map(visibleNodes.value.map((n) => [n.id, n]));
-  return visibleEdges.value
-    .filter((e) => e.source === id)
-    .map((e) => {
-      const other = byId.get(e.target);
-      return {
-        category: e.category,
-        key: `out-${e.target}-${e.label}`,
-        label: e.label,
-        name: other?.label ?? e.target,
-        otherId: e.target,
-        sub: other?.subtitle ?? '',
-      };
-    });
+/** 元数据：Annotations（仅非空时展示，原版逐项 key/value 等宽展示）。 */
+const metaAnnotations = computed<Array<{ key: string; value: string }>>(() => {
+  const ann = selectedNode.value?.kubeObject?.metadata?.annotations ?? {};
+  return Object.entries(ann).map(([key, value]) => ({
+    key,
+    value: String(value ?? ''),
+  }));
 });
 
-/** 选中对象的上游（指向我的关系）。 */
-const relatedIn = computed<RelationRow[]>(() => {
-  const id = selectedId.value;
-  if (!id) return [];
-  const byId = new Map(visibleNodes.value.map((n) => [n.id, n]));
-  return visibleEdges.value
-    .filter((e) => e.target === id)
-    .map((e) => {
-      const other = byId.get(e.source);
-      return {
-        category: e.category,
-        key: `in-${e.source}-${e.label}`,
-        label: e.label,
-        name: other?.label ?? e.source,
-        otherId: e.source,
-        sub: other?.subtitle ?? '',
-      };
-    });
-});
-
-/** 选中对象的 YAML。 */
-const selectedYaml = computed(() =>
-  selectedNode.value ? toYaml(selectedNode.value.kubeObject) : '',
+/** 创建时间（原版只显示存在时的相对时间）。 */
+const metaCreatedAt = computed(() =>
+  ageText(selectedNode.value?.kubeObject?.metadata?.creationTimestamp),
 );
 
-/**
- * 状态 tab 的 Kind 专属信息。
- *
- * 口径对齐原版 \`components/status/*\`（16 个小组件）：每个 Kind 只挑几个能直接
- * 判断健康的读数，纯展示、零请求。具体字段在 \`statusDetails.ts\` 里实现并单测。
- */
-const kindDetails = computed<Array<{ label: string; value: string }>>(() => {
-  const n = selectedNode.value;
-  if (!n) return [];
-  return statusDetails(n.kind, n.kubeObject);
+/** 选中对象相关卡片（按对方节点聚合并按原版顺序排序）。 */
+const relatedCards = computed(() => {
+  const id = selectedId.value;
+  if (!id) return [];
+  const byId = new Map(visibleNodes.value.map((n) => [n.id, n]));
+  return buildRelatedCards(visibleEdges.value, id, byId);
 });
 
-/** 该 Kind 是否有专属摘要（没有则显示 Generic 提示，对齐原版 GenericStatus）。 */
-const hasKindDetails = computed(() => kindDetails.value.length > 0);
+/** 选中对象的 YAML（按抽屉开关裁剪 managedFields / status）。 */
+const selectedYaml = computed(() =>
+  selectedNode.value
+    ? detailYaml(selectedNode.value.kubeObject, {
+        hideManagedFields: yamlHideManagedFields.value,
+        hideStatus: yamlHideStatus.value,
+      })
+    : '',
+);
+
+/** 当前生效的编辑器暗色态（跟随界面主题时用 app 暗色）。 */
+const yamlDark = computed(() => {
+  if (yamlFollowApp.value) return appIsDark.value;
+  return (
+    !yamlTheme.value.startsWith('base16') &&
+    !['neo', 'paraiso-light'].includes(yamlTheme.value)
+  );
+});
 
 /* ------------------------------------------------------------------ */
 /* 交互                                                                */
@@ -1419,14 +1379,46 @@ function logPathOf(node: GraphNode): null | string {
   return `/k8s/${encodeURIComponent(cid)}/api/v1/namespaces/${encodeURIComponent(node.namespace)}/pods/${encodeURIComponent(node.label)}/log`;
 }
 
-/** 复制对象 YAML。 */
-async function copyNodeYaml(node: GraphNode) {
+/** 复制文本到剪贴板（成功/失败提示对齐原版）。 */
+async function copyText(text: string) {
   try {
-    await navigator.clipboard.writeText(toYaml(node.kubeObject ?? {}));
+    await navigator.clipboard.writeText(text);
     ElMessage.success('YAML 已复制到剪贴板');
   } catch {
     ElMessage.error('复制失败，请手动选择文本');
   }
+}
+
+/** 复制对象 YAML（上下文菜单 / 抽屉 YAML 页共用）。 */
+async function copyNodeYaml(node: GraphNode) {
+  await copyText(
+    detailYaml(node.kubeObject ?? {}, {
+      hideManagedFields: false,
+      hideStatus: false,
+    }),
+  );
+}
+
+/** 抽屉 YAML 页「复制」：复制当前（按隐藏开关裁剪后的）YAML。 */
+async function copySelectedYaml() {
+  await copyText(selectedYaml.value);
+}
+
+/** 新窗口打开站内路径（对齐原版 DetailsDrawer 的 window.open 行为）。 */
+function openInNewTab(path: null | string) {
+  if (!path) return;
+  const href = router.resolve(path).href;
+  window.open(href, '_blank', 'noopener,noreferrer');
+}
+
+/** 抽屉头部「查看详情」。 */
+function openDetail(node: GraphNode) {
+  openInNewTab(detailPathOf(node));
+}
+
+/** 抽屉头部「编辑」。 */
+function openEdit(node: GraphNode) {
+  openInNewTab(editPathOf(node));
 }
 
 /** 重启对话框目标（null = 关闭）。 */
@@ -2880,161 +2872,269 @@ onBeforeUnmount(() => {
       </section>
     </div>
 
-    <!-- 对象详情抽屉（元数据 / 状态 / YAML / 相关） -->
-    <el-drawer v-model="drawerVisible" :size="600" destroy-on-close>
+    <!-- 对象详情抽屉（元数据 / 状态 / YAML / 相关，对齐原版 DetailsDrawer） -->
+    <el-drawer
+      v-model="drawerVisible"
+      class="rm-detail-drawer"
+      size="60%"
+      destroy-on-close
+    >
       <template #header>
-        <div class="drawer-head">
+        <div v-if="selectedNode" class="drawer-header">
+          <img
+            v-if="kindIconUrl(selectedNode.kind)"
+            alt=""
+            class="drawer-icon"
+            height="32"
+            :src="kindIconUrl(selectedNode.kind)"
+            width="32"
+          />
           <div class="drawer-title">
-            <span class="drawer-kind">{{ selectedNode?.kind }}</span>
-            <span class="drawer-name">{{ selectedNode?.label }}</span>
-            <i class="status-dot" :class="selectedStatus"></i>
+            <div class="title-primary">
+              {{ selectedNode.kind || '资源' }} / {{ selectedNode.label }}
+            </div>
+            <div class="title-sub">
+              {{
+                selectedNode.namespace
+                  ? `${selectedNode.namespace} · ${selectedNode.kind}`
+                  : selectedNode.kind
+              }}
+            </div>
           </div>
-          <div v-if="selectedNode" class="drawer-sub">
-            {{ selectedNode.namespace || '集群级' }} · {{ selectedNode.kind }}
-          </div>
-          <!-- 对象操作入口（对齐原版抽屉头部的「查看详情 / 编辑」） -->
-          <div v-if="selectedNode" class="drawer-actions">
-            <el-button
-              size="small"
-              :disabled="!detailPathOf(selectedNode)"
-              @click="
-                () => {
-                  const p = detailPathOf(selectedNode!);
-                  if (p) router.push(p);
-                }
-              "
-            >
+          <div v-if="detailPathOf(selectedNode)" class="drawer-actions">
+            <el-button size="small" text @click="openDetail(selectedNode)">
+              <svg
+                aria-hidden="true"
+                class="btn-icon"
+                viewBox="0 0 16 16"
+                width="14"
+                height="14"
+              >
+                <path
+                  d="M1.5 8s2.4-4 6.5-4 6.5 4 6.5 4-2.4 4-6.5 4S1.5 8 1.5 8Z"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.3"
+                />
+                <circle
+                  cx="8"
+                  cy="8"
+                  fill="none"
+                  r="1.8"
+                  stroke="currentColor"
+                  stroke-width="1.3"
+                />
+              </svg>
               查看详情
             </el-button>
             <el-button
+              v-if="editPathOf(selectedNode)"
               size="small"
-              :disabled="!editPathOf(selectedNode)"
-              @click="
-                () => {
-                  const p = editPathOf(selectedNode!);
-                  if (p) router.push(p);
-                }
-              "
+              text
+              type="primary"
+              @click="openEdit(selectedNode)"
             >
+              <svg
+                aria-hidden="true"
+                class="btn-icon"
+                viewBox="0 0 16 16"
+                width="14"
+                height="14"
+              >
+                <path
+                  d="M2.5 13.5h11M10.8 2.9l2.3 2.3-7.4 7.4-2.9.6.6-2.9z"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="1.3"
+                />
+              </svg>
               编辑
-            </el-button>
-            <el-button
-              v-if="WORKLOAD_KINDS.has(selectedNode.kind)"
-              size="small"
-              @click="restartTarget = selectedNode"
-            >
-              重启
-            </el-button>
-            <el-button
-              v-if="canScale(selectedNode.kind)"
-              size="small"
-              @click="scaleTarget = selectedNode"
-            >
-              伸缩
-            </el-button>
-            <el-button
-              v-if="selectedNode.kind === 'Pod'"
-              size="small"
-              @click="debugTarget = selectedNode"
-            >
-              调试容器
-            </el-button>
-            <el-button size="small" @click="copyNodeYaml(selectedNode!)">
-              复制 YAML
             </el-button>
           </div>
         </div>
       </template>
 
-      <el-tabs v-model="detailTab">
+      <el-tabs v-model="detailTab" class="detail-tabs">
         <el-tab-pane label="元数据" name="meta">
-          <DetailPanel :rows="metaRows" />
+          <template v-if="selectedNode">
+            <el-descriptions border :column="2" size="small">
+              <el-descriptions-item :span="2" label="名称">
+                {{ selectedNode.label }}
+              </el-descriptions-item>
+              <el-descriptions-item label="类型">
+                {{ selectedNode.kind || '-' }}
+              </el-descriptions-item>
+              <el-descriptions-item label="命名空间">
+                {{ selectedNode.namespace || '-' }}
+              </el-descriptions-item>
+              <el-descriptions-item :span="2" label="UID">
+                <span class="text-mono">{{ selectedNode.id }}</span>
+              </el-descriptions-item>
+              <el-descriptions-item :span="2" label="集群">
+                {{ selectedNode.clusterId || clusterId || '-' }}
+              </el-descriptions-item>
+              <el-descriptions-item
+                v-if="metaCreatedAt"
+                :span="2"
+                label="创建时间"
+              >
+                {{ metaCreatedAt }}
+              </el-descriptions-item>
+            </el-descriptions>
+
+            <div v-if="metaLabels.length > 0" class="details-section">
+              <h4 class="details-section-title">Labels</h4>
+              <div class="details-tags">
+                <el-tag
+                  v-for="label in metaLabels"
+                  :key="label"
+                  size="small"
+                  type="info"
+                >
+                  {{ label }}
+                </el-tag>
+              </div>
+            </div>
+
+            <div v-if="metaAnnotations.length > 0" class="details-section">
+              <h4 class="details-section-title">Annotations</h4>
+              <div class="details-annotations">
+                <div
+                  v-for="ann in metaAnnotations"
+                  :key="ann.key"
+                  class="annotation-item"
+                >
+                  <span class="annotation-key">{{ ann.key }}</span>
+                  <span class="annotation-value">{{ ann.value }}</span>
+                </div>
+              </div>
+            </div>
+          </template>
         </el-tab-pane>
 
         <el-tab-pane label="状态" name="status">
-          <div class="sec-title">最近事件</div>
-          <div v-if="eventsLoading" class="rel-empty">加载中...</div>
-          <div v-else-if="events.length === 0" class="rel-empty">暂无事件</div>
-          <ul v-else class="event-list">
-            <li
-              v-for="e in events"
-              :key="e?.id ?? e?.data?.metadata?.uid"
-              class="event-item"
-            >
-              <span
-                class="event-type"
-                :class="e?.data?.type === 'Warning' ? 'warning' : 'normal'"
-              >
-                {{ e?.data?.type ?? 'Normal' }}
-              </span>
-              <span class="event-age">
-                {{
-                  ageText(
-                    e?.data?.lastTimestamp ??
-                      e?.data?.metadata?.creationTimestamp,
-                  )
-                }}
-              </span>
-              <div class="event-msg">{{ e?.data?.message }}</div>
-            </li>
-          </ul>
-
-          <template v-if="hasKindDetails">
-            <div class="sec-title">对象信息</div>
-            <DetailPanel :rows="kindDetails" />
-          </template>
-          <div v-else class="rel-empty generic-hint">{{ GENERIC_HINT }}</div>
+          <ResourceStatusPane
+            v-if="selectedNode"
+            :events="events"
+            :events-loading="eventsLoading"
+            :node="selectedNode"
+          />
         </el-tab-pane>
 
         <el-tab-pane label="YAML" name="yaml">
-          <pre class="rm-yaml">{{ selectedYaml }}</pre>
+          <div class="yaml-toolbar">
+            <el-button size="small" @click="copySelectedYaml">
+              <svg
+                aria-hidden="true"
+                class="btn-icon"
+                viewBox="0 0 16 16"
+                width="14"
+                height="14"
+              >
+                <rect
+                  fill="none"
+                  height="8.5"
+                  rx="1"
+                  stroke="currentColor"
+                  stroke-width="1.2"
+                  width="8.5"
+                  x="5"
+                  y="5"
+                />
+                <path
+                  d="M3.5 10.5h-.8a1 1 0 0 1-1-1V3.4a1 1 0 0 1 1-1h6.1a1 1 0 0 1 1 1v.9"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.2"
+                />
+              </svg>
+              复制
+            </el-button>
+          </div>
+          <div class="yaml-controls">
+            <div class="yaml-hide-fields">
+              <el-checkbox v-model="yamlHideManagedFields" size="small">
+                隐藏 ManagedFields
+              </el-checkbox>
+              <el-checkbox v-model="yamlHideStatus" size="small">
+                隐藏 Status
+              </el-checkbox>
+            </div>
+            <div class="theme-selector">
+              <span class="theme-label">跟随界面主题</span>
+              <el-switch v-model="yamlFollowApp" size="small" />
+              <span class="theme-label">编辑器主题</span>
+              <el-select
+                v-model="yamlTheme"
+                class="theme-select"
+                :disabled="yamlFollowApp"
+                size="small"
+              >
+                <el-option
+                  v-for="t in YAML_THEMES"
+                  :key="t.value"
+                  :label="t.label"
+                  :value="t.value"
+                />
+              </el-select>
+            </div>
+          </div>
+          <YamlViewer :dark="yamlDark" height="560px" :value="selectedYaml" />
         </el-tab-pane>
 
-        <el-tab-pane
-          :label="`相关 (${relatedIn.length + relatedOut.length})`"
-          name="related"
-        >
-          <template v-if="relatedIn.length === 0 && relatedOut.length === 0">
-            <div class="rel-empty">没有相关资源</div>
-          </template>
-          <template v-else>
-            <template v-if="relatedIn.length > 0">
-              <div class="sec-title">
-                上游 <span class="sec-hint">指向当前对象</span>
+        <el-tab-pane :label="`相关 (${relatedCards.length})`" name="related">
+          <div v-if="relatedCards.length === 0" class="rel-empty">
+            没有相关资源
+          </div>
+          <div v-else class="related-resources">
+            <div
+              v-for="c in relatedCards"
+              :key="c.key"
+              class="related-card"
+              @click="selectNode(c.nodeId)"
+            >
+              <el-tag
+                class="direction-tag"
+                effect="dark"
+                size="small"
+                :type="
+                  c.direction === 'out'
+                    ? 'primary'
+                    : c.direction === 'in'
+                      ? 'success'
+                      : 'warning'
+                "
+              >
+                {{
+                  c.direction === 'out'
+                    ? '上游'
+                    : c.direction === 'in'
+                      ? '下游'
+                      : '双向'
+                }}
+              </el-tag>
+              <img
+                v-if="kindIconUrl(c.kind)"
+                alt=""
+                class="related-icon"
+                height="32"
+                :src="kindIconUrl(c.kind)"
+                width="32"
+              />
+              <div class="related-text">
+                <div class="related-kind">{{ c.kind || '?' }}</div>
+                <div class="related-name">{{ c.label }}</div>
+                <div v-if="c.namespace" class="related-ns">
+                  {{ c.namespace }}
+                </div>
+                <div v-if="c.relationText" class="related-rel">
+                  {{ c.relationText }}
+                </div>
               </div>
-              <ul class="rel-list">
-                <li
-                  v-for="r in relatedIn"
-                  :key="r.key"
-                  class="rel-item"
-                  @click="selectNode(r.otherId)"
-                >
-                  <span class="rel-dir">入</span>
-                  <span class="rel-label">{{ r.label }}</span>
-                  <span class="rel-name">{{ r.name }}</span>
-                  <span class="rel-sub">{{ r.sub }}</span>
-                </li>
-              </ul>
-            </template>
-            <template v-if="relatedOut.length > 0">
-              <div class="sec-title">
-                下游 <span class="sec-hint">当前对象指向</span>
-              </div>
-              <ul class="rel-list">
-                <li
-                  v-for="r in relatedOut"
-                  :key="r.key"
-                  class="rel-item"
-                  @click="selectNode(r.otherId)"
-                >
-                  <span class="rel-dir">出</span>
-                  <span class="rel-label">{{ r.label }}</span>
-                  <span class="rel-name">{{ r.name }}</span>
-                  <span class="rel-sub">{{ r.sub }}</span>
-                </li>
-              </ul>
-            </template>
-          </template>
+            </div>
+          </div>
         </el-tab-pane>
       </el-tabs>
     </el-drawer>
@@ -3082,9 +3182,10 @@ onBeforeUnmount(() => {
 .rm-toolbar {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 12px;
   align-items: center;
-  padding: 10px 12px;
+  justify-content: space-between;
+  padding: 8px 12px;
   background: var(--el-bg-color);
   border-bottom: 1px solid var(--el-border-color-light);
 }
@@ -3130,21 +3231,24 @@ onBeforeUnmount(() => {
  */
 .rm-toolbar-left {
   display: flex;
+  flex: 1;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 8px;
   align-items: center;
+  min-width: 0;
 }
 
 .rm-toolbar-right {
   display: flex;
-  flex: 0 0 100%;
-  gap: 12px;
+  flex: 0 0 auto;
+  flex-shrink: 0;
+  gap: 8px;
   align-items: center;
-  justify-content: space-between;
 }
 
 .rm-toolbar-right .rm-keyword {
-  flex: 0 0 220px;
+  flex: 0 1 220px;
+  min-width: 0;
 }
 
 .source-picker,
@@ -3198,7 +3302,7 @@ onBeforeUnmount(() => {
   flex: 1;
   gap: 8px;
   min-height: 0;
-  padding: 8px;
+  padding: 0;
 
   /* 父链没有确定高度（vben 内容区 auto）⇒ 画布变高会把整块撑出视口，
      小地图/控件被 overflow:hidden 裁在外面点不到。上限由 observeCanvasAspect() 按
@@ -3231,8 +3335,8 @@ onBeforeUnmount(() => {
   min-width: 0;
   overflow: hidden;
   background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 8px;
+  border: none;
+  border-radius: 0;
 }
 
 .rm-svg {
@@ -3606,136 +3710,235 @@ onBeforeUnmount(() => {
   color: var(--el-text-color-placeholder);
 }
 
-/* --- 详情抽屉 --- */
-.drawer-head {
+/* --- 详情抽屉（对齐原版 DetailsDrawer：宽 60% / 2 列描述 / 等宽注解） --- */
+:deep(.rm-detail-drawer .el-drawer__header) {
+  align-items: center;
+  padding: 12px 20px;
+  margin-bottom: 0;
+}
+
+:deep(.rm-detail-drawer .el-drawer__body) {
+  padding: 0;
+}
+
+.drawer-header {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  flex: 1;
+  gap: 12px;
+  align-items: center;
+  min-width: 0;
+}
+
+.drawer-icon {
+  flex: none;
 }
 
 .drawer-title {
-  display: flex;
-  gap: 8px;
-  align-items: center;
+  min-width: 0;
 }
 
-.drawer-kind {
-  padding: 1px 8px;
+.title-primary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+  white-space: nowrap;
+}
+
+.title-sub {
+  margin-top: 2px;
   font-size: 12px;
-  color: var(--el-color-primary);
-  background: var(--el-color-primary-light-9);
+  color: var(--el-text-color-secondary);
+}
+
+.drawer-actions {
+  display: flex;
+  flex: none;
+  flex-shrink: 0;
+  gap: 8px;
+  align-items: center;
+  margin-left: auto;
+}
+
+.btn-icon {
+  margin-right: 4px;
+  vertical-align: -2px;
+}
+
+.detail-tabs {
+  padding: 0 16px 16px;
+}
+
+.text-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+
+.details-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.details-section-title {
+  padding-bottom: 6px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+  border-bottom: 1px solid var(--el-border-color-light);
+}
+
+.details-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.details-annotations {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.annotation-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 8px;
+  background: var(--el-fill-color-light);
   border-radius: 4px;
 }
 
-.drawer-name {
-  font-size: 15px;
+.annotation-key {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
   font-weight: 600;
+  color: var(--el-color-primary);
+  word-break: break-all;
 }
 
-.drawer-sub {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-}
-
-.sec-title {
-  margin: 16px 0 8px;
-  font-weight: 600;
-}
-
-.sec-hint {
-  margin-left: 6px;
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--el-text-color-secondary);
+.annotation-value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  color: var(--el-text-color-regular);
+  word-break: break-all;
+  white-space: pre-wrap;
 }
 
 .rel-empty {
-  font-size: 13px;
+  padding: 32px;
+  font-size: 14px;
+  color: var(--el-text-color-secondary);
+  text-align: center;
+}
+
+.related-resources {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+  padding: 16px;
+}
+
+.related-card {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  cursor: pointer;
+  background: var(--el-fill-color-light);
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 4px;
+  transition: all 0.15s;
+}
+
+.related-card:hover {
+  background: var(--el-bg-color);
+  border-color: var(--el-color-primary);
+}
+
+.direction-tag {
+  flex-shrink: 0;
+}
+
+.related-icon {
+  flex: none;
+}
+
+.related-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.related-kind {
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+  opacity: 0.8;
+}
+
+.related-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--el-text-color-primary);
+  white-space: nowrap;
+}
+
+.related-ns {
+  font-size: 11px;
   color: var(--el-text-color-secondary);
 }
 
-.rel-list {
-  padding: 0;
-  margin: 0;
-  list-style: none;
-}
-
-.rel-item {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-  padding: 6px 8px;
-  font-size: 13px;
-  cursor: pointer;
-  border-bottom: 1px solid var(--el-border-color-lighter);
-}
-
-.rel-item:hover {
-  background: var(--el-fill-color-light);
-}
-
-.rel-dir {
-  font-weight: 600;
+.related-rel {
+  margin-top: 2px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
   color: var(--el-color-primary);
 }
 
-.rel-label {
-  color: var(--el-text-color-regular);
+.yaml-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  padding: 8px 4px 4px 0;
 }
 
-.rel-name {
-  font-weight: 600;
+.yaml-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
 }
 
-.rel-sub {
+.yaml-hide-fields {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.theme-selector {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.theme-label {
   font-size: 12px;
   color: var(--el-text-color-secondary);
+  white-space: nowrap;
 }
 
-.event-list {
-  padding: 0;
-  margin: 0;
-  list-style: none;
-}
-
-.event-item {
-  padding: 6px 0;
-  border-bottom: 1px solid var(--el-border-color-lighter);
-}
-
-.event-type {
-  margin-right: 8px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--el-text-color-primary);
-}
-
-.event-type.warning {
-  color: var(--el-color-warning);
-}
-
-.event-age {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-}
-
-.event-msg {
-  margin-top: 2px;
-  font-size: 13px;
-  color: var(--el-text-color-regular);
-  word-break: break-all;
-}
-
-.rm-yaml {
-  max-height: 60vh;
-  padding: 12px;
-  overflow: auto;
-  font-family: monospace;
-  font-size: 12px;
-  word-break: break-all;
-  white-space: pre-wrap;
-  background: var(--el-fill-color-lighter);
-  border-radius: 6px;
+.theme-select {
+  width: 190px;
 }
 
 /* --- 取数状态横幅（对齐原版 toolbar-banners） --- */
@@ -3760,13 +3963,5 @@ onBeforeUnmount(() => {
 .source-uncached {
   margin-left: 4px;
   font-size: 11px;
-}
-
-/* --- 抽屉头部操作入口 --- */
-.drawer-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 6px;
 }
 </style>

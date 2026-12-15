@@ -254,7 +254,14 @@ function buildElkGraph(
         for (const id of subLeafIds) childIds.add(id);
         continue;
       }
-      children.push({ height: nodeH, id: child.id, width: nodeW });
+      children.push({
+        height: nodeH,
+        id: child.id,
+        layoutOptions: {
+          'partitioning.partition': String(-(child.weight ?? 500)),
+        },
+        width: nodeW,
+      });
       childIds.add(child.id);
       grouped.add(child.id);
     }
@@ -288,10 +295,14 @@ function buildElkGraph(
       .filter((e) => childIds.has(e.source) && childIds.has(e.target))
       .map((e) => ({ id: e.id, sources: [e.source], targets: [e.target] }));
 
+    // 初始高度取组框最小高（120）而不是 400：ELK rectpacking 会按子节点
+    // 实际占用把组框撑到所需高度（1 卡 120、2 卡 220…）；写 400 时 ELK 不会
+    // 收缩，所有展开组都保持 400 高 ⇒ 整图纵向多出约 20%（实测 2560 vs 原版 2130
+    // 世界单位，fit 缩放 0.327 vs 原版 0.379）。
     return {
       children,
       edges: groupEdges,
-      height: 400,
+      height: GROUP_MIN_H,
       id: elkId,
       layoutOptions:
         groupEdges.length > 0 ? GROUP_LAYERED_OPTIONS : GROUP_PACKING_OPTIONS,
@@ -305,7 +316,14 @@ function buildElkGraph(
 
   const loose: ElkGraphNode[] = nodes
     .filter((n) => !grouped.has(n.id) && !hiddenLeaves.has(n.id))
-    .map((n) => ({ height: nodeH, id: n.id, width: nodeW }));
+    .map((n) => ({
+      height: nodeH,
+      id: n.id,
+      layoutOptions: {
+        'partitioning.partition': String(-(n.weight ?? 500)),
+      },
+      width: nodeW,
+    }));
 
   return {
     graph: {

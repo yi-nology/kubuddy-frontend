@@ -125,4 +125,17 @@ describe('convertKubuddyMenu · 分组子路由顺序（参数路由沉底）', 
     ]);
     expect(routes[0]?.children?.map((c) => c.path)).toEqual(['/a/:x', '/b/:y']);
   });
+
+  it('资源全景图（整屏页）从分组里提为顶层路由并带 noBasicLayout', () => {
+    const routes = convertKubuddyMenu([
+      group('/ops-observability', '运维与可观测', [
+        page('/k8s/resource-map', '资源全景图'),
+        page('/events', '事件'),
+      ]),
+    ]);
+    const map = routes.find((r) => r.path === '/k8s/resource-map');
+    expect(map?.meta?.noBasicLayout).toBe(true);
+    const groupRoute = routes.find((r) => r.path === '/ops-observability');
+    expect(groupRoute?.children?.map((c) => c.path)).toEqual(['/events']);
+  });
 });

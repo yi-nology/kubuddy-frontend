@@ -18,28 +18,64 @@ defineOptions({ name: 'YamlViewer' });
 
 const props = withDefaults(
   defineProps<{
+    /** 深色编辑器（资源全景图详情抽屉的 YAML 主题选择）。 */
+    dark?: boolean;
     /** 编辑器高度（原版 calc(100vh - 360px)）。 */
     height?: string;
     /** YAML 文本。 */
     value: string;
   }>(),
-  { height: 'calc(100vh - 360px)' },
+  { dark: false, height: 'calc(100vh - 360px)' },
 );
 
 const host = ref<HTMLDivElement>();
 let view: EditorView | null = null;
 
 /** 只读 + 等宽字体 + 撑满容器（CM 默认高度跟随内容）。 */
-const THEME = EditorView.theme({
-  '&': { fontSize: '12px', height: '100%' },
-  '.cm-content': {
-    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-  },
-  '.cm-scroller': { fontFamily: 'inherit', overflow: 'auto' },
-});
+function themeFor(dark: boolean) {
+  return EditorView.theme(
+    {
+      '&': {
+        fontSize: '12px',
+        height: '100%',
+        ...(dark
+          ? {
+              backgroundColor: '#282c34',
+              color: '#d7dae0',
+            }
+          : {}),
+      },
+      '.cm-content': {
+        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+        ...(dark ? { caretColor: '#d7dae0' } : {}),
+      },
+      '.cm-gutters': dark
+        ? {
+            backgroundColor: '#282c34',
+            borderRight: '1px solid #3b4048',
+            color: '#7f848e',
+          }
+        : {},
+      '.cm-scroller': { fontFamily: 'inherit', overflow: 'auto' },
+      ...(dark
+        ? {
+            '.cm-content span': { color: '#d7dae0' },
+            '.cm-activeLine': { backgroundColor: '#2c313a' },
+          }
+        : {}),
+    },
+    { dark },
+  );
+}
+
+function destroy() {
+  view?.destroy();
+  view = null;
+}
 
 function create() {
   if (!host.value) return;
+  destroy();
   view = new EditorView({
     doc: props.value,
     extensions: [
@@ -48,7 +84,7 @@ function create() {
       // 只读：既不可编辑（无光标/无输入），也不允许通过 API 改内容。
       EditorState.readOnly.of(true),
       EditorView.editable.of(false),
-      THEME,
+      themeFor(props.dark === true),
     ],
     parent: host.value,
   });
@@ -64,10 +100,8 @@ function replace(value: string) {
 
 onMounted(create);
 watch(() => props.value, replace);
-onBeforeUnmount(() => {
-  view?.destroy();
-  view = null;
-});
+watch(() => props.dark, create);
+onBeforeUnmount(destroy);
 </script>
 
 <template>

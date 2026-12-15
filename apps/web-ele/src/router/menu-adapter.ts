@@ -206,6 +206,14 @@ function collectPagePaths(nodes: MenuNode[], acc = new Set<string>()) {
  * ③ **单可见子项的分组折叠**（B7，对齐原版侧栏）：只有一个可见子项的分组
  *    用该子项替换自己（分组路由不再注册）；隐藏子项同级保留以免丢详情/编辑路由。
  */
+/**
+ * 原版为整屏页（不套主布局）的站内路径。
+ *
+ * 资源全景图在原版 Kuboard 中是 fullscreen 路由（无左侧主菜单与顶部栏），
+ * 画布占满整屏；后端菜单没有把它的 isFull 标成 true，这里按路径补齐。
+ */
+const FULLSCREEN_PATHS = new Set(['/k8s/resource-map']);
+
 export function convertKubuddyMenu(
   nodes: MenuNode[] = [],
 ): RouteRecordStringComponent[] {
@@ -245,7 +253,9 @@ export function convertKubuddyMenu(
           // isFull（原版语义：整屏页不套主布局）⇒ vben 的 noBasicLayout：
           // generateAccessible 见到 noBasicLayout 会把该路由作为**顶层路由**挂载，
           // 不进 BasicLayout（Pod 终端 / 日志页需要整屏高度）。
-          noBasicLayout: meta.isFull === true,
+          noBasicLayout:
+            meta.isFull === true ||
+            FULLSCREEN_PATHS.has(node.path.replace(/\/+$/, '')),
           order: meta.level,
           title: meta.title ?? node.name,
           titleEn: meta.titleEn,
@@ -302,5 +312,37 @@ export function convertKubuddyMenu(
     return out;
   };
 
-  return convert(nodes);
+  const converted = convert(nodes);
+
+  /**
+   * 把 noBasicLayout 的整屏页从分组 children 里提为顶层路由。
+   *
+   * generateAccessible 只检查**顶层** route.meta.noBasicLayout；留在分组 children 里
+   * 仍会套 BasicLayout（资源全景图挂在「运维与可观测」分组下，实测侧栏与顶栏都还在）。
+   */
+  const hoistFullscreen = (
+    list: RouteRecordStringComponent[],
+  ): {
+    full: RouteRecordStringComponent[];
+    stay: RouteRecordStringComponent[];
+  } => {
+    const stay: RouteRecordStringComponent[] = [];
+    const full: RouteRecordStringComponent[] = [];
+    for (const route of list) {
+      if (route.meta?.noBasicLayout === true) {
+        full.push(route);
+        continue;
+      }
+      if (route.children?.length) {
+        const res = hoistFullscreen(route.children);
+        route.children = res.stay;
+        full.push(...res.full);
+      }
+      stay.push(route);
+    }
+    return { full, stay };
+  };
+
+  const { full, stay } = hoistFullscreen(converted);
+  return [...stay, ...full];
 }
