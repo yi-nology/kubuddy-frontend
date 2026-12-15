@@ -41,6 +41,8 @@ const PATHS_ARG = arg('paths', '');
 const LIMIT = Number(arg('limit', '0'));
 /** 集群作用域（钉到某个集群，避免两侧范围不同导致行数不可比）。 */
 const CLUSTER_ID = arg('cluster-id', '');
+/** 命名空间作用域（按页面读 ?namespace= 的路由，如 /helm/releases/list）。 */
+const NAMESPACE = arg('namespace', '');
 /** 免鉴权页（登录页等），不登录。 */
 const NO_LOGIN = process.argv.includes('--no-login');
 /** 单页落定等待上限（ms）。 */
@@ -376,27 +378,55 @@ async function snapshot() {
       )
       .filter(Boolean);
 
+    // 固定右列克隆（vxe fixed:'right'，如 /helm/releases/list 的操作列）：按钮/可点控件
+    // 只渲染在 `.vxe-table--fixed-right-wrapper` 的行克隆里，主表对应 td 是空占位；
+    // rowEls 为防重复计数已排除克隆 ⇒ 这里按行序号回退到克隆同行取可点性与动作。
+    const fixedRightRows = [
+      ...document.querySelectorAll(
+        '.vxe-table--fixed-right-wrapper .vxe-body--row',
+      ),
+    ].filter(vis);
+
     // 单元格可点性（差异 E12 / B8 口径）：判据必须是 **a 或 button**（或 role=button）。
     //   ⚠️ 只查 a 会把原版 `button.el-button.is-link.text-mono.kb-object-name`（名称列）
     //      与 HPA「Reference」单元格误判成「不可点」。
-    const cellLinks = rowEls.slice(0, maxRows).map((r) =>
-      [...r.querySelectorAll('td')].map((td) => ({
-        t: T(td),
-        link: !!td.querySelector('a, button, [role="button"]'),
-      })),
-    );
+    const cellLinks = rowEls.slice(0, maxRows).map((r, idx) => {
+      const tds = [...r.querySelectorAll('td')];
+      const cloneTds = fixedRightRows[idx]
+        ? [...fixedRightRows[idx].querySelectorAll('td')]
+        : [];
+      const offset = tds.length - cloneTds.length;
+      return tds.map((td, j) => {
+        const cloneTd =
+          offset >= 0 && j >= offset ? cloneTds[j - offset] : null;
+        return {
+          t: T(td),
+          link:
+            !!td.querySelector('a, button, [role="button"]') ||
+            !!(cloneTd && cloneTd.querySelector('a, button, [role="button"]')),
+        };
+      });
+    });
 
     // 行内动作：只取动作格里的**单个可点元素**（逐个标签），不取整格文本
-    const rowActions = rowEls.slice(0, maxRows).map((r) => {
+    const pickActions = (el) =>
+      el
+        ? [...el.querySelectorAll('a, button, [role="button"], .link')]
+            .filter(vis)
+            .map(T)
+            .filter(Boolean)
+        : [];
+    const rowActions = rowEls.slice(0, maxRows).map((r, idx) => {
       const tds = r.querySelectorAll('td');
       const cell = tds[tds.length - 1];
-      if (!cell) return [];
       // 原版动作是 <a>/<button>；复刻是 span.link（同一语义、不同标签）⇒ 一起取，
       // 否则「动作差异」全是标签名带来的假差（2026-12-08 在 20 实测确认）。
-      return [...cell.querySelectorAll('a, button, [role="button"], .link')]
-        .filter(vis)
-        .map(T)
-        .filter(Boolean);
+      const hit = pickActions(cell);
+      if (hit.length) return hit;
+      const clone = fixedRightRows[idx];
+      if (!clone) return hit;
+      const ctds = clone.querySelectorAll('td');
+      return pickActions(ctds[ctds.length - 1]);
     });
 
     const pagerText = [
@@ -620,8 +650,11 @@ try {
     i++;
     consoleErrors.length = 0;
     try {
-      const target = CLUSTER_ID
-        ? p + '?clusterId=' + encodeURIComponent(CLUSTER_ID)
+      const scope = [];
+      if (CLUSTER_ID) scope.push('clusterId=' + encodeURIComponent(CLUSTER_ID));
+      if (NAMESPACE) scope.push('namespace=' + encodeURIComponent(NAMESPACE));
+      const target = scope.length
+        ? p + (p.includes('?') ? '&' : '?') + scope.join('&')
         : p;
       await nav(target);
       const rowWait = await waitForRows();
