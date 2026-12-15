@@ -82,9 +82,9 @@ const pageSize = ref(AUTH_PAGE_SIZE_DEFAULT);
 const columns: AuthColumn[] = [
   // 编号列走 slot 渲染成 el-link（对齐原版 renderMetadataUid）。
   { field: 'uid', slot: 'uid', title: '编号', width: 140 },
-  { field: 'name', title: '名称' },
-  { field: 'description', title: '描述' },
-  { field: 'status', title: '状态' },
+  { field: 'name', flexMinWidth: 80, title: '名称' },
+  { field: 'description', flexMinWidth: 80, title: '描述' },
+  { field: 'status', flexMinWidth: 80, title: '状态' },
   { field: 'createdAt', title: '创建时间', width: 190 },
   { adaptive: true, field: 'updatedAt', title: '更新时间', width: 160 },
 ];

@@ -234,8 +234,9 @@ function gridColumns() {
       field: c.field,
       ...(c.slot ? { slots: { default: c.slot } } : {}),
       ...(props.sortableFields?.includes(c.field) ? { sortable: true } : {}),
+      ...(c.flexMinWidth ? { minWidth: c.flexMinWidth } : {}),
       title: c.title,
-      width: c.width,
+      ...(c.width ? { width: c.width } : {}),
     });
   }
   cols.push({

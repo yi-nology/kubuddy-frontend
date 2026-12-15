@@ -78,18 +78,19 @@ const drawerUid = ref('');
 const drawerSource = ref('dao');
 
 const columns: AuthColumn[] = [
+  // 列宽对齐原版 /auth/users（探测宽度：剩余 1453 = 固定 1173 + 弹性最小 120/80/80）。
   { field: 'source', title: '来源', width: 120 },
   // 编号列走 slot 渲染成 el-link（对齐原版 renderMetadataUid）。
-  { field: 'uid', slot: 'uid', title: '编号', width: 150 },
+  { field: 'uid', slot: 'uid', title: '编号', width: 140 },
   // 原版在用户名后给「从未登录」的账号加一个 warning 标签。
-  { field: 'name', slot: 'name', title: '用户名', width: 150 },
-  { field: 'fullName', title: '姓名', width: 130 },
-  { field: 'email', title: '邮箱', width: 200 },
+  { field: 'name', flexMinWidth: 120, slot: 'name', title: '用户名' },
+  { field: 'fullName', flexMinWidth: 80, title: '姓名' },
+  { field: 'email', flexMinWidth: 80, title: '邮箱' },
   // 原版「用户状态」= 状态标签 + UserAccessStateCell（健康时显示 `-`）；MFA = 对勾/叉图标。
-  { field: 'status', slot: 'status', title: '用户状态', width: 200 },
+  { field: 'status', slot: 'status', title: '用户状态', width: 205 },
   { field: 'mfa', slot: 'mfa', title: 'MFA', width: 80 },
   // 原版列表到 MFA 就结束（失效日期 / 最近登录 / 密码尝试等只在编辑抽屉里）
-  { field: 'createdAt', title: '创建时间', width: 180 },
+  { field: 'createdAt', title: '创建时间', width: 190 },
 ];
 
 /** 空值占位（对齐原版「--」）。 */
