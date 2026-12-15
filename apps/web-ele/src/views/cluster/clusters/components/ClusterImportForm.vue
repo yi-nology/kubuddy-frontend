@@ -16,6 +16,7 @@ import { computed, ref, watch } from 'vue';
 import { parse as parseYaml } from 'yaml';
 
 import { ElMessage } from '#/adapter/element-plus';
+import KbTimeZonePicker from '#/views/k8s/resource/components/KbTimeZonePicker.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -49,52 +50,6 @@ const token = ref('');
 /** 编辑器主题（原版 CodeMirror 主题，跟随界面主题时置灰）。 */
 const followTheme = ref(true);
 const editorTheme = ref('base16-light');
-
-/** 原版的时区下拉（UTC 偏移 + 城市 → IANA 时区）。 */
-const TIME_ZONES: { label: string; value: string }[] = [
-  { label: 'UTC+08:00 上海', value: 'Asia/Shanghai' },
-  { label: 'UTC+08:00 香港', value: 'Asia/Hong_Kong' },
-  { label: 'UTC+08:00 台北', value: 'Asia/Taipei' },
-  { label: 'UTC+08:00 新加坡', value: 'Asia/Singapore' },
-  { label: 'UTC+09:00 东京', value: 'Asia/Tokyo' },
-  { label: 'UTC+09:00 首尔', value: 'Asia/Seoul' },
-  { label: 'UTC+07:00 曼谷', value: 'Asia/Bangkok' },
-  { label: 'UTC+07:00 雅加达', value: 'Asia/Jakarta' },
-  { label: 'UTC+06:00 达卡', value: 'Asia/Dhaka' },
-  { label: 'UTC+05:30 新德里', value: 'Asia/Kolkata' },
-  { label: 'UTC+05:00 卡拉奇', value: 'Asia/Karachi' },
-  { label: 'UTC+04:00 迪拜', value: 'Asia/Dubai' },
-  { label: 'UTC+03:30 德黑兰', value: 'Asia/Tehran' },
-  { label: 'UTC+00:00 伦敦', value: 'Europe/London' },
-  { label: 'UTC+00:00 都柏林', value: 'Europe/Dublin' },
-  { label: 'UTC+01:00 巴黎', value: 'Europe/Paris' },
-  { label: 'UTC+01:00 柏林', value: 'Europe/Berlin' },
-  { label: 'UTC+01:00 罗马', value: 'Europe/Rome' },
-  { label: 'UTC+02:00 赫尔辛基', value: 'Europe/Helsinki' },
-  { label: 'UTC+02:00 雅典', value: 'Europe/Athens' },
-  { label: 'UTC+03:00 莫斯科', value: 'Europe/Moscow' },
-  { label: 'UTC-05:00 纽约', value: 'America/New_York' },
-  { label: 'UTC-05:00 多伦多', value: 'America/Toronto' },
-  { label: 'UTC-06:00 芝加哥', value: 'America/Chicago' },
-  { label: 'UTC-07:00 丹佛', value: 'America/Denver' },
-  { label: 'UTC-08:00 洛杉矶', value: 'America/Los_Angeles' },
-  { label: 'UTC-09:00 安克雷奇', value: 'America/Anchorage' },
-  { label: 'UTC-04:00 加拉加斯', value: 'America/Caracas' },
-  {
-    label: 'UTC-03:00 布宜诺斯艾利斯',
-    value: 'America/Argentina/Buenos_Aires',
-  },
-  { label: 'UTC-03:00 圣保罗', value: 'America/Sao_Paulo' },
-  { label: 'UTC+10:00 悉尼', value: 'Australia/Sydney' },
-  { label: 'UTC+10:00 布里斯班', value: 'Australia/Brisbane' },
-  { label: 'UTC+12:00 奥克兰', value: 'Pacific/Auckland' },
-  { label: 'UTC+12:00 斐济', value: 'Pacific/Fiji' },
-  { label: 'UTC-10:00 夏威夷', value: 'Pacific/Honolulu' },
-  { label: 'UTC-11:00 中途岛', value: 'Pacific/Midway' },
-  { label: 'UTC-01:00 亚速尔群岛', value: 'Atlantic/Azores' },
-  { label: 'UTC-02:00 南乔治亚', value: 'Atlantic/South_Georgia' },
-  { label: 'UTC+11:00 努美阿', value: 'Pacific/Noumea' },
-];
 
 /** 原版编辑器主题下拉。 */
 const THEMES = [
@@ -320,14 +275,10 @@ function submit() {
       />
     </el-form-item>
     <el-form-item label="所在时区">
-      <el-select v-model="timeZone" class="mr10 w-calc" filterable>
-        <el-option
-          v-for="tz in TIME_ZONES"
-          :key="tz.value"
-          :label="tz.label"
-          :value="tz.value"
-        />
-      </el-select>
+      <!-- 原版 KbTimeZonePicker：5 组折叠下拉（选项未展开不渲染文案） -->
+      <div class="mr10 w-calc">
+        <KbTimeZonePicker v-model="timeZone" />
+      </div>
       <div class="mono eff-val">{{ timeZone }}</div>
     </el-form-item>
     <el-form-item label="NodePort 端口范围">

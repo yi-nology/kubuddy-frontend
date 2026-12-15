@@ -206,9 +206,9 @@ export const TIMEZONE_GROUPS: TimeZoneGroup[] = [
   {
     label: '其他',
     timezones: [
-      { label: '檀香山', offset: 'UTC-10:00', value: 'Pacific/Honolulu' },
+      { label: '夏威夷', offset: 'UTC-10:00', value: 'Pacific/Honolulu' },
       { label: '中途岛', offset: 'UTC-11:00', value: 'Pacific/Midway' },
-      { label: '亚速尔', offset: 'UTC-01:00', value: 'Atlantic/Azores' },
+      { label: '亚速尔群岛', offset: 'UTC-01:00', value: 'Atlantic/Azores' },
       {
         label: '南乔治亚',
         offset: 'UTC-02:00',
