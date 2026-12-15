@@ -446,8 +446,24 @@ async function snapshot() {
       .join(' | ');
 
     // 工具栏按钮：排除分页器内部的按钮（两侧分页器 DOM 不同）
+    //
+    // ⚠️ 节点页资源占用指示条（工具栏「指标」项）两侧 DOM 不同：
+    //    原版 = div.node-list-indicators.el-button（被 .el-button 命中）文本
+    //           `CPU21.4% 内存60.5% 容器组67.9%`；
+    //    复刻 = div.node-capacity-strip（非 button/el-button，旧选择器漏采）文本
+    //           `CPU1.9% 内存9.4% 容器组29.4% 全集群口径`。
+    //    数值是实时指标（采样时刻 + 计算范围不同，复刻还是全集群口径）⇒ 只比
+    //    「指标标签序」语义：统一归一为 `指标:CPU|内存|容器组`，不比百分比/口径文案。
+    const normToolbarText = (s) => {
+      if (/CPU/.test(s) && /内存/.test(s) && /容器组/.test(s)) {
+        return '指标:CPU|内存|容器组';
+      }
+      return s;
+    };
     const toolbar = [
-      ...document.querySelectorAll('button, a.el-button, .el-button'),
+      ...document.querySelectorAll(
+        'button, a.el-button, .el-button, .node-capacity-strip, .node-list-indicators',
+      ),
     ]
       .filter(vis)
       .filter((el) => !inPager(el))
@@ -465,7 +481,8 @@ async function snapshot() {
           ),
       )
       .map(T)
-      .filter(Boolean);
+      .filter(Boolean)
+      .map(normToolbarText);
 
     const tabs = [...document.querySelectorAll('.el-tabs__item')]
       .filter(vis)
