@@ -42,10 +42,26 @@ describe('通用资源行取值（对齐活体原版）', () => {
     expect(row.portsText).toBe('8080→http/TCP');
   });
 
-  it('configMap：不可修改「可以修改」+ 大小按 base64 原文长度的十进制单位', () => {
+  it('configMap：不可修改「可以修改」+ 大小按 data UTF-8 字节与 1024 进制', () => {
     const row = toRow(obj.configmap, 'home-k8s');
     expect(row.immutable).toBe('可以修改');
     expect(row.sizeText).toBe('570 B');
+  });
+
+  it('configMap：大小口径对齐原版（1024 进制 / >=10 取整 / 仅 data 且按 UTF-8 字节）', () => {
+    // 现场差异：argocd-ssh-known-hosts-cm data.ssh_known_hosts 长 3983 ⇒ 原版 3.9 KB
+    const cm = (
+      data: Record<string, string>,
+      binaryData?: Record<string, string>,
+    ) => toRow({ kind: 'ConfigMap', metadata: {}, data, binaryData }, 'k3s43');
+    expect(cm({ ssh_known_hosts: 'x'.repeat(3983) }).sizeText).toBe('3.9 KB');
+    expect(cm({ a: 'x'.repeat(1024) }).sizeText).toBe('1.0 KB');
+    expect(cm({ a: 'x'.repeat(10_240) }).sizeText).toBe('10 KB');
+    expect(cm({ a: 'x'.repeat(1536) }).sizeText).toBe('1.5 KB');
+    // UTF-8：400 个汉字 = 1200 字节 ⇒ 1.2 KB（不是 String.length 400 B）
+    expect(cm({ a: '中'.repeat(400) }).sizeText).toBe('1.2 KB');
+    // binaryData 不计入列表「大小」列（原版 F(data) 只看 data）
+    expect(cm({ a: 'x' }, { b: 'x'.repeat(5000) }).sizeText).toBe('1 B');
   });
 
   it('serviceAccount：引用的 Secret / 镜像拉取 Secret 显示个数', () => {

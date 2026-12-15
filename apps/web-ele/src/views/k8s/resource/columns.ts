@@ -1578,12 +1578,34 @@ export function relativeTime(ts: string): string {
   return formatRelativeTime(ts);
 }
 
-/** 十进制体积（对齐原版：KB=1000、MB=1000²，一位小数）。 */
-function humanSizeDecimal(bytes: number): string {
-  if (!bytes) return '0 B';
-  if (bytes < 1000) return `${bytes} B`;
-  if (bytes < 1000 * 1000) return `${(bytes / 1000).toFixed(1)} KB`;
-  return `${(bytes / (1000 * 1000)).toFixed(1)} MB`;
+/**
+ * ConfigMap 体积（原版 ConfigMapExpandedRow chunk 逐字函数 `T`）：
+ *   · < 1024 ⇒ `N B`；
+ *   · 否则逐级除 1024（KB/MB/GB/TB）；
+ *   · 数值 >= 10 取 0 位小数、否则 1 位小数。
+ * 例：3983 B ⇒ `3.9 KB`；10240 B ⇒ `10 KB`。
+ */
+function humanSizeOriginal(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  let value = bytes / 1024;
+  let i = 0;
+  while (value >= 1024 && i < units.length - 1) {
+    value /= 1024;
+    i += 1;
+  }
+  return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[i]}`;
+}
+
+/** 原版 ConfigMap 行「大小」字节数：仅 data 各值 UTF-8 字节数之和（不含 binaryData）。 */
+function configMapDataBytes(data: Record<string, unknown>): number {
+  const enc = new TextEncoder();
+  let total = 0;
+  for (const v of Object.values(data ?? {})) {
+    total += enc.encode(String(v ?? '')).length;
+  }
+  return total;
 }
 
 export function toRow(obj: any, clusterName: string): Record<string, any> {
@@ -1777,20 +1799,13 @@ export function toRow(obj: any, clusterName: string): Record<string, any> {
     immutable: spec.immutable === true ? '不可修改' : '可以修改',
     binaryCount: Object.keys(obj?.binaryData ?? {}).length,
     //
-    // 大小口径对齐活体原版（20 环境 2026-12-10 实测）：
-    //   · 单位是**十进制**（KB = 1000），原版渲染「570 B」「2.8 KB」「4.0 KB」；
-    //   · 数值是 data/binaryData **原始 base64 字符串长度**之和（kube-root-ca.crt：
-    //     base64 长 570 ⇒ 原版显示 570 B；解码后只有 402，两者不同）。
-    //   复刻此前用解码后长度 + KiB ⇒ 系统性偏小。
-    sizeText: humanSizeDecimal(
-      Object.values(obj?.data ?? {}).reduce(
-        (n: number, v) => n + String(v ?? '').length,
-        0,
-      ) +
-        Object.values(obj?.binaryData ?? {}).reduce(
-          (n: number, v) => n + String(v ?? '').length,
-          0,
-        ),
+    // 大小口径对齐原版产物 ConfigMapExpandedRow chunk（`T(F(data))` 逐字）：
+    //   · 字节数 = **data** 各值 `TextEncoder().encode()` 的 UTF-8 字节数之和（不含 binaryData）；
+    //   · 单位按 1024 进制（KB/MB/GB/TB），>= 10 不保留小数、否则 1 位小数。
+    //   实测 argocd-ssh-known-hosts-cm（3983 字节）原版显示 `3.9 KB`；
+    //   复刻旧实现用 String.length + 十进制 1000 得 `4.0 KB`（差异）。
+    sizeText: humanSizeOriginal(
+      configMapDataBytes((obj?.data ?? {}) as Record<string, unknown>),
     ),
     // 主体数：RoleBinding 的 subjects 也在**顶层**（活体实测 argocd-application-controller = 1）。
     subjectCount: arrLen(obj?.subjects ?? spec.subjects),
