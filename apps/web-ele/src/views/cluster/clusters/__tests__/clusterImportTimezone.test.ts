@@ -29,7 +29,7 @@ const pickerVue = src(
   'apps/web-ele/src/views/k8s/resource/components/KbTimeZonePicker.vue',
 );
 
-describe('ISSUE-069 集群导入/编辑页时区选择器', () => {
+describe('集群导入/编辑页时区选择器（ISSUE-069）', () => {
   it('表单使用折叠分组组件 KbTimeZonePicker，不再平铺时区列表', () => {
     expect(formVue).toContain(
       "import KbTimeZonePicker from '#/views/k8s/resource/components/KbTimeZonePicker.vue';",
@@ -39,7 +39,7 @@ describe('ISSUE-069 集群导入/编辑页时区选择器', () => {
     expect(formVue).not.toContain('v-for="tz in TIME_ZONES"');
   });
 
-  it('KbTimeZonePicker 按 5 组渲染且提示「选择时区」', () => {
+  it('选择器按 5 组渲染且提示「选择时区」（KbTimeZonePicker）', () => {
     expect(pickerVue).toContain('TIMEZONE_GROUPS');
     expect(pickerVue).toContain('placeholder="选择时区"');
     expect(pickerVue).toContain('<el-option-group');
