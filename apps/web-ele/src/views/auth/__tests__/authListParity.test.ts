@@ -3,6 +3,10 @@ import { join, resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import {
+  baseMinWidth,
+  pickAdaptiveColumns,
+} from '../../../components/auth-adaptive-columns';
 import { formatAuthTime } from '../time';
 
 /**
@@ -41,6 +45,53 @@ describe('auth 列表页的活体原版口径', () => {
     expect(formatAuthTime('')).toBe('--');
     expect(formatAuthTime(null)).toBe('--');
     expect(formatAuthTime(undefined)).toBe('--');
+  });
+
+  it('自适应列按原版 columnBudget 预算显隐（角色 1440 隐藏 / 1600 显示）', () => {
+    const roleCols = [
+      { adaptive: true, field: 'updatedAt', width: 160 },
+      { field: 'uid', width: 140 },
+      { field: 'name' },
+      { field: 'description' },
+      { field: 'scopeType', width: 120 },
+      { field: 'status', width: 110 },
+      { field: 'ruleCount', width: 80 },
+      { field: 'createdAt', width: 190 },
+    ];
+    const roleFixed = 70 + 48 + 240;
+    expect(baseMinWidth(roleCols, roleFixed)).toBe(998);
+    expect(pickAdaptiveColumns(roleCols, 1147, roleFixed)).toEqual([]);
+    expect(pickAdaptiveColumns(roleCols, 1157, roleFixed)).toEqual([]);
+    expect(pickAdaptiveColumns(roleCols, 1158, roleFixed)).toEqual([
+      'updatedAt',
+    ]);
+    expect(pickAdaptiveColumns(roleCols, 1307, roleFixed)).toEqual([
+      'updatedAt',
+    ]);
+
+    const groupCols = [
+      { adaptive: true, field: 'updatedAt', width: 160 },
+      { field: 'uid', width: 140 },
+      { field: 'name' },
+      { field: 'description' },
+      { field: 'status' },
+      { field: 'createdAt', width: 190 },
+    ];
+    const groupFixed = 70 + 48 + 330;
+    expect(baseMinWidth(groupCols, groupFixed)).toBe(778);
+    expect(pickAdaptiveColumns(groupCols, 987, groupFixed)).toEqual([
+      'updatedAt',
+    ]);
+    expect(pickAdaptiveColumns(groupCols, 1147, groupFixed)).toEqual([
+      'updatedAt',
+    ]);
+    expect(pickAdaptiveColumns(groupCols, 937, groupFixed)).toEqual([]);
+  });
+
+  it('角色/用户组「更新时间」列是自适应可选列', () => {
+    expect(rolesVue).toContain("adaptive: true, field: 'updatedAt'");
+    expect(groupsVue).toContain("adaptive: true, field: 'updatedAt'");
+    expect(listPage).toContain('pickAdaptiveColumns');
   });
 
   it('角色列表**有**「更新时间」列（与用户组一致）', () => {

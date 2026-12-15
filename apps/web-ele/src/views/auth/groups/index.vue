@@ -74,14 +74,19 @@ const loading = ref(false);
 const pageNum = ref(1);
 const pageSize = ref(AUTH_PAGE_SIZE_DEFAULT);
 
+/**
+ * 列宽对齐原版 index-CarUAVF9.js：名称 / 描述 / 状态为弹性列；
+ * 「更新时间」是自适应可选列（原版 isShow:false + useAdaptiveColumns）：
+ * 其余列宽之和 778，加上本列 160 得阈值 938；1440（1147）与 1280（987）均显示。
+ */
 const columns: AuthColumn[] = [
   // 编号列走 slot 渲染成 el-link（对齐原版 renderMetadataUid）。
-  { field: 'uid', slot: 'uid', title: '编号', width: 150 },
-  { field: 'name', title: '名称', width: 180 },
-  { field: 'description', title: '描述', width: 300 },
-  { field: 'status', title: '状态', width: 110 },
-  { field: 'createdAt', title: '创建时间', width: 180 },
-  { field: 'updatedAt', title: '更新时间', width: 180 },
+  { field: 'uid', slot: 'uid', title: '编号', width: 140 },
+  { field: 'name', title: '名称' },
+  { field: 'description', title: '描述' },
+  { field: 'status', title: '状态' },
+  { field: 'createdAt', title: '创建时间', width: 190 },
+  { adaptive: true, field: 'updatedAt', title: '更新时间', width: 160 },
 ];
 
 function dash(v: any): string {
@@ -229,11 +234,11 @@ onMounted(load);
 
 <template>
   <AuthListPage
+    :action-width="330"
     add-text="新增用户组"
     batch-delete-text="批量删除用户组"
     :columns="columns"
     :data="rows"
-    detail-title="组信息"
     :loading="loading"
     :page-num="pageNum"
     :page-size="pageSize"

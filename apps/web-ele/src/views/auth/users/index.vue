@@ -365,13 +365,13 @@ onMounted(async () => {
 
 <template>
   <AuthListPage
+    :action-width="320"
     add-text="新增用户"
     :sortable-fields="['name', 'fullName', 'email', 'status', 'createdAt']"
     @sort-change="onSort"
     batch-delete-text="批量删除用户"
     :columns="columns"
     :data="rows"
-    detail-title="用户详情"
     :loading="loading"
     :page-num="pageNum"
     :page-size="pageSize"

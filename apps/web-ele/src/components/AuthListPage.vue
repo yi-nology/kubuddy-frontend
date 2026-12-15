@@ -23,12 +23,15 @@ import {
 } from 'vue';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
+import { pickAdaptiveColumns } from '#/components/auth-adaptive-columns';
 import AuthIcon from '#/components/AuthIcon.vue';
 import { collapsedItemCount, viewportWidth } from '#/utils/searchCollapse';
 import { patchVxeA11y, watchSortStates } from '#/utils/vxe-a11y';
 import { AUTH_PAGE_SIZE_DEFAULT, AUTH_PAGE_SIZES } from '#/views/auth/query';
 
 const props = defineProps<{
+  /** 「操作」列宽度（原版各页不同：用户 320 / 用户组 330 / 角色 240）。 */
+  actionWidth?: number;
   /** 「新增」按钮文案。 */
   addText: string;
   /** 「批量删除」按钮文案。 */
@@ -37,8 +40,6 @@ const props = defineProps<{
   columns: AuthColumn[];
   /** 表格数据。 */
   data: any[];
-  /** 详情面板标题（不传则不渲染详情面板）。 */
-  detailTitle?: string;
   loading?: boolean;
   /** 当前页（服务端分页，由页面持有）。 */
   pageNum?: number;
@@ -169,6 +170,23 @@ const columnSlotNames = computed(() =>
 const selectedRow = ref<any>(null);
 /** 表格容器（a11y 补丁的搜索根：只扫表格，不扫整页）。 */
 const tableRoot = ref<HTMLElement | null>(null);
+/** 表格可用宽度（ResizeObserver 量 vxe 表格容器；驱动自适应列）。 */
+const tableWidth = ref(0);
+let tableResizeObserver: null | ResizeObserver = null;
+
+/** 固定列宽：selection 70 + expand 48（原版列定义）；操作列按页面传入。 */
+const FIXED_LEADING_WIDTH = 70 + 48;
+const actionColumnWidth = computed(() => props.actionWidth ?? 220);
+
+function measureTableWidth() {
+  const el = tableRoot.value;
+  if (!el) {
+    tableWidth.value = 0;
+    return;
+  }
+  const table = el.querySelector('.vxe-table');
+  tableWidth.value = table ? table.clientWidth : el.clientWidth;
+}
 
 /**
  * 表格可访问性补丁（差异 C1 行展开 aria-label + C2 表头排序 aria-label）。
@@ -184,16 +202,32 @@ function syncTableA11y() {
   });
 }
 
-const visibleColumns = computed(() =>
-  props.columns.filter((c) => visibleFields.value.includes(c.field)),
-);
+/**
+ * 当前显示的列：列设置可见的各列，自适应列还需宽度预算容得下。
+ * 原版 useAdaptiveColumns 口径：baseMinWidth（非可选列宽之和，含固定列与操作列）
+ * + 可选列宽 <= 表格可用宽度。
+ */
+const visibleColumns = computed(() => {
+  const available = tableWidth.value;
+  const fitted = new Set(
+    pickAdaptiveColumns(
+      props.columns,
+      available,
+      FIXED_LEADING_WIDTH + actionColumnWidth.value,
+    ),
+  );
+  return props.columns.filter(
+    (c) =>
+      visibleFields.value.includes(c.field) &&
+      (!c.adaptive || fitted.has(c.field)),
+  );
+});
 
 function gridColumns() {
   const cols: any[] = [
-    // 原版 auth 三页都带「展开列」（el-table type=expand，点开是详情块）；
-    // 复刻此前只有右侧详情面板 ⇒ 表头少一个空列（用户 11/组 9/角色 10 vs 10/8/9）。
-    { slots: { content: 'expand' }, title: '', type: 'expand', width: 44 },
-    { type: 'checkbox', width: 48 },
+    // 原版 auth 三页列首：勾选列 70 + 展开列 48（el-table type=expand，点开是详情块）。
+    { type: 'checkbox', width: 70 },
+    { slots: { content: 'expand' }, title: '', type: 'expand', width: 48 },
   ];
   for (const c of visibleColumns.value) {
     cols.push({
@@ -208,7 +242,7 @@ function gridColumns() {
     field: 'action',
     slots: { default: 'action' },
     title: '操作',
-    width: 220,
+    width: actionColumnWidth.value,
   });
   return cols;
 }
@@ -301,6 +335,17 @@ onMounted(() => {
   syncTableA11y();
   // 注册排序态来源 ⇒ 排序控件换成原版同构的 button.caret-wrapper，并按三态刷新高亮。
   watchSortStates(() => sortStates(), tableRoot.value);
+  // 自适应列：量表格宽度（首帧 + 容器尺寸变化）。
+  measureTableWidth();
+  if (typeof ResizeObserver !== 'undefined' && tableRoot.value) {
+    tableResizeObserver = new ResizeObserver(() => measureTableWidth());
+    tableResizeObserver.observe(tableRoot.value);
+  }
+});
+
+onBeforeUnmount(() => {
+  tableResizeObserver?.disconnect();
+  tableResizeObserver = null;
 });
 
 /** 当前排序态（列标题 + 方向），供排序控件高亮与 aria-sort 用。 */
@@ -440,10 +485,6 @@ function onBatchDelete() {
           />
         </div>
       </div>
-      <aside v-if="detailTitle" class="detail-side">
-        <div class="detail-title">{{ detailTitle }}</div>
-        <slot name="detail" :row="selectedRow" />
-      </aside>
     </div>
 
     <el-drawer v-model="drawerOpen" size="320px" title="列设置">
@@ -461,12 +502,17 @@ function onBatchDelete() {
 </template>
 
 <style scoped lang="scss">
+/*
+ * 内边距 16px：原版 auth 页面无右侧常驻详情面板，表格可用宽度随视口线性变化
+ * （1440→1147 / 1600→1307 / 1920→1627）。复刻若用 12px，1440 时表格宽 1163，
+ * 会越过角色页「更新时间」列的预算阈值 1158 而多显示一列。
+ */
 .auth-list {
   display: flex;
   flex-direction: column;
   gap: 10px;
   height: 100%;
-  padding: 12px;
+  padding: 16px;
 }
 
 .filter-card {
@@ -560,19 +606,5 @@ function onBatchDelete() {
   background: var(--el-bg-color);
   border: 1px solid var(--el-border-color-light);
   border-radius: 8px;
-}
-
-.detail-side {
-  width: 320px;
-  padding: 12px;
-  overflow: auto;
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 8px;
-}
-
-.detail-title {
-  margin-bottom: 8px;
-  font-weight: 600;
 }
 </style>

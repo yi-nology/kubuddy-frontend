@@ -81,17 +81,22 @@ const loading = ref(false);
 const pageNum = ref(1);
 const pageSize = ref(AUTH_PAGE_SIZE_DEFAULT);
 
+/**
+ * 列宽对齐原版 index-D6P15Q7b.js：名称 / 描述为弹性列（原版不设 width）；
+ * 「更新时间」是自适应可选列（原版 isShow:false + useAdaptiveColumns）：
+ * 其余列宽之和 998，加上本列 160 得阈值 1158，1440 视口可用宽 1147 隐藏、
+ * 1600 视口 1307 显示。
+ */
 const columns: AuthColumn[] = [
   // 编号列走 slot 渲染成 el-link（对齐原版 renderMetadataUid）。
-  { field: 'uid', slot: 'uid', title: '编号', width: 150 },
-  { field: 'name', title: '名称', width: 180 },
-  { field: 'description', title: '描述', width: 260 },
+  { field: 'uid', slot: 'uid', title: '编号', width: 140 },
+  { field: 'name', title: '名称' },
+  { field: 'description', title: '描述' },
   { field: 'scopeType', title: '作用域类型', width: 120 },
   { field: 'status', title: '状态', width: 110 },
-  { field: 'ruleCount', title: '规则数', width: 100 },
-  { field: 'createdAt', title: '创建时间', width: 180 },
-  // 「更新时间」列（原版 index-BsoWGqav.js 逐字：width 160，原版现网表头里有这一列）。
-  { field: 'updatedAt', title: '更新时间', width: 180 },
+  { field: 'ruleCount', title: '规则数', width: 80 },
+  { field: 'createdAt', title: '创建时间', width: 190 },
+  { adaptive: true, field: 'updatedAt', title: '更新时间', width: 160 },
 ];
 
 function dash(v: any): string {
@@ -258,11 +263,11 @@ onMounted(load);
 
 <template>
   <AuthListPage
+    :action-width="240"
     add-text="新增角色"
     batch-delete-text="批量删除角色"
     :columns="columns"
     :data="rows"
-    detail-title="概览"
     :loading="loading"
     :page-num="pageNum"
     :page-size="pageSize"

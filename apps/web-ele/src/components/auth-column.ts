@@ -6,6 +6,8 @@
 
 /** 一列的定义。 */
 export interface AuthColumn {
+  /** 自适应可选列：表格可用宽度容得下才显示（原版 isShow:false + useAdaptiveColumns）。 */
+  adaptive?: boolean;
   field: string;
   /** 默认隐藏（可经「列设置」打开）。 */
   hidden?: boolean;
