@@ -2,6 +2,279 @@
 
 本文件由 `pnpm run gen:changelog` 自动生成，请勿手工编辑。版本号真相源是 git tag：发 `vX.Y.Z` tag 后重新生成。
 
+## v0.3.16
+
+### 文档
+
+- **project** · 生成 v0.3.16 段
+- **changelog** · 生成 v0.3.1 段
+
+### 修复
+
+- **lint** · 词表补 UAVF（原版产物 chunk 名 hash）—— 主干 Spellcheck 面拉绿
+- **lint** · 测试标题改为小写开头——主干 CI Lint 面拉绿
+- **other** · 集群导入编辑页时区选择器改用原版 KbTimeZonePicker
+- **other** · 采集器归一节点页工具栏资源占用指标口径
+- **other** · 对拍采集器支持 namespace 作用域与 vxe 固定右列动作
+- **other** · ConfigMap 列表大小列对齐原版 UTF-8 字节与 1024 进制
+- **other** · 对齐 auth 列表弹性列最小宽与用户页列宽
+- **other** · 角色列表更新时间列按原版宽度预算自适应显隐
+- **dev** · 门禁/eslint/vitest 不再扫 .worktrees/（本地三处误报）
+- **@kubuddy/web-ele** · 失联集群不再预载名称空间 —— 列表页没了无谓的 401
+- **@kubuddy/web-ele** · 修 43 环境页面回归暴露的两处缺陷
+- **@kubuddy/web-ele** · 非专属资源的导出 CSV 改回原版的前端拼档 —— 修现网导出 400
+- **@kubuddy/web-ele** · 四处原版对拍差异（r16：排序链、auth 更新时间列、筛选收起、导出标签） (#37)
+- **@kubuddy/web-ele** · 非专属资源的导出列按原版口径推导 —— 表格列 + 跳过取不到值的列
+- **cspell** · 词表补 Cdudr（原版产物 chunk 名 hash）—— 主干 Spellcheck 面拉绿
+- **@kubuddy/web-ele** · 对齐原版 CSV 导出入口 —— 按钮三要素 + 服务端两档锁定 + 非专属资源用表格列
+- **@kubuddy/web-ele** · 补原版「自适应列」—— 工作负载镜像/策略、RBAC 操作范围
+- **@kubuddy/web-ele** · 范围卡树单集群时不渲染集群父节点 —— 对齐原版（台账差异 6）
+- **@kubuddy/web-ele** · 补回表单标签全角冒号 —— 纠正族0 §3.5.1 的误判回归
+- **@kubuddy/web-ele** · helm Release 列表补表头三圆钮 + 列设置抽屉，筛选区对齐原版
+- **@kubuddy/web-ele** · helm Release 列表补页面标题行 / 展开钮 / 表头右侧搜索钮
+- **@kubuddy/web-ele** · helm 两页的入口按钮位置对齐原版
+- **@kubuddy/web-ele** · 账号列表入口条对齐原版 —— 入口进表格卡片 + 补「仅看不可用」开关
+- **@kubuddy/web-ele** · 审计事件页补「列设置」弹窗 —— 对齐原版的列名/显示/排序三段结构
+- **@kubuddy/web-ele** · 导出 CSV 对话框按原版重做 —— 四档范围 + 导出列名逐字对齐
+- **@kubuddy/web-ele** · ?clusterId= 的范围派生对齐原版 —— 不再擅自放大成「全命名空间」
+- **@kubuddy/web-ele** · 范围卡样式修复 —— 22 条规则带失效的 [data-v-*] 选择器导致分段控件裸奔
+- **@kubuddy/web-ele** · 账号权限族交互对齐原版 —— 编辑改抽屉 / 补只读行 / 时间按原版口径渲染
+- **@kubuddy/web-ele** · 弹窗标签与按钮文案对齐原版 —— 修全站性差异（标签冒号 / 按钮空格 / 主按钮用词 / ID 标签）
+- **@kubuddy/web-ele** · 闭环剩余 6 项页面差异（原版取证）
+- **@kubuddy/layouts** · 语言钮改原版 Language 组件形态（纯图标 + 下拉置灰当前项）
+- **web-ele** · 配置备份导入支持 YAML（对齐原版 Oe）—— 修「导出 YAML 无法导入」断环 + 补 r12 现网交互实测
+- **web-ele** · r12 对齐 backup 页 140px 表单/alert 与 modify-version 名称列排序 —— 两页复采差异清零；探针补 push 超时
+- **@kubuddy/web-ele** · 资源全景图 graphSize 改回原版递归口径 —— 大图不再误显「全部展开」
+- **web-ele** · r11 现网复采对齐 4 处确凿差异 —— helm 恒不渲染分页器 + 去掉「仓库管理」+ audit 请求编号改 el-link + events 关联对象改 tag+可点 link
+- **@kubuddy-core/form-ui** · 自研 vee-validate 的 zod typed schema 适配层
+- **release** · 发布 tag 必须存在且指向本次提交、不得覆盖既有 Release
+- **web-ele** · 版本比较纯函数拆到零依赖模块 —— 修 CI 的 element-plus CSS 加载失败
+- **web-ele** · 资源全景图 —— graphSize 口径改「渲染后的图」+ 工具条两段结构
+- **web-ele** · 资源全景图空态对齐原版五种分支 + 跨实现语义探针
+- **@kubuddy-core/form-ui** · zod schema 判断兼容 zod3/zod4 并补单测
+- **@kubuddy/web-ele** · 顶栏高度对齐原版 56px + 目标集群拒绝型 403 收敛成静默
+- **@kubuddy/web-ele** · 范围树失败集只记一次，不再承诺不可达的展开重试
+- **@kubuddy/web-ele** · 集群代理失败收敛成静默 —— 不再刷控制台 error
+- **@kubuddy/web-ele** · 顶部导航对齐原版 —— 关闭标签页栏 + 面包屑只留当前页
+- **@kubuddy/web-ele** · 资源全景图全量对齐原版（连通分量分组 + 真实 Kind 图标 + 整卡状态着色）
+- **web-ele** · 节点页资源占用条对齐原版（进表头工具条 + 全集群口径 + 口径标注）
+- **lint** · 适配 stylelint 18 生态 —— 配套包升到 18 兼容版 + 两条新规则豁免
+- **build** · 适配 archiver 8 / stylelint 18 的破坏性变更
+- **web-ele** · 集群列表页对齐原版（默认收起 + 导入集群位置）+ 主色对齐原版 #395A8F
+- **web-ele** · 去掉搜索项累计 span 里的非空断言（CI Lint 门）
+- **web-ele** · 资源列表筛选区按原版 ProTable 口径收口（折叠可见数 / 按钮出现条件 / 占位符）
+- **@kubuddy/web-ele** · 资源列表展开按钮不渲染 —— 展开列去掉 fixed:left
+- **web-ele** · auth/audit 筛选区默认响应式收起 + 断点口径改为窗口宽 xl=1920
+- **web-ele** · 直连族 24 页移除原版没有的「创建时间」排序控件
+- **web-ele** · swagger-ui 用 configUrl 加载分组配置（url 会被当成单文档解析）
+- **web-ele** · 集群列表筛选默认展开，6 项回归常驻（对齐 43 原版）
+- **web-ele** · 恢复列表页筛选口径 + 批量打标签 + 缺失对象错误页；回退致运行时崩溃的依赖批次
+- **web-ele** · 资源页对齐原版 —— 高级筛选默认收起 / Pod 就绪按 spec 容器算 / 移除节点页「批量打标签」
+- **build** · 保住 dependabot 升级批次——tsdown 0.23 用 neverBundle:true 外置依赖
+- **web-ele** · helm Release 列表 0 行不渲染页脚（对齐 43 原版）
+- **ui-kit** · 修 dependabot 升级后的 12 个 shared 包类型错
+- **build** · 回退 dependabot 版本批次并加固 tsdown 配置，恢复可构建
+- **web-ele** · 删掉节点页原版没有的汇总面板，只留原版那三条资源占用条
+- **web-ele** · 节点页工具条/筛选表单与原版逐项一致 + HPA 状态悬浮提示 + 计数次级色
+- **web-ele** · PVC 容量改原版两段布局 + 补原版单元格的排版类
+- **web-ele** · 通用资源页单元格按原版改成标签形态 + HPA 状态改按 conditions 判定
+- **web-ele** · 对齐 20 环境活体原版的 17 处取值口径（逐页对拍实测）
+- **web-ele** · 补齐集群列表 4 项筛选 + 修 PATCH 两处真 bug（步进器点了不动）
+- **web-ele** · 筛选区默认展开对齐 43 原版（auth 三页 + 审计事件页）
+- **web-ele** · 集群侧 401 不再踢出控制台会话（一个坏集群凭据把全站打回登录页）
+- **web-ele** · 修资源页三处布局间隙 + 页面滚动条占位（对齐原版）
+- **web-ele** · 操作列宽按原版时序取 fallback，勾选列 fixed:left 修列序
+- **web-ele** · 按 20 环境原版实测对齐资源页渲染（就绪/状态/重启/列宽/侧栏/分页）
+- **web-ele** · 紧凑形态下图标改固定 14px（font-size:0 会把 1em 压成 0，图标会消失）
+- **web-ele** · 按原版实测断点（视口 < 1920）触发行内动作紧凑态，中文下与原版一致
+- **web-ele** · 删除按钮改用 wrapper，对齐原版「编辑/重置密码相邻、删除被包裹」的结构（间距 12/0）
+- **web-ele** · 重置密码按钮用独立 wrapper，对齐原版 KbButtonRefresh 组件结构（后随按钮无相邻 margin）
+- **web-ele** · 删掉上一轮遗留的 margin 清零规则，让行内动作间距回到 EP 原生 12px
+- **web-ele** · 行内动作放不下时换行（原版 flex-wrap），修 compact 判定的宽度缓存
+- **web-ele** · 行内动作补原版紧凑形态（.kb-op-actions--compact）+ auth 删除按钮对齐
+- **web-ele** · 消除 C 类最后 3 条残差（排序控件形态 + 行内动作形态/间距）
+- **web-ele** · 排序箭头用 MutationObserver 持续保持高亮（vxe 重绘会重置 class）
+- **web-ele** · 排序箭头按页面三态点亮（vxe 服务端排序不维护 column.order）
+- **web-ele** · 前移操作列宽声明，修 useVbenVxeGrid 初始化时的 TDZ 白屏
+- **web-ele** · 收口 C 类残差（排序箭头/动作组类名/操作列宽/高级筛选默认展开）
+- **web-ele** · 资源页 aria-sort 按页面三态写入（vxe 服务端排序不点亮图标）
+- **web-ele** · 资源页列重建后恢复 vxe 排序态（箭头与 aria-sort 不再恒空）
+- **web-ele** · 资源页补 toggleRowExpand ⇒ 展开后 aria-label 翻为「收起当前行」
+- **web-ele** · vxe 表头补 aria-sort（对齐原版 EP）
+- **web-ele** · 补 C3 遗漏的三处标签 DOM（集群/审计筛选区、系统设置字段面板）
+- **web-ele** · 修 C 类形态差异（名称组件/排序与展开 aria/标签 DOM/系统设置页签/动作间距）
+- **web-ele** · 补齐 B 类真缺口（行展开/高级筛选/编号跳转/Helm/侧栏/HPA）
+- **web-ele** · 集群页表头排序改为服务端口径，并修三态机「换列」边界
+- **@kubuddy/web-ele** · 三态排序改查表避开 oxfmt/eslint 冲突，伸缩用例补 happy-dom 环境
+- **@kubuddy/web-ele** · Pod 详情容器行加日志入口，日志按 container 取
+- **@kubuddy/web-ele** · 资源全景图 body 运行时限制到视口内（小地图/控件被裁在视口外点不到）
+- **@kubuddy/web-ele** · 左树行被 el-tree 固定行高挤成一行，标签与 kind 徽标互相压字
+- **@kubuddy/web-ele** · 资源全景图 canvasAspect 声明上移，修 setup 期 TDZ 崩溃
+- **@kubuddy/web-ele** · 资源全景图自动适配按可读下限 80% 起步（原为 14% 糊图）
+- **@kubuddy/web-ele** · 展开块日期口径与原版逐字对齐
+- **@kubuddy/web-ele** · F2 的可用性原因按真实字段收敛，不编造锁定细节
+- **@kubuddy/web-ele** · auth 列表按对拍结果对齐原版（F1–F5）
+- **other** · kb_ab_capture 在活体原版上可用（--exe / 登录 / 落页 / 动作 / 工具栏）
+- **@kubuddy/web-ele** · auth 三页改服务端分页，并修掉四个「假筛选」
+- **create** · ConfigMap 标签页模式的「新增条目」放进 tab-bar 槽位
+- **@kubuddy/web-ele** · 伸缩弹窗首次打开预填真实副本数（immediate + 回归测试）
+- **create** · 收掉纵向 +1/+3 偏移（卡片 1px、内联行盒、空键值区）
+- **create** · 键值区右内边距按原版取 33px，新增按钮宽度回到 1153/1121
+- **create** · ConfigMap 基本信息按原版改平铺表单项，键值区行距回落 72
+- **helm** · Chart 详情接口容忍 code:0，修复 README 与字段全空
+- **create** · 折叠分区按资源类型区分（四类资源实测）
+- **helm** · 修 README 渲染的属性注入面，消除两处门禁 warning
+- **create** · 折叠分区蓝条文字改回白色
+- **create** · 部署策略展开即见控件，包含与否只影响落库
+- **lint** · 修主干 CI 门禁红——lint 四个面（oxfmt/stylelint/eslint/oxlint）全绿
+- **observability** · 重试不再重入拦截器链，补齐续期/脱敏回归
+- **lint** · 跟上主干新提交带来的 3 处非空断言
+- **lint** · 修掉 oxlint 42 条 —— 主干 CI 的 Lint 面被新功能提交顶红
+
+### 杂项
+
+- **project** · 前端版本号同步到 0.3.16（39 个 package.json 对齐版本门禁）
+- **ci** · 加版本锁轨门禁——前端版本不得落后于 kubuddy-service
+- **other** · 清一次性探针脚本 + 订正 bindGroupRole 的过期缺口注释
+- **other** · 巡检行数口径修正 + 43 环境验证探针入库
+- **project** · 前端版本号同步到 0.3.8（39 个 package.json 对齐版本门禁）
+- **deps** · bump @stylistic/stylelint-plugin from 5.1.0 to 6.0.2
+- **deps** · bump @vueuse/core from 14.3.0 to 15.1.0
+- **deps** · bump ora from 9.4.0 to 10.0.0
+- **deps** · bump pinia from 3.0.4 to 4.1.0
+- **deps** · bump the non-breaking-changes group with 10 updates
+- **project** · 补提交导出 CSV 内容比对与诊断探针（4 个）
+- **project** · 补提交原版导出对话框采集探针（与复刻同口径对照）
+- **project** · 补提交本轮导出与自适应列的取证探针（15 个）
+- **project** · 补提交历史遗留的取证探针（tools/ 下 9 个未跟踪文件）
+- **lint** · 采集器两处口径修正 —— 登录态只认路由 + 硬导航模式
+- **lint** · 采集器异常重试加固 —— 采集中被导航掉不再直接判该页失败
+- **project** · 补 CSV 导出覆盖范围的取证探针
+- **lint** · 冻结差报口径 KB-DIFF-CALIBER/2026-12-13 —— 双口径差报器 + r14 合并采集器
+- **lint** · 交互采集器表头采集过滤隐藏元素 —— 核销「缓存列文案」假阳性
+- **lint** · 交互采集器加会话重建与逐页落盘 —— 修长跑采集中断
+- **lint** · 新增交互级 A/B 对拍器 —— 补齐「页面交互」维度的复刻验收
+- **lint** · cspell 补产物哈希片段 Tmcc/dlnnb —— 修 CI Spellcheck
+- **lint** · 把 **/*.vue 纳入 cspell 门禁扫描范围
+- **deps** · 清理 catalog 里 4 条已无 package.json 引用的条目 —— 修 CI Lint 前置校验
+- **project** · 清 cspell 词典 + 移除 4 个未使用的依赖
+- **project** · 补深度验证脚本 —— 全页面走查 + r11 对齐点断言 + 原版对拍
+- **tools** · 语义探针支持任意页面（--path）+ 新增工具条 DOM 勘察探针
+- **tools** · 资源全景图对拍探针工具集 + 慢链路容错加固
+- **deps** · bump zod from 3.25.76 to 4.6.7
+- **project** · zod 暂缓升到 4.x，zod-defaults 回退 0.1.3
+- **deps** · bump stylelint-order from 8.1.1 to 9.0.0
+- **deps** · bump zod from 3.25.76 to 4.6.7
+- **deps** · bump vite-plugin-pwa from 1.3.0 to 2.0.0
+- **deps** · bump postcss-html from 1.8.1 to 2.0.1
+- **deps** · bump the non-breaking-changes group with 30 updates
+- **tools** · 新增 kb_probe_ns_filter —— namespaces 筛选两态/占位符 A/B 探针（支持视口宽度与慢链路重载重试）
+- **lint** · 移除 use-viewed-row 里失效的 eslint-disable
+- **deps** · bump oxlint-tsgolint from 0.23.0 to 7.0.2009
+- **deps** · bump stylelint from 17.11.1 to 18.2.0
+- **deps** · bump lucide-vue-next from 0.577.0 to 1.0.0
+- **deps** · bump archiver and @types/archiver
+- **deps** · bump the non-breaking-changes group with 26 updates
+- **deps** · bump the non-breaking-changes group across 1 directory with 89 updates
+- **lint** · 消除测试里两处无用 eslint-disable
+
+### 样式
+
+- 修 oxfmt 格式违规（main CI Lint 红的根因）
+- **lint** · cspell.json 词条按 ASCII 升序排列 —— 修 eslint jsonc/sort-array-values
+- **tools** · oxfmt 格式化新版本提示截图脚本 —— 修 CI Lint
+- **project** · 按 oxfmt 0.82 重新格式化 5 个文件
+- **tools** · 修 1c04fe39 引入的 kb_probe_ns_filter.mjs oxfmt 格式违规——主干 CI Lint 面拉绿
+- **web-ele** · 修 e419bace 引入的两处 oxfmt 格式违规——主干 CI Lint 面拉绿
+- **lint** · 补齐变基后远端新增文件的 oxfmt/eslint 漂移
+- **lint** · 全仓 oxfmt 格式化 + stylelint/oxlint/eslint 清零，pre-commit 恢复绿
+- **web-ele** · eslint 门回到 0 error（集群列表两处 + 资源列表 import 排序）
+- **web-ele** · 修资源列表页 import 排序（eslint sort-imports）
+- **web-ele** · 补 helm upgrade 的 import 排序（eslint 门遗漏项）
+- **web-ele** · eslint 门清零（120 errors → 0）并修图标门默认路径
+- **web-ele** · 修 deb3cad 引入的两处 oxfmt 格式违规——主干 CI Lint 面拉绿
+- **web-ele** · 修 helm-loose-codes 测试的 oxfmt / oxlint 红
+- **create** · 收 Service/ConfigMap/CronJob 的 px 级残差
+- **create** · 更新分区行按原版字面补「秒」后缀
+- **create** · Job/CronJob 行内控件定宽 220px（原版 402→622）
+- **create** · 说明文字行盒与单选行高对齐原版
+- **create** · 第三轮视觉收口——容器区按原版三栏结构重建
+- **create** · 第二轮视觉收口——页签卡片化/说明行内灰字/按钮定宽
+
+### 持续集成
+
+- **lint** · 把 cspell 门禁接进 CI —— .vue 纳入扫描才有约束力
+
+### tools
+
+- **verify** · r11 截图脚本补首链单次跳转与未知 kind 兜底实测
+- **verify** · 补 r11 三页双侧截图与 events 关联对象跳转验证脚本
+- **verify** · 新版本提示探针补可证伪记录 + 路径排除验证（/logs/、/console/ 不发版本请求）
+- **verify** · 补「检测到新版本」提示的截图目检脚本 —— 与语义探针双轨
+
+### 测试
+
+- **@kubuddy-core/form-ui** · 补 zod 适配层的 vee-validate 集成用例
+- **preferences** · 更新默认偏好快照 —— 主色改为原版 #395A8F
+- **tools** · 探针等待加大 —— 部署后分包冷加载在慢链路上要 30s+，登录跳转需 4s 避开首跳被重定向
+- **tools** · kb_rm_403_check.mjs —— 受限集群上的 403 无权限横幅活体断言
+- **tools** · kb_rm_check 扩五条 P2 断言（能力探测/v1beta1/状态摘要/右键/403）
+- **tools** · 资源全景图活体探针 kb_rm_check.mjs（视口/小地图/树/节点密度/重排 五项断言）
+
+### 新增
+
+- **web-ele** · 补「检测到新版本」提示（对齐原版 App setup 形态）
+- **@kubuddy/web-ele** · 逐页深对齐原版 + 用户可见品牌统一为 KuBuddy
+- **@kubuddy/layouts** · 面包屑支持 onlyCurrent —— 只显示当前页名
+- **web-ele** · events 页补齐「失效时间 / 类型」搜索项 + 折叠规则改按累计 span
+- **web-ele** · 资源列表筛选区对齐原版折叠口径（namespaces 走缓存族 UI）
+- **web-ele** · 资源列表补「列设置」抽屉（对齐 43 原版节点页第 3 个圆钮）
+- **web-ele** · audit 筛选区补齐原版 15 项结构（顺序/类型/占位/选项）+ first-N 收起
+- **web-ele** · MCP Server 配置页补端点提示
+- **web-ele** · 访问密钥页补「复制 MCP 配置」弹窗，Agent 预设对齐上游 14 种
+- **web-ele** · 打包 swagger-ui 静态资源（/swagger-ui/index.html）
+- **@kubuddy/web-ele** · 资源全景图节点卡对齐原版（白卡/六边形徽标/eyebrow）
+- **web-ele** · 集群列表筛选区响应式收起 + 空态圆形图标（对齐原版）
+- **@kubuddy/web-ele** · 资源全景图折叠分组渲染 Kind chips 并补级别副标题
+- **web-ele** · 登录页语言下拉 + 修语言偏好刷新回退
+- **@kubuddy/web-ele** · 资源全景图未缓存标记改按 Kind 查 cache-status
+- **web-ele** · 集群列表页对齐原版 —— 三个圆形按钮 + 列设置抽屉 + 自适应可选列
+- **web-ele** · 节点页补齐原版「添加筛选」与紧凑资源占用
+- **web-ele** · 对齐原版四处能力（副本数步进器 / 更多徽标 / YAML 对比确认 / 节点批量打标签）
+- **web-ele** · 详情页补齐工作负载/容器组原版能力（发布状态·版本历史·网络关系·批量执行·YAML 编辑）
+- **web-ele** · 对拍驱动的修复——新增组/角色表单、403 页、全站列排序
+- **@kubuddy/web-ele** · 资源全景图对齐原版视口与密度（P0+P1）
+- **@kubuddy/web-ele** · KuBuddy 品牌图标体系 + 侧栏品牌块（ISSUE-129）
+- **@kubuddy/web-ele** · auth 三页补展开列，列数对齐原版 11/9/10
+- **@kubuddy/web-ele** · 用户可访问状态按原版真实字段渲染锁定/到期明细
+- **@kubuddy/web-ele** · resource-map 右键菜单·抽屉操作·数据源计数·伸缩，并修列表与 auth 页的取值与形态
+- **create** · 基本信息分区化 + Service/ConfigMap 尺寸与文案对齐
+- **create** · 补齐 StatefulSet 服务名提示行与更新分区行
+- **create** · 部署策略改为原版折叠分区，键值区默认展开
+- **create** · 原地 URL 落点与三个收尾项
+- **create** · 创建密文对话框补 docker login 提示与复制
+- **create** · PVC 快捷创建、resourceFieldRef 与 GPU 限制
+- **observability** · Secret 载荷脱敏与全局兜底回归
+- **observability** · 统一日志、请求中间件与全局错误兜底
+- **create** · 快捷密文支持标签与注解
+- **create** · 镜像仓库密文快捷创建
+- **create** · 数据卷 items mode、projected 与 subPathExpr
+- **create** · 环境变量导入（envFrom）与容器头部标识
+- **create** · 容器编辑器按原版分区并补生命周期/安全上下文
+- **create** · 容器编辑字段补齐
+- **create** · 容器组模板的数据卷页签
+- **create** · 六类资源表单化创建页对齐原版
+
+### 重构
+
+- **@kubuddy/web-ele** · auth 列表请求组装收成一个函数，补翻页行为断言
+
+### 构建
+
+- **deps** · bump softprops/action-gh-release from 2 to 3
+
+> 发布日期：2026-12-16
+
 ## v0.3.1
 
 ### 杂项
