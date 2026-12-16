@@ -208,25 +208,6 @@ export interface NodeRequestOnNode {
 }
 
 /**
- * 逐节点汇总的 requests（request-on-nodes）。
- *
- * 上游用法（NodePoolView-BxEBqzC6.js）：节点池视图按节点取
- * `cpuRequestMilli / memoryRequestByte / podCount`，与 metrics-server 的
- * **实际用量**合并在同一张节点卡片里；结果按集群缓存 `{fetchedAt, data}`。
- *
- * 复刻端落点：原版节点页没有这块汇总面板（2026-12-10 按对齐要求删除），
- * allocatable 相除得「已分配占比」）。
- */
-export function requestOnNodes(params: {
-  clusterId: string;
-  nodeName?: string;
-}) {
-  return requestClient.get<NodeRequestOnNode[]>(`${BASE}/request-on-nodes`, {
-    params,
-  });
-}
-
-/**
  * 硬删除缓存项（DELETE .../cluster-cache/cluster-cache?ids=…），返回删除行数。
  *
  * 上游用法（index-DDJmL92w.js）：列表行的 `deleteTime == null` ⇒ 走 K8s 对象删除；

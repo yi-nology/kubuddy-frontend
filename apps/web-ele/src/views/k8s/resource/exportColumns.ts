@@ -84,14 +84,3 @@ export function exportColumnsOf(
 ): ExportColumnDef[] {
   return EXPORT_COLUMNS[`${apiGroup || ''}|${resource}`] ?? [];
 }
-
-/**
- * 该资源是否有**专属**导出列（原版 `Te`）。
- *
- * 原版语义（`index-SI1CU9pZ.js`）：`xe = !!Te`，且 `server-export-enabled = xe`
- * ⇒ 有专属列的资源，服务端两档（当前筛选结果 / 全部）才可用；
- * 其余资源这两档**锁定**（tooltip「服务端稍后支持」）。
- */
-export function isExportable(apiGroup: string, resource: string): boolean {
-  return exportColumnsOf(apiGroup, resource).length > 0;
-}

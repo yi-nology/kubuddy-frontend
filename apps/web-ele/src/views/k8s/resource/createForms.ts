@@ -261,22 +261,6 @@ export const WORKLOAD_KIND_NAMES: Record<WorkloadKind, string> = {
   statefulsets: 'StatefulSet',
 };
 
-export const WORKLOAD_TITLES: Record<WorkloadKind, string> = {
-  cronjobs: '新增定时任务',
-  daemonsets: '新增守护进程集',
-  deployments: '新增部署',
-  jobs: '新增任务',
-  statefulsets: '新增有状态副本集',
-};
-
-export const WORKLOAD_SPEC_TABS: Record<WorkloadKind, string> = {
-  cronjobs: '定时调度',
-  daemonsets: '守护进程集规格',
-  deployments: '部署策略',
-  jobs: '任务信息',
-  statefulsets: '副本集规格',
-};
-
 export function kvToMap(rows: KvRow[]): Record<string, string> {
   const out: Record<string, string> = {};
   for (const row of rows) {

@@ -91,11 +91,6 @@ export function labelsText(labels: unknown): string {
   return labelsList(labels).join(',');
 }
 
-/** 标签集合 ⇒ `k=v` 逗号加空格连接串（spec 里 `k=v 逗号加空格` 的那几处）。 */
-export function labelsJoined(labels: unknown): string {
-  return labelsList(labels).join(', ');
-}
-
 // ---------------------------------------------------------------------------
 // ConfigMap
 // ---------------------------------------------------------------------------

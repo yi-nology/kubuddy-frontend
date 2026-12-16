@@ -260,17 +260,6 @@ export function getRelease(clusterId: string, namespace: string, name: string) {
   );
 }
 
-/** Release 关联资源（Pod / Deployment）的状态。 */
-export function getReleaseResources(
-  clusterId: string,
-  namespace: string,
-  name: string,
-) {
-  return requestClient.get<HelmResourceStatus[]>(
-    `${HELM_BASE}/${encodeURIComponent(clusterId)}/namespaces/${encodeURIComponent(namespace)}/releases/${encodeURIComponent(name)}/resources`,
-  );
-}
-
 /** Release 托管的资源清单。 */
 export function getManagedResources(
   clusterId: string,

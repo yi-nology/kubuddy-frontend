@@ -482,8 +482,3 @@ export function deleteOptionsQuery(options: {
   }
   return query;
 }
-
-/** 详情页面包屑：列表名（kind 复数中文）/ 详情。 */
-export function detailBreadcrumb(resourceLabel: string): string[] {
-  return [resourceLabel, `${resourceLabel}详情`];
-}

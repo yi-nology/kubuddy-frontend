@@ -151,8 +151,3 @@ export function isClusterProxyAuthFailure(
   if (!path.includes('/k8s-api/')) return false;
   return isKubernetesStatusBody(body);
 }
-
-/** 判断是否为「业务错误」（有信封 code 的语义失败，区别于网络/HTTP 失败）。 */
-export function isKubuddyApiError(error: unknown): error is KubuddyApiError {
-  return error instanceof KubuddyApiError;
-}

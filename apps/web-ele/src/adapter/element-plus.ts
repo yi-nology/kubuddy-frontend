@@ -267,9 +267,6 @@ export const EP_COMPONENTS = {
   ElUpload,
 } as const;
 
-/** 组件名列表（PascalCase）。 */
-export const EP_COMPONENT_NAMES = Object.keys(EP_COMPONENTS);
-
 /**
  * 注册到 app 上：组件 + v-loading 指令。
  *

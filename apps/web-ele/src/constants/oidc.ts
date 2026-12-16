@@ -156,16 +156,6 @@ export const OIDC_PREBIND_EMAIL_EXISTS =
 /** 「查看原用户」按钮文案（上游 goToUserDetail）。 */
 export const OIDC_PREBIND_GO_TO_USER = '查看原用户';
 
-/** 用户列表页「OIDC 用户」来源标签（上游 oidcUserList）。 */
-export const OIDC_USER_LIST_LABEL = 'OIDC 用户';
-
-/** 占位行的状态标签（上游 oidcUserPendingLabel）。 */
-export const OIDC_USER_PENDING_LABEL = '未登录';
-
-/** 占位行的提示（上游 oidcUserPendingTooltip）。 */
-export const OIDC_USER_PENDING_TOOLTIP =
-  'admin 预绑定的占位行，用户首次 OIDC 登录后会自动匹配';
-
 /** 把 {email}/{uid}/{source}/{message} 占位符替换掉（上游 vue-i18n 同样的插值口径）。 */
 export function fillOidcTemplate(
   template: string,
@@ -175,36 +165,4 @@ export function fillOidcTemplate(
     const v = values[key];
     return v === undefined ? whole : v;
   });
-}
-
-/* ------------------------------------------------------------------ *
- * OIDC 在 IdP 侧需要登记的地址（上游 OidcGuide 展示口径）
- * ------------------------------------------------------------------ */
-
-/**
- * 回调地址的**服务端路径**：IdP 侧登记的 redirect_uri =
- * `${origin}/api/anonymous.kuboard.cn/v4/oidc/callback`。
- *
- * 上游把这段硬编码在 OidcLoginController.java:94（不是可配项）⇒ 前端只负责展示。
- */
-export const OIDC_CALLBACK_ENDPOINT =
-  '/api/anonymous.kuboard.cn/v4/oidc/callback';
-
-/**
- * backchannel logout 的**服务端路径**：IdP 侧登记的地址 =
- * `${origin}/api/anonymous.kuboard.cn/v4/oidc/backchannel-logout`。
- *
- * 上游只在管理页（OidcGuide）把它展示给管理员去 IdP 登记，前端不主动调用。
- */
-export const OIDC_BACKCHANNEL_LOGOUT_ENDPOINT =
-  '/api/anonymous.kuboard.cn/v4/oidc/backchannel-logout';
-
-/** 拼出某个 origin 对应的回调地址（供管理员复制到 IdP）。 */
-export function oidcCallbackUri(origin: string) {
-  return `${origin.replace(/\/+$/, '')}${OIDC_CALLBACK_ENDPOINT}`;
-}
-
-/** 拼出某个 origin 对应的 backchannel logout 地址。 */
-export function oidcBackchannelLogoutUri(origin: string) {
-  return `${origin.replace(/\/+$/, '')}${OIDC_BACKCHANNEL_LOGOUT_ENDPOINT}`;
 }

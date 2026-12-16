@@ -38,11 +38,6 @@ export function parseCPU(raw: unknown): number {
   }
 }
 
-/** CPU 数量 ⇒ mCPU（原版 kbQuantityUtil `a`）。 */
-export function parseCPUMilli(raw: unknown): number {
-  return Math.round(parseCPU(raw) * 1e3);
-}
-
 const KIB = 1024;
 const MIB = KIB * 1024;
 const GIB = MIB * 1024;

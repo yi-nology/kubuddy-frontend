@@ -229,31 +229,3 @@ export interface DiagScoreView extends Record<string, number> {
   security: number;
   sync: number;
 }
-
-/** 把四维分数摊平成页面用的形状。 */
-export function diagScoreView(scores: DiagScores): DiagScoreView {
-  const view = {
-    availability: 0,
-    overall: scores.overall,
-    proxy: 0,
-    security: 0,
-    sync: 0,
-  };
-  for (const dimension of scores.dimensions) {
-    view[dimension.id] = dimension.score;
-  }
-  return view as DiagScoreView;
-}
-
-/** 未登记的 finding id 清单（页面「未计分项」提示用）。 */
-export function diagUnscoredIds(
-  findings: Array<{ id?: string; severity?: string }> = [],
-): string[] {
-  return findings
-    .filter(
-      (finding) =>
-        (finding.severity ?? '') !== 'ok' &&
-        diagDimensionOf(finding.id) === null,
-    )
-    .map((finding) => finding.id ?? 'unknown');
-}

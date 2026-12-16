@@ -144,10 +144,3 @@ export interface RequestSizeProbeReport {
   /** 上报时间（缺省后端补当前时间）。 */
   timestamp?: string;
 }
-
-export function reportRequestSizeProbe(body: RequestSizeProbeReport) {
-  return requestClient.post<{ accepted?: boolean }>(
-    '/api/health.kubuddy.cn/v4/diagnostics/request-size-probe',
-    body,
-  );
-}

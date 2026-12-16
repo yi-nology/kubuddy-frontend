@@ -65,21 +65,6 @@ export async function logoutApi() {
   return requestClient.post<string>('/api/login.kubuddy.cn/v4/logout');
 }
 
-/** 密码策略。 */
-export async function getPasswordPolicyApi() {
-  return requestClient.get<{
-    lockIntervalAfterPasswordTryCountHit: number;
-    maxLength: number;
-    maxPasswordRetryCount: number;
-    minLength: number;
-    passwordHistoryCount: number;
-    requireLowerCase: boolean;
-    requireNumber: boolean;
-    requireSpecialChar: boolean;
-    requireUpperCase: boolean;
-  }>('/api/login.kubuddy.cn/v4/login-password-policy');
-}
-
 /** 用户（对应 KubuddyUser）。 */
 export interface KubuddyUser {
   metadata?: {

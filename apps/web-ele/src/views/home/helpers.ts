@@ -328,8 +328,3 @@ export function clusterProblemKind(cluster: any): ClusterProblemKind {
   if (cluster.healthStatus === 'ready') return 'healthy';
   return 'unknown';
 }
-
-/** 集群是否健康（原版 Ae()：非 healthy 就要展示问题面板）。 */
-export function isClusterHealthy(cluster: any): boolean {
-  return clusterProblemKind(cluster) !== 'healthy';
-}

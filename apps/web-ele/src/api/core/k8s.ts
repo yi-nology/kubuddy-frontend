@@ -29,20 +29,6 @@ export function k8sNodes(clusterId: string) {
   return requestClient.get<any>(`/k8s-api/${clusterId}/api/v1/nodes`);
 }
 
-/** 列出 Pod。 */
-export function k8sPods(clusterId: string, namespace: string) {
-  return requestClient.get<any>(
-    `/k8s-api/${clusterId}/api/v1/namespaces/${namespace}/pods`,
-  );
-}
-
-/** 列出 ConfigMap。 */
-export function k8sConfigMaps(clusterId: string, namespace: string) {
-  return requestClient.get<any>(
-    `/k8s-api/${clusterId}/api/v1/namespaces/${namespace}/configmaps`,
-  );
-}
-
 /**
  * 更新（PUT）一个 K8s 对象（走 /k8s-api 代理原样转发给 apiserver）。
  * 「调整镜像版本」页需要把改过的 workload PUT 回去（对齐原版 K8sMethodEnum.put）。
@@ -60,13 +46,6 @@ export function k8sUpdate(
   return requestClient.put<any>(
     `/k8s-api/${clusterId}${base}${ns}/${resource}/${encodeURIComponent(name)}`,
     body,
-  );
-}
-
-/** 列出 Secret。 */
-export function k8sSecrets(clusterId: string, namespace: string) {
-  return requestClient.get<any>(
-    `/k8s-api/${clusterId}/api/v1/namespaces/${namespace}/secrets`,
   );
 }
 

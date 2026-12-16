@@ -59,20 +59,6 @@ function param(params: Record<string, string | string[]>, key: string): string {
   return value ?? '';
 }
 
-/** 从列表页路由路径推导 (apiGroup, resource)（旧接口，保留兼容）。 */
-export function deriveResource(path: string): {
-  apiGroup: string;
-  resource: string;
-} {
-  const parts = path.split('/').filter(Boolean);
-  if (parts[0] !== 'k8s') return { apiGroup: '', resource: '' };
-  const seg = parts[1] ?? '';
-  if (seg === 'api') {
-    return { apiGroup: '', resource: parts[2] ?? '' };
-  }
-  return { apiGroup: seg, resource: parts[2] ?? '' };
-}
-
 /** 解析 apiVersion（'apps/v1' ⇒ { apiGroup: 'apps', version: 'v1' }）。 */
 export function parseApiVersion(apiVersion?: string): {
   apiGroup: string;
@@ -237,11 +223,6 @@ export function fullApiVersion(
 export function versionOnly(apiVersion: string): string {
   const index = apiVersion.indexOf('/');
   return index === -1 ? apiVersion : apiVersion.slice(index + 1);
-}
-
-/** 清空解析缓存（换集群/换资源类型后强制重取时用）。 */
-export function clearKindInfoCache(): void {
-  KIND_INFO_CACHE.clear();
 }
 
 /**

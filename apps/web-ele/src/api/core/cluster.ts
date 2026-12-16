@@ -97,17 +97,6 @@ export function listK8sObjectDirectly(params: {
   }>('/api/cluster.kubuddy.cn/v4/cluster-cache/direct', { params });
 }
 
-/** 缓存资源清单。 */
-export function listCachedResources() {
-  return requestClient.get<
-    {
-      apiGroup: string;
-      resource: string;
-      syncType: string;
-    }[]
-  >('/api/cluster.kubuddy.cn/v4/cluster-cache/cache-resources');
-}
-
 /**
  * 首页：可访问集群（ClusterCacheController.selectCluster）。
  *
@@ -189,85 +178,6 @@ export function getClusterNamespaceTree(params: {
   return requestClient.get<any>(
     '/api/cluster.kubuddy.cn/v4/cluster-cache/cluster-namespace-tree',
     { params },
-  );
-}
-
-/* ------------------------------------------------------------------ *
- * 集群证书（对齐上游 Kuboard v4.3.7.1 ClusterCertificateService）
- *
- * 上游语义（重要，前端必须照做）：
- *  - 快照**不是实时的**：GET 返回的是「最近一次采集的快照」，快照过期
- *    （> 6h）时会**异步**触发一次后台采集，本次仍返回旧快照 ⇒
- *    refreshing=true 时列表可能为空 ⇒ 前端要轮询重读，不能当错误处理。
- *  - POST .../certificates/refresh 同样**不阻塞**：立即返回当前快照并置
- *    refreshing=true，采集完成后再次读取即可。
- * ------------------------------------------------------------------ */
-
-/** 证书条目（对应 KuboardClusterCertificate）。 */
-export interface ClusterCertificate {
-  /** 是否 CA 证书。 */
-  ca?: boolean;
-  /** 剩余天数（负数 = 已过期天数）。 */
-  daysRemaining?: number;
-  /** 签发者。 */
-  issuer?: string;
-  /** 证书条目键（apiserver-serving / kuboard-client / cluster-ca …）。 */
-  key?: string;
-  /** 附加说明。 */
-  message?: string;
-  /** 到期时间。 */
-  notAfter?: string;
-  /** 生效时间。 */
-  notBefore?: string;
-  /** 作用域（apiserver / kuboard-client / access-token / ca）。 */
-  scope?: string;
-  /** 采集来源。 */
-  source?: string;
-  /** 状态：valid / expiring / expired / not-yet-valid / unknown。 */
-  status?: string;
-  /** 主体。 */
-  subject?: string;
-}
-
-/** 采集告警（对应 KuboardClusterCertificateWarning）。 */
-export interface ClusterCertificateWarning {
-  /** 告警码（kubeconfig-cert-parse-failed / apiserver-cert-probe-failed …）。 */
-  code?: string;
-  /** 告警详情。 */
-  detail?: string;
-}
-
-/** 证书快照（对应 KuboardClusterCertificateReport）。 */
-export interface ClusterCertificateReport {
-  /** 集群 id。 */
-  clusterId?: string;
-  /** 集群名。 */
-  clusterName?: string;
-  /** 采集时间。 */
-  collectedAt?: string;
-  /** 导入方式。 */
-  importType?: string;
-  /** 证书条目。 */
-  items?: ClusterCertificate[];
-  /** 是否正在后台采集。 */
-  refreshing?: boolean;
-  /** 快照是否已过期（> 6h）。 */
-  stale?: boolean;
-  /** 采集告警。 */
-  warnings?: ClusterCertificateWarning[];
-}
-
-/** 集群证书快照（GET .../cluster/{uid}/certificates）。 */
-export function getClusterCertificates(uid: string) {
-  return requestClient.get<ClusterCertificateReport>(
-    `/api/cluster.kuboard.cn/v4/cluster/${encodeURIComponent(uid)}/certificates`,
-  );
-}
-
-/** 触发证书重新采集（POST .../cluster/{uid}/certificates/refresh）。 */
-export function refreshClusterCertificates(uid: string) {
-  return requestClient.post<ClusterCertificateReport>(
-    `/api/cluster.kuboard.cn/v4/cluster/${encodeURIComponent(uid)}/certificates/refresh`,
   );
 }
 
