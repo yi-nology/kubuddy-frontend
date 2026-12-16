@@ -111,6 +111,9 @@ catalogs:
     '@types/html-minifier-terser':
       specifier: ^7.0.2
       version: 7.0.2
+    '@types/js-yaml':
+      specifier: 4.0.9
+      version: 4.0.9
     '@types/json-bigint':
       specifier: ^1.0.4
       version: 1.0.4
@@ -276,6 +279,9 @@ catalogs:
     is-ci:
       specifier: ^4.1.0
       version: 4.1.0
+    js-yaml:
+      specifier: 4.1.1
+      version: 4.1.1
     json-bigint:
       specifier: ^1.0.0
       version: 1.0.0
@@ -666,6 +672,9 @@ importers:
       elkjs:
         specifier: 'catalog:'
         version: 0.12.2
+      js-yaml:
+        specifier: 'catalog:'
+        version: 4.1.1
       pinia:
         specifier: ^4.1.0
         version: 4.1.0(@vue/devtools-api@8.2.1)(typescript@6.0.3)(vue@3.5.47(typescript@6.0.3))
@@ -685,6 +694,9 @@ importers:
         specifier: 'catalog:'
         version: 2.9.1
     devDependencies:
+      '@types/js-yaml':
+        specifier: 'catalog:'
+        version: 4.0.9
       unplugin-element-plus:
         specifier: 'catalog:'
         version: 0.11.2(magicast@0.5.5)
@@ -4683,6 +4695,9 @@ packages:
 
   '@types/html-minifier-terser@7.0.2':
     resolution: {integrity: sha512-mm2HqV22l8lFQh4r2oSsOEVea+m0qqxEmwpc9kC1p/XzmjLWrReR9D/GRs8Pex2NX/imyEH9c5IU/7tMBQCHOA==}
+
+  '@types/js-yaml@4.0.9':
+    resolution: {integrity: sha512-k4MGaQl5TGo/iipqb2UDG2UwjXziSWkh0uysQelTlJpX1qGlpUZYm8PnO4DxG1qBomtJUdYJ6qR6xdIah10JLg==}
 
   '@types/json-bigint@1.0.4':
     resolution: {integrity: sha512-ydHooXLbOmxBbubnA7Eh+RpBzuaIiQjh8WGJYQB50JFGFrdxW7JzVlyEV7fAXw0T2sqJ1ysTneJbiyNLqZRAag==}
@@ -12436,6 +12451,8 @@ snapshots:
   '@types/estree@1.0.11': {}
 
   '@types/html-minifier-terser@7.0.2': {}
+
+  '@types/js-yaml@4.0.9': {}
 
   '@types/json-bigint@1.0.4': {}
 

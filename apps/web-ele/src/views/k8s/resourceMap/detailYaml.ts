@@ -8,6 +8,7 @@
  *   - 顶层与 metadata 的键序按 Java HashMap 的桶序（ISSUE-163，见下方
  *     `javaHashMapOrder`），其余层级保留 Kubernetes 的原始顺序。
  */
+import { dump } from 'js-yaml';
 import { Document, isScalar, Scalar } from 'yaml';
 
 export interface DetailYamlOptions {
@@ -219,6 +220,29 @@ export function detailYaml(obj: any, options: DetailYamlOptions = {}): string {
   } catch {
     try {
       return JSON.stringify(ordered, null, 2);
+    } catch {
+      return '';
+    }
+  }
+}
+
+/**
+ * 对象 → 「复制」按钮写进剪贴板的 YAML 文本。
+ *
+ * ⚠️ 43 双侧实测（2026-12-17）：原版点「复制」写进剪贴板的是 js-yaml 的
+ * **默认 `dump`** 输出——单引号串、按 80 列折行、末尾带换行；与编辑器里显示的
+ * 那份（双引号、不折行、由 `detailYaml` 生成）是两个不同的序列化器。
+ * 复刻直接调 js-yaml 4.1.1 的 `dump(obj)`（默认选项），对同一对象逐字节一致。
+ *
+ * 输入是**完整对象**（含 status / managedFields），不受「隐藏 ManagedFields /
+ * 隐藏 Status」两个开关影响（开关只改编辑器显示）。
+ */
+export function copyYaml(obj: any): string {
+  try {
+    return dump(obj ?? {});
+  } catch {
+    try {
+      return JSON.stringify(obj ?? {}, null, 2);
     } catch {
       return '';
     }

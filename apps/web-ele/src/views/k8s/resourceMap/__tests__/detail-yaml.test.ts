@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { detailYaml, javaHashMapOrder, javaStringHash } from '../detailYaml';
+import {
+  copyYaml,
+  detailYaml,
+  javaHashMapOrder,
+  javaStringHash,
+} from '../detailYaml';
 
 const sample = {
   apiVersion: 'v1',
@@ -156,5 +161,89 @@ describe('详情抽屉 YAML 键序（ISSUE-163）', () => {
       ['metadata', 'data', 'kind', 'apiVersion'],
     );
     expect(keys).toEqual(['metadata', 'apiVersion', 'data', 'kind']);
+  });
+});
+
+/**
+ * 「复制」按钮复制出的文本（js-yaml 默认 dump 风格）。
+ *
+ * 期望值来自 2026-12-17 对原版 30895 的实测（Pod kb-image-import 点「复制」，
+ * 注入假 clipboard 抓到 5493 字符，与 js-yaml 4.1.1 `dump(obj)` 逐字节相等）。
+ */
+describe('复制 YAML 文本（js-yaml 默认 dump 风格）', () => {
+  it('字符串加单引号、末尾带换行（编辑器那份不是这样）', () => {
+    const text = copyYaml({
+      apiVersion: 'v1',
+      kind: 'ConfigMap',
+      metadata: { name: 'kb-chartrepo', resourceVersion: '56962651' },
+    });
+    // 数字样的字符串被 js-yaml 加单引号；普通字符串不加。
+    expect(text).toContain("resourceVersion: '56962651'");
+    expect(text).toContain('name: kb-chartrepo');
+    expect(text).toContain('apiVersion: v1');
+    expect(text.endsWith('\n')).toBe(true);
+    // 编辑器显示的那份是双引号、无尾换行 —— 两者确实不同
+    expect(detailYaml({ metadata: { name: 'a' } })).not.toContain("'");
+  });
+
+  it('按 80 列折行（长单行注解折成多行，不用块标量）', () => {
+    // js-yaml 只在空白处折行（原版实测的注解里 `sleep 3600` 恰好有空格 ⇒ 折行）
+    const long = JSON.stringify({
+      apiVersion: 'v1',
+      kind: 'Pod',
+      metadata: { name: 'kb-image-import', namespace: 'kuboard' },
+      spec: {
+        containers: [
+          {
+            command: ['sh', '-c', 'sleep 3600'],
+            image: 'alpine:3.20',
+            name: 'importer',
+          },
+        ],
+      },
+    });
+    const text = copyYaml({
+      metadata: {
+        annotations: {
+          'kubectl.kubernetes.io/last-applied-configuration': long,
+        },
+        name: 'kb-image-import',
+      },
+    });
+    // js-yaml 默认用折叠标量 `>-`，并在空白处按 80 列断行
+    expect(text).toContain('last-applied-configuration: >');
+    expect(text).not.toContain('last-applied-configuration: |');
+    // 注解散成了多行（`3600"],"image"…` 那截被折到下一行）
+    const folded = text
+      .split('\n')
+      .filter((l) => l.trimStart().startsWith('{') || l.includes('3600'));
+    expect(folded.length).toBeGreaterThan(1);
+    expect(folded[0]).toContain('sleep');
+    expect(folded[1]).toContain('3600');
+    // 编辑器那份用的是块标量 `|`
+    expect(
+      detailYaml({
+        metadata: {
+          annotations: {
+            'kubectl.kubernetes.io/last-applied-configuration': long,
+          },
+        },
+      }),
+    ).toContain('last-applied-configuration: |');
+  });
+
+  it('保持传入对象的键序（不重排成桶序）', () => {
+    const text = copyYaml({ z: 1, a: 2, metadata: { uid: 'u', name: 'n' } });
+    const tops = text
+      .split('\n')
+      .filter((l) => l && !l.startsWith(' '))
+      .map((l) => l.split(':')[0]);
+    expect(tops).toEqual(['z', 'a', 'metadata']);
+  });
+
+  it('空对象 / 畸形输入不抛', () => {
+    expect(() => copyYaml(null)).not.toThrow();
+    expect(() => copyYaml(undefined)).not.toThrow();
+    expect(copyYaml({})).toBe('{}\n');
   });
 });

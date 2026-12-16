@@ -66,7 +66,7 @@ import {
   notCachedHint,
   toFetchError,
 } from './dataErrors';
-import { detailYaml } from './detailYaml';
+import { copyYaml, detailYaml } from './detailYaml';
 import { computeFit } from './fitMetrics';
 import {
   buildEdges,
@@ -1423,14 +1423,13 @@ async function copyText(text: string) {
   }
 }
 
-/** 复制对象 YAML（上下文菜单 / 抽屉 YAML 页共用）。 */
+/** 复制对象 YAML（上下文菜单 / 抽屉 YAML 页共用）。
+ *
+ * ⚠️ 43 双侧实测（2026-12-17）：原版写进剪贴板的是 js-yaml 默认 `dump` 的输出
+ * （单引号、80 列折行、末尾换行），不是编辑器里显示的那份 `detailYaml` 文本。
+ */
 async function copyNodeYaml(node: GraphNode) {
-  await copyText(
-    detailYaml(node.kubeObject ?? {}, {
-      hideManagedFields: false,
-      hideStatus: false,
-    }),
-  );
+  await copyText(copyYaml(node.kubeObject ?? {}));
 }
 
 /** 抽屉 YAML 页「复制」：复制**完整对象**的 YAML。

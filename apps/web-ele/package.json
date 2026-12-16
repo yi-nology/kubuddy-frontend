@@ -51,6 +51,7 @@
     "dayjs": "catalog:",
     "element-plus": "catalog:",
     "elkjs": "catalog:",
+    "js-yaml": "catalog:",
     "pinia": "catalog:",
     "vue": "catalog:",
     "vue-router": "catalog:",
@@ -59,6 +60,7 @@
     "yaml": "catalog:"
   },
   "devDependencies": {
+    "@types/js-yaml": "catalog:",
     "unplugin-element-plus": "catalog:"
   }
 }
