@@ -173,23 +173,35 @@ describe('groupByMode（原版「分组方式」）', () => {
     expect(count(groups[0])).toBe(4);
   });
 
-  it('按实例：标签 app 相同的对象归到 web，无实例标签的归到（无实例）', () => {
+  it('按实例：只按 app.kubernetes.io/instance / app / k8s-app 标签分组，无标签不分组', () => {
     const groups = groupByInstance(nodes, edges);
     const byLabel = new Map(groups.map((g) => [g.label, g]));
     expect(byLabel.get('web')?.groupSubtitle).toBe('实例');
-    expect((byLabel.get('web')?.nodes ?? []).length).toBe(3);
-    // 原版：实例口径下单成员不成组（对象直接摊平到上层）。
+    // 只有带 app 标签的 Deployment 与 Pod 入组（ReplicaSet 无标签不按 owner 猜测）。
+    expect(
+      (byLabel.get('web')?.nodes ?? []).map((n) => n.id).toSorted(),
+    ).toEqual(['dep1', 'p1']);
+    // 原版：无实例标签的对象直接摊平在顶层，不建「（无实例）」桶。
     expect(byLabel.has('（无实例）')).toBe(false);
+    expect(groups.some((g) => g.id === 'rs1')).toBe(true);
     expect(groups.some((g) => g.id === 's1')).toBe(true);
   });
 
-  it('按节点：Pod 及其 owner 链归到 node-1，未绑定节点的 Secret 挂顶层', () => {
+  it('按节点：只把 Pod 归到 spec.nodeName，非 Pod 对象摊平在顶层', () => {
     const groups = groupByNode(nodes, edges);
     const byLabel = new Map(groups.map((g) => [g.label, g]));
     expect(byLabel.get('node-1')?.groupSubtitle).toBe('节点');
-    const members = (byLabel.get('node-1')?.nodes ?? []).length;
-    expect(members).toBe(3);
+    // 原版只按 Pod 的 nodeName 分组：node-1 组里只有 pod 一个成员，Deployment/RS/Secret 都在顶层。
+    expect((byLabel.get('node-1')?.nodes ?? []).map((n) => n.id)).toEqual([
+      'p1',
+    ]);
     expect(byLabel.has('web-secret')).toBe(true);
+    expect(
+      groups
+        .filter((g) => !g.nodes)
+        .map((g) => g.id)
+        .toSorted(),
+    ).toEqual(['dep1', 'rs1', 's1']);
   });
 
   it('groupByMode 分发：未知口径回落到命名空间', () => {

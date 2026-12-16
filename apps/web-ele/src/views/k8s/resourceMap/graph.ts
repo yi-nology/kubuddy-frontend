@@ -803,83 +803,46 @@ export function groupByNamespace(
 /**
  * 实例名（「分组方式 = 实例」用）。
  *
- * 口径：标准标签 app.kubernetes.io/instance → app → k8s-app → name；
- * 都没有则退到 ownerReferences 的名字，并去掉 ReplicaSet/Job 的 hash 后缀
- * （`web-5d8f9c7b6` ⇒ `web`），最后退到对象自身的名字。
+ * 对齐原版 GraphCanvas 的 Ia()：只读三个标签
+ * `app.kubernetes.io/instance` → `app` → `k8s-app`，跨命名空间按标签值分组；
+ * 没有标签（或只有单成员实例）的对象**不分组**，直接摊平在顶层。
  */
 function instanceNameOf(n: GraphNode): string {
-  const meta = n.kubeObject?.metadata ?? {};
-  const labels = meta.labels ?? {};
-  for (const key of ['app.kubernetes.io/instance', 'app', 'k8s-app', 'name']) {
+  const labels = n.kubeObject?.metadata?.labels ?? {};
+  for (const key of ['app.kubernetes.io/instance', 'app', 'k8s-app']) {
     const value = labels[key];
     if (typeof value === 'string' && value) return value;
   }
-  const owner = meta.ownerReferences?.[0]?.name;
-  if (typeof owner === 'string' && owner) {
-    const stripped = owner.replace(/-[a-z0-9]{5,10}(-[a-z0-9]{4,6})?$/i, '');
-    return stripped || owner;
-  }
-  // 既无实例标签、也无 owner ⇒ 归到「（无实例）」桶，避免每个对象各成一组。
   return '';
 }
 
-/**
- * 对象 → 所在节点名（「分组方式 = 节点」用）。
- *
- * Pod 直接取 spec.nodeName，再沿无向边扩散到同一条 owner / selector 链上的
- * 对象（Deployment → ReplicaSet → Pod 同节点）⇒ 未调度的对象仍然落在顶层。
- */
-function nodeNameMap(
-  nodes: GraphNode[],
-  edges: GraphEdge[],
-): Map<string, string> {
-  const map = new Map<string, string>();
-  for (const n of nodes) {
-    if (n.kind !== 'Pod') continue;
-    const name = n.kubeObject?.spec?.nodeName;
-    if (typeof name === 'string' && name) map.set(n.id, name);
-  }
-  const adj = adjacencyOf(nodes, edges);
-  const queue = [...map.keys()];
-  for (let i = 0; i < queue.length; i += 1) {
-    const id = queue[i];
-    if (!id) continue;
-    const host = map.get(id);
-    if (!host) continue;
-    for (const nb of adj.get(id) ?? []) {
-      if (map.has(nb)) continue;
-      map.set(nb, host);
-      queue.push(nb);
-    }
-  }
-  return map;
-}
-
-/** 按实例分组（命名空间内同名实例归一组，组内再拆连通分量）。 */
+/** 按实例分组（仅标签命中；无标签 / 单成员不成组，组内再拆连通分量）。 */
 export function groupByInstance(
   nodes: GraphNode[],
   edges: GraphEdge[],
 ): GraphNode[] {
   return groupByKey(nodes, edges, {
-    keyOf: (n) =>
-      n.namespace ? `${n.namespace}/${instanceNameOf(n) || '（无实例）'}` : '',
-    labelOf: (key) => key.slice(key.indexOf('/') + 1),
-    namespaceOf: (key) => key.slice(0, key.indexOf('/')),
+    keyOf: (n) => instanceNameOf(n),
+    labelOf: (key) => key,
     subtitle: '实例',
     allowSingleMemberGroup: false,
   });
 }
 
-/** 按节点分组（Pod 及其同链对象归到所在节点；未调度的对象挂顶层）。 */
+/**
+ * 按节点分组（仅 Pod 按 spec.nodeName 归组；非 Pod 对象全部摊平在顶层）。
+ *
+ * 原版 Ia() 的 node 分支：`a.kind==="Pod" ? a.kubeObject?.spec?.nodeName : undefined`，
+ * allowSingleMemberGroup=true（单个 Pod 的节点也成组）。
+ */
 export function groupByNode(
   nodes: GraphNode[],
   edges: GraphEdge[],
 ): GraphNode[] {
-  const hostOf = nodeNameMap(nodes, edges);
   return groupByKey(nodes, edges, {
-    keyOf: (n) => hostOf.get(n.id) ?? '',
+    keyOf: (n) =>
+      n.kind === 'Pod' ? (n.kubeObject?.spec?.nodeName ?? '') : '',
     labelOf: (key) => key,
-    namespaceOf: () => '',
     subtitle: '节点',
     allowSingleMemberGroup: true,
   });

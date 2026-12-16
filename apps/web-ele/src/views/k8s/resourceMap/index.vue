@@ -56,6 +56,7 @@ import { objectDetailPath, podExecPath } from '#/views/k8s/resource/helpers';
 
 import { isUnavailable, probeCapabilities } from './capability';
 import NodeContextMenu from './components/NodeContextMenu.vue';
+import NodeGlance from './components/NodeGlance.vue';
 import ResourceStatusPane from './components/ResourceStatusPane.vue';
 import ScaleDialog from './components/ScaleDialog.vue';
 import {
@@ -1009,7 +1010,9 @@ function syncBodyMaxHeight() {
   const el = bodyRef.value;
   if (!el) return;
   const top = el.getBoundingClientRect().top;
-  const max = Math.max(240, window.innerHeight - top - 12);
+  // 画布贴视口底（原版画布 y49..1080 满高）；此前多减 12 留下 12px 白边，
+  // 连带小地图与左下控件整体上移 12px。
+  const max = Math.max(240, window.innerHeight - top);
   el.style.maxHeight = `${max}px`;
 }
 let aspectObserver: null | ResizeObserver = null;
@@ -1317,7 +1320,6 @@ const ctxMenuItems = computed(() => {
     items.push({ key: 'restart', label: '重启' });
     if (canScale(node.kind)) items.push({ key: 'scale', label: '伸缩' });
   }
-  items.push({ key: 'refresh', label: '刷新数据' });
   return items;
 });
 
@@ -1366,10 +1368,26 @@ function detailPathOf(node: GraphNode): null | string {
   return objectDetailPath(nodeLocation(node));
 }
 
-/** 编辑页路径：详情路径 + /edit（后端菜单注册的同一 pattern）。 */
+/**
+ * 编辑页路径：只有路由表里真的注册了该资源的 /edit 页才返回（对齐原版
+ * kindToRoute 的 hasEditPage：Pod 等无编辑页的资源抽屉头部不显示「编辑」）。
+ */
 function editPathOf(node: GraphNode): null | string {
   const d = detailPathOf(node);
-  return d ? `${d}/edit` : null;
+  if (!d) return null;
+  const edit = `${d}/edit`;
+  try {
+    const matched = router.resolve(edit).matched;
+    const ok = matched.some(
+      (rec) =>
+        rec.name !== 'FallbackNotFound' &&
+        typeof rec.path === 'string' &&
+        rec.path.endsWith('/edit'),
+    );
+    return ok ? edit : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Pod 日志页路径。 */
@@ -1717,10 +1735,111 @@ function toggleViewLock() {
   if (viewLocked.value) viewTouched.value = true;
 }
 
+/* --- 节点悬停速览（原版 KubeObjectNode：pointerenter 450ms → NodeGlance） --- */
+const hoveredId = ref('');
+const hoveredEdgeId = ref('');
+const selectedEdgeId = ref('');
+let hoverTimer: null | ReturnType<typeof setTimeout> = null;
+let hoverLeaveTimer: null | ReturnType<typeof setTimeout> = null;
+
+function clearHoverTimers() {
+  if (hoverTimer) {
+    clearTimeout(hoverTimer);
+    hoverTimer = null;
+  }
+  if (hoverLeaveTimer) {
+    clearTimeout(hoverLeaveTimer);
+    hoverLeaveTimer = null;
+  }
+}
+
+function clearHover() {
+  clearHoverTimers();
+  hoveredId.value = '';
+}
+
+function onNodeHoverEnter(id: string) {
+  clearHoverTimers();
+  hoverTimer = setTimeout(() => {
+    hoveredId.value = id;
+  }, 450);
+}
+
+function onNodeHoverLeave() {
+  if (hoverTimer) {
+    clearTimeout(hoverTimer);
+    hoverTimer = null;
+  }
+  hoverLeaveTimer = setTimeout(() => {
+    hoveredId.value = '';
+  }, 160);
+}
+
+function onGlanceEnter() {
+  if (hoverLeaveTimer) {
+    clearTimeout(hoverLeaveTimer);
+    hoverLeaveTimer = null;
+  }
+}
+
+function onGlanceLeave() {
+  onNodeHoverLeave();
+}
+
+/** 悬停中的节点（用于模板渲染速览层）。 */
+const hoveredGlance = computed(() => {
+  const id = hoveredId.value;
+  if (!id) return null;
+  const n = layout.value.nodes.find((x) => x.id === id);
+  if (!n) return null;
+  return { node: n.node, target: n };
+});
+
+/** 速览层定位：贴在卡片下缘，随平移/缩放走（内容按 zoom 缩放）。 */
+const hoveredGlanceStyle = computed(() => {
+  const g = hoveredGlance.value;
+  if (!g) return undefined;
+  const n = g.target;
+  return {
+    left: `${pan.value.x + n.x * zoom.value}px`,
+    top: `${pan.value.y + (n.y + n.h - 1) * zoom.value}px`,
+    transform: `scale(${zoom.value})`,
+    width: `${n.w}px`,
+  };
+});
+
+/** 悬停节点排到最后渲染（SVG 没有 z-index 层级控制，靠 DOM 顺序压在最上面）。 */
+const orderedNodes = computed(() => {
+  const list = layout.value.nodes;
+  const hid = hoveredId.value;
+  if (!hid || !list.some((n) => n.id === hid)) return list;
+  return list.toSorted((a, b) => Number(a.id === hid) - Number(b.id === hid));
+});
+
+/** 边：悬停 / 点击选中（对齐原版 hoveredEdgeId / selectedEdgeId）。 */
+function edgeClass(e: { id: string }) {
+  const hovered = hoveredEdgeId.value === e.id;
+  const selected = selectedEdgeId.value === e.id;
+  return {
+    'is-hovered': hovered,
+    'is-selected': selected,
+    'is-dimmed': !!hoveredEdgeId.value && !hovered && !selected,
+  };
+}
+
+function onEdgeClick(e: { id: string }) {
+  selectedEdgeId.value = selectedEdgeId.value === e.id ? '' : e.id;
+}
+
+function onCanvasBackgroundClick() {
+  if (selectedEdgeId.value) selectedEdgeId.value = '';
+}
+
 /** 以画布中心为锚按倍数缩放（原版左下角的 ± 图标）。 */
 function zoomBy(factor: number) {
   const el = svgRef.value;
   if (!el) return;
+  clearHover();
   viewTouched.value = true;
   const rect = el.getBoundingClientRect();
   const cx = (rect.width || 800) / 2;
@@ -1764,6 +1883,7 @@ function onWheel(ev: WheelEvent) {
   if (viewLocked.value) return;
   const el = svgRef.value;
   if (!el) return;
+  clearHover();
   const rect = el.getBoundingClientRect();
   const mx = ev.clientX - rect.left;
   const my = ev.clientY - rect.top;
@@ -1786,6 +1906,7 @@ let dragMoved = false;
 function onPointerDown(ev: PointerEvent) {
   // 锁定视角时不许拖拽平移（否则「锁定」只锁缩放，等于没锁）。
   if (viewLocked.value) return;
+  clearHover();
   viewTouched.value = true;
   dragStart = { x: ev.clientX, y: ev.clientY };
   dragMoved = false;
@@ -1925,10 +2046,21 @@ const MINI_PAD = 5;
 
 /** 内容 → 小地图的缩放与偏移（点选/拖拽换算共用）。 */
 const minimapGeometry = computed(() => {
+  const groups = layout.value.groups;
   const nodes = layout.value.nodes;
-  if (nodes.length === 0) return { maxX: 1, maxY: 1, scale: 0 };
-  const maxX = Math.max(...nodes.map((n) => n.x + n.w), 1);
-  const maxY = Math.max(...nodes.map((n) => n.y + n.h), 1);
+  if (groups.length === 0 && nodes.length === 0) {
+    return { maxX: 1, maxY: 1, scale: 0 };
+  }
+  let maxX = 1;
+  let maxY = 1;
+  for (const g of groups) {
+    maxX = Math.max(maxX, g.x + g.w);
+    maxY = Math.max(maxY, g.y + g.h);
+  }
+  for (const n of nodes) {
+    maxX = Math.max(maxX, n.x + n.w);
+    maxY = Math.max(maxY, n.y + n.h);
+  }
   return {
     maxX,
     maxY,
@@ -1940,18 +2072,31 @@ const minimapGeometry = computed(() => {
 });
 
 const minimap = computed(() => {
-  const nodes = layout.value.nodes;
   const out: Array<{
     h: number;
     id: string;
+    isGroup: boolean;
     st: ObjStatus;
     w: number;
     x: number;
     y: number;
   }> = [];
-  if (nodes.length === 0) return out;
   const { scale } = minimapGeometry.value;
   if (!scale) return out;
+  // 原版 MiniMap 渲染全部 vue-flow 节点：分组容器（info-light-5）+ 对象卡片
+  // （成功 primary / warning / error）。
+  for (const g of layout.value.groups) {
+    out.push({
+      h: Math.max(1, g.h * scale),
+      id: `g-${g.id}`,
+      isGroup: true,
+      st: 'success',
+      w: Math.max(1, g.w * scale),
+      x: MINI_PAD + g.x * scale,
+      y: MINI_PAD + g.y * scale,
+    });
+  }
+  const nodes = layout.value.nodes;
   const step = Math.max(1, Math.ceil(nodes.length / 400));
   for (let i = 0; i < nodes.length; i += step) {
     const n = nodes[i];
@@ -1959,6 +2104,7 @@ const minimap = computed(() => {
     out.push({
       h: Math.max(1, n.h * scale),
       id: n.id,
+      isGroup: false,
       st: nodeStatus(n.id),
       w: Math.max(1, n.w * scale),
       x: MINI_PAD + n.x * scale,
@@ -1981,6 +2127,17 @@ const minimapViewport = computed(() => {
     x: MINI_PAD + (-pan.value.x / zoom.value) * scale,
     y: MINI_PAD + (-pan.value.y / zoom.value) * scale,
   };
+});
+
+/** 视口外遮罩路径（原版 vue-flow MiniMap：mask-color rgba(0,0,0,.1)）。 */
+const minimapMask = computed(() => {
+  const vp = minimapViewport.value;
+  if (!vp) return '';
+  const x1 = Math.max(0, Math.min(MINI_W, vp.x));
+  const y1 = Math.max(0, Math.min(MINI_H, vp.y));
+  const x2 = Math.max(0, Math.min(MINI_W, vp.x + vp.w));
+  const y2 = Math.max(0, Math.min(MINI_H, vp.y + vp.h));
+  return `M0 0 H${MINI_W} V${MINI_H} H0 Z M${x1} ${y1} V${y2} H${x2} V${y1} Z`;
 });
 
 /* ------------------------------------------------------------------ */
@@ -2210,6 +2367,7 @@ onBeforeUnmount(() => {
   aspectObserver?.disconnect();
   window.removeEventListener('resize', syncBodyMaxHeight);
   if (aspectTimer) clearTimeout(aspectTimer);
+  clearHoverTimers();
 });
 </script>
 
@@ -2239,8 +2397,8 @@ onBeforeUnmount(() => {
 
     <!--
       工具条（对齐原版 Toolbar 的两段结构）：
-      左段 .toolbar-left = 数据源 / 集群 / 命名空间 / 状态 / 关系类别 / 全部展开；
-      右段 .toolbar-right = 搜索数据源 + 刷新，**整段换行到第二行**（原版同款）。
+      左段 .toolbar-left = 数据源 / 集群 / 命名空间 / 分组方式 / 状态 / 关系类别 /
+      全部展开 / 搜索数据源；右段 .toolbar-right = 刷新（窄宽度时整段换行）。
     -->
     <div class="rm-toolbar">
       <div class="rm-toolbar-left">
@@ -2251,9 +2409,21 @@ onBeforeUnmount(() => {
           trigger="click"
         >
           <template #reference>
-            <el-button class="toolbar-select">
-              数据源
-              <el-tag class="count-tag" effect="plain" size="small" type="info">
+            <el-button class="rm-source-trigger">
+              <svg
+                aria-hidden="true"
+                class="toolbar-icon"
+                viewBox="0 0 1024 1024"
+                width="14"
+                height="14"
+              >
+                <path
+                  fill="currentColor"
+                  d="M160 448a32 32 0 0 1-32-32V160.064a32 32 0 0 1 32-32h256a32 32 0 0 1 32 32V416a32 32 0 0 1-32 32zm448 0a32 32 0 0 1-32-32V160.064a32 32 0 0 1 32-32h255.936a32 32 0 0 1 32 32V416a32 32 0 0 1-32 32zM160 896a32 32 0 0 1-32-32V608a32 32 0 0 1 32-32h256a32 32 0 0 1 32 32v256a32 32 0 0 1-32 32zm448 0a32 32 0 0 1-32-32V608a32 32 0 0 1 32-32h255.936a32 32 0 0 1 32 32v256a32 32 0 0 1-32 32z"
+                />
+              </svg>
+              <span>数据源</span>
+              <el-tag class="count-tag" effect="plain" type="info">
                 {{ selectedSources.length }}
               </el-tag>
             </el-button>
@@ -2387,9 +2557,30 @@ onBeforeUnmount(() => {
 
         <el-popover placement="bottom-start" :width="300" trigger="click">
           <template #reference>
-            <el-button class="toolbar-select">
-              关系类别
-              <el-tag class="count-tag" effect="plain" size="small" type="info">
+            <el-button class="toolbar-select" title="关系类别">
+              <svg
+                aria-hidden="true"
+                class="toolbar-icon"
+                viewBox="0 0 1024 1024"
+                width="14"
+                height="14"
+              >
+                <path
+                  fill="currentColor"
+                  d="M640 384v64H448a128 128 0 0 0-128 128v128a128 128 0 0 0 128 128h320a128 128 0 0 0 128-128V576a128 128 0 0 0-64-110.848V394.88c74.56 26.368 128 97.472 128 181.056v128a192 192 0 0 1-192 192H448a192 192 0 0 1-192-192V576a192 192 0 0 1 192-192z"
+                />
+                <path
+                  fill="currentColor"
+                  d="M384 640v-64h192a128 128 0 0 0 128-128V320a128 128 0 0 0-128-128H256a128 128 0 0 0-128 128v128a128 128 0 0 0 64 110.848v70.272A192.06 192.06 0 0 1 64 448V320a192 192 0 0 1 192-192h320a192 192 0 0 1 192 192v128a192 192 0 0 1-192 192z"
+                />
+              </svg>
+              <span class="relation-label">关系类别</span>
+              <el-tag
+                class="count-tag relation-count-tag"
+                effect="plain"
+                size="small"
+                type="info"
+              >
                 {{ enabledCategories.length }}/{{ RELATION_CATEGORIES.length }}
               </el-tag>
             </el-button>
@@ -2422,18 +2613,48 @@ onBeforeUnmount(() => {
         >
           {{ expandAll ? '全部折叠' : '全部展开' }}
         </el-button>
-      </div>
 
-      <!-- 右段：搜索数据源 + 刷新（窄宽度时整段落到第二行，与原版同款） -->
-      <div class="rm-toolbar-right">
         <el-input
           v-model="keyword"
           class="rm-keyword"
           clearable
           placeholder="搜索数据源"
-        />
+        >
+          <template #prefix>
+            <svg
+              aria-hidden="true"
+              class="search-icon"
+              viewBox="0 0 1024 1024"
+              width="14"
+              height="14"
+            >
+              <path
+                fill="currentColor"
+                d="M795.904 750.72l124.992 124.928a32 32 0 0 1-45.248 45.248L750.656 795.904a416 416 0 1 1 45.248-45.248zM480 832a352 352 0 1 0 0-704 352 352 0 0 0 0 704"
+              />
+            </svg>
+          </template>
+        </el-input>
+      </div>
+
+      <!-- 右段：刷新（原版右侧仅刷新按钮；搜索框在左段末尾） -->
+      <div class="rm-toolbar-right">
         <el-tag v-if="loading" size="small" type="info">加载中...</el-tag>
-        <el-button @click="load">刷新</el-button>
+        <el-button @click="load">
+          <svg
+            aria-hidden="true"
+            class="toolbar-icon"
+            viewBox="0 0 1024 1024"
+            width="14"
+            height="14"
+          >
+            <path
+              fill="currentColor"
+              d="M771.776 794.88A384 384 0 0 1 128 512h64a320 320 0 0 0 555.712 216.448H654.72a32 32 0 1 1 0-64h149.056a32 32 0 0 1 32 32v148.928a32 32 0 1 1-64 0v-50.56zM276.288 295.616h92.992a32 32 0 0 1 0 64H220.16a32 32 0 0 1-32-32V178.56a32 32 0 0 1 64 0v50.56A384 384 0 0 1 896.128 512h-64a320 320 0 0 0-555.776-216.384z"
+            />
+          </svg>
+          刷新
+        </el-button>
       </div>
     </div>
 
@@ -2452,6 +2673,7 @@ onBeforeUnmount(() => {
         <svg
           ref="svgRef"
           class="rm-svg"
+          @click="onCanvasBackgroundClick"
           @pointerdown="onPointerDown"
           @pointerleave="onPointerUp"
           @pointermove="onPointerMove"
@@ -2601,7 +2823,14 @@ onBeforeUnmount(() => {
               v-for="e in layout.edges"
               :key="e.id"
               class="rm-edge"
-              :class="[e.category, { 'is-active': isEdgeActive(e) }]"
+              :class="[
+                e.category,
+                { 'is-active': isEdgeActive(e) },
+                edgeClass(e),
+              ]"
+              @click.stop="onEdgeClick(e)"
+              @mouseenter="hoveredEdgeId = e.id"
+              @mouseleave="hoveredEdgeId = ''"
             >
               <path class="edge-path" :d="e.d" />
               <text
@@ -2615,19 +2844,22 @@ onBeforeUnmount(() => {
             </g>
 
             <g
-              v-for="n in layout.nodes"
+              v-for="n in orderedNodes"
               :key="n.id"
               class="rm-node"
               :class="[
                 nodeStatus(n.id),
                 {
                   'is-dim': isNodeDim(n.id),
+                  'is-expanded': n.id === hoveredId,
                   'is-hit': searchHitIds.has(n.id),
                   'is-selected': n.id === selectedId,
                 },
               ]"
               @click.stop="onCanvasClick(n.node)"
               @contextmenu.prevent.stop="openCtxMenu($event, n.node)"
+              @pointerenter="onNodeHoverEnter(n.id)"
+              @pointerleave="onNodeHoverLeave()"
             >
               <title>{{ n.node.kind }} / {{ n.node.label }}</title>
               <!--
@@ -2681,6 +2913,18 @@ onBeforeUnmount(() => {
           </g>
         </svg>
 
+        <!-- 节点悬停速览（原版 NodeGlance：450ms 后在卡片下方展开） -->
+        <div v-if="hoveredGlance" class="rm-glance-layer">
+          <div
+            class="rm-glance-card"
+            :style="hoveredGlanceStyle"
+            @pointerenter="onGlanceEnter"
+            @pointerleave="onGlanceLeave"
+          >
+            <NodeGlance :cluster-id="clusterId" :node="hoveredGlance.node" />
+          </div>
+        </div>
+
         <!-- 节点右键菜单（对齐原版 NodeContextMenu） -->
         <NodeContextMenu
           :items="ctxMenuItems"
@@ -2716,21 +2960,18 @@ onBeforeUnmount(() => {
             v-for="r in minimap"
             :key="r.id"
             class="minimap-node"
-            :class="r.st"
+            :class="r.isGroup ? 'group' : r.st"
             :height="r.h"
             rx="1"
             :width="r.w"
             :x="r.x"
             :y="r.y"
           />
-          <rect
-            v-if="minimapViewport"
-            class="minimap-viewport"
-            :height="minimapViewport.h"
-            rx="2"
-            :width="minimapViewport.w"
-            :x="minimapViewport.x"
-            :y="minimapViewport.y"
+          <path
+            v-if="minimapMask"
+            class="minimap-mask"
+            :d="minimapMask"
+            fill-rule="evenodd"
           />
         </svg>
 
@@ -3194,10 +3435,26 @@ onBeforeUnmount(() => {
   display: inline-flex;
   gap: 6px;
   align-items: center;
+  justify-content: flex-start;
+  width: 180px;
+}
+
+.toolbar-icon {
+  flex-shrink: 0;
+  margin-right: 5px;
+  vertical-align: -2px;
+}
+
+.relation-label {
+  margin: 0 4px 0 2px;
 }
 
 .count-tag {
   margin-left: 2px;
+}
+
+.relation-count-tag {
+  margin-left: auto;
 }
 
 .rm-cluster {
@@ -3205,16 +3462,42 @@ onBeforeUnmount(() => {
 }
 
 .rm-namespaces {
-  width: 200px;
+  width: 180px;
 }
 
 .rm-group,
 .rm-status {
-  width: 140px;
+  width: 180px;
 }
 
 .rm-keyword {
-  width: 180px;
+  flex: 0 1 220px;
+  width: 220px;
+  min-width: 0;
+}
+
+.rm-keyword :deep(.el-input__wrapper) {
+  width: 100%;
+}
+
+.rm-keyword :deep(.el-input__prefix) {
+  margin-right: 4px;
+}
+
+.search-icon {
+  color: var(--el-text-color-placeholder);
+}
+
+.rm-source-trigger {
+  display: inline-flex;
+  gap: 0;
+  align-items: center;
+  padding: 8px 16px;
+}
+
+.rm-source-trigger .count-tag {
+  padding: 0 6px;
+  margin-left: 4px;
 }
 
 .toolbar-right {
@@ -3244,11 +3527,6 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
   gap: 8px;
   align-items: center;
-}
-
-.rm-toolbar-right .rm-keyword {
-  flex: 0 1 220px;
-  min-width: 0;
 }
 
 .source-picker,
@@ -3350,46 +3628,38 @@ onBeforeUnmount(() => {
   cursor: grabbing;
 }
 
-.edge-path {
-  fill: none;
-  stroke: var(--el-border-color-dark);
-  stroke-width: 1.2;
+.rm-edge {
+  cursor: pointer;
+  transition: opacity 0.15s;
 }
 
-.rm-edge.owner .edge-path {
+.rm-edge .edge-path {
+  fill: none;
+  stroke: var(--el-border-color);
+  stroke-width: 1.5;
+  transition:
+    stroke 0.15s,
+    stroke-width 0.15s;
+}
+
+.rm-edge:hover .edge-path,
+.rm-edge.is-hovered .edge-path,
+.rm-edge.is-selected .edge-path,
+.rm-edge.is-active .edge-path {
   stroke: var(--el-color-primary);
 }
 
-.rm-edge.selector .edge-path {
-  stroke: var(--el-color-success);
+.rm-edge:hover .edge-path,
+.rm-edge.is-hovered .edge-path {
+  stroke-width: 2;
 }
 
-.rm-edge.reference .edge-path {
-  stroke: var(--el-color-warning);
+.rm-edge.is-selected .edge-path {
+  stroke-width: 2.5;
 }
 
-.rm-edge.rbac .edge-path {
-  stroke: var(--el-color-danger);
-}
-
-.rm-edge.gateway .edge-path {
-  stroke: var(--el-color-info);
-}
-
-.rm-edge.storage .edge-path {
-  stroke: #9254de;
-}
-
-.rm-edge.config .edge-path {
-  stroke: #13c2c2;
-}
-
-.rm-edge.webhook .edge-path {
-  stroke: var(--el-color-danger);
-}
-
-.rm-edge.is-active .edge-path {
-  stroke-width: 2.6;
+.rm-edge.is-dimmed {
+  opacity: 0.2;
 }
 
 .edge-label {
@@ -3461,18 +3731,36 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
+.rm-node:hover .node-box,
+.rm-node.is-expanded .node-box {
+  stroke: var(--el-color-primary);
+}
+
 .rm-node.is-selected .node-box {
-  stroke-width: 2.4;
+  filter: drop-shadow(0 0 3px rgb(64 158 255 / 18%));
+  stroke: var(--el-color-primary);
+  stroke-width: 2;
 }
 
+.rm-node.is-expanded .node-box {
+  filter: drop-shadow(0 8px 24px rgb(0 0 0 / 18%));
+  stroke-width: 1.6;
+}
+
+/* 搜索未命中：原版 .is-search-miss = grayscale(.7) + opacity .18。 */
 .rm-node.is-dim {
-  opacity: 0.25;
+  opacity: 0.18;
+  filter: grayscale(0.7);
 }
 
-/* 搜索命中：描边加粗 + 高亮色（原版是命中高亮、非命中淡化）。 */
+/* 搜索命中：原版 .is-search-hit = 主色描边 + 3px 光环。 */
 .rm-node.is-hit .node-box {
   stroke: var(--el-color-primary);
-  stroke-width: 2.4;
+  stroke-width: 2;
+}
+
+.rm-node.is-hit {
+  filter: drop-shadow(0 0 3px rgb(64 158 255 / 25%));
 }
 
 /* 副标题 / 名称：对齐原版 .node-subtitle（12px #6B7280）/ .node-label（14px 500 #1F2329）。 */
@@ -3498,6 +3786,28 @@ onBeforeUnmount(() => {
 /* 注意：不要用 .rm-group —— 工具条的「分组方式」el-select 已占用该 class。 */
 .rm-group-box {
   pointer-events: none;
+}
+
+/* 原版连通分量组：透明无框（.group-node.is-connected-component），
+   名称 12px / 500 / regular，副标题斜体；折叠态也不降低透明度。 */
+.rm-group-box.is-cc .group-box {
+  fill: transparent;
+  stroke: none;
+}
+
+.rm-group-box.is-cc .group-label {
+  font-size: 12px;
+  font-weight: 500;
+  fill: var(--el-text-color-regular);
+}
+
+.rm-group-box.is-cc .group-subtitle {
+  font-style: italic;
+}
+
+/* 原版命名空间组折叠态 opacity .7。 */
+.rm-group-box.is-collapsed:not(.is-cc) {
+  opacity: 0.7;
 }
 
 /* 组框：原版 `.group-node` 实测 = 底色 #F9FAFB、1px 虚线 #E5E7EB、圆角 4px；
@@ -3593,12 +3903,9 @@ onBeforeUnmount(() => {
   cursor: crosshair;
 }
 
-.minimap-viewport {
+.minimap-mask {
   pointer-events: none;
-  fill: var(--el-color-primary);
-  fill-opacity: 0.12;
-  stroke: var(--el-color-primary);
-  stroke-width: 1;
+  fill: rgb(0 0 0 / 10%);
 }
 
 .rm-minimap {
@@ -3606,23 +3913,58 @@ onBeforeUnmount(() => {
   right: 15px;
   bottom: 15px;
   z-index: 5;
-  background: var(--el-bg-color-overlay);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 6px;
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 4px;
+  opacity: 0.85;
 }
 
 .minimap-node {
-  fill: var(--el-color-primary-light-5);
+  fill: var(--el-color-primary);
   stroke: transparent;
   stroke-width: 1;
 }
 
+.minimap-node.group {
+  fill: var(--el-color-info-light-5);
+}
+
 .minimap-node.warning {
-  fill: var(--el-color-warning-light-5);
+  fill: var(--el-color-warning);
 }
 
 .minimap-node.error {
-  fill: var(--el-color-danger-light-5);
+  fill: var(--el-color-danger);
+}
+
+/* 节点悬停速览层（覆盖在 SVG 之上，内容按 zoom 缩放）。 */
+.rm-glance-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none;
+}
+
+.rm-glance-card {
+  position: absolute;
+  box-sizing: border-box;
+  padding: 0 10px 10px;
+  pointer-events: auto;
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-color-primary);
+  border-top: 0;
+  border-radius: 0 0 8px 8px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+  transform-origin: top left;
+  transition: opacity 0.12s;
+}
+
+.rm-glance-card :deep(.node-glance) {
+  padding: 8px;
+  margin-top: 6px;
+  background: var(--el-fill-color-lighter);
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 4px;
 }
 
 /* --- 画布控件（对齐原版 vue-flow 面板位置） --- */
@@ -3635,25 +3977,29 @@ onBeforeUnmount(() => {
   z-index: 5;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 0;
   overflow: hidden;
-  background: var(--el-bg-color-overlay);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 4px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: 0 0 2px 1px rgb(0 0 0 / 8%);
 }
 
 .rm-zoom-controls :deep(.el-button) {
+  box-sizing: border-box;
   width: 26px;
   height: 27px;
   padding: 0;
   margin: 0;
+  background: var(--el-bg-color);
   border: 0;
+  border-bottom: 1px solid var(--el-border-color-lighter);
   border-radius: 0;
   box-shadow: none;
 }
 
-.rm-zoom-controls :deep(.el-button + .el-button) {
-  border-top: 1px solid var(--el-border-color-lighter);
+.rm-zoom-controls :deep(.el-button:last-child) {
+  border-bottom: 0;
 }
 
 /* 右下角：缩放比例 + 居中（原版 custom-controls，压在小地图下缘）。 */

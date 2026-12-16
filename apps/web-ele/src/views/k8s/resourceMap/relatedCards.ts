@@ -31,25 +31,21 @@ export function buildRelatedCards(
     string,
     { direction: RelatedDirection; labels: string[] }
   >();
-  const ensure = (id: string, initial: RelatedDirection) => {
-    let item = acc.get(id);
-    if (!item) {
-      item = { direction: initial, labels: [] };
-      acc.set(id, item);
-    }
-    return item;
-  };
+  // 逐字对齐原版 DetailsDrawer 的 I 计算：默认方向先取 in/out，再按当前值翻转
+  // （原版首次命中就会翻成 both，多条边继续在 both/in/out 之间切换；标签去重）。
   for (const e of edges) {
     const label = e.label || '';
     if (e.source === selectedId && e.target !== selectedId) {
-      const item = ensure(e.target, 'in');
-      item.direction = item.direction === 'in' ? 'in' : 'both';
+      const item = acc.get(e.target) ?? { direction: 'in', labels: [] };
+      item.direction = item.direction === 'in' ? 'both' : 'in';
       item.labels.push(label);
+      acc.set(e.target, item);
     }
     if (e.target === selectedId && e.source !== selectedId) {
-      const item = ensure(e.source, 'out');
-      item.direction = item.direction === 'out' ? 'out' : 'both';
+      const item = acc.get(e.source) ?? { direction: 'out', labels: [] };
+      item.direction = item.direction === 'out' ? 'both' : 'out';
       item.labels.push(label);
+      acc.set(e.source, item);
     }
   }
   const order: Record<RelatedDirection, number> = { both: 2, in: 1, out: 0 };

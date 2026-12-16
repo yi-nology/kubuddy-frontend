@@ -436,7 +436,8 @@ function flatten(
           x: absX,
           y: absY,
         });
-        pushEdges(child, absX, absY);
+        // 边由 walk(child, ...) 结束时统一 pushEdges 一次；这里不能再推，
+        // 否则组内每条边都会被渲染两遍（实测 27 条变 54 条）。
         walk(child, absX, absY, depth + 1, groupId);
         continue;
       }

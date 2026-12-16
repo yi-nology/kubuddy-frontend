@@ -8,21 +8,14 @@ const nodes = new Map<any, any>([
   ['c', { id: 'c', kind: 'ConfigMap', label: 'cm-c', namespace: 'ns' }],
 ]);
 
-describe('详情抽屉「相关」卡片', () => {
-  it('按对方节点聚合多条边并去重标签', () => {
+describe('详情抽屉「相关」卡片（对齐原版 DetailsDrawer 的 I 计算）', () => {
+  it('单条边命中即标 both（原版首次默认 in/out 立即翻转为 both）', () => {
     const cards = buildRelatedCards(
       [
         {
           category: 'owner',
           id: 'e1',
           label: 'owner',
-          source: 'a',
-          target: 'b',
-        },
-        {
-          category: 'selector',
-          id: 'e2',
-          label: 'selector',
           source: 'a',
           target: 'b',
         },
@@ -39,16 +32,16 @@ describe('详情抽屉「相关」卡片', () => {
     );
     expect(cards).toHaveLength(2);
     expect(cards.find((c) => c.nodeId === 'c')).toMatchObject({
-      direction: 'out',
+      direction: 'both',
       relationText: 'reference',
     });
     expect(cards.find((c) => c.nodeId === 'b')).toMatchObject({
-      direction: 'in',
-      relationText: 'owner, selector',
+      direction: 'both',
+      relationText: 'owner',
     });
   });
 
-  it('双向关系标 both，排序 out → in → both', () => {
+  it('同一对端多条边：方向按原版翻转、标签去重，排序 out→in→both', () => {
     const cards = buildRelatedCards(
       [
         {
@@ -62,8 +55,8 @@ describe('详情抽屉「相关」卡片', () => {
           category: 'selector',
           id: 'e2',
           label: 'selector',
-          source: 'b',
-          target: 'a',
+          source: 'a',
+          target: 'b',
         },
         {
           category: 'reference',
@@ -76,8 +69,12 @@ describe('详情抽屉「相关」卡片', () => {
       'a',
       nodes,
     );
-    expect(cards.map((c) => c.direction)).toEqual(['out', 'both']);
-    expect(cards[1]?.relationText).toBe('owner, selector');
+    expect(cards.find((c) => c.nodeId === 'b')).toMatchObject({
+      direction: 'in',
+      relationText: 'owner, selector',
+    });
+    expect(cards[0]).toMatchObject({ nodeId: 'b' });
+    expect(cards[1]).toMatchObject({ direction: 'both', nodeId: 'c' });
   });
 
   it('未选中或无相关边时返回空数组', () => {
