@@ -67,6 +67,7 @@ import {
   toFetchError,
 } from './dataErrors';
 import { detailYaml } from './detailYaml';
+import { computeFit } from './fitMetrics';
 import {
   buildEdges,
   countTreeNodes,
@@ -1616,8 +1617,10 @@ const dotOffset = computed(() => ({
 /**
  * 适应屏幕：按内容包围盒缩放并居中。
  *
- * 包围盒优先用 ELK 根图宽高（含分组 padding，比节点极值更贴真实内容）；
- * 手写回落布局没有根图宽高时，才退回节点/分组极值。
+ * 包围盒口径对齐原版 vue-flow `fitView` 的 `getBoundingBox()`：取**实际渲染节点**
+ * （含分组框）的极值包围盒 —— 既要算右下角 max(x+w)，也要算左上角 min(x)。
+ * 之前这里用 ELK 根图宽松尺寸（`layout.width/height`，含节点间的额外留白）当内容
+ * 尺寸，会比真实包围盒大约 2%，导致首帧缩放比原版小约 2%（ISSUE-164）。
  */
 function fitMetrics(
   minZoom: number = MIN_ZOOM,
@@ -1641,24 +1644,14 @@ function fitMetrics(
     ...nodes.map((n) => ({ h: n.h, w: n.w, x: n.x, y: n.y })),
     ...layout.value.groups.map((g) => ({ h: g.h, w: g.w, x: g.x, y: g.y })),
   ];
-  const maxX = Math.max(...boxes.map((b) => b.x + b.w), 1);
-  const maxY = Math.max(...boxes.map((b) => b.y + b.h), 1);
-  const contentW = layout.value.width > 0 ? layout.value.width : maxX;
-  const contentH = layout.value.height > 0 ? layout.value.height : maxY;
-  // vue-flow fitView 口径：avail = size / (1 + 2 × padding)。
-  const availW = Math.max(1, w / (1 + 2 * padding));
-  const availH = Math.max(1, h / (1 + 2 * padding));
-  const fit = Math.min(availW / contentW, availH / contentH);
-  const next = Math.min(MAX_ZOOM, Math.max(minZoom, fit));
-  const scaledW = contentW * next;
-  const scaledH = contentH * next;
-  // 原版 fitView 恒居中（缩放被夹住时也居中）。
-  return {
-    fit,
-    panX: (w - scaledW) / 2,
-    panY: (h - scaledH) / 2,
-    zoom: next,
-  };
+  return computeFit({
+    boxes,
+    height: h,
+    maxZoom: MAX_ZOOM,
+    minZoom,
+    padding,
+    width: w,
+  });
 }
 
 /** 应用「适应屏幕」；返回 fit 是否被可读下限夹住。 */
