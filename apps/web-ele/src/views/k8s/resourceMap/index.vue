@@ -1405,8 +1405,16 @@ function logPathOf(node: GraphNode): null | string {
   return `/k8s/${encodeURIComponent(cid)}/api/v1/namespaces/${encodeURIComponent(node.namespace)}/pods/${encodeURIComponent(node.label)}/log`;
 }
 
-/** 复制文本到剪贴板（成功/失败提示对齐原版）。 */
+/** 复制文本到剪贴板（成功/失败提示对齐原版）。
+ *
+ * ⚠️ 43 双侧实测（2026-12-16，ISSUE-165）：
+ *   · 非安全上下文（内网 http）下浏览器没有 `navigator.clipboard`，
+ *     原版点「复制」**静默无反应**（不弹任何提示、也不走 execCommand）；
+ *   · clipboard API 存在但 writeText 被拒（NotAllowedError）时，
+ *     原版弹 `复制失败，请手动选择文本`。
+ */
 async function copyText(text: string) {
+  if (!navigator.clipboard?.writeText) return;
   try {
     await navigator.clipboard.writeText(text);
     ElMessage.success('YAML 已复制到剪贴板');
@@ -1425,9 +1433,15 @@ async function copyNodeYaml(node: GraphNode) {
   );
 }
 
-/** 抽屉 YAML 页「复制」：复制当前（按隐藏开关裁剪后的）YAML。 */
+/** 抽屉 YAML 页「复制」：复制**完整对象**的 YAML。
+ *
+ * ⚠️ 43 实测（ISSUE-165）：原版点「复制」拿到的是整份对象（含 `status`），
+ * 不受「隐藏 ManagedFields / 隐藏 Status」两个开关影响（开关只改编辑器显示）。
+ */
 async function copySelectedYaml() {
-  await copyText(selectedYaml.value);
+  const node = selectedNode.value;
+  if (!node) return;
+  await copyNodeYaml(node);
 }
 
 /** 新窗口打开站内路径（对齐原版 DetailsDrawer 的 window.open 行为）。 */
