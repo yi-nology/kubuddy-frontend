@@ -8,13 +8,17 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const credFile =
-  process.env.SIDE === 'orig' ? 'kubuddy-admin-kb-orig.env' : 'kubuddy-admin.env';
+  process.env.SIDE === 'orig'
+    ? 'kubuddy-admin-kb-orig.env'
+    : 'kubuddy-admin.env';
 const txt = readFileSync(process.env.HOME + '/.kb-local/' + credFile, 'utf8');
 const PASS = (txt.match(/^KUBUDDY_ADMIN_PASSWORD=(.*)$/m) || [])[1] || '';
 const BASE = process.env.BASE;
 const CLUSTER = process.env.CLUSTER;
 const NS = process.env.NS || 'kuboard';
-const RES = (process.env.RES || 'pods,services,configmaps,deployments').split(',');
+const RES = (process.env.RES || 'pods,services,configmaps,deployments').split(
+  ',',
+);
 const OUT = process.env.OUT || '/tmp/cache.json';
 const DOMAIN = process.env.SIDE === 'orig' ? 'kuboard' : 'kubuddy';
 
@@ -32,7 +36,12 @@ let token = '';
 try {
   token = JSON.parse(loginText)?.data?.accessToken || '';
 } catch {}
-console.log('login', login.status, 'token', token ? token.slice(0, 12) + '…' : '(none)');
+console.log(
+  'login',
+  login.status,
+  'token',
+  token ? token.slice(0, 12) + '…' : '(none)',
+);
 
 const out = { base: BASE, cluster: CLUSTER, ns: NS, res: {} };
 for (const r of RES) {
@@ -44,7 +53,9 @@ for (const r of RES) {
     r +
     '&namespaced=true&clusterIdNamespaces=' +
     encodeURIComponent(CLUSTER + '/' + NS);
-  const res = await fetch(url, { headers: { Authorization: 'Bearer ' + token } });
+  const res = await fetch(url, {
+    headers: { Authorization: 'Bearer ' + token },
+  });
   const t = await res.text();
   out.res[r] = t;
 }

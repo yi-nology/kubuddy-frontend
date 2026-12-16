@@ -40,10 +40,17 @@ if (!token) {
 console.log('登录成功 token', token.slice(0, 12) + '…');
 
 const restart = await fetch(
-  BASE + '/api/cluster.kubuddy.cn/v4/cluster/' + CLUSTER + '/restart-full-sync?scope=all',
+  BASE +
+    '/api/cluster.kubuddy.cn/v4/cluster/' +
+    CLUSTER +
+    '/restart-full-sync?scope=all',
   { method: 'POST', headers: { Authorization: 'Bearer ' + token } },
 );
-console.log('restart-full-sync:', restart.status, (await restart.text()).slice(0, 300));
+console.log(
+  'restart-full-sync:',
+  restart.status,
+  (await restart.text()).slice(0, 300),
+);
 
 const cacheUrl =
   BASE +
@@ -55,7 +62,9 @@ const cacheUrl =
 let last = '';
 for (let i = 0; i < 40; i++) {
   await new Promise((r) => setTimeout(r, 3000));
-  const r = await fetch(cacheUrl, { headers: { Authorization: 'Bearer ' + token } });
+  const r = await fetch(cacheUrl, {
+    headers: { Authorization: 'Bearer ' + token },
+  });
   const t = await r.text();
   const mf = (t.match(/managedFields/g) || []).length;
   const cn = (t.match(/:null/g) || []).length;
@@ -69,7 +78,9 @@ for (let i = 0; i < 40; i++) {
     }
   })();
   last = t;
-  console.log(`[${i + 1}] HTTP ${r.status} len=${t.length} managedFields=${mf} :null=${cn} top=${head}`);
+  console.log(
+    `[${i + 1}] HTTP ${r.status} len=${t.length} managedFields=${mf} :null=${cn} top=${head}`,
+  );
   if (mf === 0 && cn === 0 && t.length > 50) break;
 }
 if (OUT) writeFileSync(OUT, last);

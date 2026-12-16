@@ -6,7 +6,9 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const credFile =
-  process.env.SIDE === 'orig' ? 'kubuddy-admin-kb-orig.env' : 'kubuddy-admin.env';
+  process.env.SIDE === 'orig'
+    ? 'kubuddy-admin-kb-orig.env'
+    : 'kubuddy-admin.env';
 const txt = readFileSync(process.env.HOME + '/.kb-local/' + credFile, 'utf8');
 const PASS = (txt.match(/^KUBUDDY_ADMIN_PASSWORD=(.*)$/m) || [])[1] || '';
 const BASE = process.env.BASE;
@@ -31,7 +33,10 @@ let token = '';
 try {
   token = JSON.parse(loginText)?.data?.accessToken || '';
 } catch {}
-const apiVersion = RES === 'pods' || RES === 'services' || RES === 'configmaps' ? 'v1' : 'apps/v1';
+const apiVersion =
+  RES === 'pods' || RES === 'services' || RES === 'configmaps'
+    ? 'v1'
+    : 'apps/v1';
 const url =
   BASE +
   '/api/cluster.' +
