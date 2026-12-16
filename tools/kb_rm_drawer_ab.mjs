@@ -35,7 +35,10 @@ await p.goto(
     CLUSTER +
     '&namespaces=' +
     NS +
-    '&sources=pods,deployments,configmaps,secrets,services&relCats=owner,selector,reference',
+    '&sources=' +
+    (process.env.SRC || 'pods,deployments,configmaps,secrets,services') +
+    '&relCats=' +
+    (process.env.RELCATS || 'owner,selector,reference'),
   { waitUntil: 'domcontentloaded' },
 );
 await p.waitForTimeout(18000);
