@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  copyYaml,
-  detailYaml,
-  javaHashMapOrder,
-  javaStringHash,
-} from '../detailYaml';
+import { copyYaml, detailYaml } from '../detailYaml';
 
 const sample = {
   apiVersion: 'v1',
@@ -63,45 +58,43 @@ describe('详情抽屉 YAML 生成', () => {
 });
 
 /**
- * ISSUE-163：键序对齐原版 Java `HashMap` 桶序。
+ * ISSUE-170：键序不再由前端重排，等于传入对象自身的键序。
  *
- * 期望值都来自 2026-12-16 对原版 30895 的实测（cluster-cache 原始报文 +
- * 详情抽屉 YAML 文本），不是猜的。
+ * 原版的键序来自后端 Jackson 绑定的 Java HashMap 迭代序；复刻后端
+ * clusterObjectContent 现在直接输出同一顺序（10 种资源 75 个对象实测：
+ * 顶层 72/75、metadata 75/75 与原版一致，余下 3 个是原版被 watch 改写过
+ * 的对象）。前端再按旧模型重排会把 158 个真实对象里的 80 个改错。
  */
-describe('详情抽屉 YAML 键序（ISSUE-163）', () => {
-  it('javaStringHash 与 Java String.hashCode 一致', () => {
-    // Java: "metadata".hashCode() = 3844963119（无符号）
-    expect(javaStringHash('metadata')).toBe(3_844_963_119);
-    // Java: "kind".hashCode() = 3292052
-    expect(javaStringHash('kind')).toBe(3_292_052);
-  });
-
-  it('configMap 顶层按桶序：metadata → apiVersion → data → kind', () => {
-    const text = detailYaml({
-      apiVersion: 'v1',
-      data: { 'ca.crt': 'x' },
-      kind: 'ConfigMap',
-      metadata: { name: 'kube-root-ca.crt', namespace: 'default' },
-    });
-    expect(text.split('\n').filter((l) => l && !l.startsWith(' '))).toEqual([
-      'metadata:',
-      'apiVersion: v1',
-      'data:',
-      'kind: ConfigMap',
+describe('详情抽屉 YAML 键序（ISSUE-170）', () => {
+  it('顶层保持传入对象的键序（metadata → apiVersion → kind → spec → status）', () => {
+    const text = detailYaml(
+      {
+        metadata: { name: 'kubuddy-service', namespace: 'kuboard' },
+        apiVersion: 'apps/v1',
+        kind: 'Deployment',
+        spec: { replicas: 1 },
+        status: { readyReplicas: 1 },
+      },
+      { hideStatus: false },
+    );
+    const top = text.split('\n').filter((l) => l && !l.startsWith(' '));
+    expect(top.map((l) => l.split(':')[0])).toEqual([
+      'metadata',
+      'apiVersion',
+      'kind',
+      'spec',
+      'status',
     ]);
   });
 
-  it('metadata 内部按桶序：uid → resourceVersion → name → …', () => {
+  it('metadata 保持传入对象的键序（不重排成桶序）', () => {
     const text = detailYaml({
-      apiVersion: 'v1',
-      kind: 'ConfigMap',
       metadata: {
-        annotations: { a: 'b' },
-        creationTimestamp: '2026-12-07T06:17:29Z',
-        name: 'kube-root-ca.crt',
-        namespace: 'default',
-        resourceVersion: '535',
-        uid: '38640923-f563-4d91-92c5-1958a901e145',
+        name: 'default',
+        namespace: 'kuboard',
+        uid: 'u-1',
+        resourceVersion: '123',
+        creationTimestamp: '2026-12-06T10:22:12Z',
       },
     });
     const metaKeys = text
@@ -109,28 +102,15 @@ describe('详情抽屉 YAML 键序（ISSUE-163）', () => {
       .filter((l) => l.startsWith('  ') && !l.startsWith('    '))
       .map((l) => l.trim().split(':')[0]);
     expect(metaKeys).toEqual([
-      'uid',
-      'resourceVersion',
       'name',
       'namespace',
+      'uid',
+      'resourceVersion',
       'creationTimestamp',
-      'annotations',
     ]);
   });
 
-  it('service 顶层保留 apiVersion 在 spec 之前（原版实测顺序）', () => {
-    const text = detailYaml({
-      apiVersion: 'v1',
-      kind: 'Service',
-      metadata: { name: 'kubernetes', namespace: 'default' },
-      spec: { ports: [] },
-      status: { loadBalancer: {} },
-    });
-    const top = text.split('\n').filter((l) => l && !l.startsWith(' '));
-    expect(top.slice(0, 3)).toEqual(['metadata:', 'apiVersion: v1', 'spec:']);
-  });
-
-  it('嵌套结构（spec.containers）保持 Kubernetes 原始字段序', () => {
+  it('嵌套结构（spec.containers）保持传入顺序', () => {
     const text = detailYaml({
       apiVersion: 'v1',
       kind: 'Pod',
@@ -147,20 +127,9 @@ describe('详情抽屉 YAML 键序（ISSUE-163）', () => {
       },
     });
     const idx = (needle: string) => text.indexOf(needle);
-    const iImage = idx('image: alpine');
-    const iPolicy = idx('imagePullPolicy');
-    const iName = idx('name: c');
-    expect(iImage).toBeGreaterThanOrEqual(0);
-    expect(iPolicy).toBeGreaterThan(iImage);
-    expect(iName).toBeGreaterThan(iPolicy);
-  });
-
-  it('javaHashMapOrder 会按桶序重排（不是字母序）', () => {
-    const keys = javaHashMapOrder(
-      { apiVersion: 1, data: 1, kind: 1, metadata: 1 },
-      ['metadata', 'data', 'kind', 'apiVersion'],
-    );
-    expect(keys).toEqual(['metadata', 'apiVersion', 'data', 'kind']);
+    expect(idx('image: alpine')).toBeGreaterThanOrEqual(0);
+    expect(idx('imagePullPolicy')).toBeGreaterThan(idx('image: alpine'));
+    expect(idx('name: c')).toBeGreaterThan(idx('imagePullPolicy'));
   });
 });
 
