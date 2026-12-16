@@ -56,11 +56,8 @@ const ICON_PATHS: Record<string, string> = {
 
 const path = computed(() => (props.icon ? (ICON_PATHS[props.icon] ?? '') : ''));
 
-/** 悬停提示：默认取文案；紧凑形态（noTitle）下按原版置空。 */
-const titleText = computed(() => {
-  if (props.noTitle) return undefined;
-  return props.title ?? props.label ?? undefined;
-});
+/** 悬停提示：默认取文案（原版紧凑态仍保留 title 属性；默认值空串不能吞掉 label）。 */
+const titleText = computed(() => props.title || props.label || undefined);
 </script>
 
 <template>

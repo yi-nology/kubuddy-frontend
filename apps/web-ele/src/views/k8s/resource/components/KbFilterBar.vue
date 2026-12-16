@@ -9,6 +9,8 @@ import type {
 
 import { computed, ref, watch } from 'vue';
 
+import AuthIcon from '#/components/AuthIcon.vue';
+
 import {
   conditionText,
   countConditions,
@@ -283,6 +285,7 @@ watch(
         :key="condition.id"
         class="kb-filter-bar__tag"
         closable
+        data-testid="kb-filter-tag"
         type="info"
         @close="removeCondition('label', condition.id)"
       >
@@ -303,6 +306,7 @@ watch(
         :key="condition.id"
         class="kb-filter-bar__tag"
         closable
+        data-testid="kb-filter-tag"
         type="warning"
         @close="removeCondition('taint', condition.id)"
       >
@@ -321,6 +325,7 @@ watch(
         :key="condition"
         class="kb-filter-bar__tag"
         closable
+        data-testid="kb-filter-tag"
         type="success"
         @close="removeCondition('status', condition)"
       >
@@ -336,7 +341,12 @@ watch(
           {{ T.edit }}
         </el-button>
       </el-tag>
-      <el-button link type="danger" @click="clearAll">
+      <el-button
+        data-testid="kb-filter-clear"
+        link
+        type="danger"
+        @click="clearAll"
+      >
         {{ T.clearAll }}
       </el-button>
     </template>
@@ -437,7 +447,10 @@ watch(
       </el-form>
     </div>
     <el-dropdown v-else @command="openEditor">
-      <el-button plain icon="Plus">{{ T.addFilter }}</el-button>
+      <el-button data-testid="kb-filter-add" plain>
+        <AuthIcon name="plus" :size="14" />
+        <span>{{ T.addFilter }}</span>
+      </el-button>
       <template #dropdown>
         <el-dropdown-menu>
           <el-dropdown-item command="label">
@@ -452,7 +465,13 @@ watch(
         </el-dropdown-menu>
       </template>
     </el-dropdown>
-    <span v-if="hasAny" class="kb-filter-bar__count">{{ countText }}</span>
+    <span
+      v-if="hasAny"
+      class="kb-filter-bar__count"
+      data-testid="kb-filter-count"
+    >
+      {{ countText }}
+    </span>
   </div>
 </template>
 

@@ -3208,6 +3208,7 @@ onMounted(async () => {
         </div>
         <span class="kb-page__buttons">
           <el-link
+            v-if="!isCrRoute"
             class="k8s-doc-link"
             :href="officialDocUrl(ctx.resource, ctx.version)"
             rel="noreferrer"
@@ -3218,6 +3219,7 @@ onMounted(async () => {
             官方文档
           </el-link>
           <el-link
+            v-if="!isCrRoute"
             class="k8s-doc-link"
             :href="apiRefLink"
             rel="noreferrer"

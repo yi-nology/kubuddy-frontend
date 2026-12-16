@@ -1294,7 +1294,7 @@
 .kb-list .table-box .table-search .kb-search-form {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 18px 20px;
+  gap: 0 20px;
   align-items: start;
   width: 100%;
 }
@@ -1305,7 +1305,17 @@
 
 .kb-list .table-box .table-search .kb-search-form .el-form-item {
   min-width: 0;
-  margin-bottom: 0 !important;
+  margin-bottom: 16px !important;
+}
+
+.kb-list .table-box .table-search .kb-search-form .kb-search-zone {
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.kb-list .table-box .table-search .kb-search-form .kb-search-zone > * {
+  width: 100%;
 }
 
 .kb-list .table-box .table-search .kb-search-form .el-form-item__label {
