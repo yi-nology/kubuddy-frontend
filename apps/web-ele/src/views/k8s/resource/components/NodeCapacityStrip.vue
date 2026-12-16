@@ -147,18 +147,21 @@ const memoryTotal = computed(
       :precision="1000"
       :total="cpuTotal"
       :usage="usage.cpuCores"
+      width="110px"
     />
     <KbCapacityIndicator
       label="内存"
       :precision="10"
       :total="memoryTotal"
       :usage="usage.memoryBytes / 1024 ** 3"
+      width="110px"
     />
     <KbCapacityIndicator
       label="容器组"
       :precision="1"
       :total="totals.allocatablePods"
       :usage="usage.pods"
+      width="110px"
     />
     <!-- 原版同处的口径标注（活体 DOM：.kb-table-info-group 内，指示条之后） -->
     <span class="node-capacity-scope">全集群口径</span>
@@ -167,23 +170,31 @@ const memoryTotal = computed(
 
 <style scoped>
 .node-capacity-strip {
+  box-sizing: border-box;
   display: flex;
-  gap: 12px;
+  gap: 5px;
   align-items: center;
-  padding: 4px 0 8px;
+  width: 100%;
+  height: 36px;
+  padding: 12px 0 0;
 }
 
-/*
- * 汇总条现在挂在**表头工具条内**（原版同位置）⇒ 去掉下方留白，
- * 并让「全集群口径」标注紧跟指示条（原版 .kb-table-info-group 内）。
- */
 .node-capacity-strip:deep(.kb-capacity) {
-  width: 120px;
+  flex: none;
+  width: 110px;
 }
 
 .node-capacity-scope {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px;
+  margin-left: 7px;
   font-size: 12px;
-  color: var(--el-text-color-secondary);
+  color: var(--el-color-success);
   white-space: nowrap;
+  background-color: var(--el-color-success-light-9);
+  border: 1px solid var(--el-color-success-light-7);
+  border-radius: 4px;
 }
 </style>

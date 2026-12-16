@@ -562,8 +562,8 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
     },
   ],
   namespaces: [
-    { field: 'name', rawPath: 'metadata.name', title: '名称', width: 220 },
-    { field: 'phase', exportable: false, title: '状态', width: 120 },
+    { field: 'name', rawPath: 'metadata.name', title: '名称', width: 120 },
+    { field: 'phase', exportable: false, title: '状态', width: 110 },
     { field: 'labels', exportable: false, title: '标签', width: 200 },
     {
       field: 'createdAt',
@@ -603,24 +603,24 @@ export const RESOURCE_COLUMNS: Record<string, ResourceColumn[]> = {
     },
   ],
   nodes: [
-    { field: 'name', rawPath: 'metadata.name', title: '名称', width: 200 },
+    { field: 'name', rawPath: 'metadata.name', title: '名称', width: 120 },
     // 角色：原版每个 node-role 渲染成一个 el-tag 徽章（不是逗号拼接的纯文本）
     {
       field: 'roleTags',
       exportable: false,
       slots: { default: 'roleTags' },
       title: '角色',
-      width: 160,
+      width: 99,
     },
-    { field: 'phase', exportable: false, title: '状态', width: 120 },
-    { field: 'unschedulable', exportable: false, title: '调度', width: 100 },
-    { field: 'kubeletVersion', exportable: false, title: '版本', width: 140 },
+    { field: 'phase', exportable: false, title: '状态', width: 106 },
+    { field: 'unschedulable', exportable: false, title: '调度', width: 99 },
+    { field: 'kubeletVersion', exportable: false, title: '版本', width: 100 },
     {
       field: 'internalIP',
       exportable: false,
       slots: { default: 'internalIpTag' },
       title: '内部 IP',
-      width: 150,
+      width: 120,
     },
     {
       field: 'createdAt',

@@ -914,11 +914,32 @@
   white-space: pre-wrap;
 }
 
+/* 原版主题主色（30895 实测）：#395a8f 及其派生色 */
+.k8s-resource.kb-list {
+  --el-color-primary: #395a8f;
+  --el-color-primary-light-3: #748cb1;
+  --el-color-primary-light-5: #9cadc7;
+  --el-color-primary-light-7: #c4cedd;
+  --el-color-primary-light-8: #d7dee9;
+  --el-color-primary-light-9: #ebeff4;
+  --el-color-primary-dark-2: #2e456a;
+}
+
 /* 原版布局：左侧 .card.filter + 右侧 .table-search / .table-main 两张卡 */
 .kb-list .card {
   background-color: var(--kb-color-bg-elevated);
   border: 1px solid var(--kb-color-border-light);
-  border-radius: var(--kb-radius-md);
+  border-radius: var(--kb-radius-lg);
+  box-shadow: var(--kb-shadow-raised), var(--kb-surface-raised-highlight);
+}
+
+.kb-list .card:hover {
+  box-shadow: var(--kb-shadow-md), var(--kb-surface-raised-highlight);
+}
+
+.kb-list .el-button--danger.is-disabled {
+  --el-button-disabled-bg-color: rgb(250 163 171);
+  --el-button-disabled-border-color: rgb(250 163 171);
 }
 
 .kb-list .filter {
@@ -934,33 +955,50 @@
   width: 220px;
   padding: 12px;
   margin-right: 10px;
-  overflow: hidden;
+  overflow: hidden auto;
 }
 
 .kb-list .filter__title-row {
-  padding: 0 var(--kb-space-3);
-  font-size: var(--kb-font-size-xs);
+  padding: 0;
+  margin-bottom: 10px;
+  font-size: 14px;
+  line-height: 20px;
   color: var(--kb-color-text-secondary);
 }
 
-.kb-list .table-search {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--kb-space-2);
-  align-items: center;
-  padding: var(--kb-space-2) var(--kb-space-3);
-  border-bottom-right-radius: 0;
-  border-bottom-left-radius: 0;
+.kb-list .table-box > .card.table-search,
+.kb-list .table-main > .card.table-search {
+  display: block;
+  flex: 0 0 auto;
+  padding: 18px 18px 0;
+  margin-bottom: 10px;
+  overflow: hidden auto;
+  border-radius: var(--kb-radius-lg);
 }
 
 .kb-list .table-main {
-  border-top: 0;
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  height: auto;
+  min-height: 0;
+  padding: 20px;
+  overflow: hidden auto;
+  background-color: var(--kb-color-bg-elevated);
+  border: 1px solid var(--kb-color-border-light);
+  border-top: 1px solid var(--kb-color-border-light);
+  border-radius: var(--kb-radius-lg);
 }
 
 .kb-list .kb-list-filter .kb-scope-tree {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   width: 100%;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
   border-right: 0;
 }
 
@@ -987,45 +1025,154 @@
  * 复刻此前是 vben 默认的 p-2（8px）⇒ 表格四周留白比原版少 12px、列宽多出 24px。
  * （外框那一圈 1px 边框复刻已经有 —— 在 `.resource-pane.table-box` 上，不重复加。）
  */
-.kb-list .vxe-grid {
-  padding: 20px;
+.kb-list .table-main > .kb-grid-fill {
+  flex: 1 1 0%;
+  height: auto !important;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.kb-list .table-main .vxe-grid {
+  flex: 1 1 auto;
+  height: 100% !important;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
 }
 
 /* 表格用的是 vxe-grid（.vxe-table），上面 .el-table 那套密度规则对它不生效 ⇒ 单列一份 */
 .kb-list .vxe-table {
-  font-size: 12px;
+  font-size: 14px;
+  color: var(--kb-color-text-primary);
 }
 
 .kb-list .vxe-table .vxe-header--column {
-  height: 36px;
+  height: 48px;
   padding: 0;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
+  color: var(--kb-color-text-regular);
+  background-color: var(--kb-color-bg-subtle);
+  border-right: 1px solid var(--kb-color-border-lighter);
+  border-bottom: 1px solid var(--kb-color-border-lighter);
 }
 
 .kb-list .vxe-table .vxe-body--row {
-  height: 32px;
-  font-size: 12px;
+  height: 44px !important;
+  min-height: 44px !important;
+  font-size: 14px;
+  color: var(--kb-color-text-primary);
+}
+
+.kb-list .vxe-table .vxe-body--column {
+  height: 43px;
+  padding: 0;
+  overflow: hidden;
+  border-right: 1px solid var(--kb-color-border-lighter);
+  border-bottom: 1px solid var(--kb-color-border-lighter);
 }
 
 .kb-list .vxe-table .vxe-cell {
+  justify-content: center;
   padding: 0 12px !important;
-  font-size: 12px;
+  overflow: hidden;
+  font-size: 14px;
+  text-align: center;
+  white-space: nowrap;
 }
 
-/* vxe 把表头高度写在内联样式上 ⇒ 只能用 !important 压到原版的 36px */
+.kb-list .vxe-table .kb-object-name__link {
+  justify-content: flex-start;
+  padding: 0 3px;
+}
+
+.kb-list .vxe-table .kb-object-name__link > span {
+  width: 100%;
+  max-width: 100%;
+}
+
+.kb-list .vxe-table .vxe-header--column .vxe-cell {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--kb-color-text-regular);
+}
+
+/* vxe 把表头高度写在内联样式上 ⇒ 只能用 !important 压到原版的 49px（含边框） */
 .kb-list .vxe-table .vxe-table--header-inner-wrapper,
 .kb-list .vxe-table .vxe-header--row,
 .kb-list .vxe-table .vxe-header--column,
 .kb-list .vxe-table .vxe-header--column > .vxe-cell {
-  height: 36px !important;
-  min-height: 36px !important;
+  height: 48px !important;
+  min-height: 48px !important;
+}
+
+.kb-list .vxe-table .vxe-table--header-wrapper,
+.kb-list .vxe-table .vxe-table--header-inner-wrapper,
+.kb-list .vxe-table .vxe-header--column {
+  background-color: var(--kb-color-bg-subtle);
+}
+
+.kb-list .vxe-table .vxe-table--body-wrapper,
+.kb-list .vxe-table .vxe-table--fixed-right-wrapper,
+.kb-list .vxe-table .vxe-body--column {
+  background-color: var(--kb-color-bg-elevated);
+}
+
+/* 原版滚动条只有 6px 且不占列宽：隐藏 vxe 虚拟滚动条占位，改用 6px 原生滚动条 */
+.kb-list .vxe-table--render-wrapper {
+  position: relative;
+}
+
+.kb-list .vxe-table--scroll-x-virtual,
+.kb-list .vxe-table--scroll-y-virtual {
+  display: none !important;
+}
+
+.kb-list
+  .vxe-table--main-wrapper
+  .vxe-table--body-inner-wrapper::-webkit-scrollbar {
+  display: block;
+  width: 6px;
+  height: 6px;
+}
+
+.kb-list
+  .vxe-table--main-wrapper
+  .vxe-table--body-inner-wrapper::-webkit-scrollbar-thumb {
+  background: rgb(107 114 128 / 30%);
+  border-radius: 4px;
+}
+
+.kb-list
+  .vxe-table--main-wrapper
+  .vxe-table--body-inner-wrapper::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.kb-list .vxe-table--fixed-right-wrapper.scrolling--middle {
+  box-shadow: none;
+}
+
+.kb-list .table-header {
+  flex: none;
+}
+
+.kb-list .header-button-lf {
+  display: block;
 }
 
 .kb-list .header-button-ri {
   display: flex;
-  gap: var(--kb-space-2);
-  align-items: center;
+  gap: 0;
+  align-items: flex-start;
+}
+
+.kb-list .header-button-ri .el-select {
+  flex: none;
+}
+
+.kb-list .header-button-ri .el-select + .el-button {
+  margin-left: 12px;
 }
 
 .kb-list .refresh-repeat__count {
@@ -1036,38 +1183,74 @@
 
 .kb-list .table-pager {
   display: flex;
+  flex: none;
   justify-content: flex-end;
-  padding-top: 12px;
+}
+
+.kb-list .table-pager .el-pagination {
+  margin: 20px 0 0;
 }
 
 /* 原版页头 .kb-page（探针实测：标题 20px / 600 / 主色 #395a8f） */
 .kb-list .kb-page {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
   width: 100%;
-  padding: 6px var(--kb-space-3) 2px;
+  min-height: 0;
+  padding: 8px 0;
 }
 
 .kb-list .kb-page__title-row {
   display: flex;
+  flex: none;
   gap: var(--kb-space-3);
   align-items: center;
   justify-content: space-between;
+  height: 32px;
+  margin-bottom: 12px;
+}
+
+.kb-list .kb-page__title-left {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.kb-list .kb-page-title-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-right: 8px;
+  color: var(--kb-color-primary-text);
+  fill: var(--kb-color-primary-text);
 }
 
 .kb-list .kb-page__title {
+  margin-right: 12px;
   font-size: 20px;
   font-weight: 600;
-  line-height: 1.3;
-  color: var(--el-color-primary);
+  line-height: 25px;
+  color: var(--kb-color-primary-text);
 }
 
 .kb-list .kb-page__buttons {
   display: flex;
-  gap: var(--kb-space-3);
+  flex-wrap: wrap;
+  gap: 4px 0;
   align-items: center;
+  justify-content: flex-end;
 }
 
 .kb-list .k8s-doc-link {
-  font-size: var(--kb-font-size-sm);
+  margin-right: 12px;
+  font-size: 14px;
+}
+
+.kb-list .k8s-doc-link .el-icon {
+  margin-right: 5px;
+  font-size: 14px;
 }
 
 /* Service 行「访问」的端口浮层（原版 index-82IdvAw6.js + 同名 scss） */
@@ -1082,16 +1265,19 @@
 }
 
 /* 直连族（原版 k8sList）的页脚：只有「已加载 N 条」+「加载更多」，没有页码。 */
-.table-pager--direct {
+.kb-list .table-pager--direct {
   display: flex;
   gap: 12px;
   align-items: center;
   justify-content: flex-end;
+  padding-top: 20px;
 }
 
-.table-pager__loaded {
-  font-size: 13px;
-  color: var(--el-text-color-secondary);
+.kb-list .table-pager__loaded {
+  margin-right: 10px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--kb-color-text-primary);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1106,57 +1292,56 @@
 
 /* ------------------------------------------------------------------ */
 .kb-list .table-box .table-search .kb-search-form {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 18px;
-  align-items: center;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px 20px;
+  align-items: start;
   width: 100%;
 }
 
+.kb-list .table-box .table-search .kb-search-form .el-form-item__label-wrap {
+  margin-left: 0 !important;
+}
+
 .kb-list .table-box .table-search .kb-search-form .el-form-item {
-  flex: 0 0 auto;
+  min-width: 0;
   margin-bottom: 0 !important;
 }
 
-/* 覆盖本文件上方「内容区子元素 width:100%」：横向排布时按控件自身宽度 */
+.kb-list .table-box .table-search .kb-search-form .el-form-item__label {
+  white-space: nowrap;
+}
+
+.kb-list .table-box .table-search .kb-search-form .el-form-item__content {
+  min-width: 0;
+}
+
 .kb-list .table-box .table-search .kb-search-form .el-form-item__content > * {
-  width: auto !important;
+  width: 100% !important;
 }
 
-.kb-list .table-box .table-search .kb-search-form .kb-search-name {
-  width: 240px !important;
-}
-
-.kb-list .table-box .table-search .kb-search-form .kb-search-alive {
-  width: 140px !important;
-}
-
-.kb-list .table-box .table-search .kb-search-form .kb-search-time {
-  width: 380px !important;
-}
-
-.kb-list .table-box .table-search .kb-search-form .kb-search-zone {
-  width: 240px !important;
-}
-
-/* 「失效时间」项：原版该搜索项跨 2 列（span=2）⇒ 宽度按两列给 */
+/* 「失效时间」项：原版该搜索项跨 2 列（span=2） */
 .kb-list .table-box .table-search .kb-search-form .kb-search-delete-time {
-  width: 560px !important;
-}
-
-/* 「类型」项（原版 events 页类型列的 select） */
-.kb-list .table-box .table-search .kb-search-form .kb-search-type {
-  width: 180px !important;
+  grid-column: span 2;
 }
 
 .kb-list .table-box .table-search .kb-search-form .operation {
-  margin-bottom: 0;
-  margin-left: auto;
+  display: flex;
+  grid-column: -2 / -1;
+  align-items: center;
+  justify-content: flex-end;
+  margin-bottom: 18px;
+  margin-left: 0;
 }
 
 .kb-list .table-box .table-search .kb-search-arrow {
-  margin-left: 4px;
+  margin-left: 5px;
   vertical-align: middle;
+  transition: transform var(--el-transition-duration-fast);
+}
+
+.kb-list .table-box .table-search .kb-search-arrow.is-open {
+  transform: rotate(180deg);
 }
 
 /*

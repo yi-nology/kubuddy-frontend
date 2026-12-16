@@ -452,7 +452,7 @@ watch(
         </el-dropdown-menu>
       </template>
     </el-dropdown>
-    <span class="kb-filter-bar__count">{{ countText }}</span>
+    <span v-if="hasAny" class="kb-filter-bar__count">{{ countText }}</span>
   </div>
 </template>
 

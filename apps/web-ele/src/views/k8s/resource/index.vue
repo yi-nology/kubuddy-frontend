@@ -38,6 +38,8 @@ import {
 } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
+import { IconifyIcon } from '@kubuddy/icons';
+
 import { ElMessage, ElMessageBox } from '#/adapter/element-plus';
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import {
@@ -95,7 +97,6 @@ import KbFilterBar from './components/KbFilterBar.vue';
 import KbObjectName from './components/KbObjectName.vue';
 import KbScopeBar from './components/KbScopeBar.vue';
 import KbTimeZonePicker from './components/KbTimeZonePicker.vue';
-import LabelKeyFilter from './components/LabelKeyFilter.vue';
 import NodeCapacityStrip from './components/NodeCapacityStrip.vue';
 import ScopeTree from './components/ScopeTree.vue';
 import ServiceProxyDialog from './components/ServiceProxyDialog.vue';
@@ -136,7 +137,6 @@ import {
   hasScope,
   normalizeScopes,
   parseScopeQuery,
-  scopeKeyOf,
   scopeLabelOf,
 } from './scope';
 import { guessTimeZone, toRfc3339InZone } from './timeRange';
@@ -733,6 +733,44 @@ const resourceTitle = computed(() => {
   return ctx.value.resource;
 });
 
+/**
+ * 页头标题图标（原版 .kb-page-title-icon，来自菜单 svgicon）。
+ *
+ * 菜单 meta.svgicon 与打包的 kb-*.svg 一一对应（原版 sprite id 去掉 icon- 前缀），
+ * 节点/名称空间回落用原版同源 symbol，避免菜单未就绪时标题缺图标。
+ */
+const resourceTitleIcon = computed(() => {
+  const svgicon = (currentMenuNode.value?.meta as any)?.svgicon;
+  if (svgicon) return `svg:kb-${svgicon}`;
+  if (ctx.value.resource === 'nodes') return 'svg:kb-nodes';
+  if (ctx.value.resource === 'namespaces') return 'svg:kb-ns';
+  return undefined;
+});
+
+/** 复制当前页面链接（原版页头分享按钮；HTTP 环境回退 execCommand）。 */
+async function copyPageLink() {
+  const url = window.location.href;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(url);
+    } else {
+      const textarea = document.createElement('textarea');
+      textarea.value = url;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.append(textarea);
+      textarea.select();
+      const ok = document.execCommand('copy');
+      textarea.remove();
+      if (!ok) throw new Error('copy failed');
+    }
+    ElMessage.success('已复制当前页面链接');
+  } catch {
+    ElMessage.warning('复制失败，请手动复制地址栏链接');
+  }
+}
+
 /** 「API 参考」链接（族 A 的 version 取路由版本，缺省 v1）。 */
 const apiRefLink = computed(() =>
   apiRefUrl(effectiveApiVersion.value, ctx.value.resource),
@@ -1142,16 +1180,32 @@ function buildColumnsRaw() {
   // 分组视图：列集合完全换掉（对齐原版折叠态的四列）
   if (grouped.value) {
     return [
-      { field: 'clusterName', minWidth: 200, title: '集群' },
-      { field: 'cachedCount', title: '已缓存对象数', width: 140 },
       {
+        align: 'center',
+        field: 'clusterName',
+        headerAlign: 'center',
+        minWidth: 200,
+        title: '集群',
+      },
+      {
+        align: 'center',
+        field: 'cachedCount',
+        headerAlign: 'center',
+        title: '已缓存对象数',
+        width: 140,
+      },
+      {
+        align: 'center',
         field: 'latestUpdate',
+        headerAlign: 'center',
         slots: { default: 'latestUpdate' },
         title: '最近更新',
         width: 200,
       },
       {
+        align: 'center',
         field: 'status',
+        headerAlign: 'center',
         slots: { default: 'statusTone' },
         title: '状态',
         width: 120,
@@ -1162,7 +1216,15 @@ function buildColumnsRaw() {
     // 原版勾选列实测 56（20 环境 1600 视口，pods / configmaps 两页一致）。
     // fixed:left —— vxe 会把 fixed 列提到最前，不加它展开列会跑到勾选列前面
     // （原版列序是 勾选 → 展开 → 名称）。
-    { field: '__check', fixed: 'left', title: '', type: 'checkbox', width: 56 },
+    {
+      align: 'center',
+      field: '__check',
+      fixed: 'left',
+      headerAlign: 'center',
+      title: '',
+      type: 'checkbox',
+      width: 56,
+    },
   ];
   // 原版列序：勾选 → 展开 → 名称 …（index-BQlyqNJs.js：`[{type:"selection"},...expand]`，
   // 展开列恒为 {type:"expand",width:48,fixed:"left"}）。
@@ -1172,6 +1234,8 @@ function buildColumnsRaw() {
     //   （实测 42 个 col--expand 单元格全为空、`.vxe-cell--expand` 计数 0）。
     //   列序仍由下面的 `__check`(fixed) 保证：vxe 先把固定列提前，再按声明序。
     cols.push({
+      align: 'center',
+      headerAlign: 'center',
       slots: { content: 'expand' },
       title: '',
       type: 'expand',
@@ -1186,6 +1250,8 @@ function buildColumnsRaw() {
     // 集群级资源原版不摆「名称空间」列
     .filter((c) => namespaced.value || c.field !== 'namespace')
     .map((c) => ({
+      align: 'center',
+      headerAlign: 'center',
       ...c,
       // 名称可点：原版没有「查看」列，详情靠点名称进入。
       ...(c.field === 'name' ? { slots: { default: 'nameLink' } } : {}),
@@ -1200,18 +1266,28 @@ function buildColumnsRaw() {
     }));
   // 原版列表的「集群」列排在名称之后（缓存可能来自多个集群）
   base.splice(Math.min(1, base.length), 0, {
+    align: 'center',
     field: 'clusterName',
+    headerAlign: 'center',
     title: '集群',
     // 原版实测 120（20 环境 1600 视口，pods / configmaps 两页一致）。
     width: 120,
   });
   cols.push(...base);
   if (aliveType.value === 'dead') {
-    cols.push({ field: 'deleteTime', title: '删除时间', width: 180 });
+    cols.push({
+      align: 'center',
+      field: 'deleteTime',
+      headerAlign: 'center',
+      title: '删除时间',
+      width: 180,
+    });
   }
   // CRD 打印列在原版里排在「创建时间」之前（2026-12-05 逐页对拍实测）。
   const printerCols = printerColumnDefs.value.map((def) => ({
+    align: 'center',
     field: def.field,
+    headerAlign: 'center',
     title: def.title,
     ...PRINTER_COLUMN_EXTRA,
     ...(def.titleHelp ? { titleHelp: def.titleHelp } : {}),
@@ -1222,7 +1298,10 @@ function buildColumnsRaw() {
     else cols.splice(at, 0, ...printerCols);
   }
   cols.push({
+    align: 'center',
     field: 'action',
+    fixed: 'right',
+    headerAlign: 'center',
     slots: { default: 'action' },
     title: '操作',
     // 操作列宽按原版算法动态算（见 computeActionColumnWidth）：不再写死 220。
@@ -1329,7 +1408,7 @@ const [Grid, gridApi] = useVbenVxeGrid<Record<string, any>>({
     // （表头高度没有类型化选项，交给 list.css 的 .vxe-header--column 规则）
     height: 'auto',
     keepSource: true,
-    rowConfig: { height: 32 },
+    rowConfig: { height: 43 },
     // 数据是服务端分页的当前页 ⇒ 排序必须回源，不能只排这一页。
     // trigger:'cell' = 原版行为「点表头任意位置排序」（默认只有右侧小箭头响应）。
     sortConfig: { remote: true, trigger: 'cell' },
@@ -1439,12 +1518,6 @@ const showAbnormalFirst = computed(
 const tableEmptyTitle = computed(() => `当前范围内没有 ${ctx.value.resource}`);
 const TABLE_EMPTY_DESC =
   '当前集群 / 名称空间筛选条件下没有资源。可以切换范围，或先创建对象。';
-
-/** 当前集群显示名（空范围的「使用当前集群」按钮上要写给用户看）。 */
-const currentClusterName = computed(
-  () =>
-    clusterNameOf(ctx.value.clusterId || clusterStore.currentId) || '当前集群',
-);
 
 /**
  * 取数上下文（集群 / 资源 / 关键字 / 范围 / 存活态）。
@@ -1616,11 +1689,6 @@ function restoreSortState() {
 }
 
 /** 标签筛选变化 ⇒ 重刷表格。 */
-function onLabelChange(selector: string) {
-  labelSelector.value = selector;
-  applyFilter();
-}
-
 /**
  * 拉取资源列表：先走集群缓存，缓存没有再直连 apiserver。
  *
@@ -2436,12 +2504,6 @@ function onPageSizeChange(size: number) {
   loadItems();
 }
 
-/** 「展开」：在「按集群分组」与「对象明细」两种视图间切换。 */
-function toggleGrouped() {
-  grouped.value = !grouped.value;
-  applyFilter();
-}
-
 /** 表格勾选的行（vxe 的选中记录）。 */
 function pickedRows(): any[] {
   const grid: any = (gridApi as any)?.grid;
@@ -3001,45 +3063,6 @@ function dismissNarrowed() {
   narrowed.value = null;
 }
 
-/**
- * 空态里的「使用当前集群」。
- *
- * 这是相对原版的**易用增强**：原版范围为空时只有一句文案，用户得自己去左边树里找；
- * 这里一键把当前集群作为范围（多范围 = `cid/*`，单范围 = 选上该集群）。
- */
-function useCurrentCluster() {
-  const clusterId = ctx.value.clusterId || clusterStore.currentId;
-  if (!clusterId) {
-    ElMessage.warning('还没有可用的集群');
-    return;
-  }
-  if (scopeMode.value === 'search') {
-    void onScopeCluster(clusterId);
-    return;
-  }
-  onScopesChange([scopeKeyOf({ clusterId, namespace: '' })]);
-}
-
-/**
- * 空态里的「选择范围 / 切换范围」。
- *
- * 单范围 ⇒ 切回多范围树（树在左侧，落点明确）。
- * 多范围 ⇒ 树本来就常驻，光切模式等于什么都没发生，所以要把焦点送到树的过滤框
- * 并滚到可见位置：用户点完按钮，光标就在范围控件里，可以直接过滤/勾选。
- */
-function openScopePanel() {
-  if (scopeMode.value === 'search') {
-    onScopeModeChange('tree');
-    void nextTick(() => scopeTreeRef.value?.focusFilter?.());
-    return;
-  }
-  filterOpen.value = false;
-  document
-    .querySelector('.kb-scope-tree')
-    ?.scrollIntoView({ block: 'nearest' });
-  scopeTreeRef.value?.focusFilter?.();
-}
-
 /** 单范围空态里的「选择集群」：跳到多范围树（比在下拉里翻列表快）。 */
 function pickClusterFirst() {
   onScopeModeChange('tree');
@@ -3173,7 +3196,16 @@ onMounted(async () => {
     <!-- 原版页头：.kb-page__title-row（标题在左，官方文档 / API 参考在右） -->
     <div class="kb-page">
       <div class="kb-page__title-row">
-        <span class="kb-page__title">{{ resourceTitle }}</span>
+        <div class="kb-page__title-left">
+          <IconifyIcon
+            v-if="resourceTitleIcon"
+            class="kb-page-title-icon"
+            :height="20"
+            :icon="resourceTitleIcon"
+            :width="20"
+          />
+          <span class="kb-page__title">{{ resourceTitle }}</span>
+        </div>
         <span class="kb-page__buttons">
           <el-link
             class="k8s-doc-link"
@@ -3182,6 +3214,7 @@ onMounted(async () => {
             target="_blank"
             type="info"
           >
+            <AuthIcon name="link" :size="14" />
             官方文档
           </el-link>
           <el-link
@@ -3191,8 +3224,17 @@ onMounted(async () => {
             target="_blank"
             type="info"
           >
+            <AuthIcon name="link" :size="14" />
             API 参考
           </el-link>
+          <el-button
+            circle
+            data-testid="kb-list-share"
+            title="复制当前页面链接"
+            @click="copyPageLink"
+          >
+            <AuthIcon name="share" :size="14" />
+          </el-button>
           <!-- 缓存状态（差异 D，原版实测指纹）：
                缓存族 = el-button--success + el-popover 缓存状态小表；
                直连族 = el-button--primary + tooltip「直接查询」，没有面板。 -->
@@ -3209,7 +3251,8 @@ onMounted(async () => {
                 title="本列表的数据来自 KuBuddy 本地缓存"
                 type="success"
               >
-                缓存生效
+                <AuthIcon name="refresh" :size="14" />
+                <span>缓存生效</span>
               </el-button>
             </template>
             <div class="kb-cache">
@@ -3278,108 +3321,108 @@ onMounted(async () => {
           </el-tooltip>
         </span>
       </div>
-    </div>
-    <KbScopeBar
-      v-if="scopeMode === 'search'"
-      :cluster-id="singleCluster"
-      :clusters="clusterOptions"
-      :mode="scopeMode"
-      :namespace="namespace"
-      :namespaces="namespaceOptions"
-      :namespaced="namespaced"
-      :narrowed-count="narrowed?.count ?? 0"
-      :narrowed-label="narrowed?.label ?? ''"
-      :scope-count="scopeCount"
-      @back-to-tree="backToTree"
-      @dismiss-narrowed="dismissNarrowed"
-      @update:cluster-id="onScopeCluster"
-      @update:mode="onScopeModeChange"
-      @update:namespace="onScopeNamespace"
-    />
-    <div class="main-box__panes">
-      <div v-if="scopeMode === 'tree'" class="card filter kb-list-filter">
-        <KbScopeBar
-          :cluster-id="singleCluster"
-          :clusters="clusterOptions"
-          :mode="scopeMode"
-          :namespace="namespace"
-          :namespaces="namespaceOptions"
-          :namespaced="namespaced"
-          :narrowed-count="narrowed?.count ?? 0"
-          :narrowed-label="narrowed?.label ?? ''"
-          :scope-count="scopeCount"
-          variant="panel"
-          @back-to-tree="backToTree"
-          @dismiss-narrowed="dismissNarrowed"
-          @update:cluster-id="onScopeCluster"
-          @update:mode="onScopeModeChange"
-          @update:namespace="onScopeNamespace"
-        />
-        <ScopeTree
-          ref="scopeTreeRef"
-          :clusters="clusterOptions"
-          :model-value="scopes"
-          :namespaced="namespaced"
-          :scope-count="scopeCount"
-          :title="namespaced ? '集群/名称空间' : '集群'"
-          @namespaces-loaded="onNamespacesLoaded"
-          @update:model-value="onScopesChange"
-        />
-      </div>
-      <section class="resource-pane table-box">
-        <!--
+      <KbScopeBar
+        v-if="scopeMode === 'search'"
+        :cluster-id="singleCluster"
+        :clusters="clusterOptions"
+        :mode="scopeMode"
+        :namespace="namespace"
+        :namespaces="namespaceOptions"
+        :namespaced="namespaced"
+        :narrowed-count="narrowed?.count ?? 0"
+        :narrowed-label="narrowed?.label ?? ''"
+        :scope-count="scopeCount"
+        @back-to-tree="backToTree"
+        @dismiss-narrowed="dismissNarrowed"
+        @update:cluster-id="onScopeCluster"
+        @update:mode="onScopeModeChange"
+        @update:namespace="onScopeNamespace"
+      />
+      <div class="main-box__panes">
+        <div v-if="scopeMode === 'tree'" class="card filter kb-list-filter">
+          <KbScopeBar
+            :cluster-id="singleCluster"
+            :clusters="clusterOptions"
+            :mode="scopeMode"
+            :namespace="namespace"
+            :namespaces="namespaceOptions"
+            :namespaced="namespaced"
+            :narrowed-count="narrowed?.count ?? 0"
+            :narrowed-label="narrowed?.label ?? ''"
+            :scope-count="scopeCount"
+            variant="panel"
+            @back-to-tree="backToTree"
+            @dismiss-narrowed="dismissNarrowed"
+            @update:cluster-id="onScopeCluster"
+            @update:mode="onScopeModeChange"
+            @update:namespace="onScopeNamespace"
+          />
+          <ScopeTree
+            ref="scopeTreeRef"
+            :checkable="!directList"
+            :clusters="clusterOptions"
+            :model-value="scopes"
+            :namespaced="namespaced"
+            :scope-count="scopeCount"
+            :title="namespaced ? '集群/名称空间' : '集群'"
+            @namespaces-loaded="onNamespacesLoaded"
+            @update:model-value="onScopesChange"
+          />
+        </div>
+        <section class="resource-pane table-box">
+          <!--
           节点页「添加筛选」（原版 FilterBar-CBAJqDzA.js）：位置在筛选表单**上方**，
           结构 = 标题「筛选」+ 空态/条件标签 + 「添加筛选」下拉 + 右侧计数。
         -->
-        <KbFilterBar
-          v-if="isNodeResource"
-          :conditions="filterConditions"
-          :total="filteredRowCount"
-          :unfiltered-total="unfilteredRowCount"
-          @change="onFilterConditionsChange"
-        />
-        <!-- 筛选卡：原版**默认展开**（实测 display:block），由工具条圆角图标按钮收起/展开 -->
-        <div v-show="filterOpen" class="card table-search kb-list__search">
-          <el-form class="kb-search-form" label-width="80px" @submit.prevent>
-            <el-form-item
-              v-if="searchItemVisible('name')"
-              label="名称"
-              :style="{ order: searchOrder('name') }"
-            >
-              <el-input
-                v-model="keyword"
-                class="kb-search-name"
-                clearable
-                :placeholder="
-                  cachedUi ? '名称（模糊匹配）' : '名称（精确匹配）'
-                "
-                @keyup.enter="reload"
-              />
-            </el-form-item>
-            <!-- 「创建时间」：原版按 u.isCached（服务端 resourceCached）门控 —— 与
+          <KbFilterBar
+            v-if="isNodeResource"
+            :conditions="filterConditions"
+            :total="filteredRowCount"
+            :unfiltered-total="unfilteredRowCount"
+            @change="onFilterConditionsChange"
+          />
+          <!-- 筛选卡：原版**默认展开**（实测 display:block），由工具条圆角图标按钮收起/展开 -->
+          <div v-show="filterOpen" class="card table-search kb-list__search">
+            <el-form class="kb-search-form" label-width="auto" @submit.prevent>
+              <el-form-item
+                v-if="searchItemVisible('name')"
+                label="名称"
+                :style="{ order: searchOrder('name') }"
+              >
+                <el-input
+                  v-model="keyword"
+                  class="kb-search-name"
+                  clearable
+                  :placeholder="
+                    cachedUi ? '名称（模糊匹配）' : '名称（精确匹配）'
+                  "
+                  @keyup.enter="reload"
+                />
+              </el-form-item>
+              <!-- 「创建时间」：原版按 u.isCached（服务端 resourceCached）门控 —— 与
                  forceDirect 取数方式无关 ⇒ namespaces（force-direct 取数 + 缓存族 UI）
                  **也有**该字段（r9 原版 formLabels = [名称, 创建时间]）。
                  直连接口两侧都没有 createTimeStart/End（原版 Java GET /direct 只声明
                  name/ownerUid/labelSelector 等；复刻 listK8sObjectDirectly 同）⇒ 直连页
                  上这是不发参的空壳，与原版行为一致（原版前端传了 searchParams 也被
                  Spring 按未声明参数忽略）。 -->
-            <el-form-item
-              v-if="cachedUi && searchItemVisible('createTime')"
-              label="创建时间"
-              :style="{ order: searchOrder('createTime') }"
-            >
-              <el-date-picker
-                v-model="createTime"
-                class="kb-search-time"
-                type="datetimerange"
-                value-format="YYYY-MM-DD HH:mm:ss"
-                range-separator="至"
-                start-placeholder="开始时间"
-                end-placeholder="结束时间"
-                :default-time="CREATE_TIME_DEFAULT"
-              />
-            </el-form-item>
-            <!--
+              <el-form-item
+                v-if="cachedUi && searchItemVisible('createTime')"
+                label="创建时间"
+                :style="{ order: searchOrder('createTime') }"
+              >
+                <el-date-picker
+                  v-model="createTime"
+                  class="kb-search-time"
+                  type="datetimerange"
+                  value-format="YYYY-MM-DD HH:mm:ss"
+                  range-separator="至"
+                  start-placeholder="开始时间"
+                  end-placeholder="结束时间"
+                  :default-time="CREATE_TIME_DEFAULT"
+                />
+              </el-form-item>
+              <!--
               「存活对象」筛选项**已移除**：原版列表页没有这个字段（只有 events 页有
               「失效时间」项，见下）。
               活体实测（20 环境，Java 原版 v4.3.7.1）：
@@ -3390,137 +3433,137 @@ onMounted(async () => {
               「已删除对象」的落点已找到 = 原版 events 页的「失效时间」项
               （存活/已失效 + 失效时间区间），见下方 KbDeleteTimePicker。
             -->
-            <!-- 高级筛选区：原版点「展开」才出现（orig-expand2.json：formLabels 2 → 4） -->
-            <!--
+              <!-- 高级筛选区：原版点「展开」才出现（orig-expand2.json：formLabels 2 → 4） -->
+              <!--
               原版口径（43 实测，2026-12-10）：开关显示「展开」（折叠态）时
               「时区」与「异常负载优先显示」**依旧可见** ⇒ 这两项不受该开关控制，
               开关只切换它自己收起的那部分。此前把这两项挂在 advancedOpen 上，
               导致列表页默认比原版少两项。
             -->
-            <!-- 「时区」：原版只对**缓存族**给内容（u.isCached 才渲染选择器），
+              <!-- 「时区」：原版只对**缓存族**给内容（u.isCached 才渲染选择器），
                  显隐受原版 ProTable 折叠口径控制（收起态只露前 cols−1 项，
                  点「展开」全显）—— 序号口径见 searchItemVisible 注释。 -->
-            <el-form-item
-              v-if="cachedUi && searchItemVisible('timeZone')"
-              label="时区"
-              :style="{ order: searchOrder('timeZone') }"
-            >
-              <div class="kb-search-zone">
-                <KbTimeZonePicker v-model="timeZone" />
-              </div>
-            </el-form-item>
-            <el-form-item
-              v-if="showAbnormalFirst && searchItemVisible('abnormal')"
-              label="异常负载优先显示"
-              label-width="140px"
-              :style="{ order: searchOrder('abnormal') }"
-            >
-              <el-switch
-                v-model="abnormalFirst"
-                active-text="是"
-                inactive-text="否"
-              />
-            </el-form-item>
-            <!-- 「失效时间」（原版 events 页 show-delete-time ⇒ 跨 2 列的搜索项）：
+              <el-form-item
+                v-if="cachedUi && searchItemVisible('timeZone')"
+                label="时区"
+                :style="{ order: searchOrder('timeZone') }"
+              >
+                <div class="kb-search-zone">
+                  <KbTimeZonePicker v-model="timeZone" />
+                </div>
+              </el-form-item>
+              <el-form-item
+                v-if="showAbnormalFirst && searchItemVisible('abnormal')"
+                label="异常负载优先显示"
+                label-width="140px"
+                :style="{ order: searchOrder('abnormal') }"
+              >
+                <el-switch
+                  v-model="abnormalFirst"
+                  active-text="是"
+                  inactive-text="否"
+                />
+              </el-form-item>
+              <!-- 「失效时间」（原版 events 页 show-delete-time ⇒ 跨 2 列的搜索项）：
                  存活 / 已失效 单选 + 失效时间区间（选「存活」时区间禁用）。
                  后端参数 aliveType=dead + deleteTimeStart/End
                  （biz/service/cluster_cache_list.go:93）。 -->
-            <el-form-item
-              v-if="isEventsPage && searchItemVisible('deleteTime')"
-              label="失效时间"
-              label-width="140px"
-              class="kb-search-delete-time"
-              :style="{ order: searchOrder('deleteTime') }"
-            >
-              <KbDeleteTimePicker
-                v-model:alive-type="aliveType"
-                v-model:delete-time="deleteTimeRange"
-              />
-            </el-form-item>
-            <!-- 「类型」（原版 events 页类型列 search.el='select' ⇒ 参数 column1） -->
-            <el-form-item
-              v-if="isEventsPage && searchItemVisible('type')"
-              label="类型"
-              :style="{ order: searchOrder('type') }"
-            >
-              <el-select
-                v-model="eventType"
-                class="kb-search-type"
-                clearable
-                filterable
-                placeholder="请选择"
+              <el-form-item
+                v-if="isEventsPage && searchItemVisible('deleteTime')"
+                label="失效时间"
+                label-width="140px"
+                class="kb-search-delete-time"
+                :style="{ order: searchOrder('deleteTime') }"
               >
-                <el-option label="正常" value="Normal" />
-                <el-option label="警告" value="Warning" />
-              </el-select>
-            </el-form-item>
-            <div class="operation" :style="{ order: 99 }">
-              <el-button type="primary" @click="reload">查询</el-button>
-              <el-button @click="onReset">重置</el-button>
-              <!-- 原版：el-button--primary is-link（class search-isOpen），
+                <KbDeleteTimePicker
+                  v-model:alive-type="aliveType"
+                  v-model:delete-time="deleteTimeRange"
+                />
+              </el-form-item>
+              <!-- 「类型」（原版 events 页类型列 search.el='select' ⇒ 参数 column1） -->
+              <el-form-item
+                v-if="isEventsPage && searchItemVisible('type')"
+                label="类型"
+                :style="{ order: searchOrder('type') }"
+              >
+                <el-select
+                  v-model="eventType"
+                  class="kb-search-type"
+                  clearable
+                  filterable
+                  placeholder="请选择"
+                >
+                  <el-option label="正常" value="Normal" />
+                  <el-option label="警告" value="Warning" />
+                </el-select>
+              </el-form-item>
+              <div class="operation" :style="{ order: 99 }">
+                <el-button type="primary" @click="reload">
+                  <AuthIcon name="search" :size="14" />
+                  <span>查询</span>
+                </el-button>
+                <el-button @click="onReset">
+                  <AuthIcon name="delete" :size="14" />
+                  <span>重置</span>
+                </el-button>
+                <!-- 原版：el-button--primary is-link（class search-isOpen），
                    文案 展开 ↔ 合并；出现条件 = 搜索列数 ≥ cols[断点]
                    （原版 ProTable 口径，见 searchToggleVisible）。 -->
-              <el-button
-                v-if="searchToggleVisible"
-                class="search-isOpen"
-                link
-                type="primary"
-                @click="advancedOpen = !advancedOpen"
-              >
-                {{ advancedOpen ? '合并' : '展开' }}
-                <svg
-                  class="kb-search-arrow"
-                  viewBox="0 0 16 16"
-                  width="12"
-                  height="12"
-                  aria-hidden="true"
+                <el-button
+                  v-if="searchToggleVisible"
+                  class="search-isOpen"
+                  link
+                  type="primary"
+                  @click="advancedOpen = !advancedOpen"
                 >
-                  <path
-                    :d="advancedOpen ? 'M4 10l4-4 4 4' : 'M4 6l4 4 4-4'"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.6"
+                  {{ advancedOpen ? '合并' : '展开' }}
+                  <AuthIcon
+                    class="kb-search-arrow"
+                    :class="{ 'is-open': advancedOpen }"
+                    name="arrowDown"
+                    :size="14"
                   />
-                </svg>
-              </el-button>
-            </div>
-          </el-form>
-        </div>
-        <div class="card table-main">
-          <div class="table-header">
-            <div class="header-button-lf">
-              <el-button v-if="canCreate" type="primary" @click="goCreate">
-                新增
-              </el-button>
-              <el-button
-                type="danger"
-                :disabled="selectedCount === 0"
-                :loading="batchRunning"
-                @click="batchDelete"
-              >
-                删除
-              </el-button>
-              <el-button
-                v-if="!NO_BATCH_COPY.has(ctx.resource)"
-                type="primary"
-                :disabled="selectedCount === 0"
-                :loading="batchRunning"
-                @click="batchCopy"
-              >
-                批量创建副本
-              </el-button>
-              <!-- 批量打标签：原版只有节点页有（43 实测：删除 / 批量打标签 / 导出 CSV） -->
-              <el-button
-                v-if="canBatchLabel"
-                type="primary"
-                :disabled="selectedCount === 0"
-                :loading="batchLabelRunning"
-                data-testid="btn-batch-label"
-                @click="openBatchLabel"
-              >
-                批量打标签
-              </el-button>
-              <!--
+                </el-button>
+              </div>
+            </el-form>
+          </div>
+          <div class="card table-main">
+            <div class="table-header">
+              <div class="header-button-lf">
+                <el-button v-if="canCreate" type="primary" @click="goCreate">
+                  <AuthIcon name="plusCircle" :size="14" />
+                  <span>新增</span>
+                </el-button>
+                <el-button
+                  type="danger"
+                  :disabled="selectedCount === 0"
+                  :loading="batchRunning"
+                  @click="batchDelete"
+                >
+                  <AuthIcon name="delete" :size="14" />
+                  <span>删除</span>
+                </el-button>
+                <el-button
+                  v-if="!NO_BATCH_COPY.has(ctx.resource)"
+                  type="primary"
+                  :disabled="selectedCount === 0"
+                  :loading="batchRunning"
+                  @click="batchCopy"
+                >
+                  批量创建副本
+                </el-button>
+                <!-- 批量打标签：原版只有节点页有（43 实测：删除 / 批量打标签 / 导出 CSV） -->
+                <el-button
+                  v-if="canBatchLabel"
+                  :disabled="selectedCount === 0"
+                  :loading="batchLabelRunning"
+                  data-testid="btn-batch-label"
+                  @click="openBatchLabel"
+                >
+                  <AuthIcon name="tag" :size="14" />
+                  <span>批量打标签</span>
+                </el-button>
+                <!--
                 导出入口（原版活体实测 2026-12-13）：
                   · 带 **Download（下载）图标**（ElIconDownload 的 path）；
                   · `data-testid="kb-list-export-csv"`；
@@ -3528,230 +3571,149 @@ onMounted(async () => {
                 原版所有资源页都有该按钮（`exportable` 默认 true），
                 非 nodes/pods/deployments 的资源打开对话框用「表格当前列」。
               -->
-              <el-button
-                data-testid="kb-list-export-csv"
-                :disabled="exportButtonDisabled"
-                @click="openExport"
-              >
-                <AuthIcon name="download" />
-                导出 CSV
-              </el-button>
-              <!--
+                <el-button
+                  data-testid="kb-list-export-csv"
+                  :disabled="exportButtonDisabled"
+                  @click="openExport"
+                >
+                  <AuthIcon name="download" :size="14" />
+                  <span>导出 CSV</span>
+                </el-button>
+                <!--
                 节点页的资源占用条（原版节点页**表头工具条内**的三条 el-progress，
                 活体 DOM：.header-button-lf > .kb-table-info-group > .node-list-indicators
                 + 文本「全集群口径」）⇒ 位置与口径都对齐原版。
               -->
-              <NodeCapacityStrip
-                v-if="isNodeResource"
-                :cluster-ids="capacityClusterIds"
-              />
-              <el-button
-                v-if="WORKLOAD_RESOURCES.has(ctx.resource)"
-                type="warning"
-                :disabled="!batchable"
-                :loading="batchRunning"
-                @click="batchRestart"
-              >
-                批量重启
-              </el-button>
-              <!--
+                <NodeCapacityStrip
+                  v-if="isNodeResource"
+                  :cluster-ids="capacityClusterIds"
+                />
+                <el-button
+                  v-if="WORKLOAD_RESOURCES.has(ctx.resource)"
+                  type="warning"
+                  :disabled="!batchable"
+                  :loading="batchRunning"
+                  @click="batchRestart"
+                >
+                  批量重启
+                </el-button>
+                <!--
                 批量伸缩只对**有 replicas 的工作负载**渲染（对齐原版：daemonsets 页
                 原版只有「批量重启」，没有「批量伸缩」—— 见 SCALABLE_RESOURCES 注释）。
               -->
-              <el-button
-                v-if="SCALABLE_RESOURCES.has(ctx.resource)"
-                type="warning"
-                :disabled="!batchable"
-                :loading="batchRunning"
-                @click="batchScale"
-              >
-                批量伸缩
-              </el-button>
-              <el-switch
-                v-if="showWideToggle"
-                v-model="wideColumns"
-                active-text="完整列"
-                inactive-text="精简列"
-              />
-              <LabelKeyFilter
-                v-if="isNodeResource"
-                api-group=""
-                :cluster-id="ctx.clusterId || clusterStore.currentId"
-                :namespaced="false"
-                resource="nodes"
-                @change="onLabelChange"
-              />
-            </div>
-            <div class="header-button-ri">
-              <span v-if="refreshRemaining > 0" class="refresh-repeat__count">
-                <span class="text-mono">{{ refreshRemaining }}</span>
-                <el-button circle plain type="warning" @click="stopRefresh">
-                  <svg
-                    viewBox="0 0 16 16"
-                    width="12"
-                    height="12"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="M4 4l8 8M12 4l-8 8"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="1.5"
-                    />
-                  </svg>
+                <el-button
+                  v-if="SCALABLE_RESOURCES.has(ctx.resource)"
+                  type="warning"
+                  :disabled="!batchable"
+                  :loading="batchRunning"
+                  @click="batchScale"
+                >
+                  批量伸缩
                 </el-button>
-              </span>
-              <el-select
-                v-model="refreshOption"
-                class="refresh-repeat__select"
-                placeholder="自动刷新"
-                style="width: 108px"
-              >
-                <el-option
-                  v-for="o in REFRESH_OPTIONS"
-                  :key="o.value"
-                  :label="o.label"
-                  :value="o.value"
+                <el-switch
+                  v-if="showWideToggle"
+                  v-model="wideColumns"
+                  active-text="完整列"
+                  inactive-text="精简列"
                 />
-              </el-select>
-              <el-button
-                circle
-                :title="filterOpen ? '收起筛选' : '展开筛选'"
-                @click="filterOpen = !filterOpen"
-              >
-                <svg
-                  viewBox="0 0 16 16"
-                  width="14"
-                  height="14"
-                  aria-hidden="true"
+              </div>
+              <div class="header-button-ri">
+                <span v-if="refreshRemaining > 0" class="refresh-repeat__count">
+                  <span class="text-mono">{{ refreshRemaining }}</span>
+                  <el-button circle plain type="warning" @click="stopRefresh">
+                    <svg
+                      viewBox="0 0 16 16"
+                      width="12"
+                      height="12"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M4 4l8 8M12 4l-8 8"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.5"
+                      />
+                    </svg>
+                  </el-button>
+                </span>
+                <el-select
+                  v-model="refreshOption"
+                  class="refresh-repeat__select"
+                  placeholder="自动刷新"
+                  style="width: 140px"
                 >
-                  <path
-                    d="M2 3h12l-4.6 5.4V13L6.6 11.6V8.4z"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.3"
+                  <el-option
+                    v-for="o in REFRESH_OPTIONS"
+                    :key="o.value"
+                    :label="o.label"
+                    :value="o.value"
                   />
-                </svg>
-              </el-button>
-              <el-button
-                circle
-                :title="grouped ? '收起分组' : '展开分组'"
-                @click="toggleGrouped"
-              >
-                <svg
-                  viewBox="0 0 16 16"
-                  width="14"
-                  height="14"
-                  aria-hidden="true"
+                </el-select>
+                <el-button circle title="刷新" @click="reload">
+                  <AuthIcon name="refresh" :size="14" />
+                </el-button>
+                <el-button
+                  circle
+                  data-testid="btn-column-settings"
+                  title="列设置"
+                  @click="openColumnDrawer"
                 >
-                  <path
-                    d="M2 4h5v4H2zM9 4h5v4H9zM2 10h5v4H2zM9 10h5v4H9z"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.1"
-                  />
-                </svg>
-              </el-button>
-              <!--
-                列设置（原版 ProTable toolButton）。43 实测：节点页工具条 4 个圆形按钮，
-                第 3 个（index=2）打开「列设置」抽屉 ⇒ 这里插在「分组」与「刷新」之间。
-              -->
-              <el-button
-                circle
-                title="列设置"
-                data-testid="btn-column-settings"
-                @click="openColumnDrawer"
-              >
-                <svg
-                  viewBox="0 0 16 16"
-                  width="14"
-                  height="14"
-                  aria-hidden="true"
+                  <AuthIcon name="operation" :size="14" />
+                </el-button>
+                <el-button
+                  circle
+                  data-testid="kb-table-search-toggle"
+                  :title="filterOpen ? '收起筛选' : '展开筛选'"
+                  @click="filterOpen = !filterOpen"
                 >
-                  <path
-                    d="M2 4.5h12M2 8h12M2 11.5h12"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.3"
-                  />
-                  <circle cx="6" cy="4.5" r="1.5" fill="currentColor" />
-                  <circle cx="10.5" cy="8" r="1.5" fill="currentColor" />
-                  <circle cx="5" cy="11.5" r="1.5" fill="currentColor" />
-                </svg>
-              </el-button>
-              <el-button circle title="刷新" @click="reload">
-                <svg
-                  viewBox="0 0 16 16"
-                  width="14"
-                  height="14"
-                  aria-hidden="true"
-                >
-                  <path
-                    d="M13 8a5 5 0 1 1-1.6-3.7M13 2.5V5h-2.5"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.3"
-                  />
-                </svg>
-              </el-button>
+                  <AuthIcon name="search" :size="14" />
+                </el-button>
+              </div>
             </div>
-          </div>
-          <!-- 单范围没选集群 ⇒ 整块换成空态（上游把整张表换掉，连表头都不渲染） -->
-          <div v-if="pickCluster" class="table-box__blank">
-            <KbEmptyState
-              compact
-              description="单范围一次只查一个集群，选定后即可查看该范围内的对象。"
-              title="请先选择一个集群"
-            >
-              <el-button type="primary" @click="pickClusterFirst">
-                选择集群
-              </el-button>
-            </KbEmptyState>
-          </div>
-          <Grid v-else v-loading="loading">
-            <!--
+            <!-- 单范围没选集群 ⇒ 整块换成空态（上游把整张表换掉，连表头都不渲染） -->
+            <div v-if="pickCluster" class="table-box__blank">
+              <KbEmptyState
+                compact
+                description="单范围一次只查一个集群，选定后即可查看该范围内的对象。"
+                title="请先选择一个集群"
+              >
+                <el-button type="primary" @click="pickClusterFirst">
+                  选择集群
+                </el-button>
+              </KbEmptyState>
+            </div>
+            <Grid v-else v-loading="loading">
+              <!--
             表格空态 —— 两行文案逐字取自上游 #empty 插槽：
             「当前范围内没有 {resource}」/「当前集群 / 名称空间筛选条件下没有资源。可以切换范围，或先创建对象。」
             范围为空时同样走这里（原版空范围不发明细请求，表体就是空的），
             只是额外给一个一键入口 —— 原版这里只有文案，用户会卡在空屏上。
           -->
-            <template #empty>
-              <KbEmptyState
-                :description="TABLE_EMPTY_DESC"
-                :title="tableEmptyTitle"
-              >
-                <el-button v-if="scopeReady" @click="openScopePanel">
-                  切换范围
-                </el-button>
-                <template v-else>
-                  <el-button type="primary" @click="useCurrentCluster">
-                    使用当前集群（{{ currentClusterName }}）
-                  </el-button>
-                  <el-button v-if="namespaced" @click="openScopePanel">
-                    选择范围
-                  </el-button>
-                </template>
-              </KbEmptyState>
-            </template>
-            <!--
+              <template #empty>
+                <KbEmptyState
+                  :description="TABLE_EMPTY_DESC"
+                  :title="tableEmptyTitle"
+                />
+              </template>
+              <!--
               就绪列：原版是 el-tag--success + el-tag--dark + text-mono 的标签
               （20 环境实测 HTML：class="el-tag el-tag--success el-tag--default el-tag--dark text-mono"），
               不是纯文本。就绪 → success，未就绪 → danger。
             -->
-            <!--
+              <!--
               状态列：原版是 KbStatusPill（20 环境实测 Running →
               class="kb-status-pill kb-status-pill--success kb-status-pill--sm text-mono"），
               不是纯文本。
             -->
-            <template #phasePill="{ row }">
-              <span
-                class="kb-status-pill kb-status-pill--sm text-mono"
-                :class="`kb-status-pill--${row.phaseTone || 'neutral'}`"
-              >
-                {{ row.phase }}
-              </span>
-            </template>
-            <!--
+              <template #phasePill="{ row }">
+                <span
+                  class="kb-status-pill kb-status-pill--sm text-mono"
+                  :class="`kb-status-pill--${row.phaseTone || 'neutral'}`"
+                >
+                  {{ row.phase }}
+                </span>
+              </template>
+              <!--
               原版标签形态（活体原版 2026-12-10 实测 + 原版产物 chunk 核对）：
               · PVC 状态：el-tag effect=dark（已绑定 success / 等待中 warning / 已丢失 danger）
               · NetworkPolicy 策略类型：el-tag effect=dark（双向·入站 primary / 出站 warning）
@@ -3761,486 +3723,490 @@ onMounted(async () => {
               · ConfigMap/Secret「不可修改」：el-tag（不可修改 warning dark / 可以修改 primary plain）
               · Secret「类型」：已知类型 el-tag effect=dark；未知类型是「typeUnknown」plain 标签 + 原始类型
             -->
-            <!-- 内部 IP：原版每个地址一个 span（IPv4 / IPv6 并排）。 -->
-            <template #internalIpTag="{ row }">
-              <span>
-                <span
-                  v-for="addr in row.internalIPList ?? []"
-                  :key="addr"
-                  class="text-mono"
-                >
-                  {{ addr }}
+              <!-- 内部 IP：原版每个地址一个 span（IPv4 / IPv6 并排）。 -->
+              <template #internalIpTag="{ row }">
+                <span>
+                  <span
+                    v-for="addr in row.internalIPList ?? []"
+                    :key="addr"
+                    class="text-mono"
+                  >
+                    {{ addr }}
+                  </span>
                 </span>
-              </span>
-            </template>
-            <!--
+              </template>
+              <!--
               PVC「容量」：原版是两段布局（次级色「请求 → 」+ 实际容量），
               不是一整串纯文本（活体实测 class="pvc-storage-cell"）。
             -->
-            <template #pvcStorage="{ row }">
-              <span
-                v-if="row.capacityRequest"
-                class="text-mono pvc-storage-cell"
-              >
-                <span class="text-color-secondary"
-                  >{{ row.capacityRequest }} →
+              <template #pvcStorage="{ row }">
+                <span
+                  v-if="row.capacityRequest"
+                  class="text-mono pvc-storage-cell"
+                >
+                  <span class="text-color-secondary"
+                    >{{ row.capacityRequest }} →
+                  </span>
+                  <span>{{ row.capacityActual }}</span>
                 </span>
-                <span>{{ row.capacityActual }}</span>
-              </span>
-              <span v-else class="text-mono">{{ row.capacity }}</span>
-            </template>
-            <template #phaseTag="{ row }">
-              <el-tag
-                v-if="row.phaseTag"
-                class="text-mono"
-                effect="dark"
-                :type="row.phaseTag.tagType"
-              >
-                {{ row.phaseTag.text }}
-              </el-tag>
-              <span v-else class="text-mono text-color-secondary">-</span>
-            </template>
-            <template #policyTypeTag="{ row }">
-              <el-tag
-                v-if="row.policyTypeTag && row.policyTypeTag.text !== '-'"
-                class="text-mono"
-                effect="dark"
-                :type="row.policyTypeTag.tagType"
-              >
-                {{ row.policyTypeTag.text }}
-              </el-tag>
-              <span v-else class="text-mono text-color-secondary">-</span>
-            </template>
-            <template #crdStatusTag="{ row }">
-              <el-tag
-                v-if="row.crdStatusTag"
-                class="text-mono"
-                effect="dark"
-                :type="row.crdStatusTag.tagType"
-              >
-                {{ row.crdStatusTag.text }}
-              </el-tag>
-              <span v-else class="text-mono text-color-secondary">-</span>
-            </template>
-            <template #crdScopeTag="{ row }">
-              <el-tag
-                v-if="row.scope"
-                class="text-mono expand-strategy-tag"
-                effect="dark"
-                :type="row.scope === '集群级' ? 'warning' : 'primary'"
-              >
-                {{ row.scope }}
-              </el-tag>
-              <span v-else class="text-mono text-color-secondary">-</span>
-            </template>
-            <template #immutableTag="{ row }">
-              <el-tag
-                v-if="row.immutable === '不可修改'"
-                class="text-mono"
-                effect="dark"
-                type="warning"
-              >
-                不可修改
-              </el-tag>
-              <el-tag v-else class="text-mono" effect="plain" type="primary">
-                可以修改
-              </el-tag>
-            </template>
-            <template #secretTypeTag="{ row }">
-              <!--
+                <span v-else class="text-mono">{{ row.capacity }}</span>
+              </template>
+              <template #phaseTag="{ row }">
+                <el-tag
+                  v-if="row.phaseTag"
+                  class="text-mono"
+                  effect="dark"
+                  :type="row.phaseTag.tagType"
+                >
+                  {{ row.phaseTag.text }}
+                </el-tag>
+                <span v-else class="text-mono text-color-secondary">-</span>
+              </template>
+              <template #policyTypeTag="{ row }">
+                <el-tag
+                  v-if="row.policyTypeTag && row.policyTypeTag.text !== '-'"
+                  class="text-mono"
+                  effect="dark"
+                  :type="row.policyTypeTag.tagType"
+                >
+                  {{ row.policyTypeTag.text }}
+                </el-tag>
+                <span v-else class="text-mono text-color-secondary">-</span>
+              </template>
+              <template #crdStatusTag="{ row }">
+                <el-tag
+                  v-if="row.crdStatusTag"
+                  class="text-mono"
+                  effect="dark"
+                  :type="row.crdStatusTag.tagType"
+                >
+                  {{ row.crdStatusTag.text }}
+                </el-tag>
+                <span v-else class="text-mono text-color-secondary">-</span>
+              </template>
+              <template #crdScopeTag="{ row }">
+                <el-tag
+                  v-if="row.scope"
+                  class="text-mono expand-strategy-tag"
+                  effect="dark"
+                  :type="row.scope === '集群级' ? 'warning' : 'primary'"
+                >
+                  {{ row.scope }}
+                </el-tag>
+                <span v-else class="text-mono text-color-secondary">-</span>
+              </template>
+              <template #immutableTag="{ row }">
+                <el-tag
+                  v-if="row.immutable === '不可修改'"
+                  class="text-mono"
+                  effect="dark"
+                  type="warning"
+                >
+                  不可修改
+                </el-tag>
+                <el-tag v-else class="text-mono" effect="plain" type="primary">
+                  可以修改
+                </el-tag>
+              </template>
+              <template #secretTypeTag="{ row }">
+                <!--
                 未知类型：原版把 i18n **key 原文**「typeUnknown」渲染成 plain 标签，
                 右边再并排原始 type（活体实测「typeUnknown helm.sh/release.v1」）。
               -->
-              <div v-if="row.secretTypeCell?.unknown" class="secret-type-wrap">
+                <div
+                  v-if="row.secretTypeCell?.unknown"
+                  class="secret-type-wrap"
+                >
+                  <el-tag
+                    class="text-mono"
+                    effect="plain"
+                    size="small"
+                    :type="row.secretTypeCell.tagType"
+                  >
+                    {{ row.secretTypeCell.text }}
+                  </el-tag>
+                  <span class="text-mono secret-type-raw">
+                    {{ row.secretTypeCell.raw }}
+                  </span>
+                </div>
                 <el-tag
+                  v-else-if="row.secretTypeCell"
                   class="text-mono"
-                  effect="plain"
-                  size="small"
+                  effect="dark"
                   :type="row.secretTypeCell.tagType"
                 >
                   {{ row.secretTypeCell.text }}
                 </el-tag>
-                <span class="text-mono secret-type-raw">
-                  {{ row.secretTypeCell.raw }}
-                </span>
-              </div>
-              <el-tag
-                v-else-if="row.secretTypeCell"
-                class="text-mono"
-                effect="dark"
-                :type="row.secretTypeCell.tagType"
-              >
-                {{ row.secretTypeCell.text }}
-              </el-tag>
-            </template>
-            <!-- HPA 副本列：原版是标签（伸缩中=primary，否则=success）。 -->
-            <template #hpaReplicasTag="{ row }">
-              <el-tag
-                class="text-mono"
-                effect="dark"
-                :type="row.hpaScaling ? 'primary' : 'success'"
-              >
-                {{ row.replicasText }}
-              </el-tag>
-            </template>
-            <!--
-              HPA 状态：原版是 el-tooltip（placement=top, show-after=200）里包一个状态标签，
-              提示内容逐条列 conditions（类型标签 + reason + message）。
-            -->
-            <template #hpaStatusTag="{ row }">
-              <el-tooltip
-                v-if="row.hpaStatusTag"
-                effect="light"
-                placement="top"
-                :show-after="200"
-              >
-                <template #content>
-                  <div class="hpa-status-tooltip">
-                    <div
-                      v-for="condition in row.hpaConditions ?? []"
-                      :key="condition.type"
-                      class="hpa-tt-cond"
-                    >
-                      <div class="hpa-tt-row">
-                        <el-tag
-                          size="small"
-                          :type="
-                            condition.type === 'ScalingLimited'
-                              ? condition.status === 'True'
-                                ? 'info'
-                                : 'success'
-                              : condition.status === 'True'
-                                ? 'success'
-                                : 'danger'
-                          "
-                        >
-                          {{ condition.type }}
-                        </el-tag>
-                        <span class="text-mono hpa-tt-reason">
-                          {{ condition.reason || '-' }}
-                        </span>
-                      </div>
-                      <div class="hpa-tt-msg">
-                        {{ condition.message || '-' }}
-                      </div>
-                    </div>
-                  </div>
-                </template>
+              </template>
+              <!-- HPA 副本列：原版是标签（伸缩中=primary，否则=success）。 -->
+              <template #hpaReplicasTag="{ row }">
                 <el-tag
                   class="text-mono"
                   effect="dark"
-                  :type="row.hpaStatusTag.tagType"
+                  :type="row.hpaScaling ? 'primary' : 'success'"
                 >
-                  {{ row.hpaStatusTag.text }}
+                  {{ row.replicasText }}
                 </el-tag>
-              </el-tooltip>
-              <span v-else class="text-mono text-color-secondary">-</span>
-            </template>
-            <!--
+              </template>
+              <!--
+              HPA 状态：原版是 el-tooltip（placement=top, show-after=200）里包一个状态标签，
+              提示内容逐条列 conditions（类型标签 + reason + message）。
+            -->
+              <template #hpaStatusTag="{ row }">
+                <el-tooltip
+                  v-if="row.hpaStatusTag"
+                  effect="light"
+                  placement="top"
+                  :show-after="200"
+                >
+                  <template #content>
+                    <div class="hpa-status-tooltip">
+                      <div
+                        v-for="condition in row.hpaConditions ?? []"
+                        :key="condition.type"
+                        class="hpa-tt-cond"
+                      >
+                        <div class="hpa-tt-row">
+                          <el-tag
+                            size="small"
+                            :type="
+                              condition.type === 'ScalingLimited'
+                                ? condition.status === 'True'
+                                  ? 'info'
+                                  : 'success'
+                                : condition.status === 'True'
+                                  ? 'success'
+                                  : 'danger'
+                            "
+                          >
+                            {{ condition.type }}
+                          </el-tag>
+                          <span class="text-mono hpa-tt-reason">
+                            {{ condition.reason || '-' }}
+                          </span>
+                        </div>
+                        <div class="hpa-tt-msg">
+                          {{ condition.message || '-' }}
+                        </div>
+                      </div>
+                    </div>
+                  </template>
+                  <el-tag
+                    class="text-mono"
+                    effect="dark"
+                    :type="row.hpaStatusTag.tagType"
+                  >
+                    {{ row.hpaStatusTag.text }}
+                  </el-tag>
+                </el-tooltip>
+                <span v-else class="text-mono text-color-secondary">-</span>
+              </template>
+              <!--
               计数单元格：原版 0 用次级色（text-color-secondary），非 0 用常规文字色。
               （Secret 类型列的「数据条目」、ServiceAccount 的两个 Secret 计数同款）
             -->
-            <template #countCell="{ column, row }">
-              <span
-                v-if="String(row[column.field] ?? '') === '0'"
-                class="text-mono text-color-secondary"
-              >
-                0
-              </span>
-              <span v-else class="text-mono">{{ row[column.field] }}</span>
-            </template>
-            <!--
+              <template #countCell="{ column, row }">
+                <span
+                  v-if="String(row[column.field] ?? '') === '0'"
+                  class="text-mono text-color-secondary"
+                >
+                  0
+                </span>
+                <span v-else class="text-mono">{{ row[column.field] }}</span>
+              </template>
+              <!--
               重启列：原版实测 15 (7 小时前)（warning 色）；次数为 0 时只显示 0（次级色）。
               时间取各容器最近一次重启（lastState.terminated.finishedAt）。
             -->
-            <template #restartCell="{ row }">
-              <span
-                class="restart-cell text-mono"
-                :class="Number(row.restarts) > 0 ? 'is-restarted' : 'is-zero'"
-              >
-                {{ row.restartsText ?? row.restarts }}
-              </span>
-            </template>
-            <template #ready="{ row }">
-              <el-tag
-                class="text-mono"
-                :type="isReady(row) ? 'success' : 'danger'"
-                effect="dark"
-              >
-                {{ readyText(row) }}
-              </el-tag>
-            </template>
+              <template #restartCell="{ row }">
+                <span
+                  class="restart-cell text-mono"
+                  :class="Number(row.restarts) > 0 ? 'is-restarted' : 'is-zero'"
+                >
+                  {{ row.restartsText ?? row.restarts }}
+                </span>
+              </template>
+              <template #ready="{ row }">
+                <el-tag
+                  class="text-mono"
+                  :type="isReady(row) ? 'success' : 'danger'"
+                  effect="dark"
+                >
+                  {{ readyText(row) }}
+                </el-tag>
+              </template>
 
-            <!--
+              <!--
               原版自适应可选列「镜像」：渲染**第一个容器**的镜像（el-tag
               type=info / effect=plain），容器数 > 1 时右侧追加「+N」
               （原版 multiImageMore 文案）；无容器时显示「-」。
               取证：原版 deployments / statefulsets / daemonsets 页 chunk。
             -->
-            <template #imageTag="{ row }">
-              <div class="kb-image-cell">
-                <el-tag
-                  v-if="row.image"
-                  class="text-mono"
-                  effect="plain"
-                  type="info"
-                >
-                  {{ row.image }}
-                </el-tag>
-                <span v-else class="text-mono text-color-secondary"> - </span>
-                <span
-                  v-if="Number(row.imageMore) > 0"
-                  class="text-mono text-color-secondary"
-                >
-                  +{{ row.imageMore }}
-                </span>
-              </div>
-            </template>
+              <template #imageTag="{ row }">
+                <div class="kb-image-cell">
+                  <el-tag
+                    v-if="row.image"
+                    class="text-mono"
+                    effect="plain"
+                    type="info"
+                  >
+                    {{ row.image }}
+                  </el-tag>
+                  <span v-else class="text-mono text-color-secondary"> - </span>
+                  <span
+                    v-if="Number(row.imageMore) > 0"
+                    class="text-mono text-color-secondary"
+                  >
+                    +{{ row.imageMore }}
+                  </span>
+                </div>
+              </template>
 
-            <!--
+              <!--
               原版自适应可选列「策略」：Deployment 用 spec.strategy.type
               （Recreate=删除重建 / RollingUpdate=滚动更新），
               StatefulSet/DaemonSet 用 spec.updateStrategy.type
               （RollingUpdate=滚动更新 / OnDelete=删除更新）；
               原版按 tag 色区分（滚动更新=primary，其余=warning），其余显示「-」。
             -->
-            <template #strategyTag="{ row }">
-              <el-tag
-                v-if="row.strategy"
-                class="text-mono"
-                effect="dark"
-                :type="row.strategy === '滚动更新' ? 'primary' : 'warning'"
-              >
-                {{ row.strategy }}
-              </el-tag>
-              <span v-else class="text-mono text-color-secondary"> - </span>
-            </template>
+              <template #strategyTag="{ row }">
+                <el-tag
+                  v-if="row.strategy"
+                  class="text-mono"
+                  effect="dark"
+                  :type="row.strategy === '滚动更新' ? 'primary' : 'warning'"
+                >
+                  {{ row.strategy }}
+                </el-tag>
+                <span v-else class="text-mono text-color-secondary"> - </span>
+              </template>
 
-            <!--
+              <!--
               原版自适应可选列「操作范围」：规则里出现过的 verb 去重后
               最多列 3 个，多余记「+N」（原版实测「get, list, watch +4」）。
             -->
-            <template #verbScope="{ row }">
-              <span v-if="row.verbScope" class="text-mono">
-                {{ row.verbScope }}
-              </span>
-              <span v-else class="text-mono text-color-secondary"> - </span>
-            </template>
-            <template #nameLink="{ row }">
-              <!--
+              <template #verbScope="{ row }">
+                <span v-if="row.verbScope" class="text-mono">
+                  {{ row.verbScope }}
+                </span>
+                <span v-else class="text-mono text-color-secondary"> - </span>
+              </template>
+              <template #nameLink="{ row }">
+                <!--
                 原版名称单元格 = K8sObjectName（link 型 el-button + 中段省略；
                 删除中给 spinner + danger + 删除线）—— 差异 C9 + C5。
                 @click.stop 保住旧语义：点名称只跳详情，不冒泡到行（展开等行级事件）。
                 ⚠️ link 取原版判据 hasDetailsPage（+get 权限）：无详情页的资源
                 （事件 / CRD …）在原版是**纯文本**，此处不再无条件可点。
               -->
-              <KbObjectName
-                :deleting="deleting === String(row?.name ?? '')"
-                :link="nameLinkEnabled"
-                :name="row.name"
-                @click.stop
-                @open="goDetail(row)"
-              />
-            </template>
-            <!-- HPA「Reference」：原版单元格可点 ⇒ 跳被伸缩对象详情（B8）。 -->
-            <template #referenceLink="{ row }">
-              <!--
+                <KbObjectName
+                  :deleting="deleting === String(row?.name ?? '')"
+                  :link="nameLinkEnabled"
+                  :name="row.name"
+                  @click.stop
+                  @open="goDetail(row)"
+                />
+              </template>
+              <!-- HPA「Reference」：原版单元格可点 ⇒ 跳被伸缩对象详情（B8）。 -->
+              <template #referenceLink="{ row }">
+                <!--
                 原版该单元格是 button.el-button--primary.is-link（实测
                 orig-dom-hpa / pages-orig：text「Deployment / release-public」），
                 不是 <a> ⇒ 这里用 link 型 el-button 对齐。
               -->
-              <el-button
-                v-if="referenceTarget(row)"
-                class="reference-link text-mono"
-                link
-                type="primary"
-                @click.stop="goReference(row)"
-              >
-                {{ row.reference }}
-              </el-button>
-              <span v-else>{{ row.reference }}</span>
-            </template>
-            <!--
+                <el-button
+                  v-if="referenceTarget(row)"
+                  class="reference-link text-mono"
+                  link
+                  type="primary"
+                  @click.stop="goReference(row)"
+                >
+                  {{ row.reference }}
+                </el-button>
+                <span v-else>{{ row.reference }}</span>
+              </template>
+              <!--
               events「关联对象」：原版（产物 index-SEIesUJP.js）是
               <el-tag size=small>{kind}</el-tag> + <el-link type=primary class=ml5>{name}</el-link>
               —— 两段紧邻（探针 innerText 读出来无分隔符），名称可点跳详情。
             -->
-            <template #involvedObject="{ row }">
-              <div
-                v-if="row.involvedKind || row.involvedName"
-                class="involved-cell"
-              >
-                <el-tag size="small">{{ row.involvedKind || '-' }}</el-tag>
-                <el-link
-                  class="involved-link"
-                  type="primary"
-                  @click.stop="goInvolvedObject(row)"
+              <template #involvedObject="{ row }">
+                <div
+                  v-if="row.involvedKind || row.involvedName"
+                  class="involved-cell"
                 >
-                  {{ row.involvedName || '-' }}
-                </el-link>
-              </div>
-              <span v-else class="text-mono text-color-secondary">-</span>
-            </template>
-            <!-- 行展开（B1）：原版每行「展开当前行」，内容按资源类型分面板渲染。 -->
-            <template #expand="{ row }">
-              <ResourceExpandedRow
-                :api-group="ctx.apiGroup"
-                :cluster-id="expandClusterId(row)"
-                :cluster-version="expandClusterVersion(row)"
-                :resource="ctx.resource"
-                :row="row"
-                @proxy="onExpandProxy"
-              />
-            </template>
-            <template #cluster="{ row }">
-              {{ row.clusterName }}
-            </template>
-            <!-- 角色：原版每个 node-role 一个 el-tag（primary / dark），innerText 以空格分隔 -->
-            <template #roleTags="{ row }">
-              <span class="role-tags">
-                <el-tag
-                  v-for="r in row.roleTags ?? []"
-                  :key="r"
-                  effect="dark"
-                  size="small"
-                  type="primary"
-                  >{{ r }}</el-tag
-                >
-              </span>
-            </template>
-            <template #latestUpdate="{ row }">
-              {{ formatTime(row.latestUpdate) }}
-            </template>
-            <template #statusTone="{ row }">
-              <span class="kb-status-pill" :class="`is-${row.statusTone}`">
-                {{ row.status }}
-              </span>
-            </template>
-            <template #action="{ row }">
-              <!--
+                  <el-tag size="small">{{ row.involvedKind || '-' }}</el-tag>
+                  <el-link
+                    class="involved-link"
+                    type="primary"
+                    @click.stop="goInvolvedObject(row)"
+                  >
+                    {{ row.involvedName || '-' }}
+                  </el-link>
+                </div>
+                <span v-else class="text-mono text-color-secondary">-</span>
+              </template>
+              <!-- 行展开（B1）：原版每行「展开当前行」，内容按资源类型分面板渲染。 -->
+              <template #expand="{ row }">
+                <ResourceExpandedRow
+                  :api-group="ctx.apiGroup"
+                  :cluster-id="expandClusterId(row)"
+                  :cluster-version="expandClusterVersion(row)"
+                  :resource="ctx.resource"
+                  :row="row"
+                  @proxy="onExpandProxy"
+                />
+              </template>
+              <template #cluster="{ row }">
+                {{ row.clusterName }}
+              </template>
+              <!-- 角色：原版每个 node-role 一个 el-tag（primary / dark），innerText 以空格分隔 -->
+              <template #roleTags="{ row }">
+                <span class="role-tags">
+                  <el-tag
+                    v-for="r in row.roleTags ?? []"
+                    :key="r"
+                    :effect="r === 'control-plane' ? 'dark' : 'light'"
+                    :type="r === 'control-plane' ? 'primary' : 'success'"
+                    >{{ r }}</el-tag
+                  >
+                </span>
+              </template>
+              <template #latestUpdate="{ row }">
+                {{ formatTime(row.latestUpdate) }}
+              </template>
+              <template #statusTone="{ row }">
+                <span class="kb-status-pill" :class="`is-${row.statusTone}`">
+                  {{ row.status }}
+                </span>
+              </template>
+              <template #action="{ row }">
+                <!--
                 差异 C6：原版行内动作是 button.el-button.is-link，容器是 div.kb-op-actions
                 （flex-wrap: wrap），间距来自 EP 的 .el-button + .el-button{margin-left:12px}
                 ——不是容器上的 gap。这里改用 KbRowAction（el-button link + 内联 svg 图标），
                 元素类型与间距来源都与原版同构（残差「动作间距」）。
               -->
-              <div
-                class="kb-op-actions"
-                :class="{ 'kb-op-actions--compact': actionCompact }"
-              >
-                <KbRowAction
-                  :no-title="actionCompact"
-                  v-if="ctx.resource === 'customresourcedefinitions'"
-                  icon="list"
-                  label="定制资源列表"
-                  @click.stop="goCrList(row)"
-                />
-                <el-popover
-                  v-if="
-                    ctx.resource === 'services' && servicePorts(row).length > 0
-                  "
-                  placement="bottom"
-                  trigger="click"
-                  :width="260"
+                <div
+                  class="kb-op-actions"
+                  :class="{ 'kb-op-actions--compact': actionCompact }"
                 >
-                  <template #reference>
-                    <KbRowAction
-                      :no-title="actionCompact"
-                      icon="link"
-                      label="访问"
-                      type="success"
-                      @click.stop
-                    />
-                  </template>
-                  <div class="svc-proxy-port-list">
-                    <div
-                      v-for="p in servicePorts(row)"
-                      :key="p.port"
-                      class="svc-proxy-port-item"
-                    >
-                      <el-button
-                        class="text-mono"
-                        link
-                        type="primary"
-                        @click="openServiceProxy(row, p.port)"
+                  <KbRowAction
+                    :no-title="actionCompact"
+                    v-if="ctx.resource === 'customresourcedefinitions'"
+                    icon="list"
+                    label="定制资源列表"
+                    @click.stop="goCrList(row)"
+                  />
+                  <el-popover
+                    v-if="
+                      ctx.resource === 'services' &&
+                      servicePorts(row).length > 0
+                    "
+                    placement="bottom"
+                    trigger="click"
+                    :width="260"
+                  >
+                    <template #reference>
+                      <KbRowAction
+                        :no-title="actionCompact"
+                        icon="link"
+                        label="访问"
+                        type="success"
+                        @click.stop
+                      />
+                    </template>
+                    <div class="svc-proxy-port-list">
+                      <div
+                        v-for="p in servicePorts(row)"
+                        :key="p.port"
+                        class="svc-proxy-port-item"
                       >
-                        {{ p.text }}
-                      </el-button>
+                        <el-button
+                          class="text-mono"
+                          link
+                          type="primary"
+                          @click="openServiceProxy(row, p.port)"
+                        >
+                          {{ p.text }}
+                        </el-button>
+                      </div>
                     </div>
-                  </div>
-                </el-popover>
-                <KbRowAction
-                  :no-title="actionCompact"
-                  v-if="LOGGABLE_RESOURCES.has(ctx.resource)"
-                  icon="terminal"
-                  label="日志/终端"
-                  type="success"
-                  @click.stop="openLogs(row)"
-                />
-                <KbRowAction
-                  :no-title="actionCompact"
-                  v-if="!NO_COPY.has(ctx.resource)"
-                  icon="copy"
-                  label="创建副本"
-                  @click.stop="copyOne(row)"
-                />
-                <KbRowAction
-                  :no-title="actionCompact"
-                  v-if="!NO_EDIT.has(ctx.resource)"
-                  icon="edit"
-                  label="编辑"
-                  @click.stop="goEdit(row)"
-                />
-                <KbRowAction
-                  :no-title="actionCompact"
-                  icon="document"
-                  label="YAML"
-                  @click.stop="openYaml(row)"
-                />
-                <KbRowAction
-                  :no-title="actionCompact"
-                  icon="delete"
-                  label="删除"
-                  type="danger"
-                  :class="{
-                    'is-deleting': deleting === String(row?.name ?? ''),
-                  }"
-                  @click.stop="removeRow(row)"
-                />
-              </div>
-            </template>
-          </Grid>
-          <!--
+                  </el-popover>
+                  <KbRowAction
+                    :no-title="actionCompact"
+                    v-if="LOGGABLE_RESOURCES.has(ctx.resource)"
+                    icon="terminal"
+                    label="日志/终端"
+                    type="success"
+                    @click.stop="openLogs(row)"
+                  />
+                  <KbRowAction
+                    :no-title="actionCompact"
+                    v-if="!NO_COPY.has(ctx.resource)"
+                    icon="copy"
+                    label="创建副本"
+                    @click.stop="copyOne(row)"
+                  />
+                  <KbRowAction
+                    :no-title="actionCompact"
+                    v-if="!NO_EDIT.has(ctx.resource)"
+                    icon="edit"
+                    label="编辑"
+                    @click.stop="goEdit(row)"
+                  />
+                  <KbRowAction
+                    :no-title="actionCompact"
+                    icon="document"
+                    label="YAML"
+                    @click.stop="openYaml(row)"
+                  />
+                  <KbRowAction
+                    :no-title="actionCompact"
+                    icon="delete"
+                    label="删除"
+                    type="danger"
+                    :class="{
+                      'is-deleting': deleting === String(row?.name ?? ''),
+                    }"
+                    @click.stop="removeRow(row)"
+                  />
+                </div>
+              </template>
+            </Grid>
+            <!--
             直连族沿用原版 accumulate 口径：只显示「已加载 N 条」，还有游标就给「加载更多」。
             ⚠️ 条件不能加 `totalRows > 0`：原版在 **0 行**时也渲染「已加载 0 条」
               （2026-12-07 实测 /k8s/cr/application.kubesphere.io/applications 等 CR 页），
               而缓存族 0 行时渲染的是「共 0 条 20条/页」的 el-pagination —— 两族的空态文案不同。
           -->
-          <div v-if="directList" class="table-pager table-pager--direct">
-            <span class="table-pager__loaded">已加载 {{ totalRows }} 条</span>
-            <el-button
-              v-if="directToken"
-              size="small"
-              :loading="directLoadingMore"
-              @click="loadMoreDirect"
-            >
-              加载更多
-            </el-button>
+            <div v-if="directList" class="table-pager table-pager--direct">
+              <span class="table-pager__loaded">已加载 {{ totalRows }} 条</span>
+              <el-button
+                v-if="directToken"
+                size="small"
+                :loading="directLoadingMore"
+                @click="loadMoreDirect"
+              >
+                加载更多
+              </el-button>
+            </div>
+            <!-- 缓存族对齐原版：总数 0 时也渲染分页器（原版显示 Total 0，§5.14 差异 C） -->
+            <div v-else class="table-pager">
+              <el-pagination
+                :current-page="pageNum"
+                :page-size="pageSize"
+                :page-sizes="LIST_PAGE_SIZES"
+                :total="totalRows"
+                background
+                layout="total, sizes, prev, pager, next, jumper"
+                @current-change="onPageChange"
+                @size-change="onPageSizeChange"
+              />
+            </div>
           </div>
-          <!-- 缓存族对齐原版：总数 0 时也渲染分页器（原版显示 Total 0，§5.14 差异 C） -->
-          <div v-else class="table-pager">
-            <el-pagination
-              :current-page="pageNum"
-              :page-size="pageSize"
-              :page-sizes="LIST_PAGE_SIZES"
-              :total="totalRows"
-              background
-              layout="total, sizes, prev, pager, next, jumper"
-              @current-change="onPageChange"
-              @size-change="onPageSizeChange"
-            />
-          </div>
-        </div>
-      </section>
+        </section>
+      </div>
     </div>
 
     <!-- 批量打标签（原版节点页工具条）：每行 键=值，PATCH metadata.labels（合并语义） -->
@@ -4378,7 +4344,10 @@ onMounted(async () => {
 .k8s-resource {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  height: calc(100vh - var(--kb-layout-header-height, 56px));
+  min-height: 0;
+  overflow: hidden;
+  background-color: var(--kb-color-bg-base, #f6f7f9);
 }
 
 .cluster-pane {
@@ -4422,7 +4391,8 @@ onMounted(async () => {
   flex: 1;
   flex-direction: column;
   min-width: 0;
-  background: var(--el-bg-color);
+  min-height: 0;
+  background: transparent;
 }
 
 .pane-head {
@@ -4546,8 +4516,8 @@ onMounted(async () => {
 /* 角色徽章组（原版：多个 el-tag 横向排列，标签之间留 4px） */
 .role-tags {
   display: inline-flex;
-  flex-wrap: wrap;
-  gap: 4px;
+  flex-wrap: nowrap;
+  gap: 0;
 }
 
 .empty {

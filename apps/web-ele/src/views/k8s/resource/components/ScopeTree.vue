@@ -51,6 +51,8 @@ interface TreeNode {
 
 const props = withDefaults(
   defineProps<{
+    /** 集群/名称空间树是否允许勾选（直连族只看集群，不带勾选框）。 */
+    checkable?: boolean;
     clusters?: ClusterOption[];
     modelValue?: string[];
     namespaced?: boolean;
@@ -59,6 +61,7 @@ const props = withDefaults(
     title?: string;
   }>(),
   {
+    checkable: true,
     clusters: () => [],
     modelValue: () => [],
     namespaced: true,
@@ -154,7 +157,9 @@ function toScopeKeys(keys: string[]): string[] {
  */
 function rebuild() {
   const list = props.clusters.map((cluster) => {
-    const namespaces = nsByCluster.value[cluster.id];
+    const namespaces = props.namespaced
+      ? nsByCluster.value[cluster.id]
+      : undefined;
     return {
       children: namespaces?.length
         ? namespaces.map((ns) => ({
@@ -258,9 +263,10 @@ watch(filterText, (value) => {
 });
 
 watch(
-  () => props.clusters,
-  (list) => {
+  () => [props.clusters, props.namespaced] as const,
+  ([list, namespaced]) => {
     rebuild();
+    if (!namespaced) return;
     for (const cluster of list ?? []) {
       // 导入失败、以及「导入成功但已失联」的集群都不预载：必然 401，
       // 白打一次请求还刷一条控制台错误（43 环境实测两个集群如此）。
@@ -313,15 +319,16 @@ defineExpose({ focusFilter });
     />
     <el-tree
       ref="treeRef"
-      :check-on-click-node="true"
+      :check-on-click-node="checkable"
       :data="nodes"
       default-expand-all
       :expand-on-click-node="false"
       :filter-node-method="filterNode"
+      :highlight-current="!checkable"
       :indent="12"
       label="label"
       node-key="key"
-      show-checkbox
+      :show-checkbox="checkable"
       :props="{ children: 'children', label: 'label' }"
       @check="onCheck"
       @node-expand="onExpand"
@@ -334,8 +341,31 @@ defineExpose({ focusFilter });
 
 <style scoped>
 .kb-scope-tree__filter {
-  padding: 0 8px;
-  margin-bottom: 6px;
+  width: 100%;
+  padding: 0;
+  margin-bottom: 15px;
+}
+
+.kb-scope-tree :deep(.el-input__inner) {
+  height: 30px;
+  font-size: 14px;
+}
+
+.kb-scope-tree :deep(.el-tree) {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  font-size: 14px;
+  color: var(--kb-color-text-regular);
+}
+
+.kb-scope-tree :deep(.el-tree-node__content) {
+  height: 33px;
+  font-size: 14px;
+}
+
+.kb-scope-tree :deep(.el-tree-node__label) {
+  font-size: 14px;
 }
 
 /* 标题行：标题在左、「范围 · N」在右（上游 filter__title-row + titleExtra） */

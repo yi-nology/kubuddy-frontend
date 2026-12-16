@@ -27,13 +27,42 @@ withDefaults(
     class="kb-empty-state"
     :class="{ 'kb-empty-state--compact': compact }"
     data-testid="kb-empty-state"
+    role="status"
   >
-    <div class="kb-empty-state__body">
-      <div class="kb-empty-state__title">{{ title }}</div>
-      <p class="kb-empty-state__desc">{{ description }}</p>
-      <div v-if="$slots.default" class="kb-empty-state__actions">
-        <slot />
-      </div>
+    <div aria-hidden="true" class="kb-empty-state__art">
+      <svg
+        class="kb-empty-state__glyph"
+        fill="none"
+        viewBox="0 0 24 24"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <path
+          d="M3.75 13.5h4l1.2 2.1h6.1l1.2-2.1h4"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.5"
+        />
+        <path
+          d="M5.6 13.5 7 6.2a1.8 1.8 0 0 1 1.77-1.45h6.46A1.8 1.8 0 0 1 17 6.2l1.4 7.3v4.05a1.7 1.7 0 0 1-1.7 1.7H7.3a1.7 1.7 0 0 1-1.7-1.7V13.5Z"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.5"
+        />
+        <path
+          d="M10 8.6h4"
+          opacity=".55"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-width="1.5"
+        />
+      </svg>
+    </div>
+    <p class="kb-empty-state__title">{{ title }}</p>
+    <p class="kb-empty-state__desc">{{ description }}</p>
+    <div v-if="$slots.default" class="kb-empty-state__actions">
+      <slot />
     </div>
   </div>
 </template>
@@ -41,35 +70,69 @@ withDefaults(
 <style scoped>
 .kb-empty-state {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 48px 16px;
+  min-height: 240px;
+  padding: 24px 16px;
   text-align: center;
 }
 
 .kb-empty-state--compact {
-  padding: 64px 16px;
+  min-height: 120px;
+  padding: 16px;
+}
+
+.kb-empty-state__art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 12px;
+  color: var(--kb-color-primary-text, #395a8f);
+  background-color: var(--kb-color-primary-soft, #ebeff4);
+  border-radius: 9999px;
+}
+
+.kb-empty-state--compact .kb-empty-state__art {
+  width: 48px;
+  height: 48px;
+  margin-bottom: 8px;
+}
+
+.kb-empty-state__glyph {
+  width: 32px;
+  height: 32px;
+}
+
+.kb-empty-state--compact .kb-empty-state__glyph {
+  width: 24px;
+  height: 24px;
 }
 
 .kb-empty-state__title {
+  margin: 0;
   font-size: 14px;
   font-weight: 600;
-  line-height: 22px;
+  line-height: 21px;
   color: var(--kb-color-text-primary, #1f2329);
 }
 
 .kb-empty-state__desc {
-  max-width: 520px;
-  margin: 6px 0 0;
-  font-size: 13px;
-  line-height: 20px;
+  max-width: 480px;
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 18px;
   color: var(--kb-color-text-secondary, #6b7280);
+  overflow-wrap: anywhere;
 }
 
 .kb-empty-state__actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   justify-content: center;
-  margin-top: 14px;
+  margin-top: 16px;
 }
 </style>

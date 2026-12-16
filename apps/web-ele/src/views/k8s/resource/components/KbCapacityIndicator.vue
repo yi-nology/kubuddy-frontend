@@ -98,6 +98,19 @@ const title = computed(
   text-align: right;
 }
 
+.node-capacity-progress :deep(.el-progress-bar__innerText) {
+  font-size: 12px;
+  color: var(--el-text-color-primary);
+}
+
+.node-capacity-progress :deep(.el-progress-bar__inner) {
+  text-align: left;
+}
+
+.node-capacity-progress :deep(.el-progress-bar__outer) {
+  background-color: var(--el-color-primary-light-7);
+}
+
 .node-capacity-detail {
   display: none;
 }
