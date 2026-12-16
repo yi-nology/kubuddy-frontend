@@ -50,6 +50,7 @@ import {
 } from '#/api/core/cluster';
 import { createLogger } from '#/utils/logger';
 import DebugContainerDialog from '#/views/k8s/resource/components/DebugContainerDialog.vue';
+import NodeShellDialog from '#/views/k8s/resource/components/NodeShellDialog.vue';
 import RestartWorkloadDialog from '#/views/k8s/resource/components/RestartWorkloadDialog.vue';
 import YamlViewer from '#/views/k8s/resource/components/YamlViewer.vue';
 import { objectDetailPath, podExecPath } from '#/views/k8s/resource/helpers';
@@ -1241,14 +1242,14 @@ const selectedYaml = computed(() =>
     : '',
 );
 
-/** 当前生效的编辑器暗色态（跟随界面主题时用 app 暗色）。 */
-const yamlDark = computed(() => {
-  if (yamlFollowApp.value) return appIsDark.value;
-  return (
-    !yamlTheme.value.startsWith('base16') &&
-    !['neo', 'paraiso-light'].includes(yamlTheme.value)
-  );
-});
+/** 当前生效的 YAML 编辑器主题（跟随界面主题：亮 base16-light / 暗 material-palenight）。 */
+const yamlThemeName = computed(() =>
+  yamlFollowApp.value
+    ? appIsDark.value
+      ? 'material-palenight'
+      : 'base16-light'
+    : yamlTheme.value,
+);
 
 /* ------------------------------------------------------------------ */
 /* 交互                                                                */
@@ -1304,7 +1305,7 @@ const WORKLOAD_KINDS = new Set(['DaemonSet', 'Deployment', 'StatefulSet']);
 const ctxMenuItems = computed(() => {
   const node = ctxMenu.value.node;
   if (!node) return [];
-  const items = [
+  const items: Array<{ divider?: boolean; key: string; label: string }> = [
     { key: 'detail', label: '查看详情' },
     { key: 'edit', label: '编辑 YAML' },
     { key: 'copy', label: '复制 YAML' },
@@ -1319,6 +1320,12 @@ const ctxMenuItems = computed(() => {
   if (WORKLOAD_KINDS.has(node.kind)) {
     items.push({ key: 'restart', label: '重启' });
     if (canScale(node.kind)) items.push({ key: 'scale', label: '伸缩' });
+  }
+  if (node.kind === 'Node') {
+    items.push(
+      { divider: true, key: 'div-node-shell', label: '' },
+      { key: 'node-shell', label: 'Node Shell' },
+    );
   }
   return items;
 });
@@ -1461,6 +1468,17 @@ const scaleVisible = computed({
   },
 });
 
+/** Node Shell 对话框目标（仅 Node）。 */
+const nodeShellTarget = ref<GraphNode | null>(null);
+
+/** Node Shell 对话框显隐。 */
+const nodeShellVisible = computed({
+  get: () => nodeShellTarget.value !== null,
+  set: (v: boolean) => {
+    if (!v) nodeShellTarget.value = null;
+  },
+});
+
 /** 调试容器对话框目标（仅 Pod）。 */
 const debugTarget = ref<GraphNode | null>(null);
 
@@ -1524,6 +1542,10 @@ async function onCtxMenuSelect(key: string) {
   }
   if (key === 'debug') {
     debugTarget.value = node;
+    return;
+  }
+  if (key === 'node-shell') {
+    nodeShellTarget.value = node;
     return;
   }
   if (key === 'refresh') {
@@ -2949,31 +2971,32 @@ onBeforeUnmount(() => {
           原版参数：pannable=false、zoomable=false ⇒ **不可拖拽也不可缩放**，
           原版也没有 <title> 提示文案 ⇒ 此处去掉 is-interactive / 拖拽事件与 title。
         -->
-        <svg
-          v-if="hasCanvasContent"
-          class="rm-minimap"
-          height="100"
-          viewBox="0 0 150 100"
-          width="150"
-        >
-          <rect
-            v-for="r in minimap"
-            :key="r.id"
-            class="minimap-node"
-            :class="r.isGroup ? 'group' : r.st"
-            :height="r.h"
-            rx="1"
-            :width="r.w"
-            :x="r.x"
-            :y="r.y"
-          />
-          <path
-            v-if="minimapMask"
-            class="minimap-mask"
-            :d="minimapMask"
-            fill-rule="evenodd"
-          />
-        </svg>
+        <div v-if="hasCanvasContent" class="rm-minimap-wrap">
+          <svg
+            class="rm-minimap"
+            height="100"
+            viewBox="0 0 150 100"
+            width="150"
+          >
+            <rect
+              v-for="r in minimap"
+              :key="r.id"
+              class="minimap-node"
+              :class="r.isGroup ? 'group' : r.st"
+              :height="r.h"
+              rx="1"
+              :width="r.w"
+              :x="r.x"
+              :y="r.y"
+            />
+            <path
+              v-if="minimapMask"
+              class="minimap-mask"
+              :d="minimapMask"
+              fill-rule="evenodd"
+            />
+          </svg>
+        </div>
 
         <!-- 左下角缩放控件（对齐原版 vue-flow controls：放大 / 缩小 / 适应 / 锁定） -->
         <div v-if="hasCanvasContent" class="rm-zoom-controls">
@@ -3322,7 +3345,11 @@ onBeforeUnmount(() => {
               </el-select>
             </div>
           </div>
-          <YamlViewer :dark="yamlDark" height="560px" :value="selectedYaml" />
+          <YamlViewer
+            height="560px"
+            :theme="yamlThemeName"
+            :value="selectedYaml"
+          />
         </el-tab-pane>
 
         <el-tab-pane :label="`相关 (${relatedCards.length})`" name="related">
@@ -3398,6 +3425,14 @@ onBeforeUnmount(() => {
       v-model="scaleVisible"
       :node="scaleTarget"
       @confirm="load()"
+    />
+
+    <!-- Node Shell（仅 Node，右键菜单「Node Shell」打开） -->
+    <NodeShellDialog
+      v-if="nodeShellTarget"
+      v-model="nodeShellVisible"
+      :cluster-id="nodeShellTarget.clusterId || clusterId"
+      :node-name="nodeShellTarget.label"
     />
 
     <!-- 调试容器（ephemeral container，仅 Pod） -->
@@ -3908,15 +3943,26 @@ onBeforeUnmount(() => {
   fill: rgb(0 0 0 / 10%);
 }
 
-.rm-minimap {
+/* 外框按原版实测复刻：content-box 150×103 + 1px 边框 ⇒ 152×105，
+   底部/右侧各距画布 15px（原版 VueFlow MiniMap 容器里 inline svg 的基线留白 3px）。 */
+.rm-minimap-wrap {
   position: absolute;
   right: 15px;
   bottom: 15px;
   z-index: 5;
+  box-sizing: content-box;
+  width: 150px;
+  height: 103px;
   background: var(--el-bg-color);
   border: 1px solid var(--el-border-color-light);
   border-radius: 4px;
   opacity: 0.85;
+}
+
+.rm-minimap {
+  display: block;
+  width: 150px;
+  height: 100px;
 }
 
 .minimap-node {
@@ -4262,7 +4308,13 @@ onBeforeUnmount(() => {
   gap: 8px 16px;
   align-items: center;
   justify-content: space-between;
+  min-height: 38px;
+  padding: 4px 8px;
   margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  background: var(--el-fill-color);
+  border-radius: 4px;
 }
 
 .yaml-hide-fields {

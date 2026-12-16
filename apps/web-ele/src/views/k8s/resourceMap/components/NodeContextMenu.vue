@@ -16,8 +16,8 @@ import { nextTick, ref, watch } from 'vue';
 defineOptions({ name: 'ResourceMapNodeContextMenu' });
 
 const props = defineProps<{
-  /** 菜单项（key 由父组件解释）。 */
-  items: Array<{ key: string; label: string }>;
+  /** 菜单项（key 由父组件解释；divider=true 时渲染为分隔线）。 */
+  items: Array<{ divider?: boolean; key: string; label: string }>;
   /** 是否可见。 */
   visible: boolean;
   /** 视口坐标（px）。 */
@@ -65,15 +65,17 @@ watch(
     @click.stop
     @contextmenu.prevent.stop
   >
-    <button
-      v-for="item in items"
-      :key="item.key"
-      class="rm-node-menu__item"
-      type="button"
-      @click="emit('select', item.key)"
-    >
-      {{ item.label }}
-    </button>
+    <template v-for="item in items" :key="item.key">
+      <div v-if="item.divider" class="rm-node-menu__divider"></div>
+      <button
+        v-else
+        class="rm-node-menu__item"
+        type="button"
+        @click="emit('select', item.key)"
+      >
+        {{ item.label }}
+      </button>
+    </template>
   </div>
 </template>
 
@@ -87,6 +89,12 @@ watch(
   border: 1px solid var(--el-border-color-light, #e4e7ed);
   border-radius: 6px;
   box-shadow: 0 6px 20px rgb(0 0 0 / 12%);
+}
+
+.rm-node-menu__divider {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--el-border-color-lighter, #ebeef5);
 }
 
 .rm-node-menu__item {

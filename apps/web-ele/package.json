@@ -28,6 +28,7 @@
   },
   "dependencies": {
     "@codemirror/lang-yaml": "catalog:",
+    "@codemirror/language": "catalog:",
     "@codemirror/state": "catalog:",
     "@codemirror/view": "catalog:",
     "@kubuddy/access": "workspace:*",
@@ -44,6 +45,7 @@
     "@kubuddy/styles": "workspace:*",
     "@kubuddy/types": "workspace:*",
     "@kubuddy/utils": "workspace:*",
+    "@lezer/highlight": "catalog:",
     "@vueuse/core": "catalog:",
     "codemirror": "catalog:",
     "dayjs": "catalog:",
