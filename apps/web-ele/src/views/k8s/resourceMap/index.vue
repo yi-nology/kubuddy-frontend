@@ -55,6 +55,7 @@ import RestartWorkloadDialog from '#/views/k8s/resource/components/RestartWorklo
 import YamlViewer from '#/views/k8s/resource/components/YamlViewer.vue';
 import { objectDetailPath, podExecPath } from '#/views/k8s/resource/helpers';
 
+import { clusterIdNamespacesParam } from './cacheScope';
 import { isUnavailable, probeCapabilities } from './capability';
 import NodeContextMenu from './components/NodeContextMenu.vue';
 import NodeGlance from './components/NodeGlance.vue';
@@ -589,8 +590,19 @@ async function loadNamespaces(cid: string) {
   namespaces.value = [...set].toSorted();
 }
 
-/** 走集群缓存分页拉某一种资源的全部对象。 */
-async function fetchFromCache(src: DataSource, cid: string): Promise<any[]> {
+/**
+ * 走集群缓存分页拉某一种资源的全部对象。
+ *
+ * `namespaces` 非空时把命名空间筛选下推给 cluster-cache（ISSUE-169）：原版对
+ * 命名空间级与集群级资源都带 `clusterIdNamespaces`，集群级资源（nodes /
+ * namespaces / clusterroles …）在选中命名空间时返回 0 条、不画进图。
+ * CRD 定义取数不传（原版那条请求不带该参数）。
+ */
+async function fetchFromCache(
+  src: DataSource,
+  cid: string,
+  namespaces: string[] = [],
+): Promise<any[]> {
   const out: any[] = [];
   const pageSize = 200;
   let page = 1;
@@ -599,6 +611,7 @@ async function fetchFromCache(src: DataSource, cid: string): Promise<any[]> {
       aliveType: 'alive',
       apiGroup: src.apiGroup,
       clusterId: cid,
+      ...clusterIdNamespacesParam(cid, namespaces),
       namespaced: src.namespaced ? 'true' : 'false',
       orderBy: 'name,asc',
       pageNum: page,
@@ -702,11 +715,17 @@ async function load() {
     // 取数失败要**分类**而不是吞掉：「没权限 / 加载失败」和「本来就没有」对
     // 用户意味着完全不同的动作（见 dataErrors.ts 的说明）。
     const failures: FetchError[] = [];
+    const nsScope = namespaceFilter.value;
     const results = await Promise.all(
       sources.map(async (src) => {
         try {
-          const cached = await fetchFromCache(src, cid);
+          const cached = await fetchFromCache(src, cid, nsScope);
           if (cached.length > 0) return { items: cached, src };
+          // ISSUE-169：集群级资源原版不做直连兜底 —— 缓存按 clusterIdNamespaces
+          // 过滤后为空就是空（直连会把 Node / ClusterRole 又拉回来画进图）。
+          if (!src.namespaced && nsScope.length > 0) {
+            return { items: [] as any[], src };
+          }
           const items = await fetchDirectWithFallback(src, cid);
           return { items, src };
         } catch (error) {
@@ -781,10 +800,9 @@ const visibleNodes = computed(() => {
   const ns = namespaceFilter.value;
   const st = statusFilter.value;
   const inScope = rawNodes.value.filter((n) => {
-    // 集群级对象（namespace 为空）不受命名空间过滤影响 —— 原版同样只对
-    // 命名空间级对象应用该过滤，否则选中全部命名空间会把 Node/Namespace/
-    // CRD 这类对象整批藏掉。
-    if (ns.length > 0 && n.namespace && !ns.includes(n.namespace)) return false;
+    // ISSUE-169：命名空间筛选已下推给 cluster-cache；选中命名空间时直接按返回
+    // 结果的 namespace 过滤，不再对空 namespace 的集群级对象网开一面。
+    if (ns.length > 0 && !ns.includes(n.namespace)) return false;
     return true;
   });
   if (st.length === 0) return inScope;
