@@ -351,6 +351,9 @@ const headerSlots = computed(() => {
         <template #timezone>
           <slot name="timezone" />
         </template>
+        <template v-if="$slots['theme-toggle']" #theme-toggle>
+          <slot name="theme-toggle" />
+        </template>
         <template v-for="item in headerSlots" #[item]>
           <slot :name="item" />
         </template>
@@ -424,12 +427,14 @@ const headerSlots = computed(() => {
 
     <!-- 页脚 -->
     <template v-if="preferences.footer.enable" #footer>
-      <LayoutFooter>
-        <Copyright
-          v-if="preferences.copyright.enable"
-          v-bind="preferences.copyright"
-        />
-      </LayoutFooter>
+      <slot name="footer">
+        <LayoutFooter>
+          <Copyright
+            v-if="preferences.copyright.enable"
+            v-bind="preferences.copyright"
+          />
+        </LayoutFooter>
+      </slot>
     </template>
 
     <template #extra>

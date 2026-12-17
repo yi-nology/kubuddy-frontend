@@ -78,8 +78,17 @@ export const overridesPreferences = defineOverridesPreferences({
     styleType: 'plain',
     visitHistory: false,
   },
+  /**
+   * 页脚：原版默认显示（主题设置抽屉「页脚」开关默认开），
+   * 高度对齐原版 footer 31px；文案由 KubuddyFooter 按品牌 foot 渲染。
+   */
+  footer: {
+    enable: true,
+    height: 31,
+  },
   theme: {
-    mode: 'light',
+    // 原版默认「跟随系统」（kuboard-global.isDark = system）
+    mode: 'auto',
   },
   widget: {
     fullscreen: true,

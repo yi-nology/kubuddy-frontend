@@ -52,6 +52,20 @@ html {
  */
 :root {
   --kb-label-colon: '：';
+  --kb-color-bg-base: #f6f7f9;
+  --kb-color-bg-elevated: #fff;
+  --kb-color-bg-hover: rgb(15 23 42 / 5%);
+  --kb-color-bg-subtle: #f9fafb;
+  --kb-color-border: #e5e7eb;
+  --kb-color-border-header: #e5e7eb;
+  --kb-color-text-primary: #1f2329;
+  --kb-color-text-regular: #4b5563;
+  --kb-color-text-secondary: #6b7280;
+  --kb-color-text-placeholder: #9ca3af;
+  --kb-color-primary: var(--el-color-primary);
+  --kb-color-primary-soft: var(--el-color-primary-light-9);
+  --kb-color-primary-hover: var(--el-color-primary-light-7);
+  --kb-color-emphasis: var(--el-color-primary);
 }
 
 .el-form-item__label::after {
@@ -67,4 +81,28 @@ html {
  */
 .config-backup-page .el-form-item__label::after {
   content: none;
+}
+
+html.dark {
+  --kb-color-bg-base: #0a0d14;
+  --kb-color-bg-elevated: #11151d;
+  --kb-color-bg-hover: rgb(255 255 255 / 6%);
+  --kb-color-bg-subtle: #0e1219;
+  --kb-color-border: #262a33;
+  --kb-color-border-header: rgb(255 255 255 / 8%);
+  --kb-color-text-primary: #e6e8ee;
+  --kb-color-text-regular: #b6bbc6;
+  --kb-color-text-secondary: #8b919d;
+  --kb-color-primary: var(--el-color-primary);
+  --kb-color-primary-soft: color-mix(
+    in srgb,
+    var(--el-color-primary) 24%,
+    transparent
+  );
+  --kb-color-primary-hover: color-mix(
+    in srgb,
+    var(--el-color-primary) 36%,
+    transparent
+  );
+  --kb-color-emphasis: color-mix(in srgb, var(--el-color-primary) 55%, #e6e8ee);
 }

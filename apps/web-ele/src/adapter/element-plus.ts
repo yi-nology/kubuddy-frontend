@@ -44,6 +44,7 @@ import {
   ElCollapse,
   ElCollapseItem,
 } from 'element-plus/es/components/collapse/index';
+import { ElColorPicker } from 'element-plus/es/components/color-picker/index';
 import { ElConfigProvider } from 'element-plus/es/components/config-provider/index';
 import { ElDatePicker } from 'element-plus/es/components/date-picker/index';
 import {
@@ -99,6 +100,7 @@ import 'element-plus/es/components/badge/style/css';
 import 'element-plus/es/components/button/style/css';
 import 'element-plus/es/components/button-group/style/css';
 import 'element-plus/es/components/card/style/css';
+import 'element-plus/es/components/color-picker/style/css';
 import 'element-plus/es/components/checkbox/style/css';
 import 'element-plus/es/components/checkbox-group/style/css';
 import 'element-plus/es/components/collapse/style/css';
@@ -167,6 +169,7 @@ export {
   ElCol,
   ElCollapse,
   ElCollapseItem,
+  ElColorPicker,
   ElConfigProvider,
   ElDatePicker,
   ElDescriptions,
@@ -224,6 +227,7 @@ export const EP_COMPONENTS = {
   ElCol,
   ElCollapse,
   ElCollapseItem,
+  ElColorPicker,
   ElConfigProvider,
   ElDatePicker,
   ElDescriptions,

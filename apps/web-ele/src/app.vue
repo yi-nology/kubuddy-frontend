@@ -8,10 +8,18 @@ import { useNewVersionNotice } from '#/composables/useNewVersionNotice';
 import { useOidcSilentRefresh } from '#/composables/useOidcSilentRefresh';
 import { elementLocale } from '#/locales';
 import { useBrandingStore } from '#/store';
+import { useKubuddyTheme } from '#/theme/kubuddyTheme';
 
 defineOptions({ name: 'App' });
 
 useElementPlusDesignTokens();
+
+/**
+ * 主题设置（调色板 / 自定义主色 / 暗色模式 / 界面开关）。
+ * 必须在 useElementPlusDesignTokens 之后初始化：我们的 post watcher
+ * 要覆盖回原版完整 5 色 × 12 组 --el-color-* 变量。
+ */
+useKubuddyTheme();
 
 /**
  * OIDC 静默续期：App 根组件启动轮询。

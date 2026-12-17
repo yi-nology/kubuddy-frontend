@@ -8,8 +8,10 @@ import { preferences } from '@kubuddy/preferences';
 import { useUserStore } from '@kubuddy/stores';
 
 import KubuddyClusterPicker from '#/components/KubuddyClusterPicker.vue';
+import KubuddyFooter from '#/components/KubuddyFooter.vue';
 import KubuddyGlobalSearch from '#/components/KubuddyGlobalSearch.vue';
 import KubuddyNotice from '#/components/KubuddyNotice.vue';
+import KubuddyThemeSettings from '#/components/KubuddyThemeSettings.vue';
 import { $t } from '#/locales';
 import { useAuthStore } from '#/store';
 
@@ -73,6 +75,13 @@ async function handleLogout() {
     -->
     <template #header-left-2>
       <KubuddyGlobalSearch />
+    </template>
+    <!-- 顶部「主题设置」：替换 vben 的 ThemeToggle，打开原版 450px 主题抽屉。 -->
+    <template #theme-toggle>
+      <KubuddyThemeSettings />
+    </template>
+    <template #footer>
+      <KubuddyFooter />
     </template>
     <template #user-dropdown>
       <UserDropdown
