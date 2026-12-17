@@ -591,16 +591,7 @@
   white-space: pre-wrap;
 }
 
-/* 原版主题主色（30895 实测）：#395a8f 及其派生色 */
-.k8s-resource.kb-list {
-  --el-color-primary: #395a8f;
-  --el-color-primary-light-3: #748cb1;
-  --el-color-primary-light-5: #9cadc7;
-  --el-color-primary-light-7: #c4cedd;
-  --el-color-primary-light-8: #d7dee9;
-  --el-color-primary-light-9: #ebeff4;
-  --el-color-primary-dark-2: #2e456a;
-}
+/* 资源列表页主色：走根节点调色板变量（不再覆盖 --el-color-primary*） */
 
 /* 原版布局：左侧 .card.filter + 右侧 .table-search / .table-main 两张卡 */
 .kb-list .card {

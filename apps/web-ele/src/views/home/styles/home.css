@@ -3,7 +3,8 @@
 }
 
 /* ===== index-ZGufV95O.css ===== */
-.kb-home .home-dashboard {
+.kb-home.home-dashboard {
+  box-sizing: content-box;
   display: flex;
   flex-direction: column;
   gap: var(--kb-space-5);
@@ -129,7 +130,7 @@
 }
 
 @media (max-width: 768px) {
-  .kb-home .home-dashboard {
+  .kb-home.home-dashboard {
     padding: var(--kb-space-4);
   }
 
@@ -143,7 +144,7 @@
 }
 
 @media (min-width: 1921px) {
-  .kb-home .home-dashboard {
+  .kb-home.home-dashboard {
     padding-inline: max(var(--kb-space-5), (100% - 1600px) / 2);
   }
 }

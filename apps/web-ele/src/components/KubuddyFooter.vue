@@ -37,4 +37,16 @@ html.dark .footer.flx-center {
 footer:has(> .footer.flx-center) {
   background: transparent;
 }
+
+/* 原版响应式：视口高度 ≤ 800px 时页脚隐藏（height:0，main 铺满） */
+@media (max-height: 800px) {
+  footer:has(> .footer.flx-center) {
+    height: 0 !important;
+    overflow: hidden;
+  }
+
+  footer:has(> .footer.flx-center) > .footer.flx-center {
+    display: none;
+  }
+}
 </style>

@@ -61,6 +61,8 @@ export const overridesPreferences = defineOverridesPreferences({
     // 原版侧栏实测 211（20 环境 pods / configmaps 两页一致），
     // vben 默认 224 ⇒ 复刻此前内容区整体右移 13px。
     width: 211,
+    // 原版折叠宽度（实测 main.x=66：65px + 1px 边框）
+    collapseWidth: 66,
   },
   /**
    * 标签页栏**关闭**（2026-12-11 用户决定）。

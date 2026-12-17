@@ -4,7 +4,7 @@ import type { RouteLocationNormalizedLoaded } from 'vue-router';
 
 import type { MenuRecordRaw } from '@kubuddy/types';
 
-import { computed, onMounted, useSlots, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, useSlots, watch } from 'vue';
 import { useRoute } from 'vue-router';
 
 import { useRefresh } from '@kubuddy/hooks';
@@ -176,6 +176,30 @@ function toggleSidebar() {
   });
 }
 
+/**
+ * 原版响应式侧栏：1024–1200px 自动折叠（65px），>1200px 恢复用户的展开状态；
+ * <1024px 由 preferences 的 isMobile 断点（lg）处理为浮层。
+ */
+let autoCollapsedByViewport: boolean | null = null;
+function syncSidebarByViewport() {
+  if (typeof window === 'undefined') return;
+  const width = window.innerWidth;
+  if (width < 1024) return;
+  const shouldCollapse = width <= 1200;
+  if (shouldCollapse) {
+    if (!preferences.sidebar.collapsed) {
+      autoCollapsedByViewport = false;
+      updatePreferences({ sidebar: { collapsed: true } });
+    }
+  } else if (
+    autoCollapsedByViewport === false &&
+    preferences.sidebar.collapsed
+  ) {
+    autoCollapsedByViewport = null;
+    updatePreferences({ sidebar: { collapsed: false } });
+  }
+}
+
 function clearPreferencesAndLogout() {
   emit('clearPreferencesAndLogout');
 }
@@ -201,6 +225,12 @@ const route = useRoute();
 
 onMounted(() => {
   autoCollapseMenuByRouteMeta(route);
+  syncSidebarByViewport();
+  window.addEventListener('resize', syncSidebarByViewport);
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', syncSidebarByViewport);
 });
 
 watch(

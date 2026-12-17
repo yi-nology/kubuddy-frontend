@@ -666,7 +666,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <Page>
+  <Page class="h-full" content-class="px-5 py-4">
     <div class="kb-home home-dashboard">
       <!-- 集群概览 -->
       <section class="dashboard-section">

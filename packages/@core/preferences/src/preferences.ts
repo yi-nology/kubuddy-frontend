@@ -416,7 +416,8 @@ class PreferenceManager {
 
     // 监听断点，判断是否移动端
     const breakpoints = useBreakpoints(breakpointsTailwind);
-    const isMobile = breakpoints.smaller('md');
+    // 原版响应式断点：<1024px 侧栏退化为浮层（隐藏）；与 Tailwind lg=1024 一致
+    const isMobile = breakpoints.smaller('lg');
 
     watch(
       () => isMobile.value,

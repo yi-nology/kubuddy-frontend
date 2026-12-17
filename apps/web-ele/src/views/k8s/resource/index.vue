@@ -4346,7 +4346,7 @@ onMounted(async () => {
 .k8s-resource {
   display: flex;
   flex-direction: column;
-  height: calc(100vh - var(--kb-layout-header-height, 56px));
+  height: 100%;
   min-height: 0;
   overflow: hidden;
   background-color: var(--kb-color-bg-base, #f6f7f9);
