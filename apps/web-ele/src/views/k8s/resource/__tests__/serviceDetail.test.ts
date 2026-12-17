@@ -303,6 +303,26 @@ describe('serviceDetail：后端地址', () => {
     expect(rows[0]?.pod).toBe('');
   });
 
+  it('targetRef 不是 Pod（如 kubelet 指向 Node）时容器组为空', () => {
+    const rows = serviceBackendRows({
+      subsets: [
+        {
+          addresses: [
+            {
+              ip: '10.60.226.43',
+              nodeName: 'ubuntu-2404-k3s-master01',
+              targetRef: { kind: 'Node', name: 'ubuntu-2404-k3s-master01' },
+            },
+          ],
+          ports: [{ name: 'https-metrics', port: 10_250, protocol: 'TCP' }],
+        },
+      ],
+    });
+    expect(rows[0]?.pod).toBe('');
+    expect(rows[0]?.podNamespace).toBe('');
+    expect(rows[0]?.node).toBe('ubuntu-2404-k3s-master01');
+  });
+
   it('notReadyAddresses 排到就绪之后并计未就绪', () => {
     const rows = serviceBackendRows({
       subsets: [

@@ -116,8 +116,13 @@ function backendRow(
   return {
     ip: String(addr?.ip ?? ''),
     node: String(addr?.nodeName ?? ''),
-    pod: String(addr?.targetRef?.name ?? ''),
-    podNamespace: String(addr?.targetRef?.namespace ?? ''),
+    // 只有 targetRef.kind === Pod 才是容器组（kubelet 之类指向 Node 的显示「-」）。
+    pod:
+      addr?.targetRef?.kind === 'Pod' ? String(addr.targetRef.name ?? '') : '',
+    podNamespace:
+      addr?.targetRef?.kind === 'Pod'
+        ? String(addr.targetRef.namespace ?? '')
+        : '',
     ports,
     ready,
     statusText: ready ? '就绪' : '未就绪',
