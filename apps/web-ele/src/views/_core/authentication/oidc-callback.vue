@@ -146,9 +146,9 @@ onMounted(async () => {
 .kb-oidc-callback__box {
   width: 420px;
   padding: 32px 40px;
-  background: #fff;
+  background: var(--kb-color-bg-elevated);
   border-radius: 12px;
-  box-shadow: 0 18px 48px rgb(6 16 48 / 35%);
+  box-shadow: var(--kb-shadow-lg, 0 18px 48px rgb(6 16 48 / 35%));
 }
 
 .kb-oidc-callback__tip {

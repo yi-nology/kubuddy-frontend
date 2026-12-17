@@ -85,10 +85,10 @@ watch(
   z-index: 30;
   min-width: 132px;
   padding: 4px 0;
-  background: #fff;
+  background: var(--kb-color-bg-overlay, #fff);
   border: 1px solid var(--el-border-color-light, #e4e7ed);
   border-radius: 6px;
-  box-shadow: 0 6px 20px rgb(0 0 0 / 12%);
+  box-shadow: var(--kb-shadow-lg, 0 6px 20px rgb(0 0 0 / 12%));
 }
 
 .rm-node-menu__divider {
@@ -112,5 +112,9 @@ watch(
 .rm-node-menu__item:hover {
   color: var(--el-color-primary, #409eff);
   background: var(--el-fill-color-light, #f5f7fa);
+}
+
+html.dark .rm-node-menu {
+  box-shadow: var(--kb-shadow-lg);
 }
 </style>

@@ -37,7 +37,9 @@ import {
 } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
-import { refDebounced, useDark } from '@vueuse/core';
+import { usePreferences } from '@kubuddy/preferences';
+
+import { refDebounced } from '@vueuse/core';
 
 import { ElMessage } from '#/adapter/element-plus';
 import {
@@ -496,7 +498,9 @@ const yamlHideStatus = ref(true);
 /** 编辑器主题：跟随界面主题 / 手动主题（对齐原版 ThemeSelector）。 */
 const yamlFollowApp = ref(true);
 const yamlTheme = ref('base16-light');
-const appIsDark = useDark();
+/** 跟随全局主题设置（preferences.theme.mode），不再用 VueUse useDark —— 它会用独立的
+ * localStorage 键改写 html.dark，覆盖主题设置抽屉的暗色模式。 */
+const { isDark: appIsDark } = usePreferences();
 
 /** 编辑器主题选项（对齐原版 ThemeSelector）。 */
 const YAML_THEMES = [

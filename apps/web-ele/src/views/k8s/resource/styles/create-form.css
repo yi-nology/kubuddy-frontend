@@ -21,7 +21,7 @@
   font-size: 20px;
   font-weight: 600;
   line-height: 25px;
-  color: rgb(57 90 143);
+  color: var(--kb-color-primary-text);
 }
 
 .wcf-head__right {
@@ -40,7 +40,7 @@
 .wcf-link {
   font-size: 14px;
   font-weight: 500;
-  color: rgb(144 147 153);
+  color: var(--kb-color-text-secondary);
   text-decoration: none;
 }
 
@@ -55,14 +55,14 @@
 
 .wcf-btn-l {
   width: 80px;
-  color: rgb(75 85 99);
+  color: var(--kb-color-text-regular);
   border-radius: 8px 0 0 8px;
 }
 
 .wcf-btn-r {
   width: 80px;
-  background: rgb(57 90 143);
-  border-color: rgb(57 90 143);
+  background: var(--kb-color-primary);
+  border-color: var(--kb-color-primary);
   border-radius: 0 8px 8px 0;
 }
 
@@ -71,7 +71,7 @@
 }
 
 .wcf-tabs .el-tabs__nav-wrap {
-  background: rgb(249 250 251);
+  background: var(--kb-color-bg-subtle);
 }
 
 .wcf-tabs .el-tabs__item {
@@ -82,7 +82,7 @@
 }
 
 .wcf-tabs .el-tabs__item.is-active {
-  color: rgb(57 90 143);
+  color: var(--kb-color-primary-text);
 }
 
 /* 原版实测：卡片页签只有 active 是白底，其余透明。 */
@@ -95,7 +95,7 @@
 
 .wcf-tabs.el-tabs--card > .el-tabs__header .el-tabs__item.is-active,
 .wcf-tabs-inner.el-tabs--card > .el-tabs__header .el-tabs__item.is-active {
-  background: #fff;
+  background: var(--kb-color-bg-elevated);
 }
 
 /* 内层页签在原版是左侧竖排：表头列 96px、内容区右侧留 9px 间隙。 */
@@ -114,8 +114,8 @@
 .wcf-card {
   padding: 20px;
   margin-top: -1px;
-  background: #fff;
-  border: 1px solid rgb(238 240 243);
+  background: var(--kb-color-bg-elevated);
+  border: 1px solid var(--kb-color-border-light);
   border-radius: 0 0 12px 12px;
 }
 
@@ -128,7 +128,7 @@
   width: 120px;
   padding-right: 12px;
   font-size: 14px;
-  color: rgb(75 85 99);
+  color: var(--kb-color-text-regular);
 }
 
 .wcf-row__title {
@@ -158,7 +158,7 @@
   font-size: 13px;
   font-weight: 400;
   line-height: 15px;
-  color: rgb(107 114 128);
+  color: var(--kb-color-text-secondary);
   background: transparent;
 }
 
@@ -181,7 +181,7 @@
   font-weight: 700;
   line-height: 28px;
   color: #fff;
-  background: rgb(57 90 143);
+  background: var(--kb-color-primary);
 }
 
 .wcf-desc--pill::before,
@@ -239,12 +239,12 @@
   padding-right: 12px;
   font-size: 14px;
   line-height: 32px;
-  color: rgb(75 85 99);
+  color: var(--kb-color-text-regular);
 }
 
 .wcf-form-item__label.is-required::before {
   margin-right: 4px;
-  color: rgb(245 108 108);
+  color: var(--el-color-danger);
   content: '*';
 }
 
@@ -297,7 +297,7 @@
   margin-left: 21px;
   font-size: 12px;
   line-height: 12px;
-  color: rgb(75 85 99);
+  color: var(--kb-color-text-regular);
   border: none;
 }
 
@@ -358,7 +358,7 @@
 .wcf-sub {
   width: 100px;
   font-size: 14px;
-  color: rgb(75 85 99);
+  color: var(--kb-color-text-regular);
 }
 
 .wcf-w120 {
@@ -368,15 +368,15 @@
 .wcf-footnote {
   padding: 8px 10px;
   font-size: 13px;
-  color: rgb(140 146 158);
-  background: rgb(249 250 251);
+  color: var(--kb-color-text-placeholder);
+  background: var(--kb-color-bg-subtle);
   border-radius: 6px;
 }
 
 .wcf-suffix {
   margin-left: 8px;
   font-size: 14px;
-  color: rgb(75 85 99);
+  color: var(--kb-color-text-regular);
 }
 
 /*
@@ -396,7 +396,7 @@
   height: 28px;
   padding: 0 10px;
   line-height: 28px;
-  color: rgb(107 114 128);
+  color: var(--kb-color-text-secondary);
 }
 
 .wcf-secs .wcf-row--sec .wcf-desc {
@@ -478,7 +478,7 @@
   padding: 0 0 0 20px;
   font-weight: 400;
   line-height: 32px;
-  color: rgb(107 114 128);
+  color: var(--kb-color-text-secondary);
   background: transparent;
 }
 
@@ -499,12 +499,12 @@
   padding-right: 12px;
   font-size: 14px;
   line-height: 32px;
-  color: rgb(75 85 99);
+  color: var(--kb-color-text-regular);
 }
 
 .wcf-cm-item__label.is-required::before {
   margin-right: 4px;
-  color: rgb(245 108 108);
+  color: var(--el-color-danger);
   content: '*';
 }
 
@@ -544,7 +544,7 @@
   margin-top: 4px;
   font-size: 13px;
   line-height: 18px;
-  color: rgb(107 114 128);
+  color: var(--kb-color-text-secondary);
 }
 
 .wcf-line-hint--inline {
@@ -576,15 +576,15 @@
 .wcf-btngroup__init {
   width: 130px;
   color: #fff;
-  background: rgb(15 190 143);
-  border-color: rgb(15 190 143);
+  background: var(--el-color-success);
+  border-color: var(--el-color-success);
 }
 
 .wcf-btngroup__work {
   width: 116px;
   color: #fff;
-  background: rgb(57 90 143);
-  border-color: rgb(57 90 143);
+  background: var(--kb-color-primary);
+  border-color: var(--kb-color-primary);
 }
 
 .wcf-clist__item {
@@ -594,16 +594,16 @@
   padding: 5px 10px;
   margin-bottom: 8px;
   font-size: 14px;
-  color: rgb(75 85 99);
+  color: var(--kb-color-text-regular);
   cursor: pointer;
-  background: #fff;
-  border: 1px solid rgb(229 231 235);
+  background: var(--kb-color-bg-elevated);
+  border: 1px solid var(--kb-color-border);
   border-radius: 8px;
 }
 
 .wcf-clist__item.is-active {
-  color: rgb(235 239 244);
-  background: rgb(57 90 143);
+  color: #fff;
+  background: var(--kb-color-primary);
 }
 
 .wcf-clist__head {
@@ -630,9 +630,9 @@
 }
 
 .wcf-clist__item .el-tag {
-  --el-tag-bg-color: rgb(235 239 244);
-  --el-tag-text-color: rgb(57 90 143);
-  --el-tag-border-color: rgb(235 239 244);
+  --el-tag-bg-color: #fff;
+  --el-tag-text-color: var(--kb-color-primary-text);
+  --el-tag-border-color: #fff;
 }
 
 /* 容器信息页签在原版是 [容器列表 250px][编辑器卡片] 的两栏结构。 */
@@ -647,15 +647,15 @@
   min-width: 0;
   padding: 20px;
   margin-left: 12px;
-  background: #fff;
-  border: 1px solid rgb(238 240 243);
+  background: var(--kb-color-bg-elevated);
+  border: 1px solid var(--kb-color-border-light);
   border-radius: 12px;
 }
 
 .wcf-cinfo > .wcf-container .el-tag {
-  --el-tag-bg-color: rgb(57 90 143);
+  --el-tag-bg-color: var(--kb-color-primary);
   --el-tag-text-color: #fff;
-  --el-tag-border-color: rgb(57 90 143);
+  --el-tag-border-color: var(--kb-color-primary);
 }
 
 /* 原版实测：镜像仓库密文旁的“新增”是 80px 宽的主按钮。 */
@@ -671,7 +671,7 @@
 .wcf-empty {
   padding: 24px 0;
   font-size: 14px;
-  color: rgb(140 146 158);
+  color: var(--kb-color-text-placeholder);
   text-align: center;
 }
 
@@ -679,9 +679,9 @@
   padding: 12px 16px;
   font-size: 13px;
   line-height: 20px;
-  color: rgb(75 85 99);
-  background: rgb(254 249 232);
-  border: 1px solid rgb(250 236 200);
+  color: var(--kb-color-text-regular);
+  background: var(--el-color-warning-light-9);
+  border: 1px solid var(--el-color-warning-light-7);
   border-radius: 8px;
 }
 
@@ -691,7 +691,7 @@
   align-items: center;
   padding: 8px 12px;
   cursor: pointer;
-  border: 1px solid rgb(238 240 243);
+  border: 1px solid var(--kb-color-border-light);
   border-radius: 8px;
 }
 
@@ -700,18 +700,18 @@
 }
 
 .wcf-list__item.is-active {
-  border-color: rgb(57 90 143);
+  border-color: var(--kb-color-primary);
 }
 
 .wcf-list__kind {
   font-size: 12px;
-  color: rgb(57 90 143);
+  color: var(--kb-color-primary-text);
 }
 
 .wcf-list__img {
   margin-left: auto;
   font-size: 12px;
-  color: rgb(140 146 158);
+  color: var(--kb-color-text-placeholder);
 }
 
 .wcf-container {
@@ -721,7 +721,7 @@
 .wcf-hint {
   margin-top: 4px;
   font-size: 12px;
-  color: rgb(140 146 158);
+  color: var(--kb-color-text-placeholder);
 }
 
 .wcf-immutable {
@@ -731,7 +731,7 @@
 .wcf-port {
   padding: 12px;
   margin-bottom: 12px;
-  border: 1px solid rgb(238 240 243);
+  border: 1px solid var(--kb-color-border-light);
   border-radius: 8px;
 }
 
@@ -741,7 +741,7 @@
   justify-content: space-between;
   margin-bottom: 8px;
   font-size: 13px;
-  color: rgb(75 85 99);
+  color: var(--kb-color-text-regular);
 }
 
 .wcf-port__grid {
@@ -755,7 +755,7 @@
   flex-direction: column;
   gap: 4px;
   font-size: 12px;
-  color: rgb(140 146 158);
+  color: var(--kb-color-text-placeholder);
 }
 
 .wcf-vol-title {
@@ -767,7 +767,7 @@
 .wcf-vol {
   padding: 12px;
   margin-bottom: 12px;
-  border: 1px solid rgb(238 240 243);
+  border: 1px solid var(--kb-color-border-light);
   border-radius: 8px;
 }
 
@@ -793,7 +793,7 @@
   flex-direction: column;
   gap: 4px;
   font-size: 12px;
-  color: rgb(140 146 158);
+  color: var(--kb-color-text-placeholder);
 }
 
 .wcf-vol__check {
@@ -811,7 +811,7 @@
 .wcf-mount {
   padding: 12px;
   margin-bottom: 12px;
-  border: 1px solid rgb(238 240 243);
+  border: 1px solid var(--kb-color-border-light);
   border-radius: 8px;
 }
 
@@ -837,7 +837,7 @@
 .wcf-sub-label {
   margin: 10px 0 4px;
   font-size: 12px;
-  color: rgb(140 146 158);
+  color: var(--kb-color-text-placeholder);
 }
 
 .wcf-env__row,
@@ -862,13 +862,13 @@
   flex-direction: column;
   gap: 4px;
   font-size: 12px;
-  color: rgb(140 146 158);
+  color: var(--kb-color-text-placeholder);
 }
 
 .wcf-probe {
   padding: 12px;
   margin-top: 10px;
-  border: 1px solid rgb(238 240 243);
+  border: 1px solid var(--kb-color-border-light);
   border-radius: 8px;
 }
 
@@ -878,7 +878,7 @@
   justify-content: space-between;
   margin-bottom: 8px;
   font-size: 13px;
-  color: rgb(75 85 99);
+  color: var(--kb-color-text-regular);
 }
 
 .wcf-container__head {
@@ -887,13 +887,13 @@
   align-items: center;
   margin-bottom: 10px;
   font-size: 14px;
-  color: rgb(75 85 99);
+  color: var(--kb-color-text-regular);
 }
 
 .wcf-proj {
   padding: 10px;
   margin-bottom: 10px;
-  border: 1px dashed rgb(220 223 230);
+  border: 1px dashed var(--kb-color-border-strong);
   border-radius: 8px;
 }
 
