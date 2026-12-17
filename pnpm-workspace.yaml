@@ -36,9 +36,9 @@ overrides:
   vue: 'catalog:'
 
 catalog:
-  '@ast-grep/napi': ^0.51.3
+  '@ast-grep/napi': ^0.51.4
   '@clack/prompts': ^1.4.0
-  '@codemirror/lang-yaml': ^6.1.3
+  '@codemirror/lang-yaml': ^6.1.4
   '@codemirror/language': ^6.13.1
   '@codemirror/state': ^6.7.6
   '@codemirror/view': ^6.44.3
@@ -47,10 +47,10 @@ catalog:
   '@ctrl/tinycolor': ^4.2.0
   '@eslint-community/eslint-plugin-eslint-comments': ^4.7.1
   '@eslint/js': ^10.0.1
-  '@iconify/json': ^2.2.567
+  '@iconify/json': ^2.2.569
   '@iconify/tailwind4': ^1.2.3
   '@iconify/vue': ^5.0.1
-  '@intlify/core-base': ^11.4.27
+  '@intlify/core-base': ^11.5.0
   '@intlify/unplugin-vue-i18n': ^11.2.3
   '@jspm/generator': ^2.19.0
   '@lezer/highlight': ^1.2.5
@@ -113,7 +113,7 @@ catalog:
   element-plus: ^2.14.0
   elkjs: ^0.12.2
   es-toolkit: ^1.54.0
-  eslint: ^10.4.0
+  eslint: ^10.17.0
   eslint-plugin-better-tailwindcss: ^4.12.0
   eslint-plugin-command: ^3.5.2
   eslint-plugin-jsonc: ^3.1.2
@@ -132,8 +132,8 @@ catalog:
   is-ci: ^4.1.0
   js-yaml: 4.1.1
   json-bigint: ^1.0.0
-  knip: ^6.53.0
-  lefthook: ^2.3.2
+  knip: ^6.56.0
+  lefthook: ^2.3.3
   lodash.clonedeep: ^4.5.0
   lucide-vue-next: ^0.577.0
   nitropack: ^2.13.4
@@ -146,14 +146,14 @@ catalog:
   pinia-plugin-persistedstate: ^4.7.1
   pkg-types: ^2.3.1
   playwright: ^1.66.0
-  postcss: ^8.5.15
+  postcss: ^8.5.35
   postcss-html: ^2.0.1
   postcss-scss: ^4.0.9
   publint: ^0.3.21
   qrcode: ^1.5.4
   qs: ^6.17.2
   reka-ui: ^2.9.7
-  rimraf: ^6.1.3
+  rimraf: ^6.1.5
   rolldown: ^1.5.0
   rollup-plugin-visualizer: ^7.0.1
   sass: ^1.109.0
@@ -180,7 +180,7 @@ catalog:
   unplugin-element-plus: ^0.11.2
   unplugin-vue: ^8.0.1
   vee-validate: ^4.15.1
-  vite: ^8.4.2
+  vite: ^8.4.3
   vite-plugin-compression: ^0.5.1
   vite-plugin-lazy-import: ^1.0.7
   vite-plugin-pwa: ^2.0.0
@@ -188,13 +188,13 @@ catalog:
   vitest: ^4.1.7
   vue: ^3.5.34
   vue-eslint-parser: ^10.4.0
-  vue-i18n: ^11.4.27
+  vue-i18n: ^11.5.0
   vue-json-pretty: ^2.6.0
-  vue-router: ^5.7.0
+  vue-router: ^5.7.1
   vue-tippy: ^6.7.1
   vue-tsc: ^3.4.1
-  vxe-pc-ui: ^4.21.25
-  vxe-table: ^4.24.15
+  vxe-pc-ui: ^4.21.28
+  vxe-table: ^4.24.16
   watermark-js-plus: ^1.6.3
   xterm: ^5.3.0
   xterm-addon-fit: ^0.8.0
