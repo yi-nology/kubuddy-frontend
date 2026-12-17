@@ -132,6 +132,36 @@ describe('objectYaml · YAML 视图', () => {
   it('空对象返回空串', () => {
     expect(objectYaml(null)).toBe('');
   });
+
+  it('剔除 status 与 metadata.managedFields，且不修改传入对象', () => {
+    const obj = {
+      apiVersion: 'v1',
+      kind: 'Pod',
+      metadata: { name: 'demo', managedFields: [{ manager: 'kubectl' }] },
+      spec: { containers: [] },
+      status: { phase: 'Running' },
+    };
+    const text = objectYaml(obj);
+    expect(text).toContain('kind: Pod');
+    expect(text).toContain('spec:');
+    expect(text).not.toContain('managedFields');
+    expect(text).not.toContain('status');
+    // 原对象不被修改（页签切换/重复渲染不受影响）
+    expect(obj.metadata.managedFields).toHaveLength(1);
+    expect(obj.status.phase).toBe('Running');
+  });
+
+  it('数字形态字符串用双引号、-c 列表项不额外加引号（对齐原版 yaml 风格）', () => {
+    const text = objectYaml({
+      apiVersion: 'v1',
+      kind: 'Pod',
+      metadata: { name: 'demo', resourceVersion: '57540553' },
+      spec: { containers: [{ command: ['sh', '-c', 'echo hi'] }] },
+    });
+    expect(text).toContain('resourceVersion: "57540553"');
+    expect(text).toContain('  - -c');
+    expect(text).not.toContain('"-c"');
+  });
 });
 
 describe('containerRows / conditionRows / volumeRows · 结构化区块', () => {
