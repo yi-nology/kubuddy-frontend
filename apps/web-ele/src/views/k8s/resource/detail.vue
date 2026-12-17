@@ -36,6 +36,7 @@ import PodFilesDialog from './components/PodFilesDialog.vue';
 import RelationGraph from './components/RelationGraph.vue';
 import ResourceHistory from './components/ResourceHistory.vue';
 import RestartWorkloadDialog from './components/RestartWorkloadDialog.vue';
+import ServiceDetailBlocks from './components/ServiceDetailBlocks.vue';
 import ServiceProxyDialog from './components/ServiceProxyDialog.vue';
 import UpdateImageTagDialog from './components/UpdateImageTagDialog.vue';
 import WorkloadNetworkPanel from './components/WorkloadNetworkPanel.vue';
@@ -285,6 +286,7 @@ async function load() {
       loadReplicaSets(),
       loadWorkloadPods(),
       loadNetwork(),
+      loadServiceEndpoints(),
     ]);
   } catch (error_: any) {
     error.value = error_?.message ?? '加载失败';
@@ -581,6 +583,29 @@ const workloadKind = computed(() => {
 
 /** Pod ⇒ 可注入调试容器 / 容器文件。 */
 const isPod = computed(() => target.value.resource === 'pods');
+
+/**
+ * Service 详情页的 endpoints（原版 ServiceDetails / ServiceBackendsTable 用它
+ * 算后端地址与命名端口解析）。取不到时保持 null，三块仍按 svc 渲染。
+ */
+const serviceEndpoints = ref<any>(null);
+
+/** 拉 Service 同名的 endpoints（原版 GET /api/v1/namespaces/{ns}/endpoints/{name}）。 */
+async function loadServiceEndpoints() {
+  const { clusterId, name, namespace, resource } = target.value;
+  if (!clusterId || !namespace || !name || resource !== 'services') {
+    serviceEndpoints.value = null;
+    return;
+  }
+  try {
+    serviceEndpoints.value = await k8sGetPath(
+      clusterId,
+      `/api/v1/namespaces/${encodeURIComponent(namespace)}/endpoints/${encodeURIComponent(name)}`,
+    );
+  } catch {
+    serviceEndpoints.value = null;
+  }
+}
 
 /** Service ⇒ 可做端口代理（Pod 也可以，走 podIP）。 */
 const isService = computed(() => target.value.resource === 'services');
@@ -1117,6 +1142,14 @@ const debugVisible = ref(false);
 const filesVisible = ref(false);
 /** 端口代理。 */
 const proxyVisible = ref(false);
+/** 端口代理的预选端口（端口行「代理」按钮带入，原版按该端口直达）。 */
+const proxyPort = ref<number | undefined>(undefined);
+
+/** 端口行的「代理」（带上该行的服务端口，原版 ServiceDetails 行为）。 */
+function openServiceProxy(port: number) {
+  proxyPort.value = port;
+  proxyVisible.value = true;
+}
 /** 变更历史（上游 K8sHistory：按月加载审计修订记录）。 */
 const historyVisible = ref(false);
 /** 删除对象（原版 HandleDeleteDialog）。 */
@@ -1591,6 +1624,19 @@ watch(
           </div>
         </section>
 
+        <!--
+          Service 详情页的三块（原版 ServiceOverviewCard / ServiceDetails /
+          ServiceBackendsTable）：服务概览卡 → 端口表 → 后端地址。
+          原版顺序实测（43，30895）：元信息 → 事件 → 概览 → 端口 → 后端地址。
+        -->
+        <ServiceDetailBlocks
+          v-if="isService && detail"
+          :cluster-id="target.clusterId"
+          :endpoints="serviceEndpoints"
+          :svc="detail"
+          @proxy="openServiceProxy"
+        />
+
         <section v-if="containers.length > 0" class="block">
           <h3 class="block__title">容器</h3>
           <el-table :data="containers" border size="small">
@@ -1760,7 +1806,7 @@ watch(
             v-if="proxyResource"
             data-testid="btn-port-proxy"
             size="small"
-            @click="proxyVisible = true"
+            @click="((proxyPort = undefined), (proxyVisible = true))"
           >
             端口代理
           </el-button>
@@ -1938,6 +1984,7 @@ watch(
     <ServiceProxyDialog
       v-model="proxyVisible"
       :cluster-id="target.clusterId"
+      :initial-port="proxyPort"
       :name="target.name"
       :namespace="target.namespace"
       :resource="proxyResource"
