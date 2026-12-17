@@ -2906,8 +2906,14 @@ onBeforeUnmount(() => {
               @contextmenu.prevent.stop="openCtxMenu($event, n.node)"
               @pointerenter="onNodeHoverEnter(n.id)"
               @pointerleave="onNodeHoverLeave()"
+              :aria-label="`${n.node.kind} ${n.node.label}`"
+              role="button"
             >
-              <title>{{ n.node.kind }} / {{ n.node.label }}</title>
+              <!-- 原版节点悬停提示在副标题（Kind / namespace），不是 Kind / name -->
+              <title>
+                {{ n.node.kind
+                }}{{ n.node.namespace ? ` / ${n.node.namespace}` : '' }}
+              </title>
               <!--
                 卡片：260×80、圆角 8、白底细边框（对齐原版 `.kube-object-node`）。
                 异常态整卡按状态色填充（原版 warning=#FF8807 / error=#F56C6C）。
