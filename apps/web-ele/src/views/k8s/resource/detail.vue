@@ -34,7 +34,6 @@ import PodBatchExecDialog from './components/PodBatchExecDialog.vue';
 import PodConditionTimeline from './components/PodConditionTimeline.vue';
 import PodFilesDialog from './components/PodFilesDialog.vue';
 import RelationGraph from './components/RelationGraph.vue';
-import ResourceHistory from './components/ResourceHistory.vue';
 import RestartWorkloadDialog from './components/RestartWorkloadDialog.vue';
 import ServiceDetailBlocks from './components/ServiceDetailBlocks.vue';
 import ServiceProxyDialog from './components/ServiceProxyDialog.vue';
@@ -64,7 +63,6 @@ import {
   parseDetailTarget,
   parseYamlObject,
   resolveDetailTab,
-  volumeRows,
 } from './detailHelpers';
 import { kindLabel } from './kindNames';
 
@@ -405,7 +403,6 @@ const shownAnnotations = computed(() =>
 
 const containers = computed(() => containerRows(detail.value));
 const conditions = computed(() => conditionRows(detail.value));
-const volumes = computed(() => volumeRows(detail.value));
 
 // ---------------------------------------------------------------------------
 // 页签：详情 / YAML / 关联资源
@@ -918,11 +915,6 @@ async function onCreateCopy() {
   }
 }
 
-/** 刷新（重新取数）。 */
-function onRefresh() {
-  void load();
-}
-
 /**
  * 「更多」菜单（原版 dropdown 的 6 项）。
  *
@@ -968,7 +960,7 @@ function onMoreCommand(command: string) {
 }
 
 /** 「更多」下拉的项数（原版按钮上的数量徽标：更多 6）。 */
-const MORE_MENU_COUNT = 6;
+const MORE_MENU_COUNT = 5;
 
 /** 「更多细节」块是否收起（原版「展开或收起元信息」）。 */
 const metaCollapsed = ref(false);
@@ -1151,7 +1143,6 @@ function openServiceProxy(port: number) {
   proxyVisible.value = true;
 }
 /** 变更历史（上游 K8sHistory：按月加载审计修订记录）。 */
-const historyVisible = ref(false);
 /** 删除对象（原版 HandleDeleteDialog）。 */
 const deleteVisible = ref(false);
 
@@ -1339,10 +1330,6 @@ watch(
           >
             创建副本
           </el-button>
-          <el-button type="primary" plain @click="onRefresh"> 刷新 </el-button>
-          <el-button type="primary" plain @click="historyVisible = true">
-            操作历史
-          </el-button>
           <el-dropdown trigger="click" @command="onMoreCommand">
             <el-button type="primary" plain>
               更多
@@ -1354,7 +1341,6 @@ watch(
               <el-dropdown-menu>
                 <el-dropdown-item command="docs">官方文档</el-dropdown-item>
                 <el-dropdown-item command="apiRef"> API 参考 </el-dropdown-item>
-                <el-dropdown-item command="delete">删除</el-dropdown-item>
                 <el-dropdown-item command="back">返回列表</el-dropdown-item>
                 <el-dropdown-item command="meta">
                   展开或收起元信息
@@ -1719,28 +1705,15 @@ watch(
         </section>
 
         <!--
-          状态条件：Pod 用**时序行**（原版 PodDetailsCondition），
-          其余资源仍用表格（语义等价，形态不同）。
+          状态条件：原版只在 Pod 详情里的「所在节点/容器组IP/状态/重启策略」
+          描述之后列出时序行（PodDetailsCondition），**没有「状态条件」标题**，
+          其它资源详情不渲染此块（43 实测：Deployment 详情无该块）。
         -->
-        <section v-if="conditions.length > 0" class="block">
-          <h3 class="block__title">状态条件</h3>
-          <PodConditionTimeline v-if="isPod" :conditions="conditions" />
-          <el-table v-else :data="conditions" border size="small">
-            <el-table-column label="类型" prop="type" width="160" />
-            <el-table-column label="状态" prop="status" width="90" />
-            <el-table-column label="原因" prop="reason" width="180" />
-            <el-table-column
-              label="消息"
-              prop="message"
-              show-overflow-tooltip
-            />
-            <el-table-column
-              label="变更时间"
-              prop="lastTransitionTime"
-              width="200"
-            />
-          </el-table>
-        </section>
+        <PodConditionTimeline
+          v-if="isPod && conditions.length > 0"
+          class="mt-3"
+          :conditions="conditions"
+        />
 
         <!--
           发布版本历史 + 副本集明细（仅工作负载）。
@@ -1764,51 +1737,19 @@ watch(
           />
         </template>
 
-        <section v-if="volumes.length > 0" class="block">
-          <h3 class="block__title">存储卷</h3>
-          <el-table :data="volumes" border size="small">
-            <el-table-column label="名称" prop="name" width="240" />
-            <el-table-column label="类型" prop="type" />
-          </el-table>
-        </section>
-
-        <!-- 运维动作 -->
-        <div class="ops">
-          <el-button size="small" @click="historyVisible = true">
-            变更历史
-          </el-button>
+        <!--
+          临时容器入口（原版 ephemeral-container-actions，仅 Pod，文案「调试容器」）。
+          原版没有「变更历史」「重启工作负载」「修改镜像 tag」「容器文件」「端口代理」
+          这些底部按钮块（43 实测 30895：Deployment / Pod / Service 详情页均无）。
+        -->
+        <div v-if="isPod" class="ops">
           <el-button
-            v-if="workloadKind"
+            data-testid="btn-pod-debug"
             size="small"
-            @click="restartVisible = true"
+            type="primary"
+            @click="debugVisible = true"
           >
-            重启工作负载
-          </el-button>
-          <el-button
-            v-if="workloadKind"
-            size="small"
-            @click="imageTagVisible = true"
-          >
-            修改镜像 tag
-          </el-button>
-          <el-button v-if="isPod" size="small" @click="debugVisible = true">
-            注入调试容器
-          </el-button>
-          <el-button
-            v-if="isPod"
-            data-testid="btn-pod-files"
-            size="small"
-            @click="filesVisible = true"
-          >
-            容器文件
-          </el-button>
-          <el-button
-            v-if="proxyResource"
-            data-testid="btn-port-proxy"
-            size="small"
-            @click="((proxyPort = undefined), (proxyVisible = true))"
-          >
-            端口代理
+            调试容器
           </el-button>
         </div>
 
@@ -1941,15 +1882,6 @@ watch(
       @deleted="onDeleted"
     />
 
-    <ResourceHistory
-      v-model="historyVisible"
-      :api-group="target.apiGroup"
-      :cluster-id="target.clusterId"
-      :name="target.name"
-      :namespace="target.namespace"
-      :namespaced="!!target.namespace"
-      :resource="target.resource"
-    />
     <RestartWorkloadDialog
       v-model="restartVisible"
       :api-version="detail?.apiVersion"

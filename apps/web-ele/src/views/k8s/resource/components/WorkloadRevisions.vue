@@ -66,12 +66,24 @@ function relativeTime(iso: string): string {
   return `${Math.floor(months / 12)} 年前`;
 }
 
-/** 健康度 → el-tag 的 type。 */
-function healthType(
-  health: 'danger' | 'info' | 'success' | 'warning',
-): 'danger' | 'info' | 'success' | 'warning' {
-  return health;
+/** 健康度（原版 ft() 口径）。 */
+function healthOf(row: any): 'danger' | 'info' | 'success' | 'warning' {
+  return revisionHealth(row.replicaSet);
 }
+
+/** 期望 / 就绪副本数（原版 `期望: n` `就绪: n`）。 */
+function replicaCount(rs: any): { desired: number; ready: number } {
+  return {
+    desired: Number(rs?.status?.replicas ?? rs?.spec?.replicas ?? 0),
+    ready: Number(rs?.status?.readyReplicas ?? 0),
+  };
+}
+
+/** 最大历史版本数（spec.revisionHistoryLimit；缺省不显示）。 */
+const historyLimit = computed(() => {
+  const raw = props.workload?.spec?.revisionHistoryLimit;
+  return raw === null || raw === undefined ? null : Number(raw);
+});
 
 /** 回滚：构造请求体后上抛（由父组件真正发 PUT）。 */
 function onRollback(row: any) {
@@ -84,77 +96,96 @@ function onRollback(row: any) {
 
 <template>
   <section class="block">
-    <h3 class="block__title">
-      发布版本
-      <span class="block__count">{{ total }}</span>
-    </h3>
+    <div class="revisions__head">
+      <h3 class="block__title">发布版本</h3>
+      <el-tag
+        v-if="historyLimit !== null"
+        class="revisions__limit"
+        effect="plain"
+        size="small"
+        type="info"
+      >
+        最大历史版本数 {{ historyLimit }}
+      </el-tag>
+    </div>
 
     <el-empty v-if="total === 0" description="没有发布版本" :image-size="60" />
 
     <ul v-else class="revisions">
       <li v-for="row in revisions" :key="row.revision" class="revision">
-        <div class="revision__head">
-          <span class="revision__no text-mono">#{{ row.revision }}</span>
-          <span class="revision__time">{{
-            relativeTime(row.creationTimestamp)
-          }}</span>
-          <el-tag
-            v-if="row.isCurrent"
-            type="success"
-            size="small"
-            class="revision__current"
+        <div class="revision__meta">
+          <span class="revision__created"
+            >已创建<span class="revision__time">{{
+              relativeTime(row.creationTimestamp)
+            }}</span></span
           >
-            当前
-          </el-tag>
           <el-tag
-            :type="healthType(revisionHealth(row.replicaSet))"
+            v-if="!row.isCurrent"
+            class="revision__tag"
+            effect="plain"
             size="small"
+            type="info"
           >
-            {{ revisionHealthText(revisionHealth(row.replicaSet)) }}
+            #{{ row.revision }} 非当前版本
           </el-tag>
         </div>
 
-        <div class="revision__meta">
+        <div class="revision__head">
           <span class="revision__rs text-mono">{{ row.replicaSetName }}</span>
+          <span class="revision__no text-mono">#{{ row.revision }}</span>
+        </div>
+
+        <div class="revision__counts text-mono">
+          <span>期望: {{ replicaCount(row.replicaSet).desired }}</span>
+          <span>就绪: {{ replicaCount(row.replicaSet).ready }}</span>
+          <span
+            class="revision__status"
+            :class="[`revision__status--${healthOf(row)}`]"
+          >
+            {{ revisionHealthText(healthOf(row)) }}
+          </span>
+        </div>
+
+        <div class="revision__actions">
+          <el-button
+            v-if="!row.isCurrent"
+            type="warning"
+            size="small"
+            :loading="rollingBack"
+            @click="onRollback(row)"
+          >
+            回滚
+          </el-button>
+          <el-button
+            plain
+            size="small"
+            type="info"
+            @click="emit('viewYaml', { replicaSet: row.replicaSet })"
+          >
+            YAML
+          </el-button>
+          <el-button
+            plain
+            size="small"
+            type="danger"
+            @click="emit('remove', { name: row.replicaSetName })"
+          >
+            删除
+          </el-button>
+        </div>
+
+        <div v-if="row.images.length > 0" class="revision__images">
           <span
             v-for="img in row.images"
             :key="img.name"
             class="revision__image text-mono"
+            :title="img.image"
           >
             {{ img.image }}
             <span v-if="img.digest" class="revision__digest">{{
               img.digest
             }}</span>
           </span>
-        </div>
-
-        <div class="revision__actions">
-          <el-button
-            type="primary"
-            plain
-            size="small"
-            @click="emit('viewYaml', { replicaSet: row.replicaSet })"
-          >
-            查看副本集 YAML
-          </el-button>
-          <el-button
-            type="danger"
-            plain
-            size="small"
-            @click="emit('remove', { name: row.replicaSetName })"
-          >
-            删除副本集
-          </el-button>
-          <el-button
-            v-if="!row.isCurrent"
-            type="warning"
-            plain
-            size="small"
-            :loading="rollingBack"
-            @click="onRollback(row)"
-          >
-            回滚到 #{{ row.revision }}
-          </el-button>
         </div>
       </li>
     </ul>
@@ -175,9 +206,19 @@ function onRollback(row: any) {
   font-weight: 600;
 }
 
-.block__count {
+.revisions__head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.revisions__head .block__title {
+  margin: 0;
+}
+
+.revisions__limit {
   font-weight: 400;
-  color: var(--el-text-color-secondary);
 }
 
 .revisions {
@@ -195,10 +236,37 @@ function onRollback(row: any) {
   border-radius: 6px;
 }
 
+.revision__meta {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
 .revision__head {
   display: flex;
   gap: 8px;
   align-items: center;
+}
+
+.revision__counts {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+.revision__status--success {
+  color: var(--el-color-success);
+}
+
+.revision__status--info,
+.revision__status--warning,
+.revision__status--danger {
+  color: var(--el-text-color-secondary);
 }
 
 .revision__no {
@@ -210,7 +278,7 @@ function onRollback(row: any) {
   color: var(--el-text-color-secondary);
 }
 
-.revision__meta {
+.revision__images {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;

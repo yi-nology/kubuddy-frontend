@@ -21,6 +21,8 @@
  */
 import { computed } from 'vue';
 
+import { formatDisplayDateTime } from '#/utils/date-format';
+
 const props = defineProps<{
   /** status.conditions 数组。 */
   conditions: any[];
@@ -50,15 +52,26 @@ const COMPLETED_TEXT: Record<string, string> = {
   Ready: '容器组已完成',
 };
 
-/** 时序行。 */
+/** 原版展示顺序（同一时刻时的次序；其余按时间升序）。 */
+const TYPE_ORDER = [
+  'Initialized',
+  'PodScheduled',
+  'PodReadyToStartContainers',
+  'Ready',
+  'ContainersReady',
+];
+
+/** 时序行（原版：按 lastTransitionTime 升序，同一时刻按 TYPE_ORDER）。 */
 const rows = computed(() => {
   const out: {
     key: string;
     message: string;
+    order: number;
     reason: string;
     success: boolean;
     text: string;
     time: string;
+    ts: number;
   }[] = [];
   for (const c of props.conditions ?? []) {
     const type = String(c?.type ?? '');
@@ -76,28 +89,43 @@ const rows = computed(() => {
     } else {
       text = FALSE_TEXT[type] ?? `${type}False`;
     }
+    const rawTime = String(c?.lastTransitionTime ?? '');
     out.push({
-      key: type + status + String(c?.lastTransitionTime ?? ''),
+      key: type + status + rawTime,
       message: String(c?.message ?? ''),
+      order: TYPE_ORDER.includes(type) ? TYPE_ORDER.indexOf(type) : 99,
       reason,
       success: status === 'True',
       text,
-      time: String(c?.lastTransitionTime ?? ''),
+      time: formatDisplayDateTime(rawTime),
+      ts: new Date(rawTime).getTime() || 0,
     });
   }
-  return out;
+  return out.toSorted((a, b) => a.ts - b.ts || a.order - b.order);
 });
 </script>
 
 <template>
   <div class="conditions">
     <div v-for="row in rows" :key="row.key" class="condition text-mono">
-      <span class="condition__icon" :class="row.success ? 'success' : 'error'">
-        {{ row.success ? '✓' : '✕' }}
-      </span>
-      <span class="condition__type" :class="row.success ? '' : 'error'">
+      <el-icon
+        class="condition__icon"
+        :class="row.success ? 'success' : 'error'"
+      >
+        <svg v-if="row.success" fill="currentColor" viewBox="0 0 1024 1024">
+          <path
+            d="M512 64a448 448 0 1 1 0 896 448 448 0 0 1 0-896m0 64a384 384 0 1 0 0 768 384 384 0 0 0 0-768m202.88 252.608L505.6 655.104 374.784 536.32l-42.88 47.488 173.824 157.568L757.12 358.4z"
+          />
+        </svg>
+        <svg v-else fill="currentColor" viewBox="0 0 1024 1024">
+          <path
+            d="M512 64a448 448 0 1 1 0 896 448 448 0 0 1 0-896m0 64a384 384 0 1 0 0 768 384 384 0 0 0 0-768m149.184 209.92 45.248 45.248L557.248 512l149.184 149.184-45.248 45.248L512 557.248 362.816 706.432l-45.248-45.248L466.752 512 317.568 362.816l45.248-45.248L512 466.752z"
+          />
+        </svg>
+      </el-icon>
+      <div class="condition__type" :class="row.success ? '' : 'error'">
         {{ row.text }}
-      </span>
+      </div>
       <span class="condition__time">{{ row.time }}</span>
       <div v-if="row.message" class="condition__desc">
         <span>{{ row.reason }}</span>
@@ -116,8 +144,9 @@ const rows = computed(() => {
 
 .condition {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  align-items: baseline;
+  align-items: center;
   font-size: 13px;
 }
 
@@ -133,12 +162,17 @@ const rows = computed(() => {
   color: var(--el-color-danger);
 }
 
+.condition__icon {
+  font-size: 14px;
+}
+
 .condition__time {
   color: var(--el-text-color-secondary);
 }
 
 .condition__desc {
   display: flex;
+  flex-basis: 100%;
   gap: 8px;
   font-size: 12px;
   color: var(--el-text-color-secondary);

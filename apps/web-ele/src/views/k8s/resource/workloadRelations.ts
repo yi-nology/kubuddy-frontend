@@ -54,10 +54,10 @@ export function revisionHealthText(
       return '异常';
     }
     case 'info': {
-      return '已缩容为 0';
+      return '已缩容';
     }
     case 'success': {
-      return '健康';
+      return '正常';
     }
     default: {
       return '发布中';

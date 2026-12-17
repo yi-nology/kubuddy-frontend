@@ -318,7 +318,8 @@ describe('workloadRelations（原版 ReplicaSets / networkRelations 逐字移植
     expect(revisionHealth({ status: { replicas: 2, readyReplicas: 1 } })).toBe(
       'warning',
     );
-    expect(revisionHealthText('success')).toBe('健康');
+    expect(revisionHealthText('success')).toBe('正常');
+    expect(revisionHealthText('info')).toBe('已缩容');
   });
 
   it('版本号取注解，缺失时 null', () => {
