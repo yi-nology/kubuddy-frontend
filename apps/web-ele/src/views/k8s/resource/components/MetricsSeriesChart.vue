@@ -56,8 +56,8 @@ function niceStep(raw: number): number {
   const exp = Math.floor(Math.log10(raw));
   const base = 10 ** exp;
   const f = raw / base;
-  const mult = f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10;
-  return mult * base;
+  const factor = f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10;
+  return factor * base;
 }
 
 function clockText(tsMs: number): string {
