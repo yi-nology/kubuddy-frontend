@@ -16,7 +16,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { ElMessage, ElMessageBox } from '#/adapter/element-plus';
-import { getCluster } from '#/api/core/cluster';
+import { getCluster, getPodCountOnNodes } from '#/api/core/cluster';
 import {
   k8sDeletePath,
   k8sGetPath,
@@ -24,21 +24,28 @@ import {
   k8sPostPath,
   k8sPutPath,
 } from '#/api/core/k8s';
+import { metricsServerNodes } from '#/api/core/metrics';
 import { formatRelativeTime } from '#/utils/diagnostics-format';
 
 import { resolveBatchScope } from './batchExec';
 import ConfigDataBlock from './components/ConfigDataBlock.vue';
+import CronJobJobs from './components/CronJobJobs.vue';
 import DebugContainerDialog from './components/DebugContainerDialog.vue';
 import DeleteK8sObjectDialog from './components/DeleteK8sObjectDialog.vue';
+import IngressDetailBlocks from './components/IngressDetailBlocks.vue';
 import MetricsPanel from './components/MetricsPanel.vue';
+import NodeDetailBlocks from './components/NodeDetailBlocks.vue';
+import NodeShellDialog from './components/NodeShellDialog.vue';
 import PodBatchExecDialog from './components/PodBatchExecDialog.vue';
 import PodConditionTimeline from './components/PodConditionTimeline.vue';
 import PodContainerCards from './components/PodContainerCards.vue';
 import PodFilesDialog from './components/PodFilesDialog.vue';
+import PodsRootCard from './components/PodsRootCard.vue';
 import RelationGraph from './components/RelationGraph.vue';
 import RestartWorkloadDialog from './components/RestartWorkloadDialog.vue';
 import ServiceDetailBlocks from './components/ServiceDetailBlocks.vue';
 import ServiceProxyDialog from './components/ServiceProxyDialog.vue';
+import StatefulSetRevisions from './components/StatefulSetRevisions.vue';
 import UpdateImageTagDialog from './components/UpdateImageTagDialog.vue';
 import WorkloadNetworkPanel from './components/WorkloadNetworkPanel.vue';
 import WorkloadReplicaSets from './components/WorkloadReplicaSets.vue';
@@ -68,6 +75,7 @@ import {
 } from './detailHelpers';
 import { hideDetailTabs, showDetailTabs } from './detailTabs';
 import { kindLabel } from './kindNames';
+import { parseQuantity } from './quantity';
 
 defineOptions({ name: 'K8sResourceDetail' });
 
@@ -235,7 +243,8 @@ async function loadReplicaSets() {
 /** 拉取该命名空间的容器组（副本集明细要按选择器匹配）。 */
 async function loadWorkloadPods() {
   const { clusterId, namespace } = target.value;
-  if (!clusterId || !namespace || !isWorkload.value) return;
+  if (!clusterId || !namespace) return;
+  if (!isWorkload.value && !isStatefulSet.value && !isDaemonSet.value) return;
   try {
     const res: any = await k8sGetPath(
       clusterId,
@@ -288,6 +297,9 @@ async function load() {
       loadWorkloadPods(),
       loadNetwork(),
       loadServiceEndpoints(),
+      loadNodeDetail(),
+      loadControllerRevisions(),
+      loadJobPods(),
     ]);
   } catch (error_: any) {
     error.value = error_?.message ?? '加载失败';
@@ -583,6 +595,172 @@ const workloadKind = computed(() => {
 
 /** Pod ⇒ 可注入调试容器 / 容器文件。 */
 const isPod = computed(() => target.value.resource === 'pods');
+/** 节点（api/v1/nodes）。 */
+const isNode = computed(() => target.value.resource === 'nodes');
+/** DaemonSet / StatefulSet / Job / CronJob / Ingress（各自有原版专属块）。 */
+const isDeployment = computed(() => target.value.resource === 'deployments');
+const isDaemonSet = computed(() => target.value.resource === 'daemonsets');
+const isStatefulSet = computed(() => target.value.resource === 'statefulsets');
+const isJob = computed(() => target.value.resource === 'jobs');
+const isCronJob = computed(() => target.value.resource === 'cronjobs');
+const isIngress = computed(() => target.value.resource === 'ingresses');
+
+// ---------------------------------------------------------------------------
+// 节点详情：状态条 / 节点状态 / 标签与污点 / 资源与指标 / 容器组 CIDR & 内网 IP
+// ---------------------------------------------------------------------------
+
+/** 该节点上的容器组（汇总请求 / 限制用）。 */
+const nodePods = ref<any[]>([]);
+/** 该节点上的容器组数（cluster-cache/pod-count-on-nodes）。 */
+const nodePodCount = ref<null | number>(null);
+/** metrics-server 的节点用量（取不到为 null）。 */
+const nodeUsage = ref<null | { cpuCores: number; memoryBytes: number }>(null);
+/** 节点是否被封锁（spec.unschedulable）。 */
+const nodeUnschedulable = ref(false);
+const nodeBusy = ref(false);
+/** 节点 Shell 对话框。 */
+const nodeShellVisible = ref(false);
+
+/** 封禁 / 解禁节点（PATCH spec.unschedulable）。 */
+async function toggleCordon() {
+  const { clusterId, name } = target.value;
+  if (!clusterId || !name || nodeBusy.value) return;
+  nodeBusy.value = true;
+  const next = !nodeUnschedulable.value;
+  try {
+    await k8sPatchPath(clusterId, `/api/v1/nodes/${encodeURIComponent(name)}`, {
+      spec: { unschedulable: next },
+    });
+    nodeUnschedulable.value = next;
+    ElMessage.success(next ? '已封禁节点' : '已解禁节点');
+    detail.value = await k8sGetPath(clusterId, objectPath.value);
+  } catch (error_: any) {
+    ElMessage.error(error_?.message ?? '操作失败');
+  } finally {
+    nodeBusy.value = false;
+  }
+}
+
+async function loadNodeDetail() {
+  nodePods.value = [];
+  nodePodCount.value = null;
+  nodeUsage.value = null;
+  if (!isNode.value) return;
+  const { clusterId, name } = target.value;
+  if (!clusterId || !name) return;
+  const [podsRes, countsRes, metricsRes] = await Promise.all([
+    k8sGetPath(
+      clusterId,
+      `/api/v1/pods?fieldSelector=${encodeURIComponent(`spec.nodeName=${name}`)}`,
+    ).catch(() => null),
+    getPodCountOnNodes({ clusterId }).catch(() => null),
+    metricsServerNodes(clusterId).catch(() => null),
+  ]);
+  nodePods.value = podsRes?.items ?? [];
+  nodeUnschedulable.value = detail.value?.spec?.unschedulable === true;
+  const counts = Array.isArray(countsRes)
+    ? countsRes
+    : ((countsRes as any)?.data ?? []);
+  const one = (counts as any[]).find?.((c) => c?.nodeName === name);
+  nodePodCount.value = one ? Number(one.count ?? 0) : null;
+  const items: any[] = (metricsRes as any)?.response?.items ?? [];
+  const metric = items.find((m) => m?.metadata?.name === name);
+  if (metric?.usage) {
+    nodeUsage.value = {
+      cpuCores: parseQuantity(metric.usage.cpu),
+      memoryBytes: parseQuantity(metric.usage.memory),
+    };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// StatefulSet：controllerrevisions（版本视图卡）
+// ---------------------------------------------------------------------------
+
+const controllerRevisions = ref<any[]>([]);
+const stsSelectedRevision = ref('');
+
+async function loadControllerRevisions() {
+  controllerRevisions.value = [];
+  stsSelectedRevision.value = '';
+  if (!isStatefulSet.value) return;
+  const { clusterId, namespace } = target.value;
+  if (!clusterId || !namespace) return;
+  try {
+    const res: any = await k8sGetPath(
+      clusterId,
+      `/apis/apps/v1/namespaces/${namespace}/controllerrevisions`,
+    );
+    const uid = String(detail.value?.metadata?.uid ?? '');
+    controllerRevisions.value = (res?.items ?? []).filter(
+      (rev: any) =>
+        String(rev?.metadata?.ownerReferences?.[0]?.uid ?? '') === uid ||
+        (uid === '' &&
+          String(rev?.metadata?.ownerReferences?.[0]?.name ?? '') ===
+            target.value.name),
+    );
+  } catch {
+    controllerRevisions.value = [];
+  }
+}
+
+/** Job 的容器组（labelSelector job-name=<name>）。 */
+const jobPods = ref<any[]>([]);
+
+async function loadJobPods() {
+  jobPods.value = [];
+  if (!isJob.value) return;
+  const { clusterId, namespace, name } = target.value;
+  if (!clusterId || !namespace) return;
+  try {
+    const res: any = await k8sGetPath(
+      clusterId,
+      `/api/v1/namespaces/${namespace}/pods?labelSelector=${encodeURIComponent(
+        `job-name=${name}`,
+      )}`,
+    );
+    jobPods.value = res?.items ?? [];
+  } catch {
+    jobPods.value = [];
+  }
+}
+
+/**
+ * 头部「更多」下拉的项数徽标（原版 43 实测 30895，2026-12-18）：
+ *   Deployment 5 / StatefulSet 5 / DaemonSet 4 / CronJob 4；
+ *   Job / Ingress / Node **没有**「更多」下拉（头部直接摆 官方文档 / API 参考）。
+ */
+const hasMoreMenu = computed(
+  () => !isJob.value && !isIngress.value && !isNode.value,
+);
+const moreMenuCount = computed(() => {
+  if (isDaemonSet.value || isCronJob.value) return 4;
+  return 5;
+});
+/** 头部「API 参考」独立按钮（DS / Job / CronJob / Ingress / Node）。 */
+const hasApiRefButton = computed(
+  () =>
+    isDaemonSet.value ||
+    isJob.value ||
+    isCronJob.value ||
+    isIngress.value ||
+    isNode.value,
+);
+/** 头部「官方文档」独立按钮（Job / Ingress / Node）。 */
+const hasDocsButton = computed(
+  () => isJob.value || isIngress.value || isNode.value,
+);
+
+/** 该工作负载的容器组（按 selector 匹配）。 */
+const workloadOwnPods = computed<any[]>(() => {
+  const sel = detail.value?.spec?.selector?.matchLabels ?? {};
+  const keys = Object.keys(sel);
+  const list: any[] = workloadPods.value ?? [];
+  if (keys.length === 0) return [];
+  return list.filter((p) =>
+    keys.every((k) => p?.metadata?.labels?.[k] === sel[k]),
+  );
+});
 
 /**
  * Service 详情页的 endpoints（原版 ServiceDetails / ServiceBackendsTable 用它
@@ -718,7 +896,7 @@ async function onRemovePod(payload: { name: string; namespace: string }) {
       )}`,
     );
     ElMessage.success('容器组已删除');
-    await loadWorkloadPods();
+    await Promise.all([loadWorkloadPods(), loadJobPods()]);
   } catch (error_: any) {
     ElMessage.error(error_?.message ?? '删除容器组失败');
   }
@@ -730,6 +908,12 @@ const replicaSetYaml = ref('');
 
 function onViewReplicaSetYaml(payload: { replicaSet: any }) {
   replicaSetYaml.value = objectYaml(payload.replicaSet);
+  replicaSetYamlVisible.value = true;
+}
+
+/** pods-root 容器组卡的「YAML」。 */
+function onViewPodYaml(payload: { pod: any }) {
+  replicaSetYaml.value = objectYaml(payload.pod);
   replicaSetYamlVisible.value = true;
 }
 
@@ -961,9 +1145,6 @@ function onMoreCommand(command: string) {
   }
 }
 
-/** 「更多」下拉的项数（原版按钮上的数量徽标：更多 6）。 */
-const MORE_MENU_COUNT = 5;
-
 /** 「更多细节」块是否收起（原版「展开或收起元信息」）。 */
 const metaCollapsed = ref(false);
 
@@ -1132,6 +1313,22 @@ async function openBatchExec(row: any) {
 const restartVisible = ref(false);
 const imageTagVisible = ref(false);
 const debugVisible = ref(false);
+/** 从 pods-root 容器组卡点「调试容器」时的目标容器组（空 = 当前页对象）。 */
+const debugTarget = ref<{ name: string; namespace: string }>({
+  name: '',
+  namespace: '',
+});
+
+/** pods-root 容器组卡的「调试容器」。 */
+function openDebugForPod(payload: { pod: any }) {
+  debugTarget.value = {
+    name: String(payload?.pod?.metadata?.name ?? target.value.name),
+    namespace: String(
+      payload?.pod?.metadata?.namespace ?? target.value.namespace,
+    ),
+  };
+  debugVisible.value = true;
+}
 /** 容器文件（下载/上传）。 */
 const filesVisible = ref(false);
 /** 端口代理。 */
@@ -1320,8 +1517,29 @@ watch(
             本仓保留可等价实现的：编辑、调整镜像版本（=修改镜像 tag）、
             重启（=重启工作负载）、CI/CD 集成、创建副本、删除。
           -->
+          <!--
+            节点页头（原版 30895，2026-12-18）：`封禁 / 清空节点 / Shell / YAML / 官方文档 / API 参考`
+            —— 没有「编辑 / 创建副本 / 删除」。
+          -->
+          <template v-if="isNode">
+            <el-button
+              type="primary"
+              :disabled="nodeBusy"
+              @click="toggleCordon"
+            >
+              {{ nodeUnschedulable ? '解禁' : '封禁' }}
+            </el-button>
+            <el-button
+              disabled
+              title="清空节点会驱逐该节点上的全部容器组，复刻版仅展示按钮"
+            >
+              清空节点
+            </el-button>
+            <el-button @click="nodeShellVisible = true">Shell</el-button>
+            <el-button type="info" plain @click="onOpenYaml">YAML</el-button>
+          </template>
           <el-button
-            v-if="workloadKind || target.resource"
+            v-else-if="workloadKind || target.resource"
             type="primary"
             plain
             @click="onEdit"
@@ -1357,7 +1575,7 @@ watch(
             原版顺序：编辑 / 调整镜像版本 / 重启 / CI/CD 集成 / YAML / 创建副本。
           -->
           <el-button
-            v-if="target.resource"
+            v-if="target.resource && !isNode"
             type="info"
             plain
             @click="onOpenYaml"
@@ -1365,33 +1583,57 @@ watch(
             YAML
           </el-button>
           <el-button
-            v-if="target.resource"
+            v-if="target.resource && !isNode"
             type="primary"
             plain
             @click="onCreateCopy"
           >
             创建副本
           </el-button>
-          <el-dropdown trigger="click" @command="onMoreCommand">
+          <!--
+            原版 30895 实测（2026-12-18）：Job / Ingress / Node 的头部**没有**
+            「更多」下拉，而是把「官方文档」「API 参考」直接摆在 YAML / 创建副本 之后；
+            DaemonSet 与 CronJob 的「更多」徽标是 4（不是 5）。
+          -->
+          <el-button v-if="hasDocsButton" plain @click="onMoreCommand('docs')">
+            官方文档
+          </el-button>
+          <el-button
+            v-if="hasApiRefButton && (!hasMoreMenu || isDaemonSet || isCronJob)"
+            plain
+            @click="onMoreCommand('apiRef')"
+          >
+            API 参考
+          </el-button>
+          <el-dropdown
+            v-if="hasMoreMenu"
+            trigger="click"
+            @command="onMoreCommand"
+          >
             <el-button type="primary" plain>
               更多
               <span class="more__count" data-testid="more-count">{{
-                MORE_MENU_COUNT
+                moreMenuCount
               }}</span>
             </el-button>
             <template #dropdown>
               <el-dropdown-menu>
                 <el-dropdown-item command="docs">官方文档</el-dropdown-item>
-                <el-dropdown-item command="apiRef"> API 参考 </el-dropdown-item>
+                <el-dropdown-item v-if="moreMenuCount >= 5" command="apiRef">
+                  API 参考
+                </el-dropdown-item>
                 <el-dropdown-item command="back">返回列表</el-dropdown-item>
                 <el-dropdown-item command="meta">
                   展开或收起元信息
                 </el-dropdown-item>
-                <el-dropdown-item command="share">分享</el-dropdown-item>
+                <el-dropdown-item v-if="moreMenuCount >= 5" command="share">
+                  分享
+                </el-dropdown-item>
               </el-dropdown-menu>
             </template>
           </el-dropdown>
           <el-button
+            v-if="!isNode"
             data-testid="btn-delete-object"
             type="danger"
             plain
@@ -1412,6 +1654,19 @@ watch(
           v-if="isWorkload"
           :data="detail"
           @view-events="scrollToEvents"
+        />
+
+        <!--
+          节点头部状态条（原版 `card kb-page__header` 里的 node-status-strip）：
+          「已就绪 可调度 操作系统镜像 … 操作系统内核 … 容器引擎 … 体系结构 arm64」。
+        -->
+        <NodeDetailBlocks
+          v-if="isNode && detail"
+          only="strip"
+          :node="detail"
+          :pod-count="nodePodCount"
+          :pods="nodePods"
+          :usage="nodeUsage"
         />
 
         <el-descriptions v-if="!metaCollapsed" :column="2" border>
@@ -1566,12 +1821,24 @@ watch(
           （本仓已有 components/KubuddyNotice.vue），不是本页的页签。
         -->
         <!--
+          节点「节点状态」卡（原版：6 个条件标签 + 异常详情 + 全部条件 (6)）。
+        -->
+        <NodeDetailBlocks
+          v-if="isNode && detail"
+          only="status"
+          :node="detail"
+          :pod-count="nodePodCount"
+          :pods="nodePods"
+          :usage="nodeUsage"
+        />
+
+        <!--
           原版 30895 实测：ConfigMap / Secret 详情**没有**事件区（body 里没有
           「原因 时间 次数 信息」/「没有与 … 关联的事件」），只有元信息 + 条目区。
         -->
         <section
           v-if="
-            target.resource !== 'configmaps' && target.resource !== 'secrets'
+            !['configmaps', 'ingresses', 'secrets'].includes(target.resource)
           "
           class="block events"
         >
@@ -1641,6 +1908,19 @@ watch(
           </div>
         </section>
 
+        <!-- 节点「标签与污点 / 资源与指标 / 容器组 CIDR & 内网 IP」三张卡（原版在事件区之后）。 -->
+        <NodeDetailBlocks
+          v-if="isNode && detail"
+          only="rest"
+          :node="detail"
+          :pod-count="nodePodCount"
+          :pods="nodePods"
+          :usage="nodeUsage"
+        />
+
+        <!-- Ingress 的两张卡（基本信息 / 详细信息：路由规则 + TLS + 默认后端 + 状态）。 -->
+        <IngressDetailBlocks v-if="isIngress && detail" :ingress="detail" />
+
         <!--
           ConfigMap / Secret 的条目区（原版「条目模式」：`KEY = value`，Secret 解码明文）。
           43 实测 30895：ConfigMap `alert-platform-env` / Secret `alert-pg` 详情正文
@@ -1701,7 +1981,7 @@ watch(
           原版实测（43，Deployment 详情）：
           「发布版本 11 #17 6 天前 当前 …」＋「副本集 xxx 对应的容器组 …」。
         -->
-        <template v-if="isWorkload && replicaSets.length > 0">
+        <template v-if="isDeployment && replicaSets.length > 0">
           <WorkloadRevisions
             :workload="detail"
             :replica-sets="replicaSets"
@@ -1717,6 +1997,72 @@ watch(
             :remove-pod="onRemovePod"
           />
         </template>
+
+        <!--
+          StatefulSet「发布版本」版本视图卡（原版 sts-workbench，43 实测 30895）：
+          「发布版本 共 5 个 · 上限 5 / 全部容器组 1 个 / #5 77dfc9 当前 … 查看版本参数 ›」
+          ＋ 该 StatefulSet 的容器组（pods-root）。
+        -->
+        <template v-if="isStatefulSet && detail">
+          <StatefulSetRevisions
+            v-if="controllerRevisions.length > 0"
+            v-model:selected="stsSelectedRevision"
+            :controller-revisions="controllerRevisions"
+            :pods="workloadOwnPods"
+            :workload="detail"
+          />
+          <PodsRootCard
+            :cluster-id="target.clusterId"
+            :pods="
+              stsSelectedRevision
+                ? workloadOwnPods.filter(
+                    (p) =>
+                      p?.metadata?.labels?.['controller-revision-hash'] ===
+                      stsSelectedRevision,
+                  )
+                : workloadOwnPods
+            "
+            show-revision
+            @debug-pod="openDebugForPod"
+            @remove-pod="onRemovePod"
+            @view-yaml="onViewPodYaml"
+          />
+        </template>
+
+        <!--
+          DaemonSet 的容器组卡（原版 pods-root，43 实测 30895）：
+          「名称 就绪 deepflow-agent-qcgc7 #5bf7fc 10 天前 C 10.42.218.200 H 10.60.226.43」。
+        -->
+        <PodsRootCard
+          v-if="isDaemonSet && detail"
+          :cluster-id="target.clusterId"
+          :pods="workloadOwnPods"
+          show-revision
+          @debug-pod="openDebugForPod"
+          @remove-pod="onRemovePod"
+          @view-yaml="onViewPodYaml"
+        />
+
+        <!-- Job 的容器组卡（原版 pods-root, 43 实测 30895）。 -->
+        <PodsRootCard
+          v-if="isJob && detail"
+          :cluster-id="target.clusterId"
+          :pods="jobPods"
+          @debug-pod="openDebugForPod"
+          @remove-pod="onRemovePod"
+          @view-yaml="onViewPodYaml"
+        />
+
+        <!-- CronJob：「定时任务 N 的任务」列表 + 选中 Job 的描述 + 其容器组卡。 -->
+        <CronJobJobs
+          v-if="isCronJob && detail"
+          :cluster-id="target.clusterId"
+          :cron-job="detail"
+          :namespace="target.namespace"
+          @debug-pod="openDebugForPod"
+          @remove-pod="onRemovePod"
+          @view-yaml="onViewPodYaml"
+        />
 
         <!--
           临时容器入口（原版 ephemeral-container-actions，仅 Pod，文案「调试容器」）。
@@ -1880,11 +2226,18 @@ watch(
       :namespace="target.namespace"
       :workload="detail"
     />
+    <NodeShellDialog
+      v-if="isNode"
+      v-model="nodeShellVisible"
+      :cluster-id="target.clusterId"
+      :node-name="target.name"
+    />
+
     <DebugContainerDialog
       v-model="debugVisible"
       :cluster-id="target.clusterId"
-      :namespace="target.namespace"
-      :pod-name="target.name"
+      :namespace="debugTarget.namespace || target.namespace"
+      :pod-name="debugTarget.name || target.name"
     />
     <PodFilesDialog
       v-model="filesVisible"
