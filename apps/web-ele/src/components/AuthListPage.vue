@@ -36,6 +36,13 @@ const props = defineProps<{
   addText: string;
   /** 「批量删除」按钮文案。 */
   batchDeleteText: string;
+  /**
+   * 列首两列是否「勾选 70 → 展开 48」。
+   *
+   * 30895 实测：/auth/roles、/auth/groups 是 `[70, 48, 140, …]`；
+   * /auth/users 是 `[48, 70, 120, 140, …]` ⇒ 只有用户页反过来。
+   */
+  checkboxFirst?: boolean;
   /** 全部可选列（含默认隐藏的）。 */
   columns: AuthColumn[];
   /** 表格数据。 */
@@ -226,8 +233,28 @@ const visibleColumns = computed(() => {
 function gridColumns() {
   const cols: any[] = [
     // 原版 auth 三页列首：勾选列 70 + 展开列 48（el-table type=expand，点开是详情块）。
-    { type: 'checkbox', width: 70 },
-    { slots: { content: 'expand' }, title: '', type: 'expand', width: 48 },
+    // ⚠️ 顺序按原版实测：/auth/users 是「展开 48 → 勾选 70」
+    //    （30895 th 宽度序列 [48,70,120,140,…]）；/auth/roles、/auth/groups 是「勾选 70 → 展开 48」
+    //    （[70,48,140,…]）。本节按 props 决定先后。
+    ...(props.checkboxFirst
+      ? [
+          { type: 'checkbox', width: 70 },
+          {
+            slots: { content: 'expand' },
+            title: '',
+            type: 'expand',
+            width: 48,
+          },
+        ]
+      : [
+          {
+            slots: { content: 'expand' },
+            title: '',
+            type: 'expand',
+            width: 48,
+          },
+          { type: 'checkbox', width: 70 },
+        ]),
   ];
   for (const c of visibleColumns.value) {
     cols.push({
@@ -607,5 +634,45 @@ function onBatchDelete() {
   background: var(--el-bg-color);
   border: 1px solid var(--el-border-color-light);
   border-radius: 8px;
+
+  /* 表头与行高：原版 auth 三页用的是 el-table，但设计令牌落在 vxe 上要自己给。
+     30895 实测（浅色 / 深色）：
+       th   背景 rgb(249,250,251) / rgb(14,18,25) = --kb-color-bg-subtle
+       th   文字 rgb(75,85,99)   / rgb(182,187,198) = --kb-color-text-regular
+       th   字号 13px、字重 600
+       行   背景 rgb(255,255,255) / rgb(17,21,29) = --kb-color-bg-elevated，行高 44px
+     复刻此前表头透明（露卡片底）、文字 rgba(0,0,0,.7) / rgba(255,255,255,.6) 12px 700、
+     行高 40px、行透明 —— 与 `.kb-list` 那套规则写在 list.css 里但只挂在 `.kb-list` 下，
+     auth 页根节点是 `.auth-list` ⇒ 命中不到。 */
+  :deep(.vxe-table) {
+    color: var(--kb-color-text-primary);
+  }
+
+  :deep(.vxe-table .vxe-header--column) {
+    padding: 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--kb-color-text-regular);
+    background-color: var(--kb-color-bg-subtle);
+  }
+
+  :deep(.vxe-table .vxe-header--column .vxe-cell) {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--kb-color-text-regular);
+  }
+
+  :deep(.vxe-table .vxe-table--header-wrapper),
+  :deep(.vxe-table .vxe-table--header-inner-wrapper) {
+    background-color: var(--kb-color-bg-subtle);
+  }
+
+  :deep(.vxe-table .vxe-body--row) {
+    height: 44px !important;
+    min-height: 44px !important;
+    font-size: 14px;
+    color: var(--kb-color-text-primary);
+    background-color: var(--kb-color-bg-elevated);
+  }
 }
 </style>

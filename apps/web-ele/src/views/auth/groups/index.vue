@@ -235,6 +235,7 @@ onMounted(load);
 <template>
   <AuthListPage
     :action-width="330"
+    :checkbox-first="true"
     add-text="新增用户组"
     batch-delete-text="批量删除用户组"
     :columns="columns"
