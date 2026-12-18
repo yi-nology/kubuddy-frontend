@@ -26,11 +26,16 @@ import type { UserSource } from '#/constants/oidc';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
-import { Lock, LockKeyhole, User } from '@kubuddy/icons';
 import { preferences } from '@kubuddy/preferences';
 
 import { ElMessage } from '#/adapter/element-plus';
 import { getLoginConfig, oidcLoginStartUrl } from '#/api/core/oidc';
+import {
+  EpCircleClose,
+  EpLock,
+  EpUserFilled,
+  EpUserOutline,
+} from '#/components/epIcons';
 import {
   OIDC_LAST_LOGIN_SOURCE_KEY,
   OIDC_LOGIN_BTN_LABEL,
@@ -258,12 +263,10 @@ const L = computed(() => loginTexts(locale.value));
 <template>
   <div class="kb-login">
     <div class="kb-login__brand">
-      <div class="kb-login__brand-row">
-        <img :src="brandLogo" :alt="brandTitle" class="kb-login__logo" />
-        <h1 class="kb-login__title">{{ brandTitle }}</h1>
-      </div>
-      <p class="kb-login__subtitle">{{ brandProductName }}</p>
+      <img :src="brandLogo" :alt="brandTitle" class="kb-login__logo" />
+      <h1 class="kb-login__title">{{ brandTitle }}</h1>
     </div>
+    <p class="kb-login__subtitle">{{ brandProductName }}</p>
 
     <el-alert
       v-if="oidcErrorText"
@@ -280,6 +283,7 @@ const L = computed(() => loginTexts(locale.value));
       :rules="rules"
       class="kb-login__form"
       label-position="top"
+      size="large"
       @keyup.enter="handleSubmit"
       @submit.prevent
     >
@@ -309,7 +313,7 @@ const L = computed(() => loginTexts(locale.value));
           data-testid="username-input"
           :placeholder="L.usernamePlaceholder"
           size="large"
-          :prefix-icon="User"
+          :prefix-icon="EpUserOutline"
         />
       </el-form-item>
 
@@ -319,10 +323,9 @@ const L = computed(() => loginTexts(locale.value));
           autocomplete="current-password"
           data-testid="password-input"
           :placeholder="L.passwordPlaceholder"
-          show-password
           size="large"
+          :prefix-icon="EpLock"
           type="password"
-          :prefix-icon="Lock"
         />
       </el-form-item>
 
@@ -338,6 +341,7 @@ const L = computed(() => loginTexts(locale.value));
       <div class="kb-login__actions">
         <el-button
           v-if="showPasswordForm"
+          :icon="EpCircleClose"
           round
           size="large"
           @click="handleReset"
@@ -345,7 +349,7 @@ const L = computed(() => loginTexts(locale.value));
           {{ L.reset }}
         </el-button>
         <el-button
-          :icon="userSource === 'oidc' ? LockKeyhole : User"
+          :icon="userSource === 'oidc' ? EpLock : EpUserFilled"
           :loading="authStore.loginLoading"
           data-testid="login-btn"
           round
@@ -365,46 +369,52 @@ const L = computed(() => loginTexts(locale.value));
 </template>
 
 <style scoped>
+/* ── 原版 .login-card（30895 cssText 逐字）：520 宽、44/40/36 内距、圆角 16、
+   白底 96% + 三层阴影（外发光 + 内高光）。深色态见下方 html.dark 覆盖。 ── */
 .kb-login {
   position: relative;
-  width: 440px;
-  padding: 32px 40px 28px;
-  background: var(--kb-color-bg-elevated);
-  border-radius: 12px;
-  box-shadow: var(--kb-shadow-lg, 0 18px 48px rgb(6 16 48 / 35%));
+  width: 100%;
+  max-width: 520px;
+  padding: 44px 40px 36px;
+  background: rgb(255 255 255 / 96%);
+  border-radius: var(--kb-radius-xl);
+  box-shadow:
+    rgb(7 12 36 / 45%) 0 24px 64px,
+    rgb(7 12 36 / 25%) 0 4px 12px,
+    rgb(255 255 255 / 60%) 0 1px inset;
 }
 
+/* ── 原版 .login-brand：logo 与标题横排居中，下缘 4px ── */
 .kb-login__brand {
   display: flex;
-  flex-direction: column;
+  gap: 14px;
   align-items: center;
-  margin-bottom: 24px;
-}
-
-.kb-login__brand-row {
-  display: flex;
-  gap: 12px;
-  align-items: center;
+  justify-content: center;
+  margin-bottom: 4px;
 }
 
 .kb-login__logo {
   width: 48px;
   height: 48px;
   object-fit: contain;
+  filter: drop-shadow(rgb(49 108 229 / 25%) 0 2px 6px);
 }
 
 .kb-login__title {
   margin: 0;
-  font-size: 28px;
+  font-size: var(--kb-font-size-3xl);
   font-weight: 700;
-  line-height: 1.2;
-  color: #1f5eff;
+  color: var(--kb-brand-color);
+  letter-spacing: 0.5px;
+  white-space: nowrap;
 }
 
+/* ── 原版 .login-brand-slogan：居中、下缘 28px ── */
 .kb-login__subtitle {
-  margin: 6px 0 0;
-  font-size: 13px;
-  color: #8a94a6;
+  margin: 0 0 28px;
+  font-size: var(--kb-font-size-sm);
+  color: var(--el-text-color-secondary);
+  text-align: center;
 }
 
 .kb-login__error {
@@ -415,27 +425,57 @@ const L = computed(() => loginTexts(locale.value));
   margin-bottom: 18px;
 }
 
-.kb-login__form :deep(.el-input__wrapper) {
-  border-radius: 4px;
-}
-
+/* ── 原版 .login-btn：靠右，按钮之间靠 el-button 自带 12px 左外边距 ── */
 .kb-login__actions {
   display: flex;
-  gap: 10px;
   justify-content: flex-end;
-  margin-top: 4px;
 }
 
+/* ── 原版 .login-card-footer：18px 上缘、12px 灰字 ── */
 .kb-login__site {
   display: block;
   margin-top: 18px;
-  font-size: 12px;
-  color: #8a94a6;
+  font-size: var(--kb-font-size-xs);
+  color: var(--el-text-color-placeholder);
   text-align: center;
   text-decoration: none;
 }
 
 .kb-login__site:hover {
-  color: #1f5eff;
+  color: var(--kb-color-primary-text, var(--kb-brand-color));
+}
+
+/* ── 原版深色态：卡片转深紫底 + 亮蓝标题（157,180,255） ── */
+
+/* 注意：**不能**写 `:global(html.dark) .kb-login` —— Vue 的 scoped 编译器会把
+   后半截丢掉、只留 `html.dark{…}`，深色完全不生效（2026-12-18 实测）。
+   写成 `html.dark .kb-login` 才会编译成 `html.dark .kb-login[data-v-…]`。 */
+html.dark .kb-login {
+  background: rgb(17 20 38 / 92%);
+  border: 1px solid rgb(255 255 255 / 12%);
+  box-shadow:
+    rgb(0 0 0 / 55%) 0 24px 64px,
+    rgb(0 0 0 / 40%) 0 4px 12px,
+    rgb(255 255 255 / 8%) 0 1px inset;
+  backdrop-filter: blur(16px);
+}
+
+html.dark .kb-login__logo {
+  filter: drop-shadow(rgb(80 130 255 / 40%) 0 2px 6px);
+}
+
+html.dark .kb-login__title {
+  color: rgb(157 180 255);
+}
+
+/* ── 原版 600px 断点：卡片内距收紧、标题降一档 ── */
+@media (max-width: 600px) {
+  .kb-login {
+    padding: 32px 24px 24px;
+  }
+
+  .kb-login__title {
+    font-size: var(--kb-font-size-2xl);
+  }
 }
 </style>

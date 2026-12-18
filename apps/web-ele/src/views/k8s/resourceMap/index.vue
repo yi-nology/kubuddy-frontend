@@ -122,6 +122,18 @@ const MAX_RENDER_NODES = 4000;
 /** 关系数超过该阈值时，边标签只显示与选中对象相关的那些。 */
 const EDGE_LABEL_LIMIT = 60;
 
+/**
+ * 组折叠箭头（原版 `el-icon collapse-icon` = Element Plus ArrowDown / ArrowRight）。
+ *
+ * 30895 实测：`<i class="el-icon collapse-icon">` 14×14、color `#6B7280`；
+ * 展开是 ArrowDown 的 path，折叠后换成 ArrowRight。这里逐字取同一份 path，
+ * 用 `scale(14/1024)` 缩放到 viewBox 1024。
+ */
+const CARET_DOWN =
+  'M831.872 340.864 512 652.672 192.128 340.864a30.59 30.59 0 0 0-42.752 0 29.12 29.12 0 0 0 0 41.6L489.664 714.24a32 32 0 0 0 44.672 0l340.288-331.712a29.12 29.12 0 0 0 0-41.728 30.59 30.59 0 0 0-42.752 0z';
+const CARET_RIGHT =
+  'M340.864 149.312a30.59 30.59 0 0 0 0 42.752L652.736 512 340.864 831.872a30.59 30.59 0 0 0 0 42.752 29.12 29.12 0 0 0 41.728 0L714.24 534.336a32 32 0 0 0 0-44.672L382.592 149.376a29.12 29.12 0 0 0-41.728 0z';
+
 /** 最近事件最多展示的条数。 */
 const EVENT_LIMIT = 5;
 
@@ -1191,11 +1203,11 @@ function chipX(
   chips: Array<{ count: number; kind: string }>,
   i: number,
 ): number {
-  let x = 28;
+  let x = 31;
   for (let k = 0; k < i; k += 1) {
     const c = chips[k];
     if (!c) break;
-    x += chipWidth(c.kind, c.count) + 8;
+    x += chipWidth(c.kind, c.count) + 3;
   }
   return x;
 }
@@ -2793,21 +2805,19 @@ onBeforeUnmount(() => {
                 :y="g.y"
               />
               <!-- 标题条是唯一的点击热区：整框可点会在拖拽画布时误折叠 -->
+              <!-- 原版 group-header 是 div（**没有** title 属性；30895 实测 [title] 只有
+                   .group-label 自带的 title="<name>"）⇒ 这里不放 SVG <title> 子节点：
+                   SVG 的 <title> 是文本节点，会被 textContent 算进去，让组框文字变成
+                   「argocd · 6 个对象（点击折叠） ▾argocd6命名空间」。 -->
               <rect
                 class="group-head"
                 height="20"
                 rx="4"
-                :width="g.w"
-                :x="g.x"
-                :y="g.y"
+                :width="g.w - 22"
+                :x="g.x + 11"
+                :y="g.y + 7"
                 @click.stop="toggleGroupCollapse(g.id)"
-              >
-                <title>
-                  {{ g.label }} · {{ g.count }} 个对象（点击{{
-                    g.collapsed ? '展开' : '折叠'
-                  }}）
-                </title>
-              </rect>
+              />
               <!-- 连通分量组：Share 图标（原版 cc-icon），其余用折叠箭头 -->
               <g
                 v-if="g.isCc"
@@ -2819,29 +2829,39 @@ onBeforeUnmount(() => {
                 <circle cx="5" cy="0" r="2" />
                 <path d="M-2.2 -3 L3.6 -0.6 M-2.2 3 L3.6 0.6" />
               </g>
-              <text v-else class="group-caret" :x="g.x + 12" :y="g.y + 14">
-                {{ g.collapsed ? '▸' : '▾' }}
-              </text>
-              <text class="group-label" :x="g.x + 26" :y="g.y + 14">
+              <!-- 折叠箭头：原版 el-icon collapse-icon（14px、#6B7280、展开朝下 /
+                   折叠朝右）。30895 实测：i.el-icon 14×14，svg viewBox 0 0 1024 1024，
+                   path 为 Element Plus ArrowDown，折叠后换成 ArrowRight。 -->
+              <g
+                v-else
+                class="group-caret"
+                :transform="`translate(${g.x + 11}, ${g.y + 10}) scale(${14 / 1024})`"
+              >
+                <path
+                  fill="currentColor"
+                  :d="g.collapsed ? CARET_RIGHT : CARET_DOWN"
+                />
+              </g>
+              <text class="group-label" :x="g.x + 31" :y="g.y + 22">
                 {{ g.label }}
               </text>
               <!-- 计数徽标（原版 group-count-badge = 直接子节点数） -->
               <!-- 计数徽标：原版 el-tag info plain（h20 / pad 0 7px / r4 / 白底灰边） -->
               <g
                 class="group-badge"
-                :transform="`translate(${g.x + 38 + labelWidth(g.label)}, ${g.y + 1})`"
+                :transform="`translate(${g.x + 42 + labelWidth(g.label)}, ${g.y + 7})`"
               >
                 <rect height="20" rx="4" :width="badgeWidth(g.count)" />
                 <text :x="badgeWidth(g.count) / 2" y="14">
                   {{ g.count }}
                 </text>
               </g>
-              <!-- 副标题只在展开态显示（原版 group-subtitle-text） -->
+              <!-- 副标题只在展开态显示（原版 group-subtitle-text，30895 实测 11px #6B7280） -->
               <text
                 v-if="!g.collapsed && g.subtitle"
                 class="group-subtitle"
-                :x="g.x + 46 + labelWidth(g.label) + badgeWidth(g.count)"
-                :y="g.y + 14"
+                :x="g.x + 48 + labelWidth(g.label) + badgeWidth(g.count)"
+                :y="g.y + 22"
               >
                 {{ g.subtitle }}
               </text>
@@ -2854,7 +2874,7 @@ onBeforeUnmount(() => {
                 <g
                   v-for="(c, i) in g.chips"
                   :key="c.kind"
-                  :transform="`translate(${g.x + chipX(g.chips, i)}, ${g.y + 28})`"
+                  :transform="`translate(${g.x + chipX(g.chips, i)}, ${g.y + 31})`"
                 >
                   <rect
                     class="group-chip"
@@ -3913,12 +3933,17 @@ onBeforeUnmount(() => {
   fill: #909399;
 }
 
-.group-caret,
 .group-label {
   font-size: 13px;
   font-weight: 600;
   pointer-events: none;
   fill: #1f2329;
+}
+
+/* 折叠箭头：原版 el-icon collapse-icon 14px / color #6B7280（30895 实测）。 */
+.group-caret {
+  pointer-events: none;
+  fill: #6b7280;
 }
 
 /* 组计数徽标：原版 el-tag info plain（白底 / 灰边 / 灰字）。 */
@@ -3934,13 +3959,9 @@ onBeforeUnmount(() => {
   fill: #909399;
 }
 
-.group-caret {
-  font-size: 10px;
-}
-
-/* 副标题（原版 group-subtitle-text，仅展开态显示：12px #6B7280）。 */
+/* 副标题（原版 group-subtitle-text，仅展开态显示：30895 实测 11px #6B7280）。 */
 .group-subtitle {
-  font-size: 12px;
+  font-size: 11px;
   fill: #6b7280;
 }
 
