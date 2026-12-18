@@ -109,6 +109,59 @@ export function k8sPatchPath(clusterId: string, path: string, body: any) {
   );
 }
 
+/**
+ * JSON Patch（RFC 6902，数组形式的 op/path/value）请求配置。
+ *
+ * 用途：节点「清空节点」（原版实测 30895，2026-12-18）第一步就是
+ *   `PATCH /api/v1/nodes/<name>`，Content-Type `application/json-patch+json`，
+ *   body `[{"op":"add","path":"/spec/unschedulable","value":true}]`。
+ * 注意：与 mergePatchConfig 的 Content-Type 不同（apiserver 按 Content-Type 分派）。
+ */
+export function jsonPatchConfig(body: any) {
+  return {
+    data: body,
+    headers: { 'Content-Type': 'application/json-patch+json' as const },
+    method: 'patch' as const,
+  };
+}
+
+/** JSON Patch 一个对象（op 数组）。 */
+export function k8sJsonPatchPath(clusterId: string, path: string, body: any) {
+  return requestClient.request<any>(
+    k8sApiPath(clusterId, path),
+    jsonPatchConfig(body),
+  );
+}
+
+/**
+ * 驱逐一个容器组（Eviction 子资源，policy/v1）。
+ *
+ * 原版实测（30895，节点「清空节点」）：逐 Pod
+ *   `POST /api/v1/namespaces/<ns>/pods/<name>/eviction`，Content-Type application/json，
+ *   body `{ apiVersion:'policy/v1', kind:'Eviction', metadata:{name,namespace}, deleteOptions }`。
+ *   deleteOptions：Force⇒`propagationPolicy:'Orphan'`；自定义宽限⇒`gracePeriodSeconds:N`；
+ *   默认⇒`{}`（仍带 deleteOptions 键）。
+ */
+export function k8sEvictPod(
+  clusterId: string,
+  namespace: string,
+  name: string,
+  deleteOptions: Record<string, unknown>,
+) {
+  return requestClient.post<any>(
+    k8sApiPath(
+      clusterId,
+      `/api/v1/namespaces/${encodeURIComponent(namespace)}/pods/${encodeURIComponent(name)}/eviction`,
+    ),
+    {
+      apiVersion: 'policy/v1',
+      kind: 'Eviction',
+      metadata: { name, namespace },
+      deleteOptions,
+    },
+  );
+}
+
 /** DELETE 一个对象。 */
 export function k8sDeletePath(clusterId: string, path: string) {
   return requestClient.delete<any>(`/k8s-api/${clusterId}${path}`);

@@ -341,8 +341,14 @@ function openAddons() {
 </template>
 
 <style scoped>
+/*
+ * 原版实测（30895，2026-12-18，STS 详情 `.metrics-panel`）：
+ *   面板 566×144；`.metrics-panel-charts` 横排、gap 8px；
+ *   每张图 279×144（无边框、无底色、无内边距）：标签行 20px + 4px + 画布 120px；
+ *   标签行字号 11px、颜色 rgb(107,114,128)、gap 4px。
+ */
 .metrics-panel {
-  margin-bottom: 16px;
+  margin-bottom: 0;
 }
 
 .metrics-panel-loading {
@@ -351,36 +357,37 @@ function openAddons() {
 
 .metrics-panel-charts {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
+  flex-direction: row;
+  gap: 8px;
 }
 
 .metrics-panel-chart {
-  padding: 8px 10px;
-  background: var(--el-bg-color-overlay);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 6px;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0;
 }
 
 .metrics-panel-chart-label {
   display: flex;
-  gap: 6px;
+  gap: 4px;
   align-items: center;
+  height: 20px;
   margin-bottom: 4px;
-  font-size: 12px;
-  color: var(--el-text-color-regular);
+  font-size: 11px;
+  line-height: 20px;
+  color: var(--el-text-color-secondary);
 }
 
 .metrics-panel-chart-body {
-  height: 60px;
+  height: 120px;
 }
 
 .metrics-panel-chart-empty {
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 60px;
-  font-size: 12px;
+  height: 120px;
+  font-size: 11px;
   color: var(--el-text-color-secondary);
 }
 

@@ -35,6 +35,7 @@ import DeleteK8sObjectDialog from './components/DeleteK8sObjectDialog.vue';
 import IngressDetailBlocks from './components/IngressDetailBlocks.vue';
 import MetricsPanel from './components/MetricsPanel.vue';
 import NodeDetailBlocks from './components/NodeDetailBlocks.vue';
+import NodeDrainDialog from './components/NodeDrainDialog.vue';
 import NodeShellDialog from './components/NodeShellDialog.vue';
 import PodBatchExecDialog from './components/PodBatchExecDialog.vue';
 import PodConditionTimeline from './components/PodConditionTimeline.vue';
@@ -620,6 +621,8 @@ const nodeUnschedulable = ref(false);
 const nodeBusy = ref(false);
 /** 节点 Shell 对话框。 */
 const nodeShellVisible = ref(false);
+/** 节点「清空节点」对话框（原版：排空节点）。 */
+const nodeDrainVisible = ref(false);
 
 /** 封禁 / 解禁节点（PATCH spec.unschedulable）。 */
 async function toggleCordon() {
@@ -639,6 +642,19 @@ async function toggleCordon() {
   } finally {
     nodeBusy.value = false;
   }
+}
+
+/** 排空节点完成后：刷新节点对象与该节点上的容器组列表。 */
+async function onNodeDrainDone() {
+  const { clusterId } = target.value;
+  if (!clusterId) return;
+  nodeUnschedulable.value = true;
+  try {
+    detail.value = await k8sGetPath(clusterId, objectPath.value);
+  } catch {
+    /* 刷新失败保持原样 */
+  }
+  await loadNodeDetail().catch(() => {});
 }
 
 async function loadNodeDetail() {
@@ -1529,12 +1545,7 @@ watch(
             >
               {{ nodeUnschedulable ? '解禁' : '封禁' }}
             </el-button>
-            <el-button
-              disabled
-              title="清空节点会驱逐该节点上的全部容器组，复刻版仅展示按钮"
-            >
-              清空节点
-            </el-button>
+            <el-button @click="nodeDrainVisible = true">清空节点</el-button>
             <el-button @click="nodeShellVisible = true">Shell</el-button>
             <el-button type="info" plain @click="onOpenYaml">YAML</el-button>
           </template>
@@ -2231,6 +2242,13 @@ watch(
       v-model="nodeShellVisible"
       :cluster-id="target.clusterId"
       :node-name="target.name"
+    />
+    <NodeDrainDialog
+      v-if="isNode"
+      v-model="nodeDrainVisible"
+      :cluster-id="target.clusterId"
+      :node-name="target.name"
+      @done="onNodeDrainDone"
     />
 
     <DebugContainerDialog
