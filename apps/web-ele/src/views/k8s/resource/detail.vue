@@ -12,7 +12,7 @@ import type { OwnerRef } from './detailHelpers';
  * 路由形如 /k8s/:clusterId/{api|group}/:version[/namespaces/:ns]/:resource/:name
  * ⇒ 从路径反解 (apiGroup, resource, namespace, name, version)。
  */
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { ElMessage, ElMessageBox } from '#/adapter/element-plus';
@@ -27,11 +27,13 @@ import {
 import { formatRelativeTime } from '#/utils/diagnostics-format';
 
 import { resolveBatchScope } from './batchExec';
+import ConfigDataBlock from './components/ConfigDataBlock.vue';
 import DebugContainerDialog from './components/DebugContainerDialog.vue';
 import DeleteK8sObjectDialog from './components/DeleteK8sObjectDialog.vue';
 import MetricsPanel from './components/MetricsPanel.vue';
 import PodBatchExecDialog from './components/PodBatchExecDialog.vue';
 import PodConditionTimeline from './components/PodConditionTimeline.vue';
+import PodContainerCards from './components/PodContainerCards.vue';
 import PodFilesDialog from './components/PodFilesDialog.vue';
 import RelationGraph from './components/RelationGraph.vue';
 import RestartWorkloadDialog from './components/RestartWorkloadDialog.vue';
@@ -64,6 +66,7 @@ import {
   parseYamlObject,
   resolveDetailTab,
 } from './detailHelpers';
+import { hideDetailTabs, showDetailTabs } from './detailTabs';
 import { kindLabel } from './kindNames';
 
 defineOptions({ name: 'K8sResourceDetail' });
@@ -121,7 +124,7 @@ const tab = computed(() => resolveDetailTab(route.query['kb-tab-name']));
  * 页签列表（按原版动态判定：apps 组的三种工作负载才有「网络」页签，
  * 且 network 插在 yaml 之前）。
  */
-const tabs = computed(() =>
+const detailTabs = computed(() =>
   detailTabsOf(target.value.apiGroup, target.value.resource).map((name) => ({
     label: DETAIL_TAB_LABELS[name],
     name,
@@ -731,7 +734,6 @@ function onViewReplicaSetYaml(payload: { replicaSet: any }) {
 }
 
 /** 终端可选的 shell（原版下拉逐字：bash / sh / cmd / powershell）。 */
-const TERMINAL_SHELLS = ['bash', 'sh', 'cmd', 'powershell'] as const;
 
 /**
  * 容器级终端。
@@ -1159,6 +1161,46 @@ function onDeleted() {
 onMounted(load);
 
 // 同一个路由复用（同名对象之间跳转）时重新取数。
+/**
+ * 顶栏上下文条（原版 tool-bar-lf__context）：
+ *   「集群名称 <cluster> / 名称空间 <ns> / <Kind>详情 <name>」＋ 页签按钮组。
+ * 43 双侧实测（30895）：这排东西在**顶栏**，正文里没有。
+ */
+watch(
+  [
+    () => detailTabs.value.map((t) => t.name).join(','),
+    () => tab.value,
+    () => clusterName.value,
+    () => target.value.namespace,
+    () => target.value.name,
+    () => resourceLabel.value,
+  ],
+  () => {
+    if (!detail.value) return;
+    const crumb = [
+      { key: '集群名称', value: clusterName.value || target.value.clusterId },
+    ];
+    if (target.value.namespace) {
+      crumb.push({ key: '名称空间', value: target.value.namespace });
+    }
+    crumb.push({
+      key: `${resourceLabel.value}详情`,
+      value: target.value.name,
+    });
+    showDetailTabs({
+      active: tab.value,
+      crumb,
+      switchTab: (name: string) => switchTab(name),
+      tabs: detailTabs.value,
+    });
+  },
+  { immediate: true },
+);
+
+onUnmounted(() => {
+  hideDetailTabs();
+});
+
 watch(
   () => [target.value.clusterId, target.value.namespace, target.value.name],
   (next, prev) => {
@@ -1360,25 +1402,6 @@ watch(
         </div>
       </div>
 
-      <!--
-        三态切换是**按钮组**不是 el-tabs：原版实测（2026-12-05，prod-home）
-        激活项 = `el-button el-button--primary el-button--small`，
-        未激活 = `el-button el-button--default el-button--small is-plain`。
-      -->
-      <div class="view-switch">
-        <el-button
-          v-for="item in tabs"
-          :key="item.name"
-          :data-testid="`view-tab-${item.name}`"
-          :plain="tab !== item.name"
-          :type="tab === item.name ? 'primary' : 'default'"
-          size="small"
-          @click="switchTab(item.name)"
-        >
-          {{ item.label }}
-        </el-button>
-      </div>
-
       <!-- 详情 -->
       <template v-if="tab === 'detail'">
         <!--
@@ -1542,9 +1565,17 @@ watch(
           页面底部那对「K8S事件 (N) / 待办 (M)」属于**全局通知浮层**
           （本仓已有 components/KubuddyNotice.vue），不是本页的页签。
         -->
-        <section class="block events">
+        <!--
+          原版 30895 实测：ConfigMap / Secret 详情**没有**事件区（body 里没有
+          「原因 时间 次数 信息」/「没有与 … 关联的事件」），只有元信息 + 条目区。
+        -->
+        <section
+          v-if="
+            target.resource !== 'configmaps' && target.resource !== 'secrets'
+          "
+          class="block events"
+        >
           <div class="block__head">
-            <h3 class="block__title">事件</h3>
             <!--
               事件区档位（原版 KbPageEventList 的 show-filter 两档）：
               「全部事件 / 仅看告警」＋「已显示 N 条，共 M 条」计数。
@@ -1611,6 +1642,20 @@ watch(
         </section>
 
         <!--
+          ConfigMap / Secret 的条目区（原版「条目模式」：`KEY = value`，Secret 解码明文）。
+          43 实测 30895：ConfigMap `alert-platform-env` / Secret `alert-pg` 详情正文
+          各有一张这样的卡；复刻此前完全没有渲染，正文只剩元信息与事件。
+        -->
+        <ConfigDataBlock
+          v-if="
+            detail &&
+            (target.resource === 'configmaps' || target.resource === 'secrets')
+          "
+          :object="detail"
+          :resource="target.resource"
+        />
+
+        <!--
           Service 详情页的三块（原版 ServiceOverviewCard / ServiceDetails /
           ServiceBackendsTable）：服务概览卡 → 端口表 → 后端地址。
           原版顺序实测（43，30895）：元信息 → 事件 → 概览 → 端口 → 后端地址。
@@ -1623,86 +1668,22 @@ watch(
           @proxy="openServiceProxy"
         />
 
-        <section v-if="containers.length > 0" class="block">
-          <h3 class="block__title">容器</h3>
-          <el-table :data="containers" border size="small">
-            <el-table-column label="名称" prop="name" width="200" />
-            <el-table-column label="类别" prop="category" width="110" />
-            <el-table-column label="镜像" prop="image" show-overflow-tooltip />
-            <el-table-column label="端口" prop="ports" width="140" />
-            <el-table-column label="就绪" prop="ready" width="80" />
-            <el-table-column label="重启次数" prop="restartCount" width="100" />
-            <!--
-              容器级动作（原版 ContainerDetails 的口径）：
-              日志 / 终端(bash) / 追踪日志 / 下载日志。
-              原版按权限门控（pods/exec create / pods/log get），本仓沿用既有入口。
-            -->
-            <el-table-column v-if="isPod" label="操作" width="230">
-              <template #default="{ row }">
-                <el-button
-                  text
-                  size="small"
-                  type="primary"
-                  @click="openContainerLogs(row)"
-                >
-                  日志
-                </el-button>
-                <!--
-                  终端（原版是分裂下拉：bash / sh / cmd / powershell）。
-                -->
-                <el-dropdown
-                  trigger="click"
-                  @command="(cmd: string) => openContainerTerminal(row, cmd)"
-                >
-                  <el-button text size="small" type="primary"> 终端 </el-button>
-                  <template #dropdown>
-                    <el-dropdown-menu>
-                      <el-dropdown-item
-                        v-for="shell in TERMINAL_SHELLS"
-                        :key="shell"
-                        :command="shell"
-                      >
-                        {{ shell }}
-                      </el-dropdown-item>
-                    </el-dropdown-menu>
-                  </template>
-                </el-dropdown>
-                <el-button
-                  text
-                  size="small"
-                  type="primary"
-                  @click="openBatchExec(row)"
-                >
-                  批量执行
-                </el-button>
-                <el-button
-                  text
-                  size="small"
-                  type="primary"
-                  @click="openContainerTailLogs(row)"
-                >
-                  追踪日志
-                </el-button>
-                <el-button
-                  text
-                  size="small"
-                  type="primary"
-                  @click="openContainerDownloadLogs(row)"
-                >
-                  下载日志
-                </el-button>
-                <el-button
-                  text
-                  size="small"
-                  type="primary"
-                  @click="openContainerFiles(row)"
-                >
-                  文件浏览器
-                </el-button>
-              </template>
-            </el-table-column>
-          </el-table>
-        </section>
+        <!--
+          Pod 的「容器」区（原版 kb-view-container-details 卡片式，无表头）：
+          每容器一张卡：容器标签 + 容器名 + 状态标签 / 镜像抓取策略 + 镜像 /
+          当前状态 Started·Ready + StartedAt / 文件浏览器·下载日志·追踪日志·bash·批量执行 /
+          端口列表。原版只对 Pod 渲染（43 双侧实测 30895）。
+        -->
+        <PodContainerCards
+          v-if="isPod"
+          :pod="detail"
+          :on-batch="openBatchExec"
+          :on-download-logs="openContainerDownloadLogs"
+          :on-files="openContainerFiles"
+          :on-logs="openContainerLogs"
+          :on-tail="openContainerTailLogs"
+          :on-terminal="openContainerTerminal"
+        />
 
         <!--
           状态条件：原版只在 Pod 详情里的「所在节点/容器组IP/状态/重启策略」
@@ -1720,7 +1701,7 @@ watch(
           原版实测（43，Deployment 详情）：
           「发布版本 11 #17 6 天前 当前 …」＋「副本集 xxx 对应的容器组 …」。
         -->
-        <template v-if="isWorkload">
+        <template v-if="isWorkload && replicaSets.length > 0">
           <WorkloadRevisions
             :workload="detail"
             :replica-sets="replicaSets"

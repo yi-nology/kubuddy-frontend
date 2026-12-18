@@ -106,11 +106,6 @@ function relativeTime(iso: string): string {
 
 <template>
   <section class="block">
-    <h3 class="block__title">
-      副本集
-      <span class="block__count">{{ groups.length }}</span>
-    </h3>
-
     <el-empty
       v-if="groups.length === 0"
       description="没有副本集"
@@ -118,11 +113,12 @@ function relativeTime(iso: string): string {
     />
 
     <div v-for="g in groups" :key="g.name" class="rs">
+      <!-- 原版分组标题：「名称 副本集 <rs> 对应的容器组」（43 实测 30895） -->
       <div class="rs__head">
+        <span class="rs__label">名称</span>
+        <span class="rs__label">副本集</span>
         <span class="rs__name text-mono">{{ g.name }}</span>
-        <span v-if="g.revision !== null" class="rs__rev text-mono">
-          #{{ g.revision }}
-        </span>
+        <span class="rs__label">对应的容器组</span>
       </div>
 
       <el-table :data="g.pods" border size="small" class="rs__pods">
@@ -207,6 +203,11 @@ function relativeTime(iso: string): string {
 
 .rs__name {
   font-weight: 600;
+}
+
+.rs__label {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 
 .rs__rev {

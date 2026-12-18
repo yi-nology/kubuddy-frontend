@@ -187,6 +187,26 @@ function onRollback(row: any) {
             }}</span>
           </span>
         </div>
+
+        <!--
+          发布版本条目内嵌事件区（原版 .rs-timeline__events）：
+          表头「原因 / 时间 / 次数 / 信息」，无事件时文案
+          「没有与 <副本集名> 关联的事件」。只有**当前版本**条目带这块
+          （43 实测 30895：仅 #46 那条有，历史版本没有）。
+        -->
+        <div v-if="row.isCurrent" class="rs-timeline__events">
+          <div class="event__header content text-mono">
+            <span class="event__reason">原因</span>
+            <span class="event__time">时间</span>
+            <span class="event__count">次数</span>
+            <span class="event__message">信息</span>
+          </div>
+          <el-empty
+            class="kb-events-empty"
+            :description="`没有与 ${row.replicaSetName} 关联的事件`"
+            :image-size="40"
+          />
+        </div>
       </li>
     </ul>
   </section>
@@ -296,5 +316,41 @@ function onRollback(row: any) {
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 8px;
+}
+
+.rs-timeline__events {
+  margin-top: 10px;
+}
+
+.event__header {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--el-text-color-secondary);
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.event__reason {
+  width: 120px;
+}
+
+.event__time {
+  width: 120px;
+}
+
+.event__count {
+  width: 50px;
+  text-align: center;
+}
+
+.event__message {
+  flex: 1 1 auto;
+}
+
+.kb-events-empty {
+  padding: 4px 0;
 }
 </style>

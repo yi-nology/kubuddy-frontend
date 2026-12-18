@@ -8,6 +8,7 @@ import { preferences } from '@kubuddy/preferences';
 import { useUserStore } from '@kubuddy/stores';
 
 import KubuddyClusterPicker from '#/components/KubuddyClusterPicker.vue';
+import KubuddyDetailTabs from '#/components/KubuddyDetailTabs.vue';
 import KubuddyFooter from '#/components/KubuddyFooter.vue';
 import KubuddyGlobalSearch from '#/components/KubuddyGlobalSearch.vue';
 import KubuddyNotice from '#/components/KubuddyNotice.vue';
@@ -75,6 +76,15 @@ async function handleLogout() {
     -->
     <template #header-left-2>
       <KubuddyGlobalSearch />
+    </template>
+    <!--
+      资源详情页的上下文条（集群 / 名称空间 / 详情 + 页签按钮组）：
+      原版把「集群名称 k3s43 / 名称空间 alert-platform / 部署详情 alert-platform-api」
+      和「详情 / 网络 / YAML / 关联资源」放在**顶栏**面包屑右侧（tool-bar-lf__context），
+      正文里没有。43 双侧实测（30895）后从正文移到 header-left-3。
+    -->
+    <template #header-left-3>
+      <KubuddyDetailTabs />
     </template>
     <!-- 顶部「主题设置」：替换 vben 的 ThemeToggle，打开原版 450px 主题抽屉。 -->
     <template #theme-toggle>
