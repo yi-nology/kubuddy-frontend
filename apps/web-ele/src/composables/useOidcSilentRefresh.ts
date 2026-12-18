@@ -51,9 +51,9 @@ import { isOidcToken, shouldRefreshToken } from '#/utils/oidc';
  *   - 令牌 store：上游 `ya()`（kuboard-user）⇒ 复刻端用 `useAccessStore()`；
  *   - 响应解包：上游取 `.data.data.accessToken`（裸 axios）⇒ 复刻端的
  *     requestClient 已拆信封，直接拿 `{accessToken}`；
- *   - 上游续期成功后调 `setTokenRefreshTime(new Date)` —— 那是给**另一条**链
- *     （请求拦截器里的 login-refresh-token，见 ISSUE-122 第 ⑨ 组）用的时间戳，
- *     不参与本 composable 的判定 ⇒ 复刻端暂不落它，落到第 ⑨ 组时接上。
+ *   - 上游续期成功后调 `setTokenRefreshTime(new Date)` —— 已接上（2026-12-18）：
+ *     写进 access store 的 `tokenRefreshTime`，供 `api/auth-refresh.ts` 的
+ *     login-refresh-token 1 分钟节流使用（ISSUE-122 ⑨ 尾项）。
  */
 export function useOidcSilentRefresh() {
   const accessStore = useAccessStore();
@@ -132,6 +132,10 @@ export function useOidcSilentRefresh() {
       const newToken = result?.accessToken;
       if (typeof newToken === 'string' && newToken.length > 0) {
         accessStore.setAccessToken(newToken);
+        // 原版同款：续期成功后 setTokenRefreshTime(new Date)，
+        // 给请求拦截器的 login-refresh-token 1 分钟节流做基准
+        // （上游 `index-BKoGh5c-.js` GLe：`e.setToken(v), e.setTokenRefreshTime(new Date)`）。
+        accessStore.setTokenRefreshTime(new Date().toISOString());
       } else {
         // 后端续不了（data 缺席）⇒ 标记 refreshRequired ⇒ 停止重试。
         refreshRequired.value = true;

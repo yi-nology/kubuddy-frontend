@@ -2913,11 +2913,12 @@ onBeforeUnmount(() => {
               :aria-label="`${n.node.kind} ${n.node.label}`"
               role="button"
             >
-              <!-- 原版节点悬停提示在副标题（Kind / namespace），不是 Kind / name -->
-              <title>
-                {{ n.node.kind
-                }}{{ n.node.namespace ? ` / ${n.node.namespace}` : '' }}
-              </title>
+              <!--
+                原版副标题的 title 是 DOM **属性**（`title="Service / argocd"`），
+                不是子元素 ⇒ 此处不放 SVG `<title>` 子节点：它会被算进节点 textContent，
+                让节点文字变成「Service / kuboardService / kuboardkb-chartrepo」。
+                悬停提示改由 NodeGlance 速览卡承担（与原版一致）。
+              -->
               <!--
                 卡片：260×80、圆角 8、白底细边框（对齐原版 `.kube-object-node`）。
                 异常态整卡按状态色填充（原版 warning=#FF8807 / error=#F56C6C）。
