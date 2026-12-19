@@ -67,7 +67,11 @@ async function handleLogout() {
  * 打开侧栏品牌（preferences.logo.enable）后，这一块才第一次有渲染宿主。
  */
 aside a:has(img[alt='KuBuddy']) {
+  flex: 1 1 auto;
   gap: 8px;
+  justify-content: center;
+  width: 100%;
+  height: 56px;
   padding-inline: 16px;
 }
 

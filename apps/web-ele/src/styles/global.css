@@ -706,6 +706,50 @@ html.dark .tool-bar-ri .el-link.kuboard-version .el-link__inner {
   align-items: center;
 }
 
+/* 原版侧栏菜单（30895 实测：40px 行高 / margin 2px 8px / 圆角 8 / 缩进 20 / 子项 40 / 图标 18）
+ * 覆盖 vben menu-ui 的 CSS 变量；暗色仍走 .is-dark 原变量。 */
+.vben-menu.is-vertical.is-light.is-rounded,
+.vben-menu.is-vertical.is-light.is-rounded .vben-menu {
+  --menu-item-height: 40px;
+  --menu-item-padding-y: 0px;
+  --menu-item-padding-x: 20px;
+  --menu-item-icon-size: 18px;
+  --menu-item-margin-y: 2px;
+  --menu-item-margin-x: 8px;
+  --menu-item-radius: 8px;
+  --menu-item-indent: 20px;
+  --menu-item-color: var(--kb-color-text-regular);
+  --menu-item-background-color: transparent;
+  --menu-item-hover-color: var(--kb-color-text-primary);
+  --menu-item-hover-background-color: var(--kb-color-bg-hover);
+  --menu-item-active-color: var(--kb-current-primary, #395a8f);
+  --menu-item-active-background-color: var(--kb-current-primary-soft, #ebeff4);
+  --menu-submenu-background-color: transparent;
+  --menu-submenu-hover-color: var(--kb-color-text-primary);
+  --menu-submenu-hover-background-color: var(--kb-color-bg-hover);
+  --menu-submenu-active-color: var(--kb-current-primary, #395a8f);
+  --menu-submenu-active-background-color: transparent;
+}
+
+.vben-menu.is-vertical:not(.is-collapse) > .vben-menu-item,
+.vben-menu.is-vertical:not(.is-collapse)
+  > .vben-sub-menu
+  > .vben-sub-menu-content {
+  padding-left: 20px !important;
+}
+
+.vben-menu.is-vertical:not(.is-collapse) .vben-menu-item,
+.vben-menu.is-vertical:not(.is-collapse) .vben-sub-menu-content {
+  margin-top: var(--menu-item-margin-y);
+  font-weight: 400;
+  line-height: var(--menu-item-height);
+}
+
+.vben-menu.is-vertical .vben-menu-item.is-active,
+.vben-menu.is-vertical .vben-menu-item.is-active .vben-menu-item__content {
+  font-weight: 500;
+}
+
 .kb-header-message .el-badge__content.is-fixed {
   top: 4px;
   right: 6px;

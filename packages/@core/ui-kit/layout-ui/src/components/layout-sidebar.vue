@@ -169,7 +169,8 @@ const contentStyle = computed((): CSSProperties => {
 
   return {
     height: `calc(100% - ${headerHeight + collapseHeight}px)`,
-    paddingTop: '8px',
+    // 原版 Kuboard 侧栏：Logo 区高 56，菜单紧贴 Logo 区（无 8px 顶部内边距）
+    paddingTop: '0px',
     ...contentWidthStyle.value,
   };
 });
@@ -179,7 +180,7 @@ const headerStyle = computed((): CSSProperties => {
 
   return {
     ...(isSidebarMixed ? { display: 'flex', justifyContent: 'center' } : {}),
-    height: `${headerHeight - 1}px`,
+    height: `${headerHeight}px`,
     ...contentWidthStyle.value,
   };
 });

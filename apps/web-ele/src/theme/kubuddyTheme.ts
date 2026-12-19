@@ -440,6 +440,13 @@ function applyThemeVariables() {
   }
 
   root.style.setProperty('--kb-brand-color', bases.primary);
+  // 不受 global.css 里 `html:root .light { --el-color-primary: #409eff }` 覆盖的当前主题色：
+  // 供顶栏/侧栏（元素自带 .light 主题类）等必须吃动态主色的组件使用。
+  root.style.setProperty('--kb-current-primary', bases.primary);
+  root.style.setProperty(
+    '--kb-current-primary-soft',
+    mixHex(bases.primary, lightTarget, 90),
+  );
   root.style.setProperty('--kb-palette-accent', palette.accent);
   root.style.setProperty('--kb-palette-accent-dark', palette.accentDark);
 
