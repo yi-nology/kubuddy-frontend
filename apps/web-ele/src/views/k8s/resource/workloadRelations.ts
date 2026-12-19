@@ -29,6 +29,51 @@ export interface RevisionRow {
 }
 
 /**
+ * 发布版本条目内嵌事件区的取数参数（原版 EventsRegardingObject 的 v()）。
+ *
+ * 原版逐字（index-0TLyv65N.js，EventsRegardingObject 的 v）：
+ *   listK8sObjectInCache({ apiGroup:'', resource:'events', namespaced:true,
+ *     clusterIdNamespaces:[ `${clusterId}/${namespace}` ], ownerUid1: regardingUid,
+ *     pageNum, pageSize, orderBy:'creationTimestamp' })
+ * 默认 pageSize = 10（原版 i.pageSize 的初值）。
+ */
+export function revisionEventsParams(
+  clusterId: string,
+  namespace: string,
+  replicaSetUid: string,
+  pageNum = 1,
+  pageSize = REVISION_EVENT_PAGE_SIZE,
+): Record<string, any> {
+  return {
+    apiGroup: '',
+    clusterIdNamespaces: [`${clusterId}/${namespace}`],
+    namespaced: true,
+    orderBy: 'creationTimestamp',
+    ownerUid1: replicaSetUid,
+    pageNum,
+    pageSize,
+    resource: 'events',
+  };
+}
+
+/** 原版 EventsRegardingObject 的 pageSize 初值。 */
+export const REVISION_EVENT_PAGE_SIZE = 10;
+
+/**
+ * 事件区「全部事件 / 仅看告警」过滤（原版 c = warningOnly ? events.filter(type==='Warning') : events）。
+ *
+ * 原版逐字：`m?.data?.type==="Warning"` —— 注意原版比的是**未解包**的
+ * `item.data.type`；本仓把事件行解包成 `EventRow`（字段直接平铺）后再比。
+ */
+export function filterRevisionEvents<T extends { type?: string }>(
+  rows: T[],
+  warningOnly: boolean,
+): T[] {
+  if (!warningOnly) return rows;
+  return rows.filter((r) => r.type === 'Warning');
+}
+
+/**
  * 版本条目健康度（原版 ft()）。
  *
  * 原版逐字：replicas === 0 → 'info'；readyReplicas === replicas → 'success'；

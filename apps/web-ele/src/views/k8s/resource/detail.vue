@@ -1989,6 +1989,8 @@ watch(
         -->
         <template v-if="isDeployment && replicaSets.length > 0">
           <WorkloadRevisions
+            :cluster-id="target.clusterId"
+            :namespace="target.namespace"
             :workload="detail"
             :replica-sets="replicaSets"
             :rolling-back="rollingBack"

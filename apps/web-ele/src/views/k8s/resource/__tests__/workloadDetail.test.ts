@@ -17,11 +17,13 @@ import {
   buildNetworkServices,
   buildRollbackBody,
   endpointCounts,
+  filterRevisionEvents,
   labelsMatch,
   matchServices,
   pickRevisions,
   readinessRank,
   readinessState,
+  revisionEventsParams,
   revisionHealth,
   revisionHealthText,
   revisionImages,
@@ -606,5 +608,34 @@ describe('workloadRelations（原版 ReplicaSets / networkRelations 逐字移植
       }),
     ).toBe('80 → 8080/TCP');
     expect(servicePorts({ spec: { ports: [] } })).toBe('');
+  });
+
+  it('发布版本内嵌事件区的取数参数与原版一致', () => {
+    // 原版 EventsRegardingObject 的 v()：
+    // listK8sObjectInCache({ apiGroup:'', resource:'events', namespaced:true,
+    //   clusterIdNamespaces:[`${clusterId}/${namespace}`], ownerUid1, pageNum, pageSize,
+    //   orderBy:'creationTimestamp' })
+    expect(revisionEventsParams('cid', 'manage', 'rs-uid')).toEqual({
+      apiGroup: '',
+      clusterIdNamespaces: ['cid/manage'],
+      namespaced: true,
+      orderBy: 'creationTimestamp',
+      ownerUid1: 'rs-uid',
+      pageNum: 1,
+      pageSize: 10,
+      resource: 'events',
+    });
+    expect(revisionEventsParams('cid', 'manage', 'rs-uid', 3).pageNum).toBe(3);
+  });
+
+  it('事件区档位：仅看告警只留 Warning', () => {
+    const rows = [
+      { id: 'a', type: 'Normal' },
+      { id: 'b', type: 'Warning' },
+    ];
+    expect(filterRevisionEvents(rows, false)).toHaveLength(2);
+    expect(filterRevisionEvents(rows, true)).toEqual([
+      { id: 'b', type: 'Warning' },
+    ]);
   });
 });
