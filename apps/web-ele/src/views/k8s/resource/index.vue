@@ -152,9 +152,31 @@ const router = useRouter();
 const clusterStore = useClusterStore();
 const menuStore = useMenuStore();
 
-const keyword = ref('');
+/** 从 URL 取单值字符串参数（重复参数取第一个；数组形状时取首项）。 */
+function queryString(value: unknown): string {
+  const v = Array.isArray(value) ? value[0] : value;
+  return typeof v === 'string' ? v : '';
+}
+
+/**
+ * 深链回填：名称（`?name=api`）。
+ * 对齐原版 30895 实测（2026-12-19）：`/k8s/api/pods?name=api` 打开后名称框里就是 `api`。
+ */
+const keyword = ref(queryString(route.query.name));
 /** 「创建时间」范围（缓存族筛选项；value-format = YYYY-MM-DD HH:mm:ss）。 */
-const createTime = ref<[string, string] | null>(null);
+const TIME_RE = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
+/** 深链回填：创建时间范围（`?createTime=2026-01-01 00:00:00,2026-12-31 00:00:00`）。 */
+function parseCreateTimeQuery(value: unknown): [string, string] | null {
+  const parts = queryString(value).split(',');
+  if (parts.length !== 2) return null;
+  const [start, end] = parts.map((p) => p.trim());
+  if (!start || !end) return null;
+  if (!TIME_RE.test(start) || !TIME_RE.test(end)) return null;
+  return [start, end];
+}
+const createTime = ref<[string, string] | null>(
+  parseCreateTimeQuery(route.query.createTime),
+);
 /** 「时区」：把创建时间范围换算成后端要的 RFC3339（原版默认浏览器时区）。 */
 const timeZone = ref(guessTimeZone());
 /** 「异常负载优先显示」开关（原版默认「是」）。 */
@@ -303,7 +325,45 @@ const loading = ref(false);
  */
 const PAGE_SIZE = listPageSize();
 const pageNum = ref(1);
-const pageSize = ref(PAGE_SIZE);
+/**
+ * 每页条数：深链 `?pageSize=50` 回填（原版 30895 实测：只认档位内的数字；不在档位就忽略）。
+ * 默认档 = `PAGE_SIZE`（视口自适应）⇒ 等于默认时**不写**进 URL（原版实测：
+ * 50 → 再选回 20，地址栏的 `pageSize` 就消失了 ⇒ `?pageSize=20` 也不写）。
+ */
+const parsedSize = Number(queryString(route.query.pageSize));
+const pageSize = ref(
+  LIST_PAGE_SIZES.includes(parsedSize) ? parsedSize : PAGE_SIZE,
+);
+
+/**
+ * 把筛选/分页状态写回地址栏（对齐原版 30895 实测，2026-12-19）。
+ *
+ * 原版行为（43 双侧探针 `/tmp/u1_orig.json` … `/tmp/u6_orig.json`）：
+ *   · 只有三样东西进 URL：`pageSize`（≠ 默认档时）、`name`（点「查询」时）、
+ *     `createTime`（点「查询」时，值 `YYYY-MM-DD HH:mm:ss,YYYY-MM-DD HH:mm:ss`，空格编码成 +）。
+ *   · 排序、页码、在输入框里打字、清空输入框：**都不动地址栏**；
+ *     点「重置」只清掉 `name` / `createTime`，`pageSize` 保留。
+ *   · 刷新 / 深链带 query 打开 ⇒ 名称框、创建时间范围、每页条数都回填（u4 实测）。
+ *
+ * ⚠️ 这里用 `history.replaceState` 而不是 `router.replace`：vben 按全路径（含 query）
+ * 当视图 key，router 一改 query 整页就重建（precedent：views/config/systemconfigs、
+ * views/k8s/resourceMap 同一处理）。
+ */
+function syncListQuery() {
+  const query: Record<string, string> = {};
+  for (const [k, v] of Object.entries(route.query)) {
+    if (k === 'name' || k === 'createTime' || k === 'pageSize') continue;
+    if (typeof v === 'string' && v !== '') query[k] = v;
+  }
+  if (pageSize.value !== PAGE_SIZE) query.pageSize = String(pageSize.value);
+  if (keyword.value.trim()) query.name = keyword.value.trim();
+  const range = createTime.value;
+  if (range && range.length === 2 && range[0] && range[1]) {
+    query.createTime = `${range[0]},${range[1]}`;
+  }
+  const href = router.resolve({ path: route.path, query }).href;
+  window.history.replaceState(window.history.state, '', href);
+}
 /**
  * 服务端排序（ISSUE-138）。
  *
@@ -2417,8 +2477,14 @@ function isReady(row: any): boolean {
   return total > 0 && ready >= total;
 }
 
-/** 「查询」：按当前筛选与范围重新取数。 */
+/** 「刷新」：重新取数，**不动地址栏**（原版实测 u6：填了名称点刷新，URL 没变）。 */
 function reload() {
+  loadItems(true);
+}
+
+/** 「查询」（含名称框回车）：写地址栏 + 重新取数（原版实测 u1/u3）。 */
+function onSearch() {
+  syncListQuery();
   loadItems(true);
 }
 
@@ -2501,6 +2567,8 @@ function onPageChange(next: number) {
 function onPageSizeChange(size: number) {
   pageSize.value = Number(size) || PAGE_SIZE;
   pageNum.value = 1;
+  // 原版实测（u5）：换每页条数会写进地址栏；选回默认档就把 `pageSize` 去掉。
+  syncListQuery();
   loadItems();
 }
 
@@ -3111,6 +3179,7 @@ function onFilterConditionsChange(next: FilterConditions) {
   applyFilter();
 }
 
+/** 「重置」：清筛选表单（保留每页条数），并同步地址栏（原版实测 u6：`?pageSize=50` 保留）。 */
 function onReset() {
   keyword.value = '';
   // 原版「重置」只清筛选表单：范围不动（见下方注释），筛选值回到默认。
@@ -3122,6 +3191,7 @@ function onReset() {
   scopeStore.setSingleNode(singleCluster.value, '*');
   // 「重置」也要清掉「添加筛选」的条件（与原版「重置筛选表单」同口径）。
   filterConditions.value = emptyFilterConditions();
+  syncListQuery();
   loadItems();
 }
 
@@ -3398,7 +3468,7 @@ onMounted(async () => {
                   :placeholder="
                     cachedUi ? '名称（模糊匹配）' : '名称（精确匹配）'
                   "
-                  @keyup.enter="reload"
+                  @keyup.enter="onSearch"
                 />
               </el-form-item>
               <!-- 「创建时间」：原版按 u.isCached（服务端 resourceCached）门控 —— 与
@@ -3500,7 +3570,7 @@ onMounted(async () => {
                 </el-select>
               </el-form-item>
               <div class="operation" :style="{ order: 99 }">
-                <el-button type="primary" @click="reload">
+                <el-button type="primary" @click="onSearch">
                   <AuthIcon name="search" :size="14" />
                   <span>查询</span>
                 </el-button>

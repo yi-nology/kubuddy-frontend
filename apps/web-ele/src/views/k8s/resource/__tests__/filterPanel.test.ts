@@ -36,7 +36,9 @@ describe('筛选卡默认展开', () => {
     const operation = page.slice(
       page.indexOf('<div class="operation" :style="{ order: 99 }">'),
     );
-    expect(operation).toMatch(/@click="reload"[\s\S]{0,200}查询/);
+    // 「查询」按钮走 onSearch（= 写地址栏 + 重新取数，对齐原版：点「查询」才写 query）；
+    // 圆形「刷新」按钮仍走 reload（不动地址栏）。
+    expect(operation).toMatch(/@click="onSearch"[\s\S]{0,200}查询/);
     expect(operation).toMatch(/@click="onReset"[\s\S]{0,200}重置/);
   });
 });
