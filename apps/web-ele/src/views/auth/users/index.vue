@@ -290,8 +290,23 @@ async function onDelete(row: any) {
   load();
 }
 
-/** 重置密码（后端固定重置为 Kuboard123，文案照上游带出这个口令）。 */
+/**
+ * 重置密码（后端固定重置为 Kuboard123，文案照上游带出这个口令）。
+ *
+ * 对齐原版 30895：点「重置密码」先在确认框里二次确认
+ * （原版标题 `Please confirm`，正文 `Do you confirm to reset user [admin] passwrod to [Kuboard123]?`），
+ * 点确定后才发 POST .../reset-password。复刻此前缺这一步 ⇒ 一点就重置，属真实差异。
+ */
 async function onResetPassword(row: any) {
+  try {
+    await ElMessageBox.confirm(
+      `确认将用户「${row.name}」的密码重置为「Kuboard123」吗？`,
+      '确认',
+      { type: 'warning' },
+    );
+  } catch {
+    return;
+  }
   try {
     await resetUserPassword(row.uid, {});
     ElMessage.success(`重置【${row.name}】用户密码为 【Kuboard123】`);

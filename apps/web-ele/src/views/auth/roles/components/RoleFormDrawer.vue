@@ -49,6 +49,7 @@ const title = computed(() => (isEdit.value ? '编辑角色' : '新增角色'));
 
 const rules = {
   'metadata.name': [{ message: '请填写角色名称', required: true }],
+  'spec.description': [{ message: '请填写描述', required: true }],
   'spec.scopeType': [{ message: '请选择作用域类型', required: true }],
 };
 
@@ -158,13 +159,16 @@ async function submit() {
           placeholder="请填写角色名称"
         />
       </el-form-item>
-      <el-form-item label="描述">
+      <!--
+        原版 30895 实测：角色抽屉里「描述」是**必填**，且是**单行 input**
+        （el-form-item is-required；占位 `Please descripe the Role`）。
+        复刻此前是选填多行 textarea ⇒ 对齐为必填单行。
+      -->
+      <el-form-item label="描述" prop="spec.description">
         <el-input
           v-model="form.spec.description"
           clearable
           placeholder="请填写描述"
-          :rows="3"
-          type="textarea"
         />
       </el-form-item>
       <el-form-item label="作用域类型" prop="spec.scopeType">

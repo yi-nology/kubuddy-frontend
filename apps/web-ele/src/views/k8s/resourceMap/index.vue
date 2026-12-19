@@ -2805,10 +2805,15 @@ onBeforeUnmount(() => {
                 :y="g.y"
               />
               <!-- 标题条是唯一的点击热区：整框可点会在拖拽画布时误折叠 -->
-              <!-- 原版 group-header 是 div（**没有** title 属性；30895 实测 [title] 只有
-                   .group-label 自带的 title="<name>"）⇒ 这里不放 SVG <title> 子节点：
-                   SVG 的 <title> 是文本节点，会被 textContent 算进去，让组框文字变成
-                   「argocd · 6 个对象（点击折叠） ▾argocd6命名空间」。 -->
+              <!-- 原版 group-header 是 HTML div，`.group-label` 是
+                   `<span class="group-label" title="<name>">`（30895 实测）⇒ 浏览器原生悬停提示走的是
+                   **DOM 属性** title，不进入 textContent。复刻这里是 SVG `<text>`：HTML title 属性对 SVG
+                   不生效，只能加 SVG `<title>` 子元素——但那是文本节点、会进入 textContent，让组名变成
+                   「kube-system kube-system」。两端只能二选一：
+                     · 加 `<title>` ⇒ 悬停有提示，但组名文本重复（上一轮实测后回退）；
+                     · 不加 ⇒ 组名文本与原版一致，悬停无原生提示（当前选择，与 rm-node 同一口径：
+                       悬停提示由速览卡承担）。
+                   记档：资源全景图组标题缺浏览器原生悬停提示（见 ISSUES 遗留项）。 -->
               <rect
                 class="group-head"
                 height="20"

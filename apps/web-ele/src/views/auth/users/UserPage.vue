@@ -145,8 +145,22 @@ const source = computed(() => {
   return s === 'oidc' || s === 'webhook' ? s : 'dao';
 });
 
-/** 重置密码（后端固定重置为 Kuboard123；文案照上游带出该口令）。 */
+/**
+ * 重置密码（后端固定重置为 Kuboard123；文案照上游带出该口令）。
+ *
+ * 对齐原版 30895：详情页的「Reset Password」同样先弹确认框
+ * （`Do you confirm to reset user [admin] passwrod to [Kuboard123]?`），确定后才发请求。
+ */
 async function onResetPassword() {
+  try {
+    await ElMessageBox.confirm(
+      `确认将用户「${user.value?.metadata?.name ?? uid.value}」的密码重置为「Kuboard123」吗？`,
+      '确认',
+      { type: 'warning' },
+    );
+  } catch {
+    return;
+  }
   try {
     await resetUserPassword(uid.value, {});
     ElMessage.success(
@@ -155,6 +169,7 @@ async function onResetPassword() {
   } catch (error: any) {
     ElMessage.error(error?.message ?? '重置密码失败');
   }
+  load();
 }
 
 /** 解锁账号（与列表页同一个端点，仅账号已锁定时才有意义）。 */
