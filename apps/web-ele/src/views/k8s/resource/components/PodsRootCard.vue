@@ -33,6 +33,8 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+  /** 取消版本过滤（原版右栏「显示全部」）。 */
+  clearFilter: [];
   /** 调试容器。 */
   debugPod: [payload: { pod: any }];
   /** 删除容器组。 */
@@ -65,6 +67,13 @@ const visiblePods = computed(() => {
     }
     return true;
   });
+});
+
+/** 过滤中的版本短码（`clickhouse-7655c788c6` ⇒ `7655c7`）。 */
+const filterShort = computed(() => {
+  const raw = String(props.filterRevision ?? '');
+  if (!raw) return '';
+  return (raw.split('-').pop() ?? '').slice(0, 6);
 });
 
 /** 容器组状态标签（原版：就绪 / 已完成 / 未就绪 / 失败）。 */
@@ -176,6 +185,15 @@ const selectedNodeText = computed(() => {
         class="pods-toolbar__input"
         placeholder="按名称搜索"
       />
+    </div>
+
+    <div v-if="filterRevision" class="pods-filter">
+      <span class="pods-filter__label">
+        仅显示版本 #{{ filterShort }} 的容器组
+      </span>
+      <el-button link size="small" type="primary" @click="emit('clearFilter')">
+        显示全部
+      </el-button>
     </div>
 
     <div class="pods-list">
@@ -354,6 +372,18 @@ const selectedNodeText = computed(() => {
   padding: 12px;
   background: var(--el-bg-color);
   border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
+}
+
+.pods-filter {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 8px;
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+  background-color: var(--el-color-primary-light-9);
   border-radius: 4px;
 }
 

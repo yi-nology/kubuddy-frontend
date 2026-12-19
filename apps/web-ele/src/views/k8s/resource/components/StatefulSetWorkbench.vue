@@ -625,6 +625,7 @@ watch(
         :filter-revision="selected"
         :pods="pods"
         show-revision
+        @clear-filter="emit('select', '')"
         @debug-pod="emit('debugPod', $event)"
         @remove-pod="emit('removePod', $event)"
         @view-yaml="emit('viewYaml', $event)"
