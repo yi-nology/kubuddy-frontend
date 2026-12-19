@@ -343,51 +343,53 @@ const headerSlots = computed(() => {
         </template>
       </VbenLogo>
     </template>
-    <!-- 头部区域 -->
+    <!-- 头部区域：允许应用层通过 #header 完全接管（KuBuddy 顶栏按原版 DOM 自绘） -->
     <template #header>
-      <LayoutHeader
-        :theme="theme"
-        @clear-preferences-and-logout="clearPreferencesAndLogout"
-      >
-        <template
-          v-if="!showHeaderNav && preferences.breadcrumb.enable"
-          #breadcrumb
+      <slot name="header">
+        <LayoutHeader
+          :theme="theme"
+          @clear-preferences-and-logout="clearPreferencesAndLogout"
         >
-          <Breadcrumb
-            :hide-when-only-one="preferences.breadcrumb.hideOnlyOne"
-            :only-current="BREADCRUMB_ONLY_CURRENT"
-            :show-home="preferences.breadcrumb.showHome"
-            :show-icon="preferences.breadcrumb.showIcon"
-            :type="preferences.breadcrumb.styleType"
-          />
-        </template>
-        <template v-if="showHeaderNav" #menu>
-          <LayoutMenu
-            :default-active="headerActive"
-            :menus="wrapperMenus(headerMenus)"
-            :rounded="isMenuRounded"
-            :theme="headerTheme"
-            class="w-full"
-            mode="horizontal"
-            @select="handleMenuSelect"
-          />
-        </template>
-        <template #user-dropdown>
-          <slot name="user-dropdown" />
-        </template>
-        <template #notification>
-          <slot name="notification" />
-        </template>
-        <template #timezone>
-          <slot name="timezone" />
-        </template>
-        <template v-if="$slots['theme-toggle']" #theme-toggle>
-          <slot name="theme-toggle" />
-        </template>
-        <template v-for="item in headerSlots" #[item]>
-          <slot :name="item" />
-        </template>
-      </LayoutHeader>
+          <template
+            v-if="!showHeaderNav && preferences.breadcrumb.enable"
+            #breadcrumb
+          >
+            <Breadcrumb
+              :hide-when-only-one="preferences.breadcrumb.hideOnlyOne"
+              :only-current="BREADCRUMB_ONLY_CURRENT"
+              :show-home="preferences.breadcrumb.showHome"
+              :show-icon="preferences.breadcrumb.showIcon"
+              :type="preferences.breadcrumb.styleType"
+            />
+          </template>
+          <template v-if="showHeaderNav" #menu>
+            <LayoutMenu
+              :default-active="headerActive"
+              :menus="wrapperMenus(headerMenus)"
+              :rounded="isMenuRounded"
+              :theme="headerTheme"
+              class="w-full"
+              mode="horizontal"
+              @select="handleMenuSelect"
+            />
+          </template>
+          <template #user-dropdown>
+            <slot name="user-dropdown" />
+          </template>
+          <template #notification>
+            <slot name="notification" />
+          </template>
+          <template #timezone>
+            <slot name="timezone" />
+          </template>
+          <template v-if="$slots['theme-toggle']" #theme-toggle>
+            <slot name="theme-toggle" />
+          </template>
+          <template v-for="item in headerSlots" #[item]>
+            <slot :name="item" />
+          </template>
+        </LayoutHeader>
+      </slot>
     </template>
     <!-- 侧边菜单区域 -->
     <template #menu>

@@ -104,6 +104,9 @@ export const KUBUDDY_DEFAULT_PALETTE_ID: KubuddyPaletteId = 'kuboard';
 
 export type KubuddyDarkMode = 'dark' | 'system' | 'white';
 
+/** 原版「控件尺寸」（kuboard-global.assemblySize）：default / large / small。 */
+export type KubuddyAssemblySize = 'default' | 'large' | 'small';
+
 export interface KubuddyInterfaceSettings {
   accordion: boolean;
   breadcrumb: boolean;
@@ -185,6 +188,7 @@ const DEFAULT_INTERFACE_SETTINGS: KubuddyInterfaceSettings = {
 };
 
 const state = reactive({
+  assemblySize: 'default' as KubuddyAssemblySize,
   brandColor: null as null | string,
   interface: { ...DEFAULT_INTERFACE_SETTINGS },
   mode: 'system' as KubuddyDarkMode,
@@ -253,6 +257,12 @@ function asDarkMode(value: unknown): KubuddyDarkMode | null {
     : null;
 }
 
+function asAssemblySize(value: unknown): KubuddyAssemblySize | null {
+  return value === 'default' || value === 'large' || value === 'small'
+    ? value
+    : null;
+}
+
 function asPaletteId(value: unknown): KubuddyPaletteId | null {
   if (typeof value !== 'string') return null;
   return KUBUDDY_PALETTES.some((item) => item.id === value)
@@ -296,6 +306,7 @@ function writeBrandOverride(
 
 function persistGlobalFromState() {
   writeGlobalState({
+    assemblySize: state.assemblySize,
     primary: currentPrimary.value,
     isDark: state.mode,
     isCollapse: state.interface.collapse,
@@ -313,6 +324,7 @@ function loadStateFromStorage() {
   state.brandColor = asHex(override.brandColor);
 
   const globalState = readGlobalState();
+  state.assemblySize = asAssemblySize(globalState.assemblySize) ?? 'default';
   state.mode = asDarkMode(globalState.isDark) ?? 'system';
   state.interface.collapse = asBoolean(globalState.isCollapse, false);
   state.interface.accordion = asBoolean(globalState.accordion, true);
@@ -440,6 +452,14 @@ function applyThemeVariables() {
   }
 }
 
+/** 把原版根类名 kb-size--{default|large|small} 挂到 html（组件/弹层都在其下）。 */
+function applyAssemblySize() {
+  const root = document.documentElement;
+  if (!root) return;
+  root.classList.remove('kb-size--default', 'kb-size--large', 'kb-size--small');
+  root.classList.add(`kb-size--${state.assemblySize}`);
+}
+
 function ensureInitialized() {
   if (initialized) return;
   initialized = true;
@@ -482,6 +502,7 @@ function ensureInitialized() {
 
   persistGlobalFromState();
   applyThemeVariables();
+  applyAssemblySize();
 }
 
 export function selectPalette(paletteId: KubuddyPaletteId) {
@@ -542,6 +563,13 @@ export function setDarkMode(mode: KubuddyDarkMode) {
   writeGlobalState({ isDark: mode });
   updatePreferences({ theme: { mode: MODE_TO_VBEN[mode] } });
   applyThemeVariables();
+}
+
+export function setAssemblySize(size: KubuddyAssemblySize) {
+  if (size !== 'default' && size !== 'large' && size !== 'small') return;
+  state.assemblySize = size;
+  writeGlobalState({ assemblySize: size });
+  applyAssemblySize();
 }
 
 export function setMenuCollapsed(value: boolean) {

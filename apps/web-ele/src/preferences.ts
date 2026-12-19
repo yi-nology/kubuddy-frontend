@@ -93,13 +93,16 @@ export const overridesPreferences = defineOverridesPreferences({
     mode: 'auto',
   },
   widget: {
+    // 顶栏由 KubuddyHeader 自绘（对齐原版图标/顺序）：
+    // sidebarToggle=false 关掉 VbenAdminLayout 自带的折叠按钮（顶栏另有 #collapseIcon），
+    // 其余 widget 开关随之失效（LayoutHeader 不再渲染）。
     fullscreen: true,
     globalSearch: true,
     languageToggle: true,
     lockScreen: false,
     notification: true,
     refresh: true,
-    sidebarToggle: true,
+    sidebarToggle: false,
     themeToggle: true,
     timezone: false,
   },

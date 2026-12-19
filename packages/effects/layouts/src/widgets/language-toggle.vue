@@ -99,7 +99,7 @@ async function handleCommand(value: unknown) {
   cursor: pointer;
   background-color: transparent;
   border: none;
-  border-radius: 6px;
+  border-radius: 8px;
   transition: all 0.15s ease;
 }
 

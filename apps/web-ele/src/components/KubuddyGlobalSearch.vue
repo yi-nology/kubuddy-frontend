@@ -1,73 +1,174 @@
 <script setup lang="ts">
-import type { SearchGroup, SearchHit } from '#/api/core/search';
-
 /**
- * 顶栏全局搜索：跨资源类型按名称检索 K8s 对象，结果按 Kind 分组。
+ * 顶栏全局搜索弹窗（对齐原版 30895 v4.3.7.3 实测 DOM / 样式 / 交互）。
  *
- * 上游真相源：
- *   - cn/kuboard/cluster/cache/ClusterCacheController.java:323-339
- *     （端点 / 参数：keyword、clusterIds、clusterIdNamespaces、apiGroups、
- *       resources、limit、globalLimit）
- *   - cn/kuboard/cluster/cache/model/KuboardSearchResult.java
- *     （groups / searchedTypes / truncated / tookMs）
- *   - cn/kuboard/cluster/cache/model/SearchGroup.java
- *   - cn/kuboard/cluster/cache/model/SearchHit.java
+ * 原版结构：
+ *   .kb-gs-mask（fixed 全屏，rgba(15,17,21,.32)，padding-top:60px，z-index:3000）
+ *   └ .kb-gs-palette（660px 宽，白卡，12px 圆角，1px #e5e7eb 边框，阴影 0 12px 32px rgba(16,24,40,.12)）
+ *       ├ .kb-gs-input（搜索框 46px，主色边 + 3px 光环，⌘K 徽标）
+ *       ├ .kb-gs-scope（范围：全部集群 / 全部资源类型 两个多选，右侧耗时）
+ *       ├ .kb-gs-body（空态提示 / 按 Kind 分组结果，最多 800px 高内滚动）
+ *       └ .kb-gs-foot（↑↓ 选择 · Enter 打开 · Esc 关闭 / 仅搜索已缓存的资源类型）
  *
- * ⚠️ 只覆盖**已缓存**的资源类型（上游口径：仅覆盖已缓存的资源类型）。
+ * 打开方式：顶栏搜索按钮点击或 Ctrl/⌘+K；Esc 或点遮罩关闭。
  */
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import type {
+  SearchableTypeItem,
+  SearchGroup,
+  SearchHit,
+} from '#/api/core/search';
+
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  reactive,
+  ref,
+  watch,
+} from 'vue';
 import { useRouter } from 'vue-router';
 
-import { Search } from '@kubuddy/icons';
-
-import { searchK8sObjects } from '#/api/core/search';
+import { listSearchableTypes, searchK8sObjects } from '#/api/core/search';
+import { EpSearch } from '#/components/epIcons';
+import { useClusterStore } from '#/store/cluster';
 import { objectDetailPath } from '#/views/k8s/resource/helpers';
+import { kindIconUrl } from '#/views/k8s/resourceMap/kubeIcons';
 
 defineOptions({ name: 'KubuddyGlobalSearch' });
 
 const router = useRouter();
+const clusterStore = useClusterStore();
 
+const open = ref(false);
 const keyword = ref('');
-const groups = ref<SearchGroup[]>([]);
+const inputRef = ref<HTMLInputElement | null>(null);
+const selectedClusterIds = ref<string[]>([]);
+const selectedTypeKeys = ref<string[]>([]);
+const types = ref<SearchableTypeItem[]>([]);
+const typesLoaded = ref(false);
 const loading = ref(false);
-const searchedTypes = ref(0);
-const truncated = ref(false);
-const tookMs = ref(0);
-const panelOpen = ref(false);
-const rootRef = ref<HTMLElement | null>(null);
 
-let timer: ReturnType<typeof setTimeout> | undefined;
-/** 请求序号：只认最后一次响应，避免慢响应覆盖新结果。 */
-let seq = 0;
-
-function reset() {
-  groups.value = [];
-  searchedTypes.value = 0;
-  truncated.value = false;
-  tookMs.value = 0;
-  panelOpen.value = false;
-}
-
-watch(keyword, (val) => {
-  if (timer) clearTimeout(timer);
-  const kw = val.trim();
-  if (!kw) {
-    reset();
-    return;
-  }
-  timer = setTimeout(() => {
-    void run(kw);
-  }, 300);
+const result = reactive({
+  groups: [] as SearchGroup[],
+  searchedTypes: 0,
+  tookMs: 0,
+  truncated: false,
 });
 
-async function run(kw: string) {
+const activeIndex = ref(0);
+let timer: ReturnType<typeof setTimeout> | undefined;
+let seq = 0;
+
+const isMac = computed(() => {
+  if (typeof navigator === 'undefined') return true;
+  return /Mac|iPhone|iPad/.test(navigator.userAgent);
+});
+const shortcutLabel = computed(() => (isMac.value ? '⌘K' : 'Ctrl K'));
+
+const clusterOptions = computed(() =>
+  clusterStore.clusters.map((c: any) => ({
+    label: c?.metadata?.name ?? c?.name ?? '',
+    value: c?.metadata?.uid ?? c?.uid ?? '',
+  })),
+);
+
+const typeOptions = computed(() =>
+  types.value.map((t) => {
+    const key = typeKey(t);
+    const apiGroup = t.apiGroup ?? '';
+    const resource = t.resource ?? '';
+    const states = statesOfType(t);
+    const supported = states.includes('supported');
+    const stateLabel = supported
+      ? t.syncType === 'watch'
+        ? '监听'
+        : '轮询'
+      : states.includes('noPermission')
+        ? '无权限'
+        : '集群不支持';
+    return {
+      apiGroup,
+      key,
+      label: apiGroup ? `${resource} (${apiGroup})` : resource,
+      resource,
+      stateLabel,
+      supported,
+    };
+  }),
+);
+
+const flatHits = computed(() => {
+  const list: Array<{ group: SearchGroup; hit: SearchHit; index: number }> = [];
+  for (const group of result.groups) {
+    for (const hit of group.hits ?? []) {
+      list.push({ group, hit, index: list.length });
+    }
+  }
+  return list;
+});
+
+const hasKeyword = computed(() => keyword.value.trim().length > 0);
+
+function typeKey(t: SearchableTypeItem): string {
+  return `${t.apiGroup ?? ''}/${t.resource ?? ''}`;
+}
+
+function statesOfType(t: SearchableTypeItem): string[] {
+  const clusters = t.clusters ?? [];
+  const ids = selectedClusterIds.value;
+  const picked =
+    ids.length > 0
+      ? clusters.filter((c) => ids.includes(c.clusterId ?? ''))
+      : clusters;
+  return (picked.length > 0 ? picked : clusters).map((c) => c.state ?? '');
+}
+
+async function loadTypes() {
+  if (typesLoaded.value && types.value.length > 0) return;
+  try {
+    const res = await listSearchableTypes();
+    types.value = Array.isArray(res) ? res : [];
+    typesLoaded.value = true;
+  } catch {
+    types.value = [];
+  }
+}
+
+function resetResult() {
+  result.groups = [];
+  result.searchedTypes = 0;
+  result.tookMs = 0;
+  result.truncated = false;
+  activeIndex.value = 0;
+}
+
+async function run() {
+  const kw = keyword.value.trim();
+  if (!kw) {
+    seq++;
+    resetResult();
+    loading.value = false;
+    return;
+  }
   const my = ++seq;
   loading.value = true;
+  const chosenTypes = types.value.filter((t) =>
+    selectedTypeKeys.value.includes(typeKey(t)),
+  );
+  const apiGroups = [...new Set(chosenTypes.map((t) => t.apiGroup ?? ''))];
+  const resources = chosenTypes.map((t) => typeKey(t));
   try {
     const res = await searchK8sObjects({
+      apiGroups: chosenTypes.length > 0 ? apiGroups : undefined,
+      clusterIds:
+        selectedClusterIds.value.length > 0
+          ? selectedClusterIds.value
+          : undefined,
       globalLimit: 30,
       keyword: kw,
       limit: 5,
+      resources: chosenTypes.length > 0 ? resources : undefined,
     });
     if (my !== seq) return;
     const data = (res ?? {}) as {
@@ -76,27 +177,78 @@ async function run(kw: string) {
       tookMs?: number;
       truncated?: boolean;
     };
-    groups.value = data.groups ?? [];
-    searchedTypes.value = data.searchedTypes ?? 0;
-    tookMs.value = data.tookMs ?? 0;
-    truncated.value = data.truncated === true;
-    panelOpen.value = true;
+    result.groups = data.groups ?? [];
+    result.searchedTypes = data.searchedTypes ?? 0;
+    result.tookMs = data.tookMs ?? 0;
+    result.truncated = data.truncated === true;
+    activeIndex.value = 0;
   } catch {
     if (my !== seq) return;
-    reset();
+    resetResult();
   } finally {
     if (my === seq) loading.value = false;
   }
 }
 
-/**
- * 跳到命中对象的详情页。
- *
- * 详情页路径由上游菜单按「每个资源类型」注册（族 B：
- * /k8s/:clusterId/{group}/:version[/namespaces/:ns]/{resource}/{name}），
- * 搜索命中的资源类型未必都有详情页路由 ⇒ 匹配失败时兜底回该资源类型的
- * 列表页（族 A：/k8s/{group}/{resource}）。
- */
+function scheduleSearch() {
+  if (timer) clearTimeout(timer);
+  if (!keyword.value.trim()) {
+    resetResult();
+    loading.value = false;
+    return;
+  }
+  timer = setTimeout(() => {
+    void run();
+  }, 300);
+}
+
+watch(keyword, scheduleSearch);
+watch(
+  [selectedClusterIds, selectedTypeKeys],
+  () => {
+    if (keyword.value.trim()) void run();
+  },
+  { deep: true },
+);
+
+function highlight(name = '') {
+  const kw = keyword.value.trim();
+  if (!kw) return [{ mark: false, text: name }];
+  const lower = name.toLowerCase();
+  const needle = kw.toLowerCase();
+  const parts: Array<{ mark: boolean; text: string }> = [];
+  let from = 0;
+  while (from < name.length) {
+    const at = lower.indexOf(needle, from);
+    if (at === -1 || !needle) {
+      parts.push({ mark: false, text: name.slice(from) });
+      break;
+    }
+    if (at > from) parts.push({ mark: false, text: name.slice(from, at) });
+    parts.push({ mark: true, text: name.slice(at, at + needle.length) });
+    from = at + needle.length;
+  }
+  return parts.length > 0 ? parts : [{ mark: false, text: name }];
+}
+
+function displayKind(group: SearchGroup): string {
+  return group.kind || group.resource || '';
+}
+
+function hitsOf(group: SearchGroup): SearchHit[] {
+  return group.hits ?? [];
+}
+
+function groupPath(group: SearchGroup): string {
+  const apiGroup = group.apiGroup || 'api';
+  return `/k8s/${apiGroup}/${group.resource ?? ''}`;
+}
+
+function viewAll(group: SearchGroup) {
+  close();
+  router.push(groupPath(group)).catch(() => undefined);
+}
+
 function go(hit: SearchHit) {
   const detail = objectDetailPath({
     apiGroup: hit.apiGroup,
@@ -106,177 +258,533 @@ function go(hit: SearchHit) {
     namespace: hit.namespace,
     resource: hit.resource,
   });
-  const group = hit.apiGroup || 'api';
-  const fallback = `/k8s/${group}/${hit.resource}`;
+  const fallback = `/k8s/${hit.apiGroup || 'api'}/${hit.resource ?? ''}`;
   const target = detail ?? fallback;
-  keyword.value = '';
-  panelOpen.value = false;
+  close();
   router.push(target).catch(() => router.push(fallback).catch(() => undefined));
 }
 
-function onDocClick(e: MouseEvent) {
-  if (!rootRef.value) return;
-  if (!rootRef.value.contains(e.target as Node)) {
-    panelOpen.value = false;
+function moveActive(delta: number) {
+  const total = flatHits.value.length;
+  if (total === 0) return;
+  activeIndex.value = (activeIndex.value + delta + total) % total;
+}
+
+function onMaskClick(e: MouseEvent) {
+  if (e.target === e.currentTarget) close();
+}
+
+function onGlobalKeydown(e: KeyboardEvent) {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    if (open.value) {
+      inputRef.value?.focus();
+    } else {
+      void show();
+    }
+    return;
+  }
+  if (!open.value) return;
+  switch (e.key) {
+    case 'ArrowDown': {
+      e.preventDefault();
+      moveActive(1);
+
+      break;
+    }
+    case 'ArrowUp': {
+      e.preventDefault();
+      moveActive(-1);
+
+      break;
+    }
+    case 'Enter': {
+      const item = flatHits.value[activeIndex.value];
+      if (item) {
+        e.preventDefault();
+        go(item.hit);
+      }
+
+      break;
+    }
+    case 'Escape': {
+      e.preventDefault();
+      close();
+
+      break;
+    }
+    // No default
   }
 }
 
+async function show() {
+  keyword.value = '';
+  selectedClusterIds.value = [];
+  selectedTypeKeys.value = [];
+  resetResult();
+  open.value = true;
+  void clusterStore.load();
+  void loadTypes();
+  await nextTick();
+  inputRef.value?.focus();
+}
+
+function close() {
+  open.value = false;
+  if (timer) clearTimeout(timer);
+}
+
+defineExpose({ close, open: show });
+
 onMounted(() => {
-  document.addEventListener('click', onDocClick, true);
+  document.addEventListener('keydown', onGlobalKeydown, true);
 });
 
 onBeforeUnmount(() => {
-  document.removeEventListener('click', onDocClick, true);
+  document.removeEventListener('keydown', onGlobalKeydown, true);
   if (timer) clearTimeout(timer);
 });
 </script>
 
 <template>
-  <div ref="rootRef" class="kb-search">
-    <el-input
-      v-model="keyword"
-      class="kb-search__input"
-      placeholder="搜索 K8s 对象"
-      size="small"
+  <Teleport to="body">
+    <div
+      v-if="open"
+      class="kb-gs-mask"
+      data-testid="kb-global-search"
+      @click="onMaskClick"
     >
-      <template #prefix>
-        <Search class="kb-search__icon" :size="14" />
-      </template>
-    </el-input>
+      <div
+        aria-label="全局搜索"
+        aria-modal="true"
+        class="kb-gs-palette"
+        role="dialog"
+      >
+        <div class="kb-gs-input">
+          <span aria-hidden="true" class="kb-gs-input__glyph">
+            <i class="el-icon"><EpSearch /></i>
+          </span>
+          <input
+            ref="inputRef"
+            v-model="keyword"
+            class="kb-gs-input__field"
+            data-testid="kb-gs-input"
+            placeholder="搜索资源名称…"
+          />
+          <span class="kb-gs-input__kbd">{{ shortcutLabel }}</span>
+        </div>
 
-    <div v-if="panelOpen" class="kb-search__panel">
-      <div v-if="loading" class="kb-search__hint">搜索中…</div>
+        <div class="kb-gs-scope">
+          <span class="kb-gs-scope__label">范围</span>
+          <el-select
+            v-model="selectedClusterIds"
+            class="kb-gs-scope__select"
+            collapse-tags
+            collapse-tags-tooltip
+            multiple
+            placeholder="全部集群"
+            popper-class="kb-gs-popper"
+            size="small"
+          >
+            <el-option
+              v-for="opt in clusterOptions"
+              :key="opt.value"
+              :label="opt.label"
+              :value="opt.value"
+            />
+          </el-select>
+          <el-select
+            v-model="selectedTypeKeys"
+            class="kb-gs-scope__select kb-gs-scope__select--types"
+            collapse-tags
+            collapse-tags-tooltip
+            multiple
+            placeholder="全部资源类型"
+            popper-class="kb-gs-popper"
+            size="small"
+          >
+            <el-option
+              v-for="opt in typeOptions"
+              :key="opt.key"
+              :label="opt.label"
+              :value="opt.key"
+            >
+              <span class="kb-gs-type-option">
+                <span class="kb-gs-type-option__name">{{ opt.label }}</span>
+                <span class="kb-gs-type-option__state">{{
+                  opt.stateLabel
+                }}</span>
+              </span>
+            </el-option>
+          </el-select>
+          <span class="kb-gs-scope__meta">
+            <template v-if="hasKeyword && !loading && result.groups.length > 0">
+              耗时 {{ result.tookMs }} ms
+            </template>
+          </span>
+        </div>
 
-      <div v-else-if="groups.length === 0" class="kb-search__hint">
-        未找到匹配的对象
+        <div class="kb-gs-body">
+          <div v-if="!hasKeyword" class="kb-gs-empty">
+            <p class="kb-gs-empty__title">输入关键词开始搜索</p>
+            <p class="kb-gs-empty__note">
+              按名称包含匹配，仅搜索已缓存的资源类型
+            </p>
+          </div>
+          <div v-else-if="loading" class="kb-gs-empty">
+            <p class="kb-gs-empty__title">搜索中…</p>
+          </div>
+          <div v-else-if="result.groups.length === 0" class="kb-gs-empty">
+            <p class="kb-gs-empty__title">未找到匹配的对象</p>
+            <p class="kb-gs-empty__note">
+              按名称包含匹配，仅搜索已缓存的资源类型
+            </p>
+          </div>
+          <template v-else>
+            <section
+              v-for="group in result.groups"
+              :key="`${group.apiGroup ?? ''}/${group.resource ?? ''}`"
+              class="kb-gs-group"
+              :data-testid="`kb-gs-group-${group.resource}`"
+            >
+              <header class="kb-gs-group__head">
+                <span class="kb-gs-group__kind">{{ displayKind(group) }}</span>
+                <span class="kb-gs-group__count">
+                  · {{ hitsOf(group).length }} 项 / 共 {{ group.total ?? 0 }} 项
+                </span>
+                <span class="kb-gs-group__spacer"></span>
+                <button
+                  v-if="(group.total ?? 0) > hitsOf(group).length"
+                  class="kb-gs-group__more"
+                  type="button"
+                  @click="viewAll(group)"
+                >
+                  查看全部 →
+                </button>
+              </header>
+              <div
+                v-for="hit in hitsOf(group)"
+                :key="
+                  hit.uid || `${hit.clusterId}/${hit.namespace}/${hit.name}`
+                "
+                class="kb-gs-item"
+                :class="{
+                  'kb-gs-item--active': flatHits[activeIndex]?.hit === hit,
+                }"
+                :data-testid="`kb-gs-item-${flatHits.findIndex((f) => f.hit === hit)}`"
+                @click="go(hit)"
+                @mouseenter="
+                  activeIndex = flatHits.findIndex((f) => f.hit === hit)
+                "
+              >
+                <span class="kube-icon kb-gs-item__icon">
+                  <img
+                    v-if="kindIconUrl(displayKind(group))"
+                    :alt="displayKind(group)"
+                    :src="kindIconUrl(displayKind(group))"
+                  />
+                </span>
+                <span class="kb-gs-item__name" :title="hit.name">
+                  <template v-for="(part, pi) in highlight(hit.name)" :key="pi">
+                    <mark v-if="part.mark" class="kb-gs-mark">{{
+                      part.text
+                    }}</mark>
+                    <template v-else>{{ part.text }}</template>
+                  </template>
+                </span>
+                <span v-if="hit.namespace" class="kb-gs-item__ns">{{
+                  hit.namespace
+                }}</span>
+              </div>
+            </section>
+          </template>
+        </div>
+
+        <footer class="kb-gs-foot">
+          <span class="kb-gs-foot__hint">↑↓ 选择 · Enter 打开 · Esc 关闭</span>
+          <span class="kb-gs-foot__spacer"></span>
+          <span class="kb-gs-foot__note">
+            按名称包含匹配，仅搜索已缓存的资源类型
+          </span>
+        </footer>
       </div>
-
-      <template v-else>
-        <div class="kb-search__meta">
-          命中 {{ searchedTypes }} 种资源类型 · {{ tookMs }} ms
-          <span v-if="truncated" class="kb-search__truncated"
-            >（结果已截断）</span
-          >
-        </div>
-        <div
-          v-for="g in groups"
-          :key="g.kind || g.resource || ''"
-          class="kb-search__group"
-        >
-          <div class="kb-search__group-title">
-            <span>{{ g.kind || g.resource }}</span>
-            <span class="kb-search__count">{{
-              g.total ?? g.hits?.length ?? 0
-            }}</span>
-          </div>
-          <div
-            v-for="h in g.hits ?? []"
-            :key="h.uid || `${h.clusterId}/${h.namespace}/${h.name}`"
-            class="kb-search__hit"
-            @click="go(h)"
-          >
-            <span class="kb-search__hit-name">{{ h.name }}</span>
-            <span v-if="h.namespace" class="kb-search__hit-ns">
-              {{ h.namespace }}
-            </span>
-            <span class="kb-search__hit-cluster">
-              {{ h.clusterName || h.clusterId }}
-            </span>
-          </div>
-        </div>
-      </template>
     </div>
-  </div>
+  </Teleport>
 </template>
 
 <style scoped>
-.kb-search {
-  position: relative;
-  margin-right: 12px;
-}
-
-.kb-search__input {
-  width: 220px;
-}
-
-.kb-search__icon {
-  color: hsl(var(--muted-foreground));
-}
-
-.kb-search__panel {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
+.kb-gs-mask {
+  position: fixed;
+  inset: 0;
   z-index: 3000;
-  width: 360px;
-  max-height: 420px;
-  padding: 8px;
-  overflow-y: auto;
-  background-color: hsl(var(--popover));
-  border: 1px solid hsl(var(--border));
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 60px;
+  background: rgb(15 17 21 / 32%);
+}
+
+.kb-gs-palette {
+  display: flex;
+  flex-direction: column;
+  width: 660px;
+  max-width: calc(100vw - 32px);
+  max-height: min(800px, calc(100vh - 120px));
+  overflow: hidden;
+  color: var(--el-text-color-primary);
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgb(16 24 40 / 12%);
+}
+
+html.dark .kb-gs-palette {
+  background: var(--kb-color-bg-elevated);
+  border-color: var(--kb-color-border);
+}
+
+.kb-gs-input {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  height: 46px;
+  padding: 12px 16px;
+  margin: 12px;
+  background: #f6f7f9;
+  border: 1px solid var(--el-color-primary);
   border-radius: 8px;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
+  box-shadow: 0 0 0 3px #ebeff4;
 }
 
-.kb-search__hint {
-  padding: 12px;
-  font-size: 13px;
-  color: hsl(var(--muted-foreground));
-  text-align: center;
+html.dark .kb-gs-input {
+  background: var(--kb-color-bg-subtle);
+  box-shadow: 0 0 0 3px rgb(120 160 220 / 18%);
 }
 
-.kb-search__meta {
-  padding: 2px 6px 8px;
-  font-size: 12px;
-  color: hsl(var(--muted-foreground));
-}
-
-.kb-search__truncated {
-  color: hsl(var(--warning));
-}
-
-.kb-search__group {
-  margin-bottom: 6px;
-}
-
-.kb-search__group-title {
+.kb-gs-input__glyph {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 4px 6px;
-  font-size: 12px;
-  font-weight: 600;
-  color: hsl(var(--muted-foreground));
+  font-size: 20px;
+  color: #4b5563;
 }
 
-.kb-search__count {
-  font-weight: 400;
+.kb-gs-input__field {
+  flex: 1;
+  min-width: 0;
+  height: 19px;
+  padding: 1px 2px;
+  font:
+    15px Arial,
+    var(--el-font-family);
+  color: var(--el-text-color-primary);
+  outline: none;
+  background: transparent;
+  border: none;
 }
 
-.kb-search__hit {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  padding: 5px 6px;
-  font-size: 13px;
-  cursor: pointer;
+.kb-gs-input__field::placeholder {
+  color: var(--el-text-color-placeholder);
+}
+
+.kb-gs-input__kbd {
+  padding: 1px 6px;
+  font:
+    12px ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  line-height: 17px;
+  color: #6b7280;
+  background: transparent;
   border-radius: 4px;
 }
 
-.kb-search__hit:hover {
-  background-color: hsl(var(--accent));
+.kb-gs-scope {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 45px;
+  padding: 8px 16px;
+  background: #f9fafb;
+  border-top: 1px solid #eef0f3;
+  border-bottom: 1px solid #eef0f3;
 }
 
-.kb-search__hit-name {
-  flex: 1;
+html.dark .kb-gs-scope {
+  background: var(--kb-color-bg-subtle);
+  border-color: var(--kb-color-border-lighter);
+}
+
+.kb-gs-scope__label {
+  font-size: 12px;
+  color: #6b7280;
+}
+
+.kb-gs-scope__select {
+  width: 211px;
+}
+
+.kb-gs-scope__select--types {
+  width: 282px;
+}
+
+.kb-gs-scope__meta {
+  margin-left: auto;
+  font-size: 12px;
+  color: #6b7280;
+}
+
+.kb-gs-type-option {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.kb-gs-type-option__name {
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.kb-search__hit-ns,
-.kb-search__hit-cluster {
+.kb-gs-type-option__state {
+  flex-shrink: 0;
   font-size: 12px;
-  color: hsl(var(--muted-foreground));
+  color: var(--el-text-color-secondary);
+}
+
+.kb-gs-body {
+  flex: 1 1 auto;
+  min-height: 109px;
+  overflow-y: auto;
+}
+
+.kb-gs-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 109px;
+  padding: 0 16px;
+  text-align: center;
+}
+
+.kb-gs-empty__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 22px;
+  color: var(--el-text-color-primary);
+}
+
+.kb-gs-empty__note {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #6b7280;
+}
+
+.kb-gs-group__head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  height: 33px;
+  padding: 8px 16px;
+}
+
+.kb-gs-group__kind {
+  font-size: 12px;
+  font-weight: 600;
+  color: #6b7280;
+}
+
+.kb-gs-group__count {
+  font-size: 12px;
+  color: #6b7280;
+}
+
+.kb-gs-group__spacer {
+  flex: 1;
+}
+
+.kb-gs-group__more {
+  padding: 0;
+  font-size: 12px;
+  color: var(--el-color-primary);
+  cursor: pointer;
+  background: transparent;
+  border: none;
+}
+
+.kb-gs-item {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  height: 36px;
+  padding: 8px 16px;
+  cursor: pointer;
+}
+
+.kb-gs-item--active,
+.kb-gs-item:hover {
+  background: #ebeff4;
+}
+
+html.dark .kb-gs-item--active,
+html.dark .kb-gs-item:hover {
+  background: var(--el-fill-color-light);
+}
+
+.kb-gs-item__icon {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  width: 20px;
+  height: 20px;
+}
+
+.kb-gs-item__icon img {
+  width: 20px;
+  height: 20px;
+}
+
+.kb-gs-item__name {
+  font-size: 13px;
+  color: var(--el-text-color-primary);
+}
+
+.kb-gs-item__ns {
+  margin-left: auto;
+  font:
+    12px ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  color: #6b7280;
+}
+
+.kb-gs-mark {
+  font-weight: 700;
+  color: var(--el-color-primary);
+  background: transparent;
+}
+
+.kb-gs-foot {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  height: 34px;
+  padding: 8px 16px;
+  font-size: 12px;
+  color: #6b7280;
+  background: #f9fafb;
+  border-top: 1px solid #eef0f3;
+}
+
+html.dark .kb-gs-foot {
+  background: var(--kb-color-bg-subtle);
+  border-color: var(--kb-color-border-lighter);
+}
+
+.kb-gs-foot__spacer {
+  flex: 1;
 }
 </style>

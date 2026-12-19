@@ -538,3 +538,234 @@ html.dark .editor-body:not(.is-dark) {
   color: var(--kb-color-text-primary);
   background: var(--kb-color-bg-elevated);
 }
+
+/* ---------------------------------------------------------------------------
+ * 顶栏（对齐原版 v4.3.7.3 实测 DOM / computed style）
+ * 结构：header > .tool-bar-lf（汉堡 + 面包屑 + 详情上下文）
+ *              + .tool-bar-ri（版本号 / 搜索 / 控件尺寸 / 语言 / 主题 / 通知 / 全屏 / 用户名 + 头像）
+ * ------------------------------------------------------------------------- */
+.tool-bar-lf {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  min-width: 0;
+  padding-right: 8px;
+}
+
+.tool-bar-ri {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  height: 40px;
+  padding-right: 12px;
+}
+
+.tool-bar-ri > .header-icon {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.kb-header-collapse {
+  margin: 0 20px 0 0 !important;
+}
+
+.kb-breadcrumb-box {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding-right: 20px;
+}
+
+.kb-breadcrumb-box .vben-breadcrumb {
+  margin-left: 0;
+}
+
+.kb-breadcrumb-box .kb-detail-breadcrumb {
+  font-size: 14px;
+  line-height: 14px;
+}
+
+.kb-breadcrumb-box .kb-detail-breadcrumb .el-breadcrumb__inner {
+  font-size: 14px;
+  font-weight: 400;
+  color: #4b5563;
+}
+
+.kb-breadcrumb-box .kb-detail-breadcrumb .el-breadcrumb__inner.is-link:hover {
+  color: var(--el-color-primary);
+}
+
+.kb-breadcrumb-box .kb-detail-breadcrumb .el-breadcrumb__separator {
+  margin: 0 5px;
+  color: #9ca3af;
+}
+
+.header-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  margin: 0;
+  font-size: 16px;
+  color: var(--el-text-color-regular);
+  cursor: pointer;
+  background-color: transparent;
+  border: none;
+  border-radius: 8px;
+  transition: all 0.15s ease;
+}
+
+.header-icon-btn:hover:not(:disabled) {
+  color: var(--el-color-primary);
+  background-color: var(--el-fill-color-light);
+}
+
+.header-icon-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.header-icon-btn--accent {
+  color: var(--el-color-primary);
+}
+
+.header-icon-btn .el-icon,
+.header-icon-btn svg {
+  width: 1em;
+  height: 1em;
+}
+
+.header-icon-btn .global-search-trigger__glyph {
+  width: 20px;
+  height: 20px;
+  fill: currentcolor;
+}
+
+.tool-bar-ri .el-link.kuboard-version,
+.tool-bar-ri .el-link.kuboard-version .el-link__inner {
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 14px;
+  color: #6b7280;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+html.dark .tool-bar-ri .el-link.kuboard-version,
+html.dark .tool-bar-ri .el-link.kuboard-version .el-link__inner {
+  color: var(--el-text-color-secondary);
+}
+
+.tool-bar-ri .el-link.kuboard-version:hover {
+  color: var(--el-color-primary);
+  text-decoration: underline;
+}
+
+.tool-bar-ri .username {
+  margin: 0 16px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--el-text-color-regular);
+  white-space: nowrap;
+}
+
+.tool-bar-ri .kb-avatar-dropdown {
+  display: flex;
+  align-items: center;
+}
+
+.tool-bar-ri .avatar {
+  display: block;
+  width: 40px;
+  height: 40px;
+  cursor: pointer;
+  border-radius: 50%;
+}
+
+.tool-bar-ri .vue-avatar--wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  font-size: 16px;
+  line-height: 40px;
+  color: #fff;
+  text-align: center;
+  user-select: none;
+  background-color: #2196f3;
+  border-radius: 50%;
+}
+
+.header-dropdown {
+  display: flex;
+  align-items: center;
+}
+
+.kb-header-message .el-badge__content.is-fixed {
+  top: 4px;
+  right: 6px;
+}
+
+/* 全局搜索弹窗（mask z-index:3000）里的范围下拉必须浮在遮罩之上（原版实测 3001） */
+.kb-gs-popper.el-popper {
+  z-index: 3001 !important;
+}
+
+/* ---------------------------------------------------------------------------
+ * 原版「控件尺寸」：根类 kb-size--{default|large|small}
+ * Element Plus 控件的 24/32/40 由 ElConfigProvider :size 控制；
+ * 这里补 vxe 表格行高（原版实测 default 44 / small 36 / large 69）。
+ * ------------------------------------------------------------------------- */
+html.kb-size--small .vxe-table .vxe-body--row {
+  height: 36px !important;
+  min-height: 36px !important;
+  max-height: 36px !important;
+}
+
+html.kb-size--small .vxe-table .vxe-body--column,
+html.kb-size--small .vxe-table .vxe-body--column .vxe-cell {
+  --vxe-ui-table-cell-height: 35px !important;
+
+  height: 35px !important;
+  min-height: 35px !important;
+  max-height: 35px !important;
+}
+
+html.kb-size--large .vxe-table .vxe-body--row {
+  height: 69px !important;
+  min-height: 69px !important;
+  max-height: 69px !important;
+}
+
+html.kb-size--large .vxe-table .vxe-body--column,
+html.kb-size--large .vxe-table .vxe-body--column .vxe-cell {
+  --vxe-ui-table-cell-height: 68px !important;
+
+  height: 68px !important;
+  min-height: 68px !important;
+  max-height: 68px !important;
+}
+
+/* 左侧集群/名称空间树过滤框（原版随控件尺寸 24 / 32 / 40） */
+html.kb-size--small .kb-scope-tree .el-input__wrapper {
+  height: 24px;
+  min-height: 24px;
+}
+
+html.kb-size--small .kb-scope-tree .el-input__inner {
+  height: 22px;
+}
+
+html.kb-size--large .kb-scope-tree .el-input__wrapper {
+  height: 40px;
+  min-height: 40px;
+}
+
+html.kb-size--large .kb-scope-tree .el-input__inner {
+  height: 38px;
+}

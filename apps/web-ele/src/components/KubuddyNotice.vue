@@ -7,8 +7,7 @@ import { computed, ref, watch } from 'vue';
  * 结构沿用原版：「K8S事件 (N)」/「待办 (M)」两个页签 + 底部「关闭」；
  * 待办里出现 modifyPassword / bindMfa ⇒ **自动展开并切到「待办」页签**。
  */
-import { Bell } from '@kubuddy/icons';
-
+import { EpBell } from '#/components/epIcons';
 import { useNoticeEvents } from '#/composables/useNoticeEvents';
 
 defineOptions({ name: 'KubuddyNotice' });
@@ -33,49 +32,65 @@ const badge = computed(() => eventCount.value + todoCount.value);
 </script>
 
 <template>
-  <el-popover
-    v-model:visible="visible"
-    placement="bottom-end"
-    :width="800"
-    trigger="click"
-  >
-    <template #reference>
-      <el-badge class="notice-trigger" :hidden="badge === 0" :value="badge">
-        <el-icon :size="18"><Bell /></el-icon>
-      </el-badge>
-    </template>
+  <div id="message" class="message kb-header-message">
+    <el-popover
+      v-model:visible="visible"
+      placement="bottom-end"
+      :width="800"
+      trigger="click"
+    >
+      <template #reference>
+        <el-badge
+          class="item notice-trigger"
+          :hidden="badge === 0"
+          :value="badge"
+        >
+          <button
+            aria-label="消息通知"
+            class="header-icon-btn header-icon-btn--default"
+            type="button"
+          >
+            <i class="el-icon"><EpBell /></i>
+          </button>
+        </el-badge>
+      </template>
 
-    <el-tabs v-model="tab" class="notice-tabs">
-      <el-tab-pane :label="`K8S事件 (${eventCount})`" name="events">
-        <div class="notice-list">
-          <div v-if="noticeEvents.length === 0" class="notice-empty">
-            暂无事件
-          </div>
-          <div v-for="(e, idx) in noticeEvents" :key="idx" class="notice-item">
-            <div class="notice-item-title">
-              {{ e.clusterName }} {{ e.namespace }}/{{ e.name }}
+      <el-tabs v-model="tab" class="notice-tabs">
+        <el-tab-pane :label="`K8S事件 (${eventCount})`" name="events">
+          <div class="notice-list">
+            <div v-if="noticeEvents.length === 0" class="notice-empty">
+              暂无事件
             </div>
-            <div class="notice-item-desc">{{ e.reason }} {{ e.message }}</div>
-            <div class="notice-item-time">{{ e.time }}</div>
+            <div
+              v-for="(e, idx) in noticeEvents"
+              :key="idx"
+              class="notice-item"
+            >
+              <div class="notice-item-title">
+                {{ e.clusterName }} {{ e.namespace }}/{{ e.name }}
+              </div>
+              <div class="notice-item-desc">{{ e.reason }} {{ e.message }}</div>
+              <div class="notice-item-time">{{ e.time }}</div>
+            </div>
           </div>
-        </div>
-      </el-tab-pane>
+        </el-tab-pane>
 
-      <el-tab-pane :label="`待办 (${todoCount})`" name="todos">
-        <div class="notice-list">
-          <div v-if="todos.length === 0" class="notice-empty">暂无待办</div>
-          <div v-for="(t, idx) in todos" :key="idx" class="notice-item">
-            <div class="notice-item-title">{{ t.type }}</div>
-            <div class="notice-item-desc">{{ t.description }}</div>
+        <el-tab-pane :label="`待办 (${todoCount})`" name="todos">
+          <div class="notice-list">
+            <div v-if="todos.length === 0" class="notice-empty">暂无待办</div>
+            <div v-for="(t, idx) in todos" :key="idx" class="notice-item">
+              <div class="notice-item-title">{{ t.type }}</div>
+              <div class="notice-item-desc">{{ t.description }}</div>
+            </div>
           </div>
-        </div>
-      </el-tab-pane>
-    </el-tabs>
+        </el-tab-pane>
+      </el-tabs>
 
-    <div class="notice-footer">
-      <el-button link size="small" @click="visible = false">关闭</el-button>
-    </div>
-  </el-popover>
+      <div class="notice-footer">
+        <el-button link size="small" @click="visible = false">关闭</el-button>
+      </div>
+    </el-popover>
+  </div>
 </template>
 
 <style scoped>

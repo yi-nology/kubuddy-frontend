@@ -72,7 +72,7 @@ function handleFooterChange(value: boolean | number) {
 </script>
 
 <template>
-  <div class="theme-setting">
+  <div id="themeSetting" class="theme-setting">
     <el-tooltip content="主题设置" placement="bottom" :show-after="400">
       <button
         aria-label="主题设置"

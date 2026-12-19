@@ -19,7 +19,7 @@ useElementPlusDesignTokens();
  * 必须在 useElementPlusDesignTokens 之后初始化：我们的 post watcher
  * 要覆盖回原版完整 5 色 × 12 组 --el-color-* 变量。
  */
-useKubuddyTheme();
+const { state: kubuddyThemeState } = useKubuddyTheme();
 
 /**
  * OIDC 静默续期：App 根组件启动轮询。
@@ -52,7 +52,10 @@ onMounted(() => {
 </script>
 
 <template>
-  <ElConfigProvider :locale="elementLocale">
+  <ElConfigProvider
+    :locale="elementLocale"
+    :size="kubuddyThemeState.assemblySize"
+  >
     <RouterView />
   </ElConfigProvider>
 </template>

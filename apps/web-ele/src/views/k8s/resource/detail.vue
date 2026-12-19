@@ -1403,6 +1403,8 @@ watch(
     showDetailTabs({
       active: tab.value,
       crumb,
+      listPath: listPath.value || '',
+      resourceLabel: resourceLabel.value,
       switchTab: (name: string) => switchTab(name),
       tabs: detailTabs.value,
     });
@@ -1465,14 +1467,7 @@ watch(
     </el-card>
 
     <template v-if="detail">
-      <!-- 面包屑：原版是「<Kind> / <Kind> Details」 -->
-      <el-breadcrumb class="crumbs" separator="/">
-        <el-breadcrumb-item :to="listPath ? { path: listPath } : undefined">
-          {{ resourceLabel }}
-        </el-breadcrumb-item>
-        <el-breadcrumb-item>{{ resourceLabel }}详情</el-breadcrumb-item>
-      </el-breadcrumb>
-
+      <!-- 面包屑移到顶栏（原版「<Kind> / <Kind> Details」在 header 里，正文没有） -->
       <div class="head">
         <div class="head__main">
           <h2 class="head__name">{{ target.name }}</h2>

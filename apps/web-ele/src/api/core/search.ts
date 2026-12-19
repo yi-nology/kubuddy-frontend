@@ -98,3 +98,27 @@ export function searchK8sObjects(params: SearchParams) {
     `/api/cluster.kuboard.cn/v4/cluster-cache/search?${query}`,
   );
 }
+
+/** 可搜索资源类型项（对应上游 SearchableTypeItem）。 */
+export interface SearchableTypeClusterState {
+  clusterId?: string;
+  clusterName?: string;
+  state?: string;
+}
+
+export interface SearchableTypeItem {
+  apiGroup?: string;
+  resource?: string;
+  syncType?: string;
+  clusters?: SearchableTypeClusterState[];
+}
+
+/** 可搜索资源类型清单（GET .../cluster-cache/searchable-types）。 */
+export function listSearchableTypes(clusterIds?: string[]) {
+  const sp = new URLSearchParams();
+  (clusterIds ?? []).forEach((id) => sp.append('clusterIds', id));
+  const qs = sp.toString();
+  return requestClient.get<SearchableTypeItem[]>(
+    `/api/cluster.kubuddy.cn/v4/cluster-cache/searchable-types${qs ? `?${qs}` : ''}`,
+  );
+}

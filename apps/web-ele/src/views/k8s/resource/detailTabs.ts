@@ -23,6 +23,9 @@ export interface DetailTabItem {
 interface DetailTabsState {
   active: string;
   crumb: DetailCrumbSegment[];
+  /** 详情页面包屑首段（资源列表名，如「容器组」）与回列表的路径。 */
+  listPath: string;
+  resourceLabel: string;
   switchTab: (name: string) => void;
   tabs: DetailTabItem[];
   visible: boolean;
@@ -31,6 +34,8 @@ interface DetailTabsState {
 export const detailTabsState = reactive<DetailTabsState>({
   active: '',
   crumb: [],
+  listPath: '',
+  resourceLabel: '',
   switchTab: () => undefined,
   tabs: [],
   visible: false,
@@ -40,11 +45,15 @@ export const detailTabsState = reactive<DetailTabsState>({
 export function showDetailTabs(payload: {
   active: string;
   crumb: DetailCrumbSegment[];
+  listPath: string;
+  resourceLabel: string;
   switchTab: (name: string) => void;
   tabs: DetailTabItem[];
 }): void {
   detailTabsState.active = payload.active;
   detailTabsState.crumb = payload.crumb;
+  detailTabsState.listPath = payload.listPath;
+  detailTabsState.resourceLabel = payload.resourceLabel;
   detailTabsState.switchTab = payload.switchTab;
   detailTabsState.tabs = payload.tabs;
   detailTabsState.visible = true;
@@ -55,6 +64,8 @@ export function hideDetailTabs(): void {
   detailTabsState.visible = false;
   detailTabsState.tabs = [];
   detailTabsState.crumb = [];
+  detailTabsState.listPath = '';
+  detailTabsState.resourceLabel = '';
   detailTabsState.active = '';
   detailTabsState.switchTab = () => undefined;
 }
