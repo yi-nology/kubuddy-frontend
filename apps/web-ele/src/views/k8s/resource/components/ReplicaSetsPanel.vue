@@ -231,6 +231,14 @@ const historyNotice = computed(() => {
   return '';
 });
 
+/** 行是否选中（未手选过时 = 当前版本，与原版 current 的默认值一致）。 */
+function isRowSelected(rs: any): boolean {
+  return (
+    String(selected.value?.metadata?.name ?? '') ===
+    String(rs?.metadata?.name ?? '')
+  );
+}
+
 function selectReplicaSet(rs: any) {
   selectedName.value = String(rs?.metadata?.name ?? '');
 }
@@ -444,12 +452,13 @@ const narrowPx = narrowWidth();
                           ? 'info-row'
                           : `${toneOf(row.replicaSet)}-row`,
                         {
-                          'replicaset-row--plain':
-                            selectedName !== row.replicaSetName,
+                          'replicaset-row--plain': !isRowSelected(
+                            row.replicaSet,
+                          ),
                         },
                       ]"
                       :aria-label="`副本集版本 ${row.replicaSetName}, ${TONE_LABEL[toneOf(row.replicaSet)]}`"
-                      :aria-pressed="selectedName === row.replicaSetName"
+                      :aria-pressed="isRowSelected(row.replicaSet)"
                       role="button"
                       tabindex="0"
                       @click="selectReplicaSet(row.replicaSet)"
@@ -518,7 +527,7 @@ const narrowPx = narrowWidth();
                   </div>
 
                   <div
-                    v-if="selectedName === row.replicaSetName"
+                    v-if="isRowSelected(row.replicaSet)"
                     class="rs-timeline__events"
                   >
                     <EventsRegardingObject
@@ -574,7 +583,7 @@ const narrowPx = narrowWidth();
               class="narrow-row"
               :class="{
                 'is-current': row.isCurrent,
-                'is-selected': selectedName === row.replicaSetName,
+                'is-selected': isRowSelected(row.replicaSet),
               }"
               @click="selectReplicaSet(row.replicaSet)"
             >
@@ -582,7 +591,7 @@ const narrowPx = narrowWidth();
                 class="narrow-row__select"
                 type="button"
                 :aria-label="rowLabel(row.replicaSet)"
-                :aria-pressed="selectedName === row.replicaSetName"
+                :aria-pressed="isRowSelected(row.replicaSet)"
                 :title="row.replicaSetName"
               >
                 <span
@@ -692,10 +701,10 @@ const narrowPx = narrowWidth();
               class="compact-bar__item"
               :class="{
                 'is-current': row.isCurrent,
-                'is-selected': selectedName === row.replicaSetName,
+                'is-selected': isRowSelected(row.replicaSet),
               }"
               :aria-label="`#${row.revision}`"
-              :aria-pressed="selectedName === row.replicaSetName"
+              :aria-pressed="isRowSelected(row.replicaSet)"
               role="button"
               tabindex="0"
               @click.stop="selectReplicaSet(row.replicaSet)"
@@ -761,7 +770,6 @@ const narrowPx = narrowWidth();
         </div>
 
         <div v-if="historyNotice" class="pods-head__notice">
-          <span class="pods-head__notice-icon" aria-hidden="true">i</span>
           <span>{{ historyNotice }}</span>
         </div>
 
