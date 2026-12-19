@@ -48,6 +48,7 @@ import { SITE_URL } from '#/constants/site';
 import { useAuthStore, useBrandingStore } from '#/store';
 import { resolveLoginRedirect, sanitizeRedirect } from '#/utils/oidc';
 
+import { classifyLoginFailure } from './loginError';
 import { loginTexts, normalizeLoginLocale } from './loginI18n';
 
 defineOptions({ name: 'Login' });
@@ -80,6 +81,15 @@ const brandProductName = computed(() => brandingStore.productName);
 /** 后端返回 mfaRequired 时才追加 TOTP 输入框（后端挑战，不需要预检）。 */
 const mfaRequired = ref(false);
 
+/**
+ * 登录失败的内联提示（对齐原版 `div.login-error-message[data-testid=login-error-message]`）。
+ *
+ * 原版：**不是 toast**，而是表单内最后一行的一段红字（12px / 居中 / 8px 上外边距），
+ * 且文案按响应分级（401 ⇒「用户名或密码错误，请重试」等，见 loginError.ts）。
+ * 复刻此前用 ElMessage.error(后端原文) ⇒ 形态与文案两侧都不同。
+ */
+const loginError = ref('');
+
 /** 登录配置（OIDC 入口、来源开关等；对应上游 anonymous/login-config）。 */
 const loginConfig = ref<LoginConfig>({});
 
@@ -93,6 +103,16 @@ const oidcError = ref('');
 const oidcErrorText = computed(() =>
   oidcError.value ? oidcErrorMessage(oidcError.value) : '',
 );
+
+/**
+ * 表单末尾那一行红字的最终文案。
+ *
+ * 原版只有一个槽位 `p.value`：`?oidcError=<code>` 的文案与登录失败的分级文案
+ * **写同一个变量**（`LoginForm-DMY80-QI.js`：`p.value=e(o)` 于 oidcError 监听里，
+ * `p.value=Ve(v,e)` 于 catch 里；重置按钮 `se` 把 `p.value=""`）。所以这里合并：
+ * 后写入的 loginError 优先（用户重新提交时先清空）。
+ */
+const loginErrorText = computed(() => loginError.value || oidcErrorText.value);
 
 /** 是否展示「用户来源」单选组（上游：两个来源开关至少开一个才渲染）。 */
 const showSourceSelector = computed(
@@ -128,6 +148,7 @@ async function handleSubmit() {
   if (!formInstance) {
     return;
   }
+  loginError.value = '';
   const valid = await formInstance.validate().catch(() => false);
   if (!valid) {
     return;
@@ -155,7 +176,18 @@ async function handleSubmit() {
       mfaRequired.value = true;
     }
   } catch (error: any) {
-    ElMessage.error(error?.message ?? '登录失败');
+    // 原版按响应体分流：MFA 挑战 / 强制绑定 MFA / 分级文案（不是 toast）。
+    const outcome = classifyLoginFailure(error, L.value);
+    if (outcome.kind === 'mfa') {
+      mfaRequired.value = true;
+      loginError.value = '';
+      return;
+    }
+    if (outcome.kind === 'bind-mfa') {
+      await router.push('/profile/mfa');
+      return;
+    }
+    loginError.value = outcome.text;
   }
 }
 
@@ -163,6 +195,7 @@ function handleReset() {
   form.username = '';
   form.password = '';
   form.totpCode = '';
+  loginError.value = '';
   formRef.value?.clearValidate();
 }
 
@@ -268,15 +301,6 @@ const L = computed(() => loginTexts(locale.value));
     </div>
     <p class="kb-login__subtitle">{{ brandProductName }}</p>
 
-    <el-alert
-      v-if="oidcErrorText"
-      class="kb-login__error"
-      data-testid="login-error-message"
-      :title="oidcErrorText"
-      type="error"
-      :closable="false"
-    />
-
     <el-form
       ref="formRef"
       :model="form"
@@ -337,6 +361,15 @@ const L = computed(() => loginTexts(locale.value));
           size="large"
         />
       </el-form-item>
+
+      <!-- 原版同一个槽位（p.value）既放 OIDC 错误码文案，也放登录失败的分级文案 -->
+      <div
+        v-if="loginErrorText"
+        class="login-error-message"
+        data-testid="login-error-message"
+      >
+        {{ loginErrorText }}
+      </div>
 
       <div class="kb-login__actions">
         <el-button
@@ -417,8 +450,15 @@ const L = computed(() => loginTexts(locale.value));
   text-align: center;
 }
 
-.kb-login__error {
-  margin-bottom: 16px;
+/* ── 原版 .login-error-message（30895 活体 getComputedStyle 逐字）：
+      12px / rgb(244,70,86) / margin: 8px 0 0 / 居中 / 高 17px；
+      位于最后一个 el-form-item 之后、登录按钮之前。 ── */
+.login-error-message {
+  margin: 8px 0 0;
+  font-size: 12px;
+  font-weight: 400;
+  color: #f44656;
+  text-align: center;
 }
 
 .kb-login__form :deep(.el-form-item) {

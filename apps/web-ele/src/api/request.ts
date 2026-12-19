@@ -40,6 +40,7 @@ import {
   normalizeHttpError,
   Rc,
 } from './errors';
+import { notifyForbidden } from './forbidden-handler';
 import { createAuthRequestInterceptor } from './middleware/auth';
 import { logRequestOutcome } from './middleware/logging';
 import { createRetryInterceptor } from './middleware/retry';
@@ -191,6 +192,12 @@ export function createRequestClient(
         !isClusterProxyAuthFailure(traced?.url, error?.response?.data)
       ) {
         await notifyUnauthorized('http-401');
+      }
+      // HTTP 403 ⇒ 原版弹「权限不足」warning 提示（按响应体 data.required 拼文案）。
+      // 原版在 `uv(e)`：`r && !a && uv(n)`（a = config.ignoreError）⇒ 403 一律弹。
+      // 复刻此前 403 **完全静默**（列表页 catch 吞掉）⇒ 纯增量补，不会双弹。
+      if (status === 403) {
+        notifyForbidden(error?.response?.data);
       }
       // 归一 HTTP 失败（见 KubuddyHttpError 注释）：
       // 不保留 `response` 字段，否则 RequestClient 的 catch 会把它拆回裸响应体。

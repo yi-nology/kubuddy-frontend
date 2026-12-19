@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { defineStore } from 'pinia';
 
 import { listClusters } from '#/api/core/cluster';
+import { setClusterNames } from '#/utils/cluster-names';
 
 const STORAGE_KEY = 'kubuddy-current-cluster';
 
@@ -41,6 +42,8 @@ export const useClusterStore = defineStore('kubuddy-cluster', () => {
         const res: any = await listClusters({ pageNum: 1, pageSize: 100 });
         const list: ClusterItem[] = res?.list ?? res?.data?.list ?? [];
         clusters.value = Array.isArray(list) ? list : [];
+        // 403 权限提示要用「集群 uid → 名称」（原版读全局 store 的 clusterNames）。
+        setClusterNames(clusters.value);
         loaded.value = true;
         if (!currentId.value) {
           const saved = localStorage.getItem(STORAGE_KEY) ?? '';

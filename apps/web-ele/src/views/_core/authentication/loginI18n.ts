@@ -15,6 +15,26 @@ export type LoginLocale = 'en-US' | 'zh-CN';
 export interface LoginTexts {
   /** 「语言」按钮的无障碍标签（与原版 aria-label 同名）。 */
   languageAria: string;
+  /** 登录失败（账号已过期，原版 errorAccountExpired）。 */
+  errorAccountExpired: string;
+  /** 登录失败（账号已被禁用，原版 errorAccountDisabled）。 */
+  errorAccountDisabled: string;
+  /** 登录失败（账号已被锁定，原版 errorAccountLocked）。 */
+  errorAccountLocked: string;
+  /** 登录失败（400「登录请求参数有误」，原版 errorBadRequest）。 */
+  errorBadRequest: string;
+  /** 登录失败（403「当前账号没有登录权限」，原版 errorForbidden）。 */
+  errorForbidden: string;
+  /** 登录失败（401「用户名或密码错误，请重试」，原版 errorInvalidCredentials）。 */
+  errorInvalidCredentials: string;
+  /** 登录失败（密码过期，原版 errorPasswordExpired）。 */
+  errorPasswordExpired: string;
+  /** 登录失败（5xx / 网络，原版 errorServer）。 */
+  errorServer: string;
+  /** 登录失败（429「登录尝试过于频繁」，原版 errorTooManyAttempts）。 */
+  errorTooManyAttempts: string;
+  /** 登录失败（兜底，原版 errorUnknown）。 */
+  errorUnknown: string;
   /** 登录按钮。 */
   login: string;
   /** MFA 验证码占位符。 */
@@ -29,6 +49,16 @@ export interface LoginTexts {
 
 const ZH: LoginTexts = {
   languageAria: '语言',
+  errorAccountExpired: '账号已过期，请联系管理员',
+  errorAccountDisabled: '账号已被禁用，请联系管理员',
+  errorAccountLocked: '账号已被锁定，请稍后再试',
+  errorBadRequest: '登录请求参数有误，请重新输入',
+  errorForbidden: '当前账号没有登录权限，请联系管理员',
+  errorInvalidCredentials: '用户名或密码错误，请重试',
+  errorPasswordExpired: '密码已过期，请联系管理员重置密码',
+  errorServer: '服务暂时不可用，请稍后重试',
+  errorTooManyAttempts: '登录尝试过于频繁，请稍后再试',
+  errorUnknown: '登录失败，请稍后重试',
   login: '登录',
   mfaPlaceholder: 'MFA 验证码',
   passwordPlaceholder: '请输入密码',
@@ -38,6 +68,20 @@ const ZH: LoginTexts = {
 
 const EN: LoginTexts = {
   languageAria: 'Language',
+  errorAccountExpired:
+    'This account has expired. Please contact the administrator.',
+  errorAccountDisabled: 'This account has been disabled by the administrator.',
+  errorAccountLocked: 'This account is locked. Please try again later.',
+  errorBadRequest: 'Invalid login request. Please check your input.',
+  errorForbidden:
+    'This account is not allowed to sign in. Please contact your administrator.',
+  errorInvalidCredentials: 'Incorrect username or password. Please try again.',
+  errorPasswordExpired:
+    'Your password has expired. Please ask the administrator to reset it.',
+  errorServer:
+    'The service is temporarily unavailable. Please try again later.',
+  errorTooManyAttempts: 'Too many login attempts. Please try again later.',
+  errorUnknown: 'Login failed. Please try again later.',
   login: 'Login',
   mfaPlaceholder: 'MFA code',
   passwordPlaceholder: 'Password',
