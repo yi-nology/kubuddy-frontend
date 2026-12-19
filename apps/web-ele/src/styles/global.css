@@ -750,6 +750,30 @@ html.dark .tool-bar-ri .el-link.kuboard-version .el-link__inner {
   font-weight: 500;
 }
 
+/* ---------------------------------------------------------------------------
+ * Element Plus 弹层全局口径对齐原版（原版没有 Tailwind preflight）：
+ *   · popper 圆角 8px（原版 --el-popper-border-radius: 8px；EP 默认 4px）
+ *   · 浅色 popper 边框 #d1d5db（--kb-color-border-strong；EP 默认 --el-border-color-light）
+ *   · 普通 tooltip popper 为 content-box（原版计算样式；.el-popover 自身已是 border-box）
+ * ------------------------------------------------------------------------- */
+.el-popper {
+  box-sizing: content-box;
+}
+
+html .el-popper,
+html .el-popover {
+  --el-popper-border-radius: var(--kb-radius-md);
+  --el-popover-border-radius: var(--kb-radius-md);
+}
+
+html .el-popper.is-light {
+  border-color: var(--kb-color-border-strong);
+}
+
+html .el-popper.is-light > .el-popper__arrow::before {
+  border-color: var(--kb-color-border-strong);
+}
+
 .kb-header-message .el-badge__content.is-fixed {
   top: 4px;
   right: 6px;
