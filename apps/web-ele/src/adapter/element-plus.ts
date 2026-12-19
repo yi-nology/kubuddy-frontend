@@ -89,6 +89,10 @@ import { ElSwitch } from 'element-plus/es/components/switch/index';
 import { ElTable, ElTableColumn } from 'element-plus/es/components/table/index';
 import { ElTabPane, ElTabs } from 'element-plus/es/components/tabs/index';
 import { ElTag } from 'element-plus/es/components/tag/index';
+import {
+  ElTimeline,
+  ElTimelineItem,
+} from 'element-plus/es/components/timeline/index';
 import { ElTooltip } from 'element-plus/es/components/tooltip/index';
 import { ElTree } from 'element-plus/es/components/tree/index';
 import { ElUpload } from 'element-plus/es/components/upload/index';
@@ -148,6 +152,8 @@ import 'element-plus/es/components/table-column/style/css';
 import 'element-plus/es/components/tab-pane/style/css';
 import 'element-plus/es/components/tabs/style/css';
 import 'element-plus/es/components/tag/style/css';
+import 'element-plus/es/components/timeline/style/css';
+import 'element-plus/es/components/timeline-item/style/css';
 import 'element-plus/es/components/tooltip/style/css';
 import 'element-plus/es/components/tree/style/css';
 import 'element-plus/es/components/upload/style/css';
@@ -246,6 +252,8 @@ export {
   ElTabPane,
   ElTabs,
   ElTag,
+  ElTimeline,
+  ElTimelineItem,
   ElTooltip,
   ElTree,
   ElUpload,
@@ -304,6 +312,8 @@ export const EP_COMPONENTS = {
   ElTableColumn,
   ElTabs,
   ElTag,
+  ElTimeline,
+  ElTimelineItem,
   ElTooltip,
   ElTree,
   ElUpload,

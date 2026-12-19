@@ -15,7 +15,7 @@ import type { OwnerRef } from './detailHelpers';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
-import { ElMessage, ElMessageBox } from '#/adapter/element-plus';
+import { ElMessage } from '#/adapter/element-plus';
 import { getCluster, getPodCountOnNodes } from '#/api/core/cluster';
 import {
   k8sDeletePath,
@@ -43,14 +43,13 @@ import PodContainerCards from './components/PodContainerCards.vue';
 import PodFilesDialog from './components/PodFilesDialog.vue';
 import PodsRootCard from './components/PodsRootCard.vue';
 import RelationGraph from './components/RelationGraph.vue';
+import ReplicaSetsPanel from './components/ReplicaSetsPanel.vue';
 import RestartWorkloadDialog from './components/RestartWorkloadDialog.vue';
 import ServiceDetailBlocks from './components/ServiceDetailBlocks.vue';
 import ServiceProxyDialog from './components/ServiceProxyDialog.vue';
-import StatefulSetRevisions from './components/StatefulSetRevisions.vue';
+import StatefulSetWorkbench from './components/StatefulSetWorkbench.vue';
 import UpdateImageTagDialog from './components/UpdateImageTagDialog.vue';
 import WorkloadNetworkPanel from './components/WorkloadNetworkPanel.vue';
-import WorkloadReplicaSets from './components/WorkloadReplicaSets.vue';
-import WorkloadRevisions from './components/WorkloadRevisions.vue';
 import WorkloadStatusStrip from './components/WorkloadStatusStrip.vue';
 import YamlEditorDialog from './components/YamlEditorDialog.vue';
 import YamlViewer from './components/YamlViewer.vue';
@@ -204,6 +203,8 @@ async function scaleTo(next: number) {
 
 /** 该命名空间的副本集（原始 apiserver 响应）。 */
 const replicaSets = ref<any[]>([]);
+/** Deployment 发布版本面板（回滚成功后由它弹原版的 Notification）。 */
+const rsPanel = ref<any>(null);
 /** 该命名空间的容器组（原始 apiserver 响应）。 */
 const workloadPods = ref<any[]>([]);
 /** 该命名空间的 Service。 */
@@ -852,16 +853,7 @@ function openContainerLogs(row: any) {
 async function onRollback(payload: { body: any; revision: number }) {
   const { clusterId, namespace, resource } = target.value;
   if (!clusterId || !namespace) return;
-  // 原版有二次确认（ReplicaSetsItem 的 ht()：confirmRollbackMsg）。
-  try {
-    await ElMessageBox.confirm(
-      `确定要回滚到 #${payload.revision} 吗？`,
-      '回滚确认',
-      { cancelButtonText: '取消', confirmButtonText: '确定', type: 'warning' },
-    );
-  } catch {
-    return;
-  }
+  // 二次确认由面板做（原版 ReplicaSets 的「是否回滚到此版本？」），这里不再重复确认。
   const apiGroup = target.value.apiGroup;
   const base = apiGroup ? `/apis/${apiGroup}/v1` : '/api/v1';
   rollingBack.value = true;
@@ -873,7 +865,9 @@ async function onRollback(payload: { body: any; revision: number }) {
       )}`,
       payload.body,
     );
-    ElMessage.success(`已回滚到 #${payload.revision}`);
+    // 原版回滚成功弹的是 Notification（标题「回滚」＋6s 可关），不是 el-message。
+    // 由面板的 notifyRollbackDone 负责（文案含「正在等待 N 个副本就绪」）。
+    rsPanel.value?.notifyRollbackDone?.();
     await load();
   } catch (error_: any) {
     ElMessage.error(error_?.message ?? '回滚失败');
@@ -1988,21 +1982,19 @@ watch(
           「发布版本 11 #17 6 天前 当前 …」＋「副本集 xxx 对应的容器组 …」。
         -->
         <template v-if="isDeployment && replicaSets.length > 0">
-          <WorkloadRevisions
+          <ReplicaSetsPanel
+            ref="rsPanel"
             :cluster-id="target.clusterId"
-            :namespace="target.namespace"
-            :workload="detail"
+            :pods="workloadOwnPods"
             :replica-sets="replicaSets"
             :rolling-back="rollingBack"
+            :workload="detail"
+            @debug-pod="openDebugForPod"
+            @remove-pod="onRemovePod"
+            @remove-replica-set="onRemoveReplicaSet"
             @rollback="onRollback"
-            @remove="onRemoveReplicaSet"
-            @view-yaml="onViewReplicaSetYaml"
-          />
-
-          <WorkloadReplicaSets
-            :replica-sets="replicaSets"
-            :pods="workloadPods"
-            :remove-pod="onRemovePod"
+            @view-pod-yaml="onViewPodYaml"
+            @view-replica-set-yaml="onViewReplicaSetYaml"
           />
         </template>
 
@@ -2012,27 +2004,15 @@ watch(
           ＋ 该 StatefulSet 的容器组（pods-root）。
         -->
         <template v-if="isStatefulSet && detail">
-          <StatefulSetRevisions
-            v-if="controllerRevisions.length > 0"
-            v-model:selected="stsSelectedRevision"
+          <StatefulSetWorkbench
+            :cluster-id="target.clusterId"
             :controller-revisions="controllerRevisions"
             :pods="workloadOwnPods"
+            :selected="stsSelectedRevision"
             :workload="detail"
-          />
-          <PodsRootCard
-            :cluster-id="target.clusterId"
-            :pods="
-              stsSelectedRevision
-                ? workloadOwnPods.filter(
-                    (p) =>
-                      p?.metadata?.labels?.['controller-revision-hash'] ===
-                      stsSelectedRevision,
-                  )
-                : workloadOwnPods
-            "
-            show-revision
             @debug-pod="openDebugForPod"
             @remove-pod="onRemovePod"
+            @select="stsSelectedRevision = $event"
             @view-yaml="onViewPodYaml"
           />
         </template>
