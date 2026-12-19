@@ -13,6 +13,7 @@
 import { computed, ref, watch } from 'vue';
 
 import { k8sGetPath } from '#/api/core/k8s';
+import DetailIcon from '#/components/DetailIcon.vue';
 import { formatRelativeTime } from '#/utils/diagnostics-format';
 
 import { eventRows } from '../detailHelpers';
@@ -187,13 +188,23 @@ const selectedNodeText = computed(() => {
       />
     </div>
 
-    <div v-if="filterRevision" class="pods-filter">
-      <span class="pods-filter__label">
+    <div v-if="filterRevision" class="pods-notice pods-notice--revision">
+      <DetailIcon class="pods-notice__icon" name="info" :size="14" />
+      <span class="pods-notice__text">
         仅显示版本 #{{ filterShort }} 的容器组
       </span>
-      <el-button link size="small" type="primary" @click="emit('clearFilter')">
+      <el-button link type="primary" @click="emit('clearFilter')">
         显示全部
       </el-button>
+    </div>
+    <div
+      v-if="filterRevision && visiblePods.length === 0"
+      class="pods-notice pods-notice--info"
+    >
+      <DetailIcon class="pods-notice__icon" name="info" :size="14" />
+      <span class="pods-notice__text">
+        没有读取到容器组：该版本可能已缩容，或集群中确实没有容器组。
+      </span>
     </div>
 
     <div class="pods-list">
@@ -375,9 +386,9 @@ const selectedNodeText = computed(() => {
   border-radius: 4px;
 }
 
-.pods-filter {
+.pods-notice {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   align-items: center;
   padding: 4px 8px;
   margin-bottom: 4px;
@@ -385,6 +396,25 @@ const selectedNodeText = computed(() => {
   color: var(--el-text-color-regular);
   background-color: var(--el-color-primary-light-9);
   border-radius: 4px;
+}
+
+.pods-notice--info {
+  color: var(--el-text-color-secondary);
+  background-color: var(--el-fill-color-light);
+}
+
+.pods-notice__icon {
+  flex-shrink: 0;
+  color: var(--el-color-primary);
+}
+
+.pods-notice--info .pods-notice__icon {
+  color: var(--el-text-color-secondary);
+}
+
+.pods-notice__text {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .pods-toolbar {
