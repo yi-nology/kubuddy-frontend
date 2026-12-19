@@ -39,6 +39,7 @@ import {
   STS_HISTORY_WIDTH_KEY,
 } from '../leftColumnLayout';
 import PodsRootCard from './PodsRootCard.vue';
+import RevisionDetailDrawer from './RevisionDetailDrawer.vue';
 
 defineOptions({ name: 'StatefulSetWorkbench' });
 
@@ -157,10 +158,15 @@ onBeforeUnmount(() => {
 // 版本行（原版 revisionList-cKWD… 的纯函数逐字）
 // ---------------------------------------------------------------------------
 
+interface RevisionImage {
+  image: string;
+  name: string;
+}
+
 interface RevisionRow {
   createdAt: string;
   hash: string;
-  images: string[];
+  images: RevisionImage[];
   isCurrent: boolean;
   isUpdate: boolean;
   name: string;
@@ -174,21 +180,30 @@ function intOf(raw: unknown): number {
   return Math.floor(n);
 }
 
-/** controllerrevision.data.spec.template.spec 里的镜像（init 在前、containers 在后）。 */
-function imagesOf(rev: any): string[] {
+/**
+ * controllerrevision.data.spec.template.spec 里的容器镜像（init 在前、containers 在后）。
+ * 原版卡片用短名（`clickhouse-server:k3s43`），抽屉用全名
+ * （`tuxbuddy/clickhouse-server:k3s43`），所以两样都留。
+ */
+function imagesOf(rev: any): RevisionImage[] {
   const spec = rev?.data?.spec?.template?.spec ?? rev?.data?.spec;
   if (!spec) return [];
-  const out: string[] = [];
+  const out: RevisionImage[] = [];
   const push = (list: any) => {
     for (const c of Array.isArray(list) ? list : []) {
       const image = String(c?.image ?? '').trim();
       if (!image) continue;
-      out.push(image.split('/').pop() ?? image);
+      out.push({ image, name: String(c?.name ?? '') });
     }
   };
   push(spec.initContainers);
   push(spec.containers);
   return out;
+}
+
+/** 卡片上的短镜像名（原版取最后一段）。 */
+function shortImage(img: RevisionImage): string {
+  return img.image.split('/').pop() ?? img.image;
 }
 
 const revisions = computed<RevisionRow[]>(() => {
@@ -260,11 +275,26 @@ function rowAriaLabel(row: RevisionRow): string {
 }
 
 function primaryImage(row: RevisionRow): string {
-  return row.images[0] ?? '';
+  const first = row.images[0];
+  return first ? shortImage(first) : '';
 }
 
 // chip 模式的展开面板
 const chipsOpen = ref(false);
+
+// 版本详情抽屉（原版 RevisionDetailDrawer，420px rtl）
+const drawerOpen = ref(false);
+const drawerRow = ref<null | RevisionRow>(null);
+
+function openDetail(row: RevisionRow) {
+  drawerRow.value = row;
+  drawerOpen.value = true;
+  emit('openDetail', row);
+}
+
+function onlyPodsOf(row: RevisionRow) {
+  selectRow(row);
+}
 
 function selectFromChips(row: null | RevisionRow) {
   selectRow(row);
@@ -380,7 +410,7 @@ watch(
               type="button"
               aria-label="查看版本参数"
               title="查看版本参数"
-              @click="emit('openDetail', row)"
+              @click="openDetail(row)"
             >
               查看版本参数 ›
             </button>
@@ -462,7 +492,7 @@ watch(
                 type="button"
                 aria-label="查看版本参数"
                 title="查看版本参数"
-                @click="emit('openDetail', row)"
+                @click="openDetail(row)"
               >
                 ›
               </button>
@@ -579,7 +609,7 @@ watch(
                 type="button"
                 aria-label="查看版本参数"
                 title="查看版本参数"
-                @click="emit('openDetail', row)"
+                @click="openDetail(row)"
               >
                 ›
               </button>
@@ -600,6 +630,12 @@ watch(
         @view-yaml="emit('viewYaml', $event)"
       />
     </div>
+
+    <RevisionDetailDrawer
+      v-model="drawerOpen"
+      :revision="drawerRow"
+      @only-pods="onlyPodsOf"
+    />
   </div>
 </template>
 
