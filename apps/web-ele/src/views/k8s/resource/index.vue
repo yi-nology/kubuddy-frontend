@@ -126,6 +126,7 @@ import {
   fillPrinterCells,
   PRINTER_COLUMN_EXTRA,
 } from './printerColumns';
+import { readyCellOf } from './readyCell';
 import {
   buildScopeQuery,
   cacheStatusOf,
@@ -2477,6 +2478,23 @@ function isReady(row: any): boolean {
   return total > 0 && ready >= total;
 }
 
+/**
+ * 「就绪」列的三色标签与悬浮提示（#741，对齐原版 v4.3.7.3）。
+ *
+ * Deployment 按发布阶段定色（failed→danger / progressing→warning /
+ * complete→success / paused 与 scaledToZero→info），只有 failed / progressing
+ * 才挂提示；StatefulSet / DaemonSet 按就绪数 vs 期望数定色（三色 + primary）。
+ * 其它 kind（Pod、ReplicaSet…）返回 null ⇒ 沿用旧的二色渲染。
+ */
+function readyCell(row: any) {
+  return readyCellOf(row?.__raw);
+}
+
+/** 提示行右侧取值的类名（原版 `text-mono`，Deployment 的「状态」值再加 `tt-phase`）。 */
+function readyRowValueClass(item: { mono: boolean; phase?: boolean }) {
+  return { 'text-mono': item.mono, 'tt-phase': item.phase === true };
+}
+
 /** 「刷新」：重新取数，**不动地址栏**（原版实测 u6：填了名称点刷新，URL 没变）。 */
 function reload() {
   loadItems(true);
@@ -3999,7 +4017,66 @@ onMounted(async () => {
                 </span>
               </template>
               <template #ready="{ row }">
+                <el-tooltip
+                  v-if="readyCell(row)?.needAttention"
+                  effect="light"
+                  placement="top"
+                  :show-after="200"
+                >
+                  <template #content>
+                    <div :class="readyCell(row)?.tooltipClass">
+                      <div
+                        v-for="(item, idx) in readyCell(row)?.rows ?? []"
+                        :key="idx"
+                        class="tt-row"
+                        :class="{ 'tt-warn': item.warn }"
+                      >
+                        <span>{{ item.label }}</span>
+                        <span :class="readyRowValueClass(item)">
+                          {{ item.value }}
+                        </span>
+                      </div>
+                      <div
+                        v-for="item in readyCell(row)?.conditions ?? []"
+                        :key="item.type"
+                        class="tt-cond"
+                      >
+                        <div class="tt-row">
+                          <el-tag
+                            size="small"
+                            :type="
+                              item.status === 'True' ? 'success' : 'danger'
+                            "
+                          >
+                            {{ item.type }}
+                          </el-tag>
+                        </div>
+                        <div class="tt-reason">{{ item.reason || '-' }}</div>
+                        <div class="tt-msg">{{ item.message || '-' }}</div>
+                      </div>
+                      <div class="tt-tip">
+                        {{ readyCell(row)?.commonCauses }}
+                      </div>
+                    </div>
+                  </template>
+                  <el-tag
+                    class="text-mono"
+                    :type="readyCell(row)?.type"
+                    effect="dark"
+                  >
+                    {{ readyCell(row)?.text }}
+                  </el-tag>
+                </el-tooltip>
                 <el-tag
+                  v-else-if="readyCell(row)"
+                  class="text-mono"
+                  :type="readyCell(row)?.type"
+                  effect="dark"
+                >
+                  {{ readyCell(row)?.text }}
+                </el-tag>
+                <el-tag
+                  v-else
                   class="text-mono"
                   :type="isReady(row) ? 'success' : 'danger'"
                   effect="dark"
@@ -4380,6 +4457,76 @@ onMounted(async () => {
 /* 列设置抽屉里的每行（与集群列表同口径） */
 .column-option {
   padding: 4px 0;
+}
+
+/*
+ * 「就绪」标签的悬浮提示（#741，对齐原版 v4.3.7.3）。
+ *
+ * 原版三个工具类 deployment-tooltip / sts-tooltip / ds-tooltip 的规则完全一样，
+ * 只是前缀不同（见原版 index-DpTMYF8x.css / index-C4KdsTRG.css）。
+ */
+.deployment-tooltip,
+.sts-tooltip,
+.ds-tooltip {
+  max-width: 360px;
+  font-size: var(--kb-font-size-xs);
+  line-height: 1.5;
+  color: var(--el-text-color-primary);
+}
+
+.deployment-tooltip .tt-row,
+.sts-tooltip .tt-row,
+.ds-tooltip .tt-row {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 2px 0;
+}
+
+.deployment-tooltip .tt-warn,
+.sts-tooltip .tt-warn,
+.ds-tooltip .tt-warn {
+  font-weight: 600;
+  color: var(--el-color-warning);
+}
+
+.deployment-tooltip .tt-phase {
+  font-weight: 600;
+}
+
+.deployment-tooltip .tt-cond,
+.sts-tooltip .tt-cond,
+.ds-tooltip .tt-cond {
+  padding-top: 6px;
+  margin-top: 6px;
+  border-top: 1px dashed var(--el-border-color-lighter);
+}
+
+.deployment-tooltip .tt-reason,
+.sts-tooltip .tt-reason,
+.ds-tooltip .tt-reason {
+  margin-top: 2px;
+  color: var(--el-text-color-regular);
+}
+
+.deployment-tooltip .tt-msg,
+.sts-tooltip .tt-msg,
+.ds-tooltip .tt-msg {
+  /* 原版写 word-break: break-word（stylelint 判为已废弃）；等价写法是
+     overflow-wrap: break-word。 */
+  margin-top: 2px;
+  color: var(--el-text-color-secondary);
+  overflow-wrap: break-word;
+}
+
+.deployment-tooltip .tt-tip,
+.sts-tooltip .tt-tip,
+.ds-tooltip .tt-tip {
+  padding-top: 6px;
+  margin-top: 8px;
+  font-size: var(--kb-font-size-2xs);
+  color: var(--el-text-color-secondary);
+  border-top: 1px dashed var(--el-border-color-lighter);
 }
 
 /*
