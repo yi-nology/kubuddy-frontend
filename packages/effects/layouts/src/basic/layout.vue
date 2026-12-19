@@ -5,7 +5,7 @@ import type { RouteLocationNormalizedLoaded } from 'vue-router';
 import type { MenuRecordRaw } from '@kubuddy/types';
 
 import { computed, onBeforeUnmount, onMounted, useSlots, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { RouterView, useRoute } from 'vue-router';
 
 import { useRefresh } from '@kubuddy/hooks';
 import { $t, i18n } from '@kubuddy/locales';
@@ -267,7 +267,10 @@ const headerSlots = computed(() => {
 </script>
 
 <template>
+  <!-- 嵌套的整屏路由（如资源全景图）：不套侧栏/顶栏/页脚，直接渲染子路由 -->
+  <RouterView v-if="route.meta?.noBasicLayout === true" />
   <VbenAdminLayout
+    v-else
     v-model:sidebar-extra-visible="sidebarExtraVisible"
     :content-compact="preferences.app.contentCompact"
     :content-compact-width="preferences.app.contentCompactWidth"

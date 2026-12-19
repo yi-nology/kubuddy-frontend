@@ -282,6 +282,16 @@ export function convertKubuddyMenu(
           //    「集群资源」(仅可见子项「集群 RBAC」) 顶层直接显示「集群 RBAC」，
           //    「节点与运行时」⇒「节点」，「定制资源」⇒「定制资源定义」。
           //    隐藏子项（详情/编辑路由）仍要注册，只是菜单里看不到 ⇒ 同级保留。
+          //
+          // ⚠️ 排序口径（2026-12-19）：vben 的 generateMenus 按 meta.order 升序
+          // （sortTree 的 (a.order ?? 999) - (b.order ?? 999)）。子项后端 level=1，
+          // 若原样上提，会被排到所有 level=0 顶层分组之后 ⇒ 侧栏「集群 RBAC」
+          // 掉到最底部（原版与「配置与存储」相邻、在「定制资源」之前）。
+          // ⇒ 上提时继承父分组的 level/order。
+          only.meta = {
+            ...only.meta,
+            order: meta.level ?? only.meta?.order,
+          } as RouteRecordStringComponent['meta'];
           out.push(
             only,
             ...children.filter((c) => c.meta?.hideInMenu === true),
@@ -329,7 +339,13 @@ export function convertKubuddyMenu(
     const stay: RouteRecordStringComponent[] = [];
     const full: RouteRecordStringComponent[] = [];
     for (const route of list) {
-      if (route.meta?.noBasicLayout === true) {
+      // 整屏 + 隐藏（终端 / 日志）：提为顶层，避免被分组包裹；菜单里本来就看不到。
+      // 整屏 + 可见（资源全景图）：保留在分组 children 里（原版在「运维与可观测」下），
+      // 由 BasicLayout 检测 route.meta.noBasicLayout 后只渲染 <RouterView/> 实现整屏。
+      if (
+        route.meta?.noBasicLayout === true &&
+        route.meta?.hideInMenu === true
+      ) {
         full.push(route);
         continue;
       }

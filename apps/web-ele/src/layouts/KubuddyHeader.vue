@@ -10,7 +10,7 @@
  * 头像菜单 6 项：个人信息 / 修改密码 / 所属分组 / 权限信息 / 访问密钥 / 退出登录；
  * 退出先弹确认框（标题「温馨提示」/正文「您是否确认退出登录？」）。
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { Breadcrumb, LanguageToggle } from '@kubuddy/layouts';
@@ -19,12 +19,14 @@ import { useUserStore } from '@kubuddy/stores';
 
 import { ElMessageBox } from '#/adapter/element-plus';
 import {
+  EpCheck,
   EpEdit,
   EpFullscreen,
   EpLock,
   EpLogout,
   EpMenuCollapse,
   EpMenuExpand,
+  EpSearch,
   EpSetting,
   EpUserFilled,
   EpUserOutline,
@@ -53,7 +55,76 @@ const appVersion = import.meta.env.VITE_APP_VERSION ?? 'v0.1.0';
 const changelogUrl = sitePath('changelog/');
 
 const searchRef = ref<null | { open: () => void }>(null);
+const searchBtnRef = ref<HTMLElement | null>(null);
 const isFullscreen = ref(false);
+
+/* 全局搜索首次登录引导浮层（原版：kb-gs-guide-popper / localStorage kb-global-search-guide-done） */
+const GUIDE_DONE_KEY = 'kb-global-search-guide-done';
+const guideVisible = ref(false);
+let guideChecked = false;
+
+function readGuideDoneKeys(): string[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(GUIDE_DONE_KEY) ?? '[]');
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+/** 当前登录来源（dao / oidc / webhook）——原版键形如「dao:admin」。 */
+function currentLoginSource(): string {
+  try {
+    const raw = localStorage.getItem('kuboard-last-login-userSource');
+    if (!raw) return 'dao';
+    try {
+      const parsed = JSON.parse(raw);
+      if (typeof parsed === 'string' && parsed) return parsed;
+    } catch {
+      /* 非 JSON 时按原始串处理 */
+    }
+    return raw.replaceAll('"', '') || 'dao';
+  } catch {
+    return 'dao';
+  }
+}
+
+function currentGuideUserKey(): string {
+  const username = userStore.userInfo?.username || '';
+  return username ? `${currentLoginSource()}:${username}` : '';
+}
+
+function markGuideDone() {
+  const key = currentGuideUserKey();
+  if (!key) return;
+  const keys = readGuideDoneKeys();
+  if (keys.includes(key)) return;
+  keys.push(key);
+  try {
+    localStorage.setItem(GUIDE_DONE_KEY, JSON.stringify(keys));
+  } catch {
+    /* 存储不可用时忽略 */
+  }
+}
+
+function maybeShowGuide() {
+  if (guideChecked) return;
+  if (!userStore.userInfo?.username) return;
+  guideChecked = true;
+  const key = currentGuideUserKey();
+  if (key && !readGuideDoneKeys().includes(key)) {
+    guideVisible.value = true;
+  }
+}
+
+watch(() => userStore.userInfo?.username, maybeShowGuide, { immediate: true });
+
+function dismissGuide(mark = true) {
+  if (guideVisible.value) guideVisible.value = false;
+  if (mark) markGuideDone();
+}
 
 const collapseLabel = computed(() =>
   sidebarCollapsed.value ? '展开菜单' : '收起菜单',
@@ -95,6 +166,31 @@ function toggleSidebar() {
 
 function openSearch() {
   searchRef.value?.open();
+}
+
+function handleSearchClick() {
+  // 原版：引导显示时点搜索按钮 ⇒ 收起引导、记 done、打开搜索弹窗
+  if (guideVisible.value) dismissGuide();
+  openSearch();
+}
+
+function onGuideTry() {
+  dismissGuide();
+  openSearch();
+}
+
+function onGuideDismiss() {
+  dismissGuide();
+}
+
+function onGuideShortcutKeydown(e: KeyboardEvent) {
+  if (
+    (e.ctrlKey || e.metaKey) &&
+    e.key.toLowerCase() === 'k' &&
+    guideVisible.value
+  ) {
+    dismissGuide();
+  }
 }
 
 function toggleFullscreen() {
@@ -144,10 +240,12 @@ const detailBreadcrumb = computed(() => {
 
 onMounted(() => {
   document.addEventListener('fullscreenchange', syncFullscreen);
+  document.addEventListener('keydown', onGuideShortcutKeydown, true);
 });
 
 onBeforeUnmount(() => {
   document.removeEventListener('fullscreenchange', syncFullscreen);
+  document.removeEventListener('keydown', onGuideShortcutKeydown, true);
 });
 </script>
 
@@ -219,11 +317,12 @@ onBeforeUnmount(() => {
         :show-after="400"
       >
         <button
+          ref="searchBtnRef"
           aria-label="全局搜索 (Ctrl K)"
           class="header-icon-btn header-icon-btn--accent header-icon-btn--lg global-search-trigger"
           data-testid="kb-global-search-trigger"
           type="button"
-          @click="openSearch"
+          @click="handleSearchClick"
         >
           <svg
             aria-hidden="true"
@@ -289,6 +388,43 @@ onBeforeUnmount(() => {
   </div>
 
   <KubuddyGlobalSearch ref="searchRef" />
+
+  <el-popover
+    :visible="guideVisible"
+    :virtual-ref="searchBtnRef ?? undefined"
+    :width="300"
+    placement="bottom-end"
+    popper-class="kb-gs-guide-popper"
+    trigger="click"
+    virtual-triggering
+  >
+    <div class="kb-gs-guide" data-testid="kb-gs-guide">
+      <p class="kb-gs-guide__title">试试全局搜索</p>
+      <p class="kb-gs-guide__desc">
+        按 Ctrl / ⌘ +
+        K，或点击这个放大镜，可以跨集群、跨资源类型搜索对象（Pod、Deployment、Service…）
+      </p>
+      <div class="kb-gs-guide__actions">
+        <el-button
+          :icon="EpSearch"
+          data-testid="kb-gs-guide-try"
+          size="small"
+          type="primary"
+          @click="onGuideTry"
+        >
+          试试看
+        </el-button>
+        <el-button
+          :icon="EpCheck"
+          data-testid="kb-gs-guide-dismiss"
+          size="small"
+          @click="onGuideDismiss"
+        >
+          知道了
+        </el-button>
+      </div>
+    </div>
+  </el-popover>
 </template>
 
 <style scoped>

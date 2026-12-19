@@ -82,6 +82,10 @@ const PATHS: Record<string, string[]> = {
     'M352 159.872V230.4a352 352 0 1 0 320 0v-70.528A416.128 416.128 0 0 1 512 960a416 416 0 0 1-160-800.128',
     'M512 64q32 0 32 32v320q0 32-32 32t-32-32V96q0-32 32-32',
   ],
+  /** 全局搜索引导浮层「知道了」勾选图标。 */
+  check: [
+    'M406.656 706.944 195.84 496.256a32 32 0 1 0-45.248 45.248l256 256 512-512a32 32 0 0 0-45.248-45.248L406.592 706.944z',
+  ],
 };
 
 function makeIcon(name: keyof typeof PATHS) {
@@ -119,3 +123,4 @@ export const EpFullscreen = makeIcon('fullscreen');
 export const EpEdit = makeIcon('edit');
 export const EpSetting = makeIcon('setting');
 export const EpLogout = makeIcon('logout');
+export const EpCheck = makeIcon('check');

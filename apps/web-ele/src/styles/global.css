@@ -716,6 +716,61 @@ html.dark .tool-bar-ri .el-link.kuboard-version .el-link__inner {
   z-index: 3001 !important;
 }
 
+/* 全局搜索首次登录引导浮层（原版 30895 实测：300px、12px 内距、#d1d5db 边、8px 圆角） */
+.kb-gs-guide-popper.el-popover.el-popper {
+  padding: 12px;
+  font-size: 14px;
+  line-height: 19.6px;
+  color: #4b5563;
+  background-color: #fff;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  box-shadow:
+    0 12px 32px rgb(16 24 40 / 12%),
+    0 2px 6px rgb(16 24 40 / 6%);
+}
+
+html.dark .kb-gs-guide-popper.el-popover.el-popper {
+  color: var(--el-text-color-regular);
+  background-color: var(--kb-color-bg-overlay);
+  border-color: var(--kb-color-border-strong);
+}
+
+.kb-gs-guide-popper .el-popper__arrow::before {
+  background: #fff;
+  border: 1px solid #d1d5db;
+}
+
+html.dark .kb-gs-guide-popper .el-popper__arrow::before {
+  background: var(--kb-color-bg-overlay);
+  border-color: var(--kb-color-border-strong);
+}
+
+.kb-gs-guide__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 19.6px;
+  color: var(--el-text-color-primary);
+}
+
+.kb-gs-guide__desc {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 20.8px;
+  color: #6b7280;
+}
+
+html.dark .kb-gs-guide__desc {
+  color: var(--el-text-color-secondary);
+}
+
+.kb-gs-guide__actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
 /* ---------------------------------------------------------------------------
  * 原版「控件尺寸」：根类 kb-size--{default|large|small}
  * Element Plus 控件的 24/32/40 由 ElConfigProvider :size 控制；

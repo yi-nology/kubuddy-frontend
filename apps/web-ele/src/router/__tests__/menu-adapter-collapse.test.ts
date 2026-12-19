@@ -42,6 +42,16 @@ describe('convertKubuddyMenu · 单可见子项分组折叠（B7）', () => {
     expect(routes[0]?.children).toBeUndefined();
   });
 
+  it('单可见子项上提时继承父分组 order（防掉到侧栏末尾）', () => {
+    const child = page('/p-rbac', '集群 RBAC');
+    child.meta = { title: '集群 RBAC', level: 1 } as any;
+    const parent = group('/g-order', '集群资源', [child]);
+    parent.meta = { title: '集群资源', level: 0 } as any;
+    const routes = convertKubuddyMenu([parent]);
+    expect(routes.map((r) => r.path)).toEqual(['/p-rbac']);
+    expect(routes[0]?.meta?.order).toBe(0);
+  });
+
   it('多个可见子项的分组保持分组', () => {
     const routes = convertKubuddyMenu([
       group('/g2', '名称空间', [
@@ -126,16 +136,45 @@ describe('convertKubuddyMenu · 分组子路由顺序（参数路由沉底）', 
     expect(routes[0]?.children?.map((c) => c.path)).toEqual(['/a/:x', '/b/:y']);
   });
 
-  it('资源全景图（整屏页）从分组里提为顶层路由并带 noBasicLayout', () => {
+  it('可见的整屏页（资源全景图）保留在分组内并带 noBasicLayout', () => {
     const routes = convertKubuddyMenu([
       group('/ops-observability', '运维与可观测', [
         page('/k8s/resource-map', '资源全景图'),
         page('/events', '事件'),
       ]),
     ]);
-    const map = routes.find((r) => r.path === '/k8s/resource-map');
-    expect(map?.meta?.noBasicLayout).toBe(true);
+    // 2026-12-19 对齐原版侧栏：资源全景图在「运维与可观测」分组内，不再提顶层
+    expect(routes.find((r) => r.path === '/k8s/resource-map')).toBeUndefined();
     const groupRoute = routes.find((r) => r.path === '/ops-observability');
-    expect(groupRoute?.children?.map((c) => c.path)).toEqual(['/events']);
+    expect(groupRoute?.children?.map((c) => c.path)).toEqual([
+      '/k8s/resource-map',
+      '/events',
+    ]);
+    const map = groupRoute?.children?.find(
+      (c) => c.path === '/k8s/resource-map',
+    );
+    expect(map?.meta?.noBasicLayout).toBe(true);
+  });
+
+  it('隐藏的整屏页（终端/日志）仍提为顶层路由', () => {
+    const routes = convertKubuddyMenu([
+      group('/k8s/workload', '工作负载', [
+        page('/k8s/apps/deployments', 'Deployment'),
+        page(
+          '/k8s/:clusterId/api/v1/namespaces/:namespace/pods/:name/exec',
+          '容器组终端',
+          {
+            component: '/k8s/api/pods/terminal/index',
+            meta: { isFull: true, isHide: true, title: '容器组终端' },
+          },
+        ),
+      ]),
+    ]);
+    const exec = routes.find(
+      (r) =>
+        r.path ===
+        '/k8s/:clusterId/api/v1/namespaces/:namespace/pods/:name/exec',
+    );
+    expect(exec?.meta?.noBasicLayout).toBe(true);
   });
 });
