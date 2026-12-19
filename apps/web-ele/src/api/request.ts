@@ -41,6 +41,7 @@ import {
   Rc,
 } from './errors';
 import { notifyForbidden } from './forbidden-handler';
+import { notifyHttpError } from './http-error-handler';
 import { createAuthRequestInterceptor } from './middleware/auth';
 import { logRequestOutcome } from './middleware/logging';
 import { createRetryInterceptor } from './middleware/retry';
@@ -198,6 +199,17 @@ export function createRequestClient(
       // 复刻此前 403 **完全静默**（列表页 catch 吞掉）⇒ 纯增量补，不会双弹。
       if (status === 403) {
         notifyForbidden(error?.response?.data);
+      }
+      // 其它状态码 / 超时 / 网络错误 ⇒ 原版 `uv(e)` + `ra(e,t)` 的全局错误 toast。
+      // 由 `config.ignoreError` 关闭（原版同名开关）；没显式关闭时由弹窗实现决定
+      // 是否让位（页面自己弹了错误提示就不重复弹，见 utils/error-toast-claim.ts）。
+      if (!traced?.ignoreError) {
+        notifyHttpError({
+          body: error?.response?.data,
+          message:
+            typeof error?.message === 'string' ? error.message : undefined,
+          status: typeof status === 'number' ? status : undefined,
+        });
       }
       // 归一 HTTP 失败（见 KubuddyHttpError 注释）：
       // 不保留 `response` 字段，否则 RequestClient 的 catch 会把它拆回裸响应体。

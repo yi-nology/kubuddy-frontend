@@ -7,6 +7,13 @@ import type {
 
 type ExtendOptions<T = any> = {
   /**
+   * 置 true 时**不弹**全局 HTTP 错误提示（对齐原版 axios config 的 `ignoreError`）。
+   *
+   * 原版 v4.3.7.3 在响应拦截器的 rejected 里读 `config?.ignoreError`：
+   * 置 true 的请求，超时 / 网络错误 / 状态码 toast 全部跳过，交给调用方自己提示。
+   */
+  ignoreError?: boolean;
+  /**
    * 参数序列化方式。预置的有
    * - brackets: ids[]=1&ids[]=2&ids[]=3
    * - comma: ids=1,2,3

@@ -67,6 +67,7 @@ import { ElInputNumber } from 'element-plus/es/components/input-number/index';
 import { ElInput } from 'element-plus/es/components/input/index';
 import { ElLink } from 'element-plus/es/components/link/index';
 import { vLoading as ElLoadingDirective } from 'element-plus/es/components/loading/index';
+import { ElMessage as ElMessageBase } from 'element-plus/es/components/message/index';
 import { ElPagination } from 'element-plus/es/components/pagination/index';
 import { ElPopconfirm } from 'element-plus/es/components/popconfirm/index';
 import { ElPopover } from 'element-plus/es/components/popover/index';
@@ -91,6 +92,8 @@ import { ElTag } from 'element-plus/es/components/tag/index';
 import { ElTooltip } from 'element-plus/es/components/tooltip/index';
 import { ElTree } from 'element-plus/es/components/tree/index';
 import { ElUpload } from 'element-plus/es/components/upload/index';
+
+import { claimLocalErrorToast } from '#/utils/error-toast-claim';
 
 import 'element-plus/es/components/message/style/css';
 import 'element-plus/es/components/message-box/style/css';
@@ -152,8 +155,43 @@ import 'element-plus/es/components/link/style/css';
 import 'element-plus/es/components/loading/style/css';
 
 export { ElMessageBox } from 'element-plus/es/components/message-box/index';
-export { ElMessage } from 'element-plus/es/components/message/index';
 export { ElNotification } from 'element-plus/es/components/notification/index';
+
+/**
+ * `ElMessage` 的**包装版**：页面每次弹出一条错误提示，就在认领表里记一笔，
+ * 用于让「请求层安排的全局 HTTP 错误提示」让位（详见 `utils/error-toast-claim.ts`）。
+ *
+ * 为什么只认 `error(...)` 与 `{ type: 'error' }`：全局那条也是 error 类型，
+ * 只有页面自己弹的 error 才代表「这次失败已经有人告诉用户了」；
+ * success / warning（「已保存」「没有选中行」）不算认领，别拿它压掉真正的失败提示。
+ *
+ * 全局提示自己弹的那一条在 `runAsGlobalToast` 里调用 ⇒ 不算认领
+ * （否则它会把自己压掉、也会压掉同一刻别的失败）。
+ *
+ * ⚠️ 这里**不能**改 `ElMessageBase` 本身（那是 element-plus 的模块导出），
+ * 只在自己的包装对象上转一手，让所有业务代码都从 `#/adapter/element-plus` 取。
+ */
+function claimThen<T>(run: () => T): T {
+  claimLocalErrorToast();
+  return run();
+}
+
+const messageWrapper = ((options: any, appContext?: any) =>
+  typeof options === 'object' && options?.type === 'error'
+    ? claimThen(() => ElMessageBase(options, appContext))
+    : ElMessageBase(options, appContext)) as typeof ElMessageBase;
+
+messageWrapper.error = ((options: any, appContext?: any) =>
+  claimThen(() =>
+    ElMessageBase.error(options, appContext),
+  )) as typeof ElMessageBase.error;
+messageWrapper.primary = ElMessageBase.primary;
+messageWrapper.success = ElMessageBase.success;
+messageWrapper.warning = ElMessageBase.warning;
+messageWrapper.info = ElMessageBase.info;
+messageWrapper.install = ElMessageBase.install;
+
+export const ElMessage = messageWrapper;
 
 /** 组件按需导出（页面若要在脚本里直接用某个组件，从这里取，不要从 'element-plus' 根入口取）。 */
 export {

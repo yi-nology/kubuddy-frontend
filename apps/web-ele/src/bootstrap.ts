@@ -10,9 +10,13 @@ import '@kubuddy/styles/ele';
 import { useTitle } from '@vueuse/core';
 
 import { setForbiddenHandler } from '#/api/forbidden-handler';
+import { setHttpErrorHandler } from '#/api/http-error-handler';
 import { $t, setupI18n } from '#/locales';
 import { installGlobalErrorHandlers } from '#/utils/global-errors';
-import { showForbiddenToast } from '#/utils/http-error-toast';
+import {
+  scheduleHttpErrorToast,
+  showForbiddenToast,
+} from '#/utils/http-error-toast';
 import { appLogger, nowMs } from '#/utils/logger';
 
 import { initComponentAdapter } from './adapter/component';
@@ -60,6 +64,10 @@ async function bootstrap(namespace: string) {
   // HTTP 403 ⇒ 原版弹「权限不足」warning 提示（按响应体 data.required 拼文案）。
   // 走注册回调而不是 request.ts 直接 import：后者会让 element-plus 的 css 进单测图。
   setForbiddenHandler(showForbiddenToast);
+
+  // 其它 HTTP 失败（超时 / 网络错误 / 400…504）⇒ 原版 `uv(e)` + `ra(e,t)` 的全局错误 toast。
+  // 延后一个宏任务再弹：页面自己 catch 后弹了 ElMessage.error 就让位（不双弹）。
+  setHttpErrorHandler(scheduleHttpErrorToast);
 
   // 全局注册 Element Plus 组件库（**按需引入**，清单见 adapter/element-plus.ts）。
   //
