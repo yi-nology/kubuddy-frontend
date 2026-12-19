@@ -4,51 +4,52 @@ import type { RouteRecordStringComponent } from '@kubuddy/types';
 
 import type { MenuMeta, MenuNode } from '#/api/core/menu';
 
+import { Square } from '@kubuddy/icons';
+
 import {
-  Award,
-  ChartLine,
-  Download,
-  FolderOpen,
-  HeartPulse,
-  House,
-  Lock,
-  Monitor,
-  Pencil,
-  Settings,
-  Share2,
-  SlidersHorizontal,
-  Square,
-  Star,
-  Ticket,
-  Upload,
-  User,
-} from '@kubuddy/icons';
+  EpDataAnalysis,
+  EpDownload,
+  EpEdit,
+  EpFirstAidKit,
+  EpFolderOpened,
+  EpHomeFilled,
+  EpLock,
+  EpMedal,
+  EpMonitor,
+  EpSetting,
+  EpSetUp,
+  EpShare,
+  EpStar,
+  EpTickets,
+  EpUpload,
+  EpUserOutline,
+} from '#/components/epIcons';
 
 /**
- * Element Plus 图标名 → **本地** lucide 图标组件。
+ * Element Plus 图标名 → **本地** Element Plus 实心图标组件（逐字取自 30895 DOM）。
  *
- * ⚠️ 原来这里映射的是 'lucide:chart-line' 这种**字符串**：iconify 本地没有 lucide
- * collection ⇒ 运行时去 api.simplesvg.com 拉 JSON ⇒ 内网/离线部署图标全空白，
- * 而且每次开菜单都出网。KuBuddy 的主战场就是内网 ⇒ 必须本地化（ISSUE-072 ⑰）。
- * 现在直接返回 lucide-vue-next 组件，由 VbenIcon 的组件分支渲染，零网络。
+ * ⚠️ 历史坑：最早映射成 'lucide:chart-line' 字符串 ⇒ iconify 离线拉不到；
+ * 之后改为本地 lucide 组件虽然零网络，但字形是 viewBox 24 的描边图标，
+ * 与原版侧栏 1024 viewBox 的 EP 实心图标一眼不同（ISSUE-186）。
+ * 现在直接用本地 epIcons 组件，形状与原版逐个 path 一致，仍零网络。
  */
 const EL_ICON_MAP: Record<string, Component> = {
-  ElIconDataAnalysis: ChartLine,
-  ElIconDownload: Download,
-  ElIconEdit: Pencil,
-  ElIconFirstAidKit: HeartPulse,
-  ElIconFolderOpened: FolderOpen,
-  ElIconHomeFilled: House,
-  ElIconLock: Lock,
-  ElIconMedal: Award,
-  ElIconMonitor: Monitor,
-  ElIconSetUp: SlidersHorizontal,
-  ElIconSetting: Settings,
-  ElIconShare: Share2,
-  ElIconStar: Star,
-  ElIconTickets: Ticket,
-  ElIconUpload: Upload,
-  ElIconUser: User,
+  ElIconDataAnalysis: EpDataAnalysis,
+  ElIconDownload: EpDownload,
+  ElIconEdit: EpEdit,
+  ElIconFirstAidKit: EpFirstAidKit,
+  ElIconFolderOpened: EpFolderOpened,
+  ElIconHomeFilled: EpHomeFilled,
+  ElIconLock: EpLock,
+  ElIconMedal: EpMedal,
+  ElIconMonitor: EpMonitor,
+  ElIconSetUp: EpSetUp,
+  ElIconSetting: EpSetting,
+  ElIconShare: EpShare,
+  ElIconStar: EpStar,
+  ElIconTickets: EpTickets,
+  ElIconUpload: EpUpload,
+  ElIconUser: EpUserOutline,
 };
 
 /**
