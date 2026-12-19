@@ -387,7 +387,7 @@ watch(
               <div class="event__summary">
                 <div class="event__reason">原因</div>
                 <div class="event__time">时间</div>
-                <div class="event__count text-mono">次数</div>
+                <div class="event__reason event__count text-mono">次数</div>
                 <div class="event__message text-mono">信息</div>
               </div>
             </div>
@@ -415,7 +415,9 @@ watch(
                       formatRelativeTime(ev.lastSeen)
                     }}</span>
                   </div>
-                  <div class="event__count text-mono">{{ ev.count }}</div>
+                  <div class="event__reason event__count text-mono">
+                    {{ ev.count }}
+                  </div>
                   <div class="event__message text-mono">{{ ev.message }}</div>
                 </div>
               </div>
@@ -633,6 +635,11 @@ watch(
   border-radius: var(--kb-radius-sm);
 }
 
+.event__content--header {
+  color: var(--el-color-white);
+  background-color: var(--el-color-primary);
+}
+
 .event__content--error {
   background-color: var(--el-color-danger-light-3);
   border: solid 1px var(--el-color-danger-light-3);
@@ -699,6 +706,8 @@ watch(
   border-right: solid 1px var(--el-color-info-light-9);
   border-bottom: solid 1px var(--el-color-info-light-9);
   border-left: solid 1px var(--el-color-info-light-9);
+  border-bottom-right-radius: var(--kb-radius-sm);
+  border-bottom-left-radius: var(--kb-radius-sm);
 }
 
 .kb-events-list {
@@ -717,7 +726,19 @@ watch(
   font-weight: 700;
 }
 
-.kb-events-empty {
-  padding: 4px 0;
+.kb-events-empty.el-empty {
+  padding: 0;
+}
+
+.kb-events-empty.el-empty :deep(.el-empty__image) {
+  width: 40px !important;
+}
+
+.kb-events-empty.el-empty :deep(.el-empty__description) {
+  margin-top: 10px;
+}
+
+.kb-events-empty.el-empty :deep(.el-empty__description p) {
+  font-size: var(--kb-font-size-sm) !important;
 }
 </style>
