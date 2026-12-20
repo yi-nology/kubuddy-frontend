@@ -110,8 +110,11 @@ export function createRetryInterceptor(options: RetryOptions) {
   return async (error: any): Promise<unknown> => {
     const config = error?.config as TracedConfig | undefined;
     let lastError = error;
+    if (!config) {
+      throw lastError;
+    }
 
-    while (config && shouldRetry(config, lastError, maxRetries)) {
+    while (shouldRetry(config, lastError, maxRetries)) {
       const attempt = (config.__retryCount ?? 0) + 1;
       config.__retryCount = attempt;
       const delay = retryDelay(attempt, baseDelayMs);

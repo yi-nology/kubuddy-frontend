@@ -34,7 +34,8 @@ function safeZone(timeZone: string): string {
   const tz = (timeZone ?? '').trim();
   if (!tz) return guessTimeZone();
   try {
-    new Intl.DateTimeFormat('en-US', { timeZone: tz });
+    // 仅校验时区合法性：非法时区构造/格式化会抛 RangeError
+    new Intl.DateTimeFormat('en-US', { timeZone: tz }).format(0);
     return tz;
   } catch {
     return guessTimeZone();
