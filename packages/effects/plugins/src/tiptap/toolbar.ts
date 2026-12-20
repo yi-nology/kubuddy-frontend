@@ -92,7 +92,7 @@ function normalizeLinkUrl(url: string) {
 
 function withAlpha(color: string, alpha: number) {
   const normalizedAlpha = Math.min(Math.max(alpha, 0), 1);
-  const hslMatch = color.match(/^hsl\((.+)\)$/);
+  const hslMatch = /^hsl\((.+)\)$/.exec(color);
 
   if (!hslMatch) {
     return color;

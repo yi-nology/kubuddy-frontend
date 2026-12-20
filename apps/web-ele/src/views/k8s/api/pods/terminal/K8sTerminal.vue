@@ -96,6 +96,9 @@ let reconnectTimer: null | number = null;
 let reconnectAttempt = 0;
 let pendingPingTs: null | number = null;
 let inputLine = '';
+/** DEL 退格删除符与 ESC 控制序列前缀。 */
+const CHAR_DEL = '\u{7F}';
+const CHAR_ESC = '\u{1B}';
 let disposed = false;
 let resizeObserver: null | ResizeObserver = null;
 let lastFitWidth = 0;
@@ -160,7 +163,7 @@ function initTerminal() {
   term.value?.dispose();
   term.value = null;
   fitAddon.value = null;
-  host.innerHTML = '';
+  host.replaceChildren();
   const instance = new Terminal({
     cursorBlink: true,
     cursorStyle: 'block',
@@ -330,9 +333,9 @@ function handleInput(data: string) {
       recordHistory(line);
     }
     inputLine = '';
-  } else if (data === '\u007F' || data === '\b') {
+  } else if (data === CHAR_DEL || data === '\b') {
     inputLine = inputLine.slice(0, -1);
-  } else if (!data.startsWith('\u001B')) {
+  } else if (!data.startsWith(CHAR_ESC)) {
     inputLine += data;
   }
   sendInput(data);

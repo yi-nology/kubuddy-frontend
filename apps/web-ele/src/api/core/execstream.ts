@@ -153,7 +153,7 @@ export function streamBaseUrl(): string {
   //   浏览器访问的是 nodePort ⇒ 写死 19095 会直接连不上（连接被拒，不是 404）。
   //   故：页面带端口时按「主端口 + 1」推导流式端口；无端口（同源 80/443）时兜底 19095。
   const pagePort = location.port;
-  const n = pagePort ? Number(pagePort) : Number.NaN;
+  const n = pagePort ? Number(pagePort) : NaN;
   // 只有 NodePort 形态（端口在 30000-32767）才套用「主端口 + 1」：
   //   - 80/443（同源反代）流式端口由反代负责，不推导；
   //   - 本地 dev（19090 等）后端流式端口仍是容器内 19095，不推导。
@@ -308,7 +308,7 @@ export function isWelcomeMarker(text: string): boolean {
  *   ③ '<标记>' + base64(载荷)  其余帧
  */
 export function parseExecFrame(raw: string): ExecFrame {
-  const text = String(raw ?? '');
+  const text = raw ?? '';
   if (text.startsWith('9PONG')) {
     return { ts: parseTimestamp(text.slice(5)), type: 'pong' };
   }

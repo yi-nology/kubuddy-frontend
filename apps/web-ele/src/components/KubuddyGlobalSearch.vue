@@ -337,7 +337,7 @@ function close() {
 defineExpose({ close, open: show });
 
 onMounted(() => {
-  document.addEventListener('keydown', onGlobalKeydown, true);
+  document.addEventListener('keydown', onGlobalKeydown, { capture: true });
 });
 
 onBeforeUnmount(() => {

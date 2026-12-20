@@ -100,15 +100,17 @@ const vbenDescriptionItems: DescriptionItem[] = [
   },
 ];
 
-const dependenciesItems = Object.keys(dependencies).map((key) => ({
-  content: dependencies[key],
+const dependenciesItems = Object.entries(dependencies).map(([key, value]) => ({
+  content: value,
   title: key,
 }));
 
-const devDependenciesItems = Object.keys(devDependencies).map((key) => ({
-  content: devDependencies[key],
-  title: key,
-}));
+const devDependenciesItems = Object.entries(devDependencies).map(
+  ([key, value]) => ({
+    content: value,
+    title: key,
+  }),
+);
 </script>
 
 <template>

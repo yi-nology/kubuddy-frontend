@@ -52,7 +52,7 @@ export function serviceDnsName(svc: any): string {
 export function selectorEntries(svc: any): { key: string; text: string }[] {
   const selector = svc?.spec?.selector ?? {};
   return Object.keys(selector)
-    .toSorted()
+    .toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0))
     .map((key) => ({ key, text: `${key}=${selector[key]}` }));
 }
 

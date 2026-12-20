@@ -21,19 +21,15 @@ class TestClass {
 
 describe('bindMethods', () => {
   it('should bind methods to the instance correctly', () => {
-    const instance = new TestClass('initial');
-
     // 解构方法
-    const { getValue } = instance;
+    const { getValue } = new TestClass('initial');
 
     // 检查 getValue 是否能正确调用，并且 this 绑定了 instance
     expect(getValue()).toBe('initial');
   });
 
   it('should bind multiple methods', () => {
-    const instance = new TestClass('initial');
-
-    const { getValue, setValue } = instance;
+    const { getValue, setValue } = new TestClass('initial');
 
     // 检查 getValue 和 setValue 方法是否正确绑定了 this
     setValue('newValue');
@@ -71,8 +67,7 @@ describe('bindMethods', () => {
       }
     }
 
-    const instance = new TestWithGetterSetter();
-    const { value } = instance;
+    const { value } = new TestWithGetterSetter();
 
     // Getter 和 setter 不应被绑定
     expect(value).toBe('test');

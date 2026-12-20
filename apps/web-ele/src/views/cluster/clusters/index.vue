@@ -226,13 +226,13 @@ const pagedRows = computed(() => {
 });
 
 function onPageChange(next: number) {
-  pageNum.value = Number(next) || 1;
+  pageNum.value = next || 1;
   gridApi.setGridOptions({ data: pagedRows.value });
   syncTableA11y();
 }
 
 function onPageSizeChange(size: number) {
-  pageSize.value = Number(size) || 20;
+  pageSize.value = size || 20;
   pageNum.value = 1;
   gridApi.setGridOptions({ data: pagedRows.value });
   syncTableA11y();

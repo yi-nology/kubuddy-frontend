@@ -513,7 +513,7 @@ function ensureInitialized() {
 }
 
 export function selectPalette(paletteId: KubuddyPaletteId) {
-  if (!KUBUDDY_PALETTES.some((item) => item.id === paletteId)) return;
+  if (KUBUDDY_PALETTES.every((item) => item.id !== paletteId)) return;
   state.paletteId = paletteId;
   state.brandColor = null;
   writeBrandOverride({ paletteId });

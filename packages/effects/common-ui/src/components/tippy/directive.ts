@@ -15,7 +15,7 @@ export default function useTippyDirective(isDark: ComputedRef<boolean>) {
       const withArrow = modifiers.includes('arrow');
 
       if (placement) {
-        opts.placement = opts.placement || placement;
+        opts.placement ||= placement;
       }
 
       if (withArrow) {

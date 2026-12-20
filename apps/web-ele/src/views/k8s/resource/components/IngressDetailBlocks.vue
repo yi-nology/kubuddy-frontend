@@ -71,14 +71,14 @@ const defaultBackend = computed<string>(() => {
 const annotations = computed<{ key: string; value: string }[]>(() => {
   const raw = props.ingress?.metadata?.annotations ?? {};
   return Object.keys(raw)
-    .toSorted()
+    .toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0))
     .map((key) => ({ key, value: String(raw[key] ?? '') }));
 });
 
 const labels = computed<{ key: string; value: string }[]>(() => {
   const raw = props.ingress?.metadata?.labels ?? {};
   return Object.keys(raw)
-    .toSorted()
+    .toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0))
     .map((key) => ({ key, value: String(raw[key] ?? '') }));
 });
 

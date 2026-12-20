@@ -111,9 +111,7 @@ function applyFilterCollapse() {
   const card = filterCardRef.value;
   if (!card) return;
   const items = [...card.querySelectorAll('.el-form-item')];
-  const n = filterCollapsed.value
-    ? collapsedCount.value
-    : Number.POSITIVE_INFINITY;
+  const n = filterCollapsed.value ? collapsedCount.value : Infinity;
   items.forEach((el, i) => {
     (el as HTMLElement).style.display = i < n ? '' : 'none';
   });
@@ -399,7 +397,7 @@ const optionSets = computed(() => {
           .map((r) => String(get(r) ?? '').trim())
           .filter((v) => v && v !== '--'),
       ),
-    ].toSorted();
+    ].toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   return {
     userId: pick((r) => r?.spec?.userId),
     cluster: pick((r) => r?.spec?.clusterId),
@@ -425,7 +423,7 @@ const groupOptions = computed(() => {
         })
         .filter((v) => v && v !== '--'),
     ),
-  ].toSorted();
+  ].toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   return groups.map((g) => ({ label: g, value: g === 'api' ? '' : g }));
 });
 

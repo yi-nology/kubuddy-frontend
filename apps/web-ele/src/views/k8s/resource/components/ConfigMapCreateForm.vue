@@ -74,8 +74,8 @@ function addEntry() {
 function removeEntry(index: number) {
   entries.value.splice(index, 1);
   if (
-    !tabEntries.value.some(
-      (entry) => entryTabName(entry.index) === activeKey.value,
+    tabEntries.value.every(
+      (entry) => entryTabName(entry.index) !== activeKey.value,
     )
   ) {
     activeKey.value = tabEntries.value[0]

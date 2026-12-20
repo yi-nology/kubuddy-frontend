@@ -173,7 +173,7 @@ export function revisionImages(
   const digestOf = (name: string): string => {
     const hit = statuses.find((s: any) => s?.name === name)?.imageID;
     if (!hit) return '';
-    const matched = String(hit).match(/@sha256:([a-f0-9]{8,})/i);
+    const matched = /@sha256:([a-f0-9]{8,})/i.exec(String(hit));
     return matched ? matched[0] : '';
   };
   const collect = (
@@ -219,7 +219,7 @@ export function buildRollbackBody(workload: any, replicaSet: any): any {
       ...workload?.spec?.selector?.matchLabels,
     };
   }
-  origin.spec = origin.spec ?? {};
+  origin.spec ??= {};
   origin.spec.template = template;
   return origin;
 }

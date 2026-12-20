@@ -132,11 +132,13 @@ const computedSchema = computed(
     return (props.schema || []).map((schema, index) => {
       const keepIndex = keepFormItemIndex.value;
 
-      const hidden =
+      const hidden = Boolean(
         // 折叠状态 & 显示折叠按钮 & 当前索引大于保留索引
-        props.showCollapseButton && !!formCollapsed.value && keepIndex
-          ? keepIndex <= index
-          : false;
+        props.showCollapseButton &&
+        !!formCollapsed.value &&
+        keepIndex &&
+        keepIndex <= index,
+      );
 
       // 处理函数形式的formItemClass
       let resolvedSchemaFormItemClass = schema.formItemClass;

@@ -74,7 +74,7 @@ const handleClear = () => {
       <div class="flex items-center justify-between p-4 py-3">
         <div class="text-foreground">{{ $t('ui.widgets.notifications') }}</div>
         <VbenIconButton
-          :disabled="notifications.length <= 0"
+          :disabled="notifications.length === 0"
           :tooltip="$t('ui.widgets.markAllAsRead')"
           @click="handleMakeAll"
         >
@@ -155,7 +155,7 @@ const handleClear = () => {
         class="flex items-center justify-between border-t border-border px-4 py-3"
       >
         <VbenButton
-          :disabled="notifications.length <= 0"
+          :disabled="notifications.length === 0"
           size="sm"
           variant="ghost"
           @click="handleClear"

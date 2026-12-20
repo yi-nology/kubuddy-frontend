@@ -26,11 +26,11 @@ describe('toTypedSchema（zod3 / zod4 通用）', () => {
     });
     expect(result.value).toBeUndefined();
     const errors = result.errors ?? [];
-    expect(errors.map((e) => e.path).toSorted()).toEqual([
-      'age',
-      'name',
-      'tags[0].label',
-    ]);
+    expect(
+      errors
+        .map((e) => e.path)
+        .toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+    ).toEqual(['age', 'name', 'tags[0].label']);
     for (const error of errors) {
       expect(error.errors.length).toBeGreaterThan(0);
     }

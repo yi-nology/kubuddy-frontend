@@ -105,7 +105,7 @@ const approx = computed(() => {
     currentProbe.value.acceptedBytes,
     props.formula,
   );
-  return value === undefined ? '-' : `${value}`;
+  return value === undefined ? '-' : String(value);
 });
 
 const probedAt = computed(() => formatTimeOrDash(currentProbe.value.timestamp));

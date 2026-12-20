@@ -111,8 +111,7 @@ export function createRetryInterceptor(options: RetryOptions) {
     const config = error?.config as TracedConfig | undefined;
     let lastError = error;
 
-    for (;;) {
-      if (!config || !shouldRetry(config, lastError, maxRetries)) break;
+    while (config && shouldRetry(config, lastError, maxRetries)) {
       const attempt = (config.__retryCount ?? 0) + 1;
       config.__retryCount = attempt;
       const delay = retryDelay(attempt, baseDelayMs);

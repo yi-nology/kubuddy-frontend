@@ -193,7 +193,7 @@ const apiTree = computed(() => {
     }
     bucket.push(leaf);
   }
-  return [...groups.entries()].map(([g, items]) => ({
+  return [...groups].map(([g, items]) => ({
     children: items.map((i) => ({
       apiGroup: i.apiGroup,
       key: i.key,

@@ -897,7 +897,7 @@ export function kindSummary(
     for (const child of n.nodes) visit(child);
   };
   visit(group);
-  return [...counts.entries()]
+  return [...counts]
     .map(([kind, count]) => ({ count, kind }))
     .toSorted((a, b) => b.count - a.count || a.kind.localeCompare(b.kind));
 }
@@ -958,7 +958,7 @@ export function directKindSummary(
     const kind = child.kind || '?';
     counts.set(kind, (counts.get(kind) ?? 0) + 1);
   }
-  return [...counts.entries()]
+  return [...counts]
     .map(([kind, count]) => ({ count, kind }))
     .toSorted((a, b) => b.count - a.count || a.kind.localeCompare(b.kind));
 }

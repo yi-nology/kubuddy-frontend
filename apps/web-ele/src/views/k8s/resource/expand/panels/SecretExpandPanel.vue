@@ -30,9 +30,9 @@ const secretType = computed(() => raw.value?.type || '');
 const dataCount = computed(() => secretDataCount(raw.value));
 const entries = computed(() => {
   const obj = secretData(raw.value);
-  return Object.keys(obj).map((key) => ({
+  return Object.entries(obj).map(([key, value]) => ({
     key,
-    length: secretLengthText(obj[key]),
+    length: secretLengthText(value),
   }));
 });
 </script>

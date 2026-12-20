@@ -36,7 +36,9 @@ interface Entry {
 const entries = computed<Entry[]>(() => {
   const out: Entry[] = [];
   const data = props.object?.data ?? {};
-  for (const key of Object.keys(data).toSorted()) {
+  for (const key of Object.keys(data).toSorted((a, b) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  )) {
     const raw = String(data[key] ?? '');
     out.push({
       key,
@@ -44,7 +46,9 @@ const entries = computed<Entry[]>(() => {
     });
   }
   const binary = props.object?.binaryData ?? {};
-  for (const key of Object.keys(binary).toSorted()) {
+  for (const key of Object.keys(binary).toSorted((a, b) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  )) {
     out.push({ key, value: '(binary)' });
   }
   return out;

@@ -46,7 +46,7 @@ describe('fitMetrics 适应屏幕口径', () => {
       height: 951,
       width: 1600,
     });
-    expect(orig?.zoom).toBeCloseTo(0.604_962, 5);
+    expect(orig?.zoom).toBeCloseTo(0.604962, 5);
   });
 
   it('缩放被夹在 [minZoom, maxZoom] 内，但 fit 仍如实返回', () => {

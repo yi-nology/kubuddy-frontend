@@ -34,7 +34,7 @@ const binaryEntries = computed(() => cmBinaryCount(raw.value));
 const size = computed(() => formatBytes(cmSizeBytes(raw.value)));
 const entries = computed(() => {
   const obj = cmData(raw.value);
-  return Object.keys(obj).map((key) => ({ key, value: obj[key] }));
+  return Object.entries(obj).map(([key, value]) => ({ key, value }));
 });
 </script>
 

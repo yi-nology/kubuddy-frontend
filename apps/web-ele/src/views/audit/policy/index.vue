@@ -136,7 +136,7 @@ const apiGroupOptions = computed(() => {
   const set = new Set<string>(['*', 'api', 'mcp.kuboard.cn']);
   for (const s of SCOPES)
     for (const r of rules.value[s.key]) if (r.apiGroup) set.add(r.apiGroup);
-  return [...set].toSorted();
+  return [...set].toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 });
 
 function addRule() {

@@ -28,7 +28,9 @@ describe('createInflightGate', () => {
     const gate = createInflightGate();
     expect(gate.tryEnter('p1')).toBe('run');
     expect(gate.tryEnter('p2')).toBe('run');
-    expect(gate.inflight().toSorted()).toEqual(['p1', 'p2']);
+    expect(
+      gate.inflight().toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+    ).toEqual(['p1', 'p2']);
   });
 
   it('旧 key 收尾不影响新 key 的在飞状态', () => {

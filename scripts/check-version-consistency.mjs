@@ -83,7 +83,7 @@ const rootVersion = rootPkg.version;
 
 const manifests = collectManifests(ROOT)
   .filter((p) => p !== 'package.json')
-  .toSorted();
+  .toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 
 const mismatched = [];
 for (const path of manifests) {

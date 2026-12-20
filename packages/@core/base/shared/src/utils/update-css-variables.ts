@@ -28,7 +28,7 @@ function updateCSSVariables(
   if (!document.querySelector(`#${id}`)) {
     setTimeout(() => {
       document.head.append(styleElement);
-    });
+    }, 0);
   }
 }
 

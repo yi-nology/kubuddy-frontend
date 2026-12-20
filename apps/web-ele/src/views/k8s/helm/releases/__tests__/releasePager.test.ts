@@ -21,6 +21,6 @@ describe('release 列表页脚', () => {
 
   it('负数/非法输入同样不渲染', () => {
     expect(releasePagerConfig(-1).enabled).toBe(false);
-    expect(releasePagerConfig(Number.NaN).enabled).toBe(false);
+    expect(releasePagerConfig(NaN).enabled).toBe(false);
   });
 });

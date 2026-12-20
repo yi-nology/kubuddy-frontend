@@ -922,7 +922,7 @@ let actionNormalWidth = 0;
  * 初值按原版断点直接给（视口 < 1920 ⇒ 紧凑）—— 否则首屏会先渲染成文字态再跳变。
  */
 const actionCompact = ref(
-  typeof window === 'undefined' ? false : window.innerWidth < 1920,
+  typeof window !== 'undefined' && window.innerWidth < 1920,
 );
 
 /**
@@ -2170,7 +2170,7 @@ function goDetail(row: any) {
 /** HPA「Reference」列的跳转目标（spec.scaleTargetRef）。 */
 function referenceTarget(row: any): any {
   const ref = (row?.__raw ?? row)?.spec?.scaleTargetRef;
-  return ref?.kind && ref?.name ? ref : null;
+  return ref?.kind && ref.name ? ref : null;
 }
 
 /** 「Reference」可点 ⇒ 跳被伸缩对象的详情页（原版点后 title 变「部署详情」）。 */
@@ -2417,7 +2417,7 @@ const cachePanelSummary = computed(() => {
   const lastFullSync = items
     .map((it) => String(it?.fullSyncEndTime ?? ''))
     .filter(Boolean)
-    .toSorted()
+    .toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0))
     .pop();
   return {
     clusters: `${items.length} 个集群`,
@@ -2577,13 +2577,13 @@ onBeforeUnmount(() => {
 
 /** 分页器翻页（原版 el-pagination 的 current-change）。 */
 function onPageChange(next: number) {
-  pageNum.value = Number(next) || 1;
+  pageNum.value = next || 1;
   loadItems();
 }
 
 /** 分页器换每页条数（原版 el-pagination 的 size-change，回到第 1 页）。 */
 function onPageSizeChange(size: number) {
-  pageSize.value = Number(size) || PAGE_SIZE;
+  pageSize.value = size || PAGE_SIZE;
   pageNum.value = 1;
   // 原版实测（u5）：换每页条数会写进地址栏；选回默认档就把 `pageSize` 去掉。
   syncListQuery();
@@ -2769,7 +2769,7 @@ function crListPathOf(row: any): string {
   const group = String(raw?.spec?.group ?? '');
   const name = String(raw?.metadata?.name ?? '');
   if (!group || !name) return '';
-  return `/k8s/cr/${group}/${name.split('.')[0]}`;
+  return `/k8s/cr/${group}/${name.split('.', 1)[0]}`;
 }
 
 function goCrList(row: any) {
@@ -2808,7 +2808,7 @@ function collectionPathOf(row: any): string {
 function cleanBody(raw: any): any {
   // eslint-disable-next-line unicorn/prefer-structured-clone -- raw 可能是 Vue 响应式代理，structuredClone 会抛 DataCloneError
   const body = JSON.parse(JSON.stringify(raw ?? {}));
-  const meta = body.metadata ?? (body.metadata = {});
+  const meta = (body.metadata ??= {});
   for (const key of [
     'creationTimestamp',
     'generation',
@@ -4375,7 +4375,7 @@ onMounted(async () => {
         v-model="batchLabelText"
         type="textarea"
         :rows="6"
-        placeholder="env=prod&#10;role=worker"
+        placeholder="env=prod&NewLine;role=worker"
         data-testid="batch-label-input"
       />
       <template #footer>

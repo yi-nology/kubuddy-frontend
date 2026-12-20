@@ -25,8 +25,9 @@ export const PANELS_EXTRA_6: Record<string, Component> = {
 };
 
 /** 6 个资源名（按字母序，便于对拍）。 */
-export const PANEL_EXTRA_RESOURCE_NAMES =
-  Object.keys(PANELS_EXTRA_6).toSorted();
+export const PANEL_EXTRA_RESOURCE_NAMES = Object.keys(PANELS_EXTRA_6).toSorted(
+  (a, b) => (a < b ? -1 : a > b ? 1 : 0),
+);
 
 export {
   ClusterRoleBindingExpandPanel,

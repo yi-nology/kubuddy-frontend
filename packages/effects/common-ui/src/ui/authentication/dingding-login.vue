@@ -69,7 +69,7 @@ const handleQrCodeLogin = async () => {
     (loginResult: any) => {
       const { redirectUrl } = loginResult;
       // 这里可以直接进行重定向
-      window.location.href = redirectUrl;
+      window.location.assign(redirectUrl);
     },
     (errorMsg: string) => {
       // 这里一般需要展示登录失败的具体原因
@@ -84,7 +84,9 @@ const handleLogin = () => {
     // 内嵌二维码登录
     modalApi.open();
   } else {
-    window.location.href = `https://login.dingtalk.com/oauth2/auth?redirect_uri=${encodeURIComponent(getRedirectUri())}&response_type=code&client_id=${clientId}&scope=openid&corpid=${corpId}&prompt=consent`;
+    window.location.assign(
+      `https://login.dingtalk.com/oauth2/auth?redirect_uri=${encodeURIComponent(getRedirectUri())}&response_type=code&client_id=${clientId}&scope=openid&corpid=${corpId}&prompt=consent`,
+    );
   }
 };
 </script>

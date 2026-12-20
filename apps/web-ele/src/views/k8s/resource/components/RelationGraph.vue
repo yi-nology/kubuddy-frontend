@@ -146,7 +146,7 @@ const kindCounts = computed(() => {
   for (const node of allNodes.value) {
     counts.set(node.kind, (counts.get(node.kind) ?? 0) + 1);
   }
-  return [...counts.entries()]
+  return [...counts]
     .toSorted((a, b) => b[1] - a[1])
     .map(([kind, count]) => `${kind} ${count}`)
     .join(' · ');
@@ -228,29 +228,29 @@ function relayout() {
   const placed = layoutRelation(ordered, subset.edges, focusId.value);
   const nodeById = new Map(subset.nodes.map((node) => [node.id, node]));
   const cellById = new Map(placed.cells.map((cell) => [cell.id, cell]));
-  const nodes = placed.cells.flatMap((cell) => {
+  const nodes: NonNullable<typeof layout.value>['nodes'] = [];
+  for (const cell of placed.cells) {
     const node = nodeById.get(cell.id);
-    if (!node) return [];
-    return [
-      {
-        h: cell.h,
-        id: cell.id,
-        kind: node.kind,
-        label: node.label,
-        namespace: node.namespace,
-        tone: kindTone(node.kind),
-        w: cell.w,
-        x: cell.x,
-        y: cell.y,
-      },
-    ];
-  });
+    if (!node) continue;
+    nodes.push({
+      h: cell.h,
+      id: cell.id,
+      kind: node.kind,
+      label: node.label,
+      namespace: node.namespace,
+      tone: kindTone(node.kind),
+      w: cell.w,
+      x: cell.x,
+      y: cell.y,
+    });
+  }
   // 原版的边由后端 relations 接口给出 `data.sections`（那就是它叫 ElkEdge 的原因），
   // 本仓没有该接口 ⇒ 退成两节点边缘之间的三次贝塞尔；反向边直接走直线。
-  const edges = subset.edges.flatMap((edge) => {
+  const edges: NonNullable<typeof layout.value>['edges'] = [];
+  for (const edge of subset.edges) {
     const from = cellById.get(edge.source);
     const to = cellById.get(edge.target);
-    if (!from || !to) return [];
+    if (!from || !to) continue;
     const x1 = from.x + from.w;
     const y1 = from.y + from.h / 2;
     const x2 = to.x;
@@ -260,17 +260,15 @@ function relayout() {
       x1 <= x2
         ? `M ${x1},${y1} C ${midX},${y1} ${midX},${y2} ${x2},${y2}`
         : `M ${x1},${y1} L ${x2},${y2}`;
-    return [
-      {
-        category: edge.category,
-        d,
-        id: edge.id,
-        label: edge.label,
-        labelX: midX,
-        labelY: (y1 + y2) / 2,
-      },
-    ];
-  });
+    edges.push({
+      category: edge.category,
+      d,
+      id: edge.id,
+      label: edge.label,
+      labelX: midX,
+      labelY: (y1 + y2) / 2,
+    });
+  }
   layout.value = { edges, height: placed.height, nodes, width: placed.width };
 }
 
@@ -281,6 +279,7 @@ function openNode(id: string) {
   const object = node.kubeObject ?? {};
   const [group = '', version = 'v1'] = String(object.apiVersion ?? '').split(
     '/',
+    2,
   );
   const apiGroup = String(object.apiVersion ?? '').includes('/') ? group : '';
   const ver = String(object.apiVersion ?? '').includes('/')

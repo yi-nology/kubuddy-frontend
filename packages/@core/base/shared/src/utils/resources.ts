@@ -4,7 +4,7 @@
  */
 function loadScript(src: string) {
   return new Promise<void>((resolve, reject) => {
-    if (document.querySelector(`script[src="${src}"]`)) {
+    if (document.querySelector(`script[src="${CSS.escape(src)}"]`)) {
       // 如果已经加载过，直接 resolve
       return resolve();
     }

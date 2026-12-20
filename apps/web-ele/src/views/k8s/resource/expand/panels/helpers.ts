@@ -119,8 +119,8 @@ export function cmBinaryCount(data: any): number {
 export function cmSizeBytes(data: any): number {
   const obj = cmData(data);
   let total = 0;
-  for (const key of Object.keys(obj)) {
-    total += new TextEncoder().encode(obj[key] ?? '').length;
+  for (const value of Object.values(obj)) {
+    total += new TextEncoder().encode(value ?? '').length;
   }
   return total;
 }

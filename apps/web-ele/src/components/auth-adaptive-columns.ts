@@ -43,7 +43,8 @@ export function pickAdaptiveColumns(
   if (!Number.isFinite(availableWidth) || availableWidth <= 0) return [];
   let used = baseMinWidth(columns, fixedWidth);
   const picked: string[] = [];
-  for (const c of columns.filter((x) => x.adaptive)) {
+  for (const c of columns) {
+    if (!c.adaptive) continue;
     const w = colWidth(c);
     if (w <= 0) continue;
     if (used + w <= availableWidth) {

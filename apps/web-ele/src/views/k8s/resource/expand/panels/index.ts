@@ -54,7 +54,9 @@ export const PANELS_19: Record<string, Component> = {
 };
 
 /** 19 个资源名（按字母序，便于对拍）。 */
-export const PANEL_RESOURCE_NAMES = Object.keys(PANELS_19).toSorted();
+export const PANEL_RESOURCE_NAMES = Object.keys(PANELS_19).toSorted((a, b) =>
+  a < b ? -1 : a > b ? 1 : 0,
+);
 
 export {
   ConfigMapExpandPanel,

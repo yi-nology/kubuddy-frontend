@@ -121,7 +121,7 @@ export function resolveAuthTotal(
   // ⚠️ `Number(null) === 0`：null/undefined 是「没给」，不是「总数 0」。
   const total =
     rawTotal === null || rawTotal === undefined || rawTotal === ''
-      ? Number.NaN
+      ? NaN
       : Number(rawTotal);
   if (Number.isFinite(total) && total >= 0) return total;
   const offset = Math.max(0, (pageNum - 1) * pageSize);

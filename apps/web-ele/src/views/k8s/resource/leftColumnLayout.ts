@@ -82,7 +82,7 @@ export function loadWidth(raw: unknown): number {
       ? raw
       : typeof raw === 'string' && raw.trim() !== ''
         ? Number(raw)
-        : Number.NaN;
+        : NaN;
   if (!Number.isFinite(n) || n < HISTORY_WIDTH_MIN || n > HISTORY_WIDTH_MAX) {
     return HISTORY_WIDTH_DEFAULT;
   }

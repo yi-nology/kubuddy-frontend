@@ -21,7 +21,7 @@ const props = withDefaults(defineProps<PointSelectionCaptchaProps>(), {
 });
 const emit = defineEmits<{
   click: [CaptchaPoint];
-  confirm: [Array<CaptchaPoint>, clear: () => void];
+  confirm: [points: Array<CaptchaPoint>, clear: () => void];
   refresh: [];
 }>();
 const { addPoint, clearPoints, points } = useCaptchaPoints();

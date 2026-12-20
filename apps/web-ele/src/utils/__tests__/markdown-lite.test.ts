@@ -68,9 +68,7 @@ describe('renderMarkdown', () => {
   });
 
   it('围栏代码块原样保留且不被当作 markdown', () => {
-    const html = renderMarkdown(
-      '\u0060\u0060\u0060\n# not a heading\n\u0060\u0060\u0060',
-    );
+    const html = renderMarkdown('```\n# not a heading\n```');
     expect(html).toBe('<pre><code># not a heading</code></pre>');
   });
 

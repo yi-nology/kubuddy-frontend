@@ -39,42 +39,46 @@ function getInnerSchema(schema: any): any {
 export function getBaseRules<ChildType extends ZodTypeAny = ZodTypeAny>(
   schema: ChildType | ZodTypeAny,
 ): ChildType | null {
-  if (!schema || isString(schema)) return null;
-
-  const innerSchema = getInnerSchema(schema);
-  if (innerSchema) {
-    return getBaseRules(innerSchema as ChildType);
+  let current: any = schema;
+  while (current && !isString(current)) {
+    const innerSchema = getInnerSchema(current);
+    if (!innerSchema) {
+      return current as ChildType;
+    }
+    current = innerSchema;
   }
 
-  return schema as ChildType;
+  return null;
 }
 
 /**
  * Search for a "ZodDefault" in the Zod stack and return its value.
  */
 export function getDefaultValueInZodStack(schema: ZodTypeAny): any {
-  if (!schema || isString(schema)) {
-    return;
-  }
+  let current: any = schema;
+  for (;;) {
+    if (!current || isString(current)) {
+      return;
+    }
 
-  const def = (schema as any)?._def;
-  if (!def) {
-    return undefined;
-  }
+    const def = current?._def;
+    if (!def) {
+      return undefined;
+    }
 
-  const schemaType = getSchemaType(schema);
-  if (schemaType === 'default' || schemaType === 'ZodDefault') {
-    // zod3 的 defaultValue 是函数，zod4 直接存值
-    const defaultValue = def.defaultValue;
-    return typeof defaultValue === 'function' ? defaultValue() : defaultValue;
-  }
+    const schemaType = getSchemaType(current);
+    if (schemaType === 'default' || schemaType === 'ZodDefault') {
+      // zod3 的 defaultValue 是函数，zod4 直接存值
+      const defaultValue = def.defaultValue;
+      return typeof defaultValue === 'function' ? defaultValue() : defaultValue;
+    }
 
-  const innerSchema = getInnerSchema(schema);
-  if (innerSchema) {
-    return getDefaultValueInZodStack(innerSchema as ZodTypeAny);
+    const innerSchema = getInnerSchema(current);
+    if (!innerSchema) {
+      return undefined;
+    }
+    current = innerSchema;
   }
-
-  return undefined;
 }
 
 export function isEventObjectLike(obj: any) {

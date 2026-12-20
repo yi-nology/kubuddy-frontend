@@ -128,7 +128,7 @@ const showPasswordForm = computed(() => userSource.value !== 'oidc');
 const oidcButtonText = computed(() =>
   OIDC_LOGIN_BTN_LABEL.replace(
     '{name}',
-    loginConfig.value.oidcDisplayName || 'OIDC',
+    () => loginConfig.value.oidcDisplayName || 'OIDC',
   ),
 );
 

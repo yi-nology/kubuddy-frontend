@@ -23,7 +23,7 @@ const LOCAL_RE =
 /** 浏览器时区（原版 `dayjs.tz.guess()` = `Intl.DateTimeFormat().resolvedOptions().timeZone`）。 */
 export function guessTimeZone(): string {
   try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    return new Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   } catch {
     return 'UTC';
   }
@@ -31,10 +31,10 @@ export function guessTimeZone(): string {
 
 /** 时区不可用时退回浏览器时区（Intl 对未知时区会抛 RangeError）。 */
 function safeZone(timeZone: string): string {
-  const tz = String(timeZone ?? '').trim();
+  const tz = (timeZone ?? '').trim();
   if (!tz) return guessTimeZone();
   try {
-    Intl.DateTimeFormat('en-US', { timeZone: tz });
+    new Intl.DateTimeFormat('en-US', { timeZone: tz });
     return tz;
   } catch {
     return guessTimeZone();
@@ -101,7 +101,7 @@ export function toRfc3339InZone(
   timeZone: string,
   ms = 0,
 ): string {
-  const m = LOCAL_RE.exec(String(local ?? '').trim());
+  const m = LOCAL_RE.exec((local ?? '').trim());
   if (!m) return '';
   const [, y, mo, d, h, mi, s] = m;
   const tz = safeZone(timeZone);

@@ -134,9 +134,7 @@ function applyFilterCollapse() {
   const card = filterCardRef.value;
   if (!card) return;
   const items = [...card.querySelectorAll('.el-form-item')];
-  const budget = filterCollapsed.value
-    ? collapsedCells.value
-    : Number.POSITIVE_INFINITY;
+  const budget = filterCollapsed.value ? collapsedCells.value : Infinity;
   let used = 0;
   let stopped = false;
   items.forEach((el) => {

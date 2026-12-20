@@ -73,7 +73,7 @@ const specs = computed<FieldSpec[]>(() => CONFIG_FIELD_SPECS[props.name] ?? []);
 
 /** 页签中已被规格表覆盖的顶层键（避免重复渲染。 */
 const coveredKeys = computed(
-  () => new Set(specs.value.map((s) => s.key.split('.')[0])),
+  () => new Set(specs.value.map((s) => s.key.split('.', 1)[0])),
 );
 
 /** 规格表外的字段（后端新增字段）。 */

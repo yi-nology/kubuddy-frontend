@@ -113,7 +113,11 @@ function formatNumber(num: number | string) {
   const rgx = /(\d+)(\d{3})/;
   if (separator && !isNumber(separator) && x1) {
     while (rgx.test(x1)) {
-      x1 = x1.replace(rgx, `$1${separator}$2`);
+      x1 = x1.replace(
+        rgx,
+        (_match: string, first: string, second: string) =>
+          `${first}${separator}${second}`,
+      );
     }
   }
   return prefix + x1 + x2 + suffix;

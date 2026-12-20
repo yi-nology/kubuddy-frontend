@@ -317,12 +317,12 @@ describe('关系图取数：引用抽取小工具', () => {
         { projected: { sources: [{ secret: { name: 'sec-proj' } }] } },
       ],
     };
-    expect(configMapNames(spec).toSorted()).toEqual(['cm-env', 'cm-vol']);
-    expect(secretNames(spec).toSorted()).toEqual([
-      'sec-env',
-      'sec-proj',
-      'sec-pull',
-    ]);
+    expect(
+      configMapNames(spec).toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+    ).toEqual(['cm-env', 'cm-vol']);
+    expect(
+      secretNames(spec).toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+    ).toEqual(['sec-env', 'sec-proj', 'sec-pull']);
     expect(
       ownerRefsOf({
         metadata: {

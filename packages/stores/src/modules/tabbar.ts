@@ -103,7 +103,7 @@ export const useTabbarStore = defineStore('core-tabbar', {
      * @zh_CN 跳转到默认标签页
      */
     async _goToDefaultTab(router: Router) {
-      if (this.getTabs.length <= 0) {
+      if (this.getTabs.length === 0) {
         return;
       }
       const firstTab = this.getTabs[0];
@@ -186,7 +186,7 @@ export const useTabbarStore = defineStore('core-tabbar', {
           }
         }
         tab = mergedTab;
-        this.tabs.splice(tabIndex, 1, mergedTab);
+        this.tabs[tabIndex] = mergedTab;
       }
       this.updateCacheTabs();
       // 添加访问历史记录
@@ -200,7 +200,7 @@ export const useTabbarStore = defineStore('core-tabbar', {
      */
     async closeAllTabs(router: Router) {
       const newTabs = this.tabs.filter((tab) => isAffixTab(tab));
-      this.tabs = newTabs.length > 0 ? newTabs : [...this.tabs].splice(0, 1);
+      this.tabs = newTabs.length > 0 ? newTabs : [...this.tabs].slice(0, 1);
       // 设置访问历史记录
       if (isVisitHistory()) {
         this.visitHistory.retain(
@@ -389,7 +389,7 @@ export const useTabbarStore = defineStore('core-tabbar', {
       tab.meta.affixTab = true;
       tab.meta.title = oldTab?.meta?.title as string;
       // this.addTab(tab);
-      this.tabs.splice(index, 1, tab);
+      this.tabs[index] = tab;
       // 过滤固定tabs，后面更改affixTabOrder的值的话可能会有问题，目前行464排序affixTabs没有设置值
       const affixTabs = this.tabs.filter((tab) => isAffixTab(tab));
       // 获得固定tabs的index
@@ -506,7 +506,7 @@ export const useTabbarStore = defineStore('core-tabbar', {
       }
       this.tabs.splice(oldIndex, 1);
       this.tabs.splice(newIndex, 0, currentTab);
-      this.dragEndIndex = this.dragEndIndex + 1;
+      this.dragEndIndex += 1;
     },
 
     /**
@@ -532,7 +532,7 @@ export const useTabbarStore = defineStore('core-tabbar', {
       tab.meta.affixTab = false;
       tab.meta.title = oldTab?.meta?.title as string;
       // this.addTab(tab);
-      this.tabs.splice(index, 1, tab);
+      this.tabs[index] = tab;
       // 过滤固定tabs，后面更改affixTabOrder的值的话可能会有问题，目前行464排序affixTabs没有设置值
       const affixTabs = this.tabs.filter((tab) => isAffixTab(tab));
       // 获得固定tabs的index,使用固定tabs的下一个位置也就是活动tabs的第一个位置

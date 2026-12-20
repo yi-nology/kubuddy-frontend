@@ -125,7 +125,7 @@ describe('objectYaml · YAML 视图', () => {
       metadata: { name: 'demo' },
     });
     expect(text).toContain('apiVersion: v1');
-    expect(text.split('\n')[0]).toBe('apiVersion: v1');
+    expect(text.split('\n', 1)[0]).toBe('apiVersion: v1');
     expect(text).toContain('  name: demo');
   });
 
@@ -297,7 +297,7 @@ describe('eventsPath / eventRows · K8S事件 (N)', () => {
   it('命名空间级按 involvedObject.uid 精确命中', () => {
     const path = eventsPath(namespaced, { metadata: { uid: 'abc' } });
     expect(path).toContain('/api/v1/namespaces/bianque/events');
-    expect(decodeURIComponent(path.split('fieldSelector=')[1] ?? '')).toBe(
+    expect(decodeURIComponent(path.split('fieldSelector=', 2)[1] ?? '')).toBe(
       'involvedObject.uid=abc',
     );
   });
@@ -307,7 +307,7 @@ describe('eventsPath / eventRows · K8S事件 (N)', () => {
       kind: 'Pod',
       metadata: { name: 'foo' },
     });
-    expect(decodeURIComponent(path.split('fieldSelector=')[1] ?? '')).toBe(
+    expect(decodeURIComponent(path.split('fieldSelector=', 2)[1] ?? '')).toBe(
       'involvedObject.name=foo,involvedObject.kind=Pod',
     );
   });

@@ -42,7 +42,7 @@ async function viteLicensePlugin(
 */
               `.trim();
 
-        for (const [, fileContent] of Object.entries(bundle)) {
+        for (const fileContent of Object.values(bundle)) {
           if (fileContent.type === 'chunk' && fileContent.isEntry) {
             const chunkContent = fileContent as OutputChunk;
             // 插入版权信息

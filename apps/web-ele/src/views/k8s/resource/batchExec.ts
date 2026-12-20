@@ -75,7 +75,7 @@ export function labelSelectorOf(
   const source = labels ?? {};
   return Object.keys(source)
     .filter((key) => key && source[key] !== undefined && source[key] !== '')
-    .toSorted()
+    .toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0))
     .map((key) => `${key}=${source[key]}`)
     .join(',');
 }
@@ -215,7 +215,7 @@ export async function resolveBatchScope(
   } catch {
     pods = [];
   }
-  if (!pods.some((one: any) => one?.metadata?.name === podName)) {
+  if (pods.every((one: any) => one?.metadata?.name !== podName)) {
     pods.unshift(pod);
   }
   return {

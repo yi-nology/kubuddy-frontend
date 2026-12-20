@@ -43,7 +43,7 @@ const hasData = computed(() =>
 function render() {
   if (!hasData.value) return;
   const list = props.data ?? [];
-  const labels = list.map((item) => `${item.nodeName || 'unknown'}`);
+  const labels = list.map((item) => item.nodeName || 'unknown');
   const values = list.map((item) => item.count ?? 0);
   void renderEcharts({
     grid: { bottom: 8, containLabel: true, left: 8, right: 16, top: 16 },

@@ -78,7 +78,7 @@ describe('详情抽屉 YAML 键序（ISSUE-170）', () => {
       { hideStatus: false },
     );
     const top = text.split('\n').filter((l) => l && !l.startsWith(' '));
-    expect(top.map((l) => l.split(':')[0])).toEqual([
+    expect(top.map((l) => l.split(':', 1)[0])).toEqual([
       'metadata',
       'apiVersion',
       'kind',
@@ -100,7 +100,7 @@ describe('详情抽屉 YAML 键序（ISSUE-170）', () => {
     const metaKeys = text
       .split('\n')
       .filter((l) => l.startsWith('  ') && !l.startsWith('    '))
-      .map((l) => l.trim().split(':')[0]);
+      .map((l) => l.trim().split(':', 1)[0]);
     expect(metaKeys).toEqual([
       'name',
       'namespace',
@@ -206,7 +206,7 @@ describe('复制 YAML 文本（js-yaml 默认 dump 风格）', () => {
     const tops = text
       .split('\n')
       .filter((l) => l && !l.startsWith(' '))
-      .map((l) => l.split(':')[0]);
+      .map((l) => l.split(':', 1)[0]);
     expect(tops).toEqual(['z', 'a', 'metadata']);
   });
 

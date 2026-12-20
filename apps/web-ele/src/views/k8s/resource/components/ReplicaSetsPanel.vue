@@ -359,7 +359,7 @@ watch(
   () => {
     if (
       selectedName.value &&
-      !revisions.value.some((r) => r.replicaSetName === selectedName.value)
+      revisions.value.every((r) => r.replicaSetName !== selectedName.value)
     ) {
       selectedName.value = '';
     }

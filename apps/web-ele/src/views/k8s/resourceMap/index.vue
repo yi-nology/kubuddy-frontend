@@ -603,7 +603,7 @@ async function loadNamespaces(cid: string) {
   }
   // 丢弃过期响应：切集群后旧请求才返回时不能覆盖新集群的结果。
   if (seq !== nsLoadSeq) return;
-  namespaces.value = [...set].toSorted();
+  namespaces.value = [...set].toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
 /**
@@ -767,7 +767,9 @@ async function load() {
     // 树接口已给出可见命名空间时以它为准（含未勾选数据源的空命名空间）；
     // 树取不到（如无权限/接口失败）才退化为按已加载对象反推。
     if (namespaces.value.length === 0) {
-      namespaces.value = [...nsSet].toSorted();
+      namespaces.value = [...nsSet].toSorted((a, b) =>
+        a < b ? -1 : a > b ? 1 : 0,
+      );
     }
     selectedId.value = '';
     drawerVisible.value = false;
@@ -818,8 +820,7 @@ const visibleNodes = computed(() => {
   const inScope = rawNodes.value.filter((n) => {
     // ISSUE-169：命名空间筛选已下推给 cluster-cache；选中命名空间时直接按返回
     // 结果的 namespace 过滤，不再对空 namespace 的集群级对象网开一面。
-    if (ns.length > 0 && !ns.includes(n.namespace)) return false;
-    return true;
+    return !(ns.length > 0 && !ns.includes(n.namespace));
   });
   if (st.length === 0) return inScope;
   const seeds = new Set(
@@ -1092,7 +1093,9 @@ const layoutSignature = computed(() => {
     .map((g) => `${g.id}/${g.nodes?.length ?? 0}`)
     .join(',');
   // 折叠态也进签名：折叠组的容器尺寸与成员集合都变了，必须重排。
-  const collapsed = collapsedGroups.value.toSorted().join('|');
+  const collapsed = collapsedGroups.value
+    .toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+    .join('|');
   // 宽高比也进签名：容器变形后 ELK 要按新比例重排（原版同款）。
   const aspect = Math.round(canvasAspect.value * 100);
   return `${renderSet.value.nodes.length}:${renderSet.value.edges.length}:${hash >>> 0}:${groupIds}:${collapsed}:${aspect}`;
@@ -1105,7 +1108,7 @@ const layoutSignature = computed(() => {
  */
 let layoutQueue: Promise<void> = Promise.resolve();
 function scheduleLayout() {
-  layoutQueue = layoutQueue.then(runLayout, runLayout);
+  layoutQueue = layoutQueue.catch(() => undefined).then(runLayout);
 }
 
 // 渲染集合的内容或分组树变化即重排；分组树与左侧树同源。
@@ -1874,7 +1877,7 @@ const hoveredGlanceStyle = computed(() => {
 const orderedNodes = computed(() => {
   const list = layout.value.nodes;
   const hid = hoveredId.value;
-  if (!hid || !list.some((n) => n.id === hid)) return list;
+  if (!hid || list.every((n) => n.id !== hid)) return list;
   return list.toSorted((a, b) => Number(a.id === hid) - Number(b.id === hid));
 });
 
@@ -2404,7 +2407,7 @@ watch(selectedId, (id) => {
 });
 
 onMounted(async () => {
-  window.addEventListener('pointerdown', onDocPointerDown, true);
+  window.addEventListener('pointerdown', onDocPointerDown, { capture: true });
   observeCanvasAspect();
   syncBodyMaxHeight();
   window.addEventListener('resize', syncBodyMaxHeight);

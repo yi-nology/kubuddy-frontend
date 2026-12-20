@@ -72,7 +72,7 @@ const containers = computed(() => {
  *              否则首段；3 段⇒首段+":"+次段。
  */
 function splitImage(image: string): { repo: string; tag: string } {
-  const s = String(image ?? '');
+  const s = image ?? '';
   const parts = s.split(':');
   const p0 = parts[0] ?? '';
   const p1 = parts[1] ?? '';

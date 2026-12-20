@@ -115,14 +115,14 @@ const hasAny = computed(() => countConditions(props.conditions) > 0);
 const countText = computed(() => {
   const total = props.total ?? 0;
   if (!hasAny.value) {
-    return T.totalCount.replace('{count}', String(total));
+    return T.totalCount.replace('{count}', () => String(total));
   }
   if (props.unfilteredTotal !== undefined && props.unfilteredTotal >= 0) {
     return T.hitCount
-      .replace('{hit}', String(total))
-      .replace('{total}', String(props.unfilteredTotal));
+      .replace('{hit}', () => String(total))
+      .replace('{total}', () => String(props.unfilteredTotal));
   }
-  return T.appliedCount.replace('{count}', String(total));
+  return T.appliedCount.replace('{count}', () => String(total));
 });
 
 function statusText(status: NodeStatusFilter) {

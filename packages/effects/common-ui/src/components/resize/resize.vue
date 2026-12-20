@@ -776,12 +776,16 @@ const bodyMove = (delta: { x: number; y: number }) => {
     newRight = (parentWidth.value as number) - width.value - newLeft;
   }
 
-  ({
-    newLeft: left.value,
-    newRight: right.value,
-    newTop: top.value,
-    newBottom: bottom.value,
-  } = rectCorrectionByLimit({ newLeft, newRight, newTop, newBottom }));
+  const corrected = rectCorrectionByLimit({
+    newLeft,
+    newRight,
+    newTop,
+    newBottom,
+  });
+  left.value = corrected.newLeft;
+  right.value = corrected.newRight;
+  top.value = corrected.newTop;
+  bottom.value = corrected.newBottom;
 
   emit('dragging', rect.value);
 };

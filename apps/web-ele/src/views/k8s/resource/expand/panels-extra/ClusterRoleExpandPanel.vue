@@ -70,7 +70,7 @@ const nonResourceUrls = computed(() => {
       for (const url of urls) set.add(url);
     }
   }
-  return [...set].toSorted();
+  return [...set].toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 });
 
 const nonResourceText = computed(() => {

@@ -1183,9 +1183,9 @@ export function columnsOf(resource: string): ResourceColumn[] {
  * ⇒ 同一个资源在不同集群（不同版本）也能给出正确链接。
  */
 export function apiRefUrl(apiVersion: string, resource: string): string {
-  const group = apiVersion.includes('/') ? apiVersion.split('/')[0] : '';
+  const group = apiVersion.includes('/') ? apiVersion.split('/', 1)[0] : '';
   const version = apiVersion.includes('/')
-    ? apiVersion.split('/')[1]
+    ? apiVersion.split('/', 2)[1]
     : apiVersion;
   const prefix = group
     ? `https://kubernetes.io/docs/reference/generated/kubernetes-api/${group}/${version}/${resource}/`
@@ -1368,7 +1368,9 @@ function roleScopeText(obj: any): string {
       if (res) resources.add(String(res));
     }
   }
-  const sorted = [...resources].toSorted();
+  const sorted = [...resources].toSorted((a, b) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  );
   if (sorted.length === 0) return '';
   const head = sorted.slice(0, 3).join(', ');
   const rest = sorted.length - 3;
@@ -1390,7 +1392,7 @@ function roleVerbScopeText(obj: any): string {
       if (v) verbs.add(String(v));
     }
   }
-  const sorted = [...verbs].toSorted();
+  const sorted = [...verbs].toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   if (sorted.length === 0) return '';
   const head = sorted.slice(0, 3).join(', ');
   const rest = sorted.length - 3;
@@ -1542,7 +1544,7 @@ function jobDuration(status: any): string {
  *    本函数对 Running/Succeeded 同样给 success（实测项已对齐）。
  */
 function phaseToneOf(phase: string): string {
-  const p = String(phase ?? '');
+  const p = phase ?? '';
   if (!p) return 'neutral';
   if (
     ['Active', 'Available', 'Bound', 'Running', 'Succeeded', 'True'].includes(p)

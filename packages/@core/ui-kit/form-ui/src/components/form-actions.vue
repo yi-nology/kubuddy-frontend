@@ -20,7 +20,7 @@ const collapsed = defineModel({ default: false });
 
 const resetButtonOptions = computed(() => {
   return {
-    content: `${$t.value('reset')}`,
+    content: $t.value('reset'),
     show: true,
     ...unref(rootProps).resetButtonOptions,
   };
@@ -28,7 +28,7 @@ const resetButtonOptions = computed(() => {
 
 const submitButtonOptions = computed(() => {
   return {
-    content: `${$t.value('submit')}`,
+    content: $t.value('submit'),
     show: true,
     ...unref(rootProps).submitButtonOptions,
   };

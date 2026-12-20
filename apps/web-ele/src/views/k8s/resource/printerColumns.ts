@@ -180,25 +180,29 @@ function parsePath(path: string): null | PathToken[] {
  * 与 jsonpath 库的「多命中摊平成一个数组」一致。
  */
 function evalTokens(current: any, tokens: PathToken[]): unknown {
-  if (isNil(current)) return undefined;
-  const [token, ...rest] = tokens;
-  if (!token) return current;
-  if (token.kind === 'key') {
-    return evalTokens(current[token.name], rest);
+  let remaining = tokens;
+  for (;;) {
+    if (isNil(current)) return undefined;
+    const [token, ...rest] = remaining;
+    if (!token) return current;
+    if (token.kind === 'key') {
+      current = current[token.name];
+      remaining = rest;
+      continue;
+    }
+    if (token.kind === 'index') {
+      current = Array.isArray(current) ? current[token.index] : undefined;
+      remaining = rest;
+      continue;
+    }
+    if (!Array.isArray(current)) return undefined;
+    if (token.kind === 'wildcard') {
+      return current.map((item) => evalTokens(item, rest));
+    }
+    return current
+      .filter((item) => item?.[token.field] === token.value)
+      .map((item) => evalTokens(item, rest));
   }
-  if (token.kind === 'index') {
-    return evalTokens(
-      Array.isArray(current) ? current[token.index] : undefined,
-      rest,
-    );
-  }
-  if (!Array.isArray(current)) return undefined;
-  if (token.kind === 'wildcard') {
-    return current.map((item) => evalTokens(item, rest));
-  }
-  return current
-    .filter((item) => item?.[token.field] === token.value)
-    .map((item) => evalTokens(item, rest));
 }
 
 /**
@@ -267,7 +271,7 @@ export function buildPrinterColumns(
     if (!wide && Number(col?.priority ?? 0) > 0) continue;
     // 字段名做了激进归一 ⇒ 理论上可能撞名；撞了就加序号，绝不丢列
     let field = printerColumnField(jsonPath);
-    if (seen.has(field)) field = `${field}_${out.length}`;
+    if (seen.has(field)) field += `_${out.length}`;
     seen.add(field);
     const description = String(col?.description ?? '');
     out.push({

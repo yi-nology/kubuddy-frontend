@@ -94,8 +94,7 @@ export interface RelationDepthStorage {
  */
 export function defaultDepthStorage(): null | RelationDepthStorage {
   try {
-    const store = (globalThis as { localStorage?: RelationDepthStorage })
-      .localStorage;
+    const store = localStorage;
     return store ?? null;
   } catch {
     return null;

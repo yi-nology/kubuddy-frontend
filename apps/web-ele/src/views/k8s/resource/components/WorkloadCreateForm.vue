@@ -163,7 +163,7 @@ const secState = reactive<Record<string, boolean>>(
     : {},
 );
 const secIsOpen = (key: string) =>
-  specSections.value ? secState[key] !== false : true;
+  !specSections.value || secState[key] !== false;
 const toggleSec = (key: string) => {
   if (!specSections.value) return;
   secState[key] = !secIsOpen(key);

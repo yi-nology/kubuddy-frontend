@@ -202,7 +202,11 @@ describe('eLK 布局：嵌套分组与折叠（对齐原版 H()/Ce()）', () => 
       { count: 1, kind: 'Pod' },
       { count: 1, kind: 'Service' },
     ]);
-    expect(result.nodes.map((n) => n.id).toSorted()).toEqual(['b1', 'b2']);
+    expect(
+      result.nodes
+        .map((n) => n.id)
+        .toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+    ).toEqual(['b1', 'b2']);
   });
 
   it('容器宽高比透传给 elk.aspectRatio（对齐原版 ResizeObserver）', async () => {
@@ -230,12 +234,11 @@ describe('eLK 布局：嵌套分组与折叠（对齐原版 H()/Ce()）', () => 
     const result = await layoutWithElk(nodes, edges, tree);
     const graph = passed[0];
     expect((graph.edges ?? []).map((e: any) => e.id)).toEqual([]);
-    expect(result.nodes.map((n) => n.id).toSorted()).toEqual([
-      'a1',
-      'a2',
-      'b1',
-      'b2',
-    ]);
+    expect(
+      result.nodes
+        .map((n) => n.id)
+        .toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+    ).toEqual(['a1', 'a2', 'b1', 'b2']);
     expect(result.groups.every((g) => !g.collapsed)).toBe(true);
     // 原版：命名空间组**不带 edges**（只有连通分量组带）⇒ 组内边也不声明。
     const beta = (graph.children ?? []).find(
@@ -275,10 +278,11 @@ describe('eLK 布局：嵌套分组与折叠（对齐原版 H()/Ce()）', () => 
       collapsedGroups: ['group:命名空间-alpha', 'group:命名空间-beta'],
     });
     expect(result.nodes).toHaveLength(0);
-    expect(result.groups.map((g) => g.id).toSorted()).toEqual([
-      'group:命名空间-alpha',
-      'group:命名空间-beta',
-    ]);
+    expect(
+      result.groups
+        .map((g) => g.id)
+        .toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+    ).toEqual(['group:命名空间-alpha', 'group:命名空间-beta']);
     expect(result.groups.every((g) => g.collapsed)).toBe(true);
     expect(result.width).toBeGreaterThan(0);
   });

@@ -132,7 +132,7 @@ export interface CopyIssue {
 
 /** 该资源是否允许「从已有对象复制」（原版导出 `i`）。 */
 export function isCopyable(resource: string): boolean {
-  return resource ? !COPY_UNSUPPORTED.has(resource) : false;
+  return Boolean(resource) && !COPY_UNSUPPORTED.has(resource);
 }
 
 /** 默认副本名（原版导出 `d`）：原名 + `-copy`；超过 63 字符按 58 截断并去掉尾部 `-`。 */
@@ -557,8 +557,8 @@ function selectorLabels(object: Record<string, any>): Record<string, string> {
       ? selector.matchLabels
       : selector;
   const out: Record<string, string> = {};
-  for (const key of Object.keys(source)) {
-    if (typeof source[key] === 'string') out[key] = source[key];
+  for (const [key, value] of Object.entries(source)) {
+    if (typeof value === 'string') out[key] = value;
   }
   return out;
 }
@@ -568,8 +568,8 @@ function templateLabels(object: Record<string, any>): Record<string, string> {
   const labels = object?.spec?.template?.metadata?.labels;
   if (!labels || typeof labels !== 'object' || Array.isArray(labels)) return {};
   const out: Record<string, string> = {};
-  for (const key of Object.keys(labels)) {
-    if (typeof labels[key] === 'string') out[key] = labels[key];
+  for (const [key, value] of Object.entries(labels)) {
+    if (typeof value === 'string') out[key] = value;
   }
   return out;
 }

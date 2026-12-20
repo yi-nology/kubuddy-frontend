@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SSE } from './sse';
 
 // 模拟 TextDecoder
-const OriginalTextDecoder = globalThis.TextDecoder;
+const OriginalTextDecoder = TextDecoder;
 
 beforeEach(() => {
   vi.stubGlobal(
@@ -80,7 +80,9 @@ describe('sSE', () => {
 
   it('should trigger onMessage and onEnd callbacks', async () => {
     const messages: string[] = [];
-    const onMessage = vi.fn((msg: string) => messages.push(msg));
+    const onMessage = vi.fn((msg: string) => {
+      messages.push(msg);
+    });
     const onEnd = vi.fn();
 
     vi.stubGlobal('fetch', createFetchMock(['hello', ' world']));

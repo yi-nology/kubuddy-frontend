@@ -124,7 +124,7 @@ function safeJoinUrl(baseUrl: string | undefined, url: string): string {
 
   // 如果 baseUrl 是完整 URL，就用 new URL
   if (/^https?:\/\//i.test(baseUrl)) {
-    return new URL(url, baseUrl).toString();
+    return new URL(url, baseUrl).href;
   }
 
   // 否则，当作路径拼接

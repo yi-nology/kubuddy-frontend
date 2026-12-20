@@ -191,7 +191,7 @@ const selectedCluster = computed(
 
 const selectedHealthy = computed(() => {
   const c = selectedCluster.value;
-  return c ? clusterProblemKind(c) === 'healthy' : false;
+  return !!c && clusterProblemKind(c) === 'healthy';
 });
 
 /** 集群概览右上角汇总（原版 je）。 */

@@ -89,7 +89,7 @@ export function sourceMeta(
 ): SourceMeta {
   const key = sourceKey(apiGroup, resource);
   return {
-    cached: cachedSet.size === 0 ? true : cachedSet.has(key),
+    cached: cachedSet.size === 0 || cachedSet.has(key),
     count: countIndex.get(key),
   };
 }
@@ -143,7 +143,7 @@ export function buildCacheStatusFlags(
   probes: CacheStatusProbe[],
 ): Map<string, boolean> {
   const out = new Map<string, boolean>();
-  const cid = String(clusterId || '');
+  const cid = clusterId || '';
   if (!cid) return out;
   for (const probe of probes ?? []) {
     if (!probe?.key || probe.failed) continue;

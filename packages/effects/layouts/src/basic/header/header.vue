@@ -99,7 +99,7 @@ const rightSlots = computed(() => {
     // 适配插槽名称，例如第一个插槽名：header-right-1
     if (key.startsWith('header-right')) {
       // 取第三个占位的数字，若是第三个占位不是数字，则自动分配排序索引
-      const slotIndex = Number(key.split('-')[2]);
+      const slotIndex = Number(key.split('-', 3)[2]);
       const index = Number.isNaN(slotIndex) ? nextIndex(list) : slotIndex;
       list.push({ index, name: key });
     }
@@ -125,7 +125,7 @@ const leftSlots = computed(() => {
     // 适配插槽名称，例如第一个插槽名：header-left-1
     if (key.startsWith('header-left')) {
       // 取第三个占位的数字，若是第三个占位不是数字，则自动分配排序索引
-      const slotIndex = Number(key.split('-')[2]);
+      const slotIndex = Number(key.split('-', 3)[2]);
       const index = Number.isNaN(slotIndex) ? nextIndex(list) : slotIndex;
       list.push({ index, name: key });
     }

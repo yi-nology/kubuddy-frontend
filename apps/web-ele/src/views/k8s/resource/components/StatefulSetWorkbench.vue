@@ -307,7 +307,7 @@ watch(
   () => {
     if (
       props.selected &&
-      !revisions.value.some((r) => r.name === props.selected)
+      revisions.value.every((r) => r.name !== props.selected)
     ) {
       emit('select', '');
     }

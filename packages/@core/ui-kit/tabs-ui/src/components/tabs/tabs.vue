@@ -51,7 +51,7 @@ const tabsView = computed(() => {
     const { affixTab, icon, newTabTitle, tabClosable, title } = meta || {};
     return {
       affixTab: !!affixTab,
-      closable: Reflect.has(meta, 'tabClosable') ? !!tabClosable : true,
+      closable: !Reflect.has(meta, 'tabClosable') || !!tabClosable,
       fullPath,
       icon: icon as string,
       key,

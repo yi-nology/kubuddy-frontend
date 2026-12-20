@@ -240,7 +240,9 @@ const detailBreadcrumb = computed(() => {
 
 onMounted(() => {
   document.addEventListener('fullscreenchange', syncFullscreen);
-  document.addEventListener('keydown', onGuideShortcutKeydown, true);
+  document.addEventListener('keydown', onGuideShortcutKeydown, {
+    capture: true,
+  });
 });
 
 onBeforeUnmount(() => {

@@ -179,7 +179,9 @@ describe('groupByMode（原版「分组方式」）', () => {
     expect(byLabel.get('web')?.groupSubtitle).toBe('实例');
     // 只有带 app 标签的 Deployment 与 Pod 入组（ReplicaSet 无标签不按 owner 猜测）。
     expect(
-      (byLabel.get('web')?.nodes ?? []).map((n) => n.id).toSorted(),
+      (byLabel.get('web')?.nodes ?? [])
+        .map((n) => n.id)
+        .toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
     ).toEqual(['dep1', 'p1']);
     // 原版：无实例标签的对象直接摊平在顶层，不建「（无实例）」桶。
     expect(byLabel.has('（无实例）')).toBe(false);
@@ -200,7 +202,7 @@ describe('groupByMode（原版「分组方式」）', () => {
       groups
         .filter((g) => !g.nodes)
         .map((g) => g.id)
-        .toSorted(),
+        .toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
     ).toEqual(['dep1', 'rs1', 's1']);
   });
 
@@ -220,7 +222,11 @@ describe('expandByContext（状态过滤保留连通上下文）', () => {
     const out = expandByContext([a, b, c, d], edges, new Set(['a'])).map(
       (n) => n.id,
     );
-    expect(out.toSorted()).toEqual(['a', 'b', 'c']);
+    expect(out.toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0))).toEqual([
+      'a',
+      'b',
+      'c',
+    ]);
   });
 
   it('多个种子落在不同连通分量时取并集', () => {
@@ -232,7 +238,12 @@ describe('expandByContext（状态过滤保留连通上下文）', () => {
     const out = expandByContext([a, b, c, d], edges, new Set(['a', 'c'])).map(
       (n) => n.id,
     );
-    expect(out.toSorted()).toEqual(['a', 'b', 'c', 'd']);
+    expect(out.toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0))).toEqual([
+      'a',
+      'b',
+      'c',
+      'd',
+    ]);
   });
 
   it('没有种子时返回空集；指向集合外的边不影响结果', () => {

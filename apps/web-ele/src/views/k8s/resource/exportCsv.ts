@@ -12,6 +12,9 @@
  *    专属资源仍走服务端（保持「四档 CSV 逐字节一致」不回归）。
  */
 
+/** CSV 文本前缀：UTF-8 BOM。 */
+const CSV_BOM = String.fromCodePoint(65_279);
+
 /** 原版转义判定：含逗号 / 引号 / CR / LF 时才加引号。 */
 const NEEDS_QUOTE = /[",\r\n]/;
 
@@ -52,7 +55,7 @@ export function buildCsvText(headers: string[], rows: unknown[][]): string {
   for (const row of rows) {
     lines.push(row.map((c) => exportCsvCell(c)).join(','));
   }
-  return `\uFEFF${lines.join('\r\n')}\r\n`;
+  return `${CSV_BOM}${lines.join('\r\n')}\r\n`;
 }
 
 /**

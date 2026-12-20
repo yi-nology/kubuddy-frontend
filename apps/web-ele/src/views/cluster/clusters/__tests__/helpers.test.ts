@@ -94,7 +94,7 @@ describe('ageText', () => {
 
   it('无效/缺失时间返回空串（表格显示 --）', () => {
     expect(ageText(0, now)).toBe('');
-    expect(ageText(Number.NaN, now)).toBe('');
+    expect(ageText(NaN, now)).toBe('');
   });
 });
 

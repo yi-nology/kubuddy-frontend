@@ -186,7 +186,7 @@ async function onTargetCluster(value: string) {
 /** 选中源对象 ⇒ 目标名自动填「原名-copy」（用户改过就不再覆盖）。 */
 function onSourceName(name: string) {
   if (nameTouched.value) return;
-  target.name = defaultCopyName(String(name)).name;
+  target.name = defaultCopyName(name).name;
 }
 
 const nextDisabled = computed(() => {

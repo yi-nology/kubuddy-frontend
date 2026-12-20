@@ -122,7 +122,7 @@ function build() {
         return '';
       }
     })();
-    const body = renderSection(`${tag}`, subjects);
+    const body = renderSection(tag, subjects);
     sections.push(date ? `${body.trimEnd()}\n\n> 发布日期：${date}\n` : body);
   }
 

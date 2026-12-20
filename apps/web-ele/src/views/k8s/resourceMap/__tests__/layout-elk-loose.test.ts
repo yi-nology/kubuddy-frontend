@@ -52,11 +52,11 @@ const EDGES = [edge('u-rs', 'u-pod'), edge('u-dep', 'u-rs')];
 describe('eLK 布局：无分组（顶层散节点）', () => {
   it('每个对象都要落到 nodes 上，并带上 ELK 给的坐标', async () => {
     const result = await layoutWithElk(NODES, EDGES, []);
-    expect(result.nodes.map((n) => n.id).toSorted()).toEqual([
-      'u-dep',
-      'u-pod',
-      'u-rs',
-    ]);
+    expect(
+      result.nodes
+        .map((n) => n.id)
+        .toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+    ).toEqual(['u-dep', 'u-pod', 'u-rs']);
     for (const positioned of result.nodes) {
       expect(Number.isFinite(positioned.x)).toBe(true);
       expect(Number.isFinite(positioned.y)).toBe(true);

@@ -46,7 +46,7 @@ export function useTabsViewScroll(props: TabsProps) {
       left:
         direction === 'left'
           ? -(scrollbarWidth - distance)
-          : +(scrollbarWidth - distance),
+          : scrollbarWidth - distance,
     });
   }
 

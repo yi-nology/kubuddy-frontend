@@ -28,7 +28,7 @@ function walk(value: any, indent: number): string {
         if (item && typeof item === 'object')
           return `${pad}-\n${walk(item, indent + 1).replaceAll(
             new RegExp(`^${pad}`, 'gm'),
-            `${pad}  `,
+            () => `${pad}  `,
           )}`;
         return `${pad}- ${scalar(item)}`;
       })
@@ -68,7 +68,7 @@ export function toYaml(value: any): string {
  *   3. 根节点必须是对象（非 null、非数组）⇒ 否则抛错「快照文件的根节点必须是一个对象」。
  */
 export function parseSnapshotText(text: string): Record<string, any> {
-  const trimmed = String(text ?? '').trim();
+  const trimmed = (text ?? '').trim();
   if (!trimmed) throw new Error('文件内容为空');
   let parsed: unknown;
   let jsonMessage = '';

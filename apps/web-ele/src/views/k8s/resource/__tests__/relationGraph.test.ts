@@ -70,13 +70,21 @@ describe('subgraphAround · 深度裁剪', () => {
 
   it('depth=1 只含直接邻居', () => {
     const subset = subgraphAround(nodes, edges, 'a', 1);
-    expect(subset.nodes.map((n) => n.id).toSorted()).toEqual(['a', 'b']);
+    expect(
+      subset.nodes
+        .map((n) => n.id)
+        .toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+    ).toEqual(['a', 'b']);
     expect(subset.edges.map((e) => e.id)).toEqual(['a->b']);
   });
 
   it('depth=2 含二阶', () => {
     const subset = subgraphAround(nodes, edges, 'a', 2);
-    expect(subset.nodes.map((n) => n.id).toSorted()).toEqual(['a', 'b', 'c']);
+    expect(
+      subset.nodes
+        .map((n) => n.id)
+        .toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+    ).toEqual(['a', 'b', 'c']);
   });
 
   it('depth=5 取满整条链（不存在的跳数不报错）', () => {
@@ -87,7 +95,11 @@ describe('subgraphAround · 深度裁剪', () => {
 
   it('边按无向处理：从链尾也能走到链头方向', () => {
     const subset = subgraphAround(nodes, edges, 'd', 1);
-    expect(subset.nodes.map((n) => n.id).toSorted()).toEqual(['c', 'd']);
+    expect(
+      subset.nodes
+        .map((n) => n.id)
+        .toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+    ).toEqual(['c', 'd']);
   });
 
   it('圆心不在集合里 ⇒ 空子图', () => {
@@ -157,43 +169,35 @@ describe('subgraphAroundAnchors（对齐原版 Jt 的深度语义）', () => {
   it('锚点集合含 Pod 的控制器 owner 时，Deployment 在 1 跳就能看到', () => {
     const single = subgraphAroundAnchors(nodes, edges, ['pod'], 1);
     const multi = subgraphAroundAnchors(nodes, edges, ['pod', 'rs'], 1);
-    expect(single.nodes.map((n) => n.id).toSorted()).toEqual([
-      'pod',
-      'rs',
-      'sa',
-      'svc',
-    ]);
+    expect(
+      single.nodes
+        .map((n) => n.id)
+        .toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+    ).toEqual(['pod', 'rs', 'sa', 'svc']);
     // rs 也是第 0 层 ⇒ 它的 owner（dep）落在第 1 层。
-    expect(multi.nodes.map((n) => n.id).toSorted()).toEqual([
-      'dep',
-      'pod',
-      'rs',
-      'sa',
-      'svc',
-    ]);
+    expect(
+      multi.nodes
+        .map((n) => n.id)
+        .toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+    ).toEqual(['dep', 'pod', 'rs', 'sa', 'svc']);
   });
 
   it('深度 2 覆盖原版那份 7 节点集合的形态（含 EndpointSlice）', () => {
     const result = subgraphAroundAnchors(nodes, edges, ['pod', 'rs'], 2);
-    expect(result.nodes.map((n) => n.id).toSorted()).toEqual([
-      'dep',
-      'eps',
-      'pod',
-      'rs',
-      'sa',
-      'svc',
-    ]);
+    expect(
+      result.nodes
+        .map((n) => n.id)
+        .toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+    ).toEqual(['dep', 'eps', 'pod', 'rs', 'sa', 'svc']);
   });
 
   it('只保留层差为 1 的边（同层边丢弃，原版 Math.abs(diff) === 1）', () => {
     const result = subgraphAroundAnchors(nodes, edges, ['pod'], 2);
-    expect(result.edges.map((e) => e.id).toSorted()).toEqual([
-      'dep->rs',
-      'eps->svc',
-      'rs->pod',
-      'sa->pod',
-      'svc->pod',
-    ]);
+    expect(
+      result.edges
+        .map((e) => e.id)
+        .toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+    ).toEqual(['dep->rs', 'eps->svc', 'rs->pod', 'sa->pod', 'svc->pod']);
     expect(result.edges.map((e) => e.id)).not.toContain('rs->svc');
   });
 

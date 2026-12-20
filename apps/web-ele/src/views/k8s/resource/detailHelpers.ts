@@ -388,7 +388,7 @@ export function ownerRefs(obj: any): OwnerRef[] {
  * Endpoints 本身已是复数，原样返回。
  */
 export function kindToResource(kind: string): string {
-  const k = String(kind ?? '');
+  const k = kind ?? '';
   if (!k) return '';
   if (k === 'Endpoints') return 'endpoints';
   if (/(ch|sh|ss|x|s)$/i.test(k)) return `${k.toLowerCase()}es`;
@@ -402,7 +402,7 @@ export function kindToResource(kind: string): string {
  * 集群级归属（如被 Node 引用）拿不到命名空间时传空串。
  */
 export function ownerApiPath(owner: OwnerRef, namespace: string): string {
-  const [group = '', version = 'v1'] = owner.apiVersion.split('/');
+  const [group = '', version = 'v1'] = owner.apiVersion.split('/', 2);
   const apiGroup = owner.apiVersion.includes('/') ? group : '';
   const ver = owner.apiVersion.includes('/') ? version : group || 'v1';
   const resource = kindToResource(owner.kind);
@@ -417,7 +417,7 @@ export function ownerDetailRoute(
   clusterId: string,
   owner: OwnerRef,
 ): null | string {
-  const [group = '', version = 'v1'] = owner.apiVersion.split('/');
+  const [group = '', version = 'v1'] = owner.apiVersion.split('/', 2);
   const apiGroup = owner.apiVersion.includes('/') ? group : '';
   const ver = owner.apiVersion.includes('/') ? version : group || 'v1';
   const resource = kindToResource(owner.kind);

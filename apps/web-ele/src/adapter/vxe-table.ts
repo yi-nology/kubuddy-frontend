@@ -156,7 +156,7 @@ function createClientPager(initialPageSize: number) {
       if (nextPageSize && nextPageSize > 0) {
         pageSize = nextPageSize;
       }
-      currentPage = Math.max(Number(nextPage) || 1, 1);
+      currentPage = Math.max(nextPage || 1, 1);
       if (currentPage > maxPage()) {
         currentPage = maxPage();
       }

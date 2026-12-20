@@ -21,7 +21,7 @@ export function decodeJwtPayload(
   if (!token) {
     return null;
   }
-  const payload = token.split('.')[1];
+  const payload = token.split('.', 2)[1];
   if (!payload) {
     return null;
   }

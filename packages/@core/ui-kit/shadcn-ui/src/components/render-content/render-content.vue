@@ -30,14 +30,7 @@ export default defineComponent({
       if (!isComponent) {
         if (props.renderBr && isString(props.content)) {
           const lines = props.content.split('\n');
-          const result = [];
-          for (const [i, line] of lines.entries()) {
-            result.push(h('p', { key: i }, line));
-            // if (i < lines.length - 1) {
-            //   result.push(h('br'));
-            // }
-          }
-          return result;
+          return lines.map((line, i) => h('p', { key: i }, line));
         } else {
           return props.content;
         }

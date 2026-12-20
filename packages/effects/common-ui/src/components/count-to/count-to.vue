@@ -52,14 +52,14 @@ const currentValue = useTransition(lastValue, {
 const numMain = computed(() => {
   const result = currentValue.value
     .toFixed(props.decimals)
-    .split('.')[0]
-    ?.replaceAll(/\B(?=(\d{3})+(?!\d))/g, props.separator);
+    .split('.', 1)[0]
+    ?.replaceAll(/\B(?=(\d{3})+(?!\d))/g, () => props.separator);
   return result;
 });
 
 const numDec = computed(() => {
   return (
-    props.decimal + currentValue.value.toFixed(props.decimals).split('.')[1]
+    props.decimal + currentValue.value.toFixed(props.decimals).split('.', 2)[1]
   );
 });
 </script>

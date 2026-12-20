@@ -5,7 +5,7 @@ import { loadScript } from '../resources';
 describe('loadScript', () => {
   beforeEach(() => {
     // 每个测试前清空 head，保证环境干净
-    document.head.innerHTML = '';
+    document.head.replaceChildren();
   });
 
   it('should resolve when the script loads successfully', async () => {

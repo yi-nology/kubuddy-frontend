@@ -115,8 +115,8 @@ watch(
   () => visiblePods.value.map((p) => p?.metadata?.name).join(','),
   () => {
     if (
-      !visiblePods.value.some(
-        (p) => String(p?.metadata?.name ?? '') === selectedName.value,
+      visiblePods.value.every(
+        (p) => String(p?.metadata?.name ?? '') !== selectedName.value,
       )
     ) {
       selectedName.value = String(visiblePods.value[0]?.metadata?.name ?? '');

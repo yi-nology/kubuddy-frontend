@@ -208,12 +208,12 @@ function onQuery() {
 }
 
 function onPageChange(next: number) {
-  pageNum.value = Number(next) || 1;
+  pageNum.value = next || 1;
   load();
 }
 
 function onPageSizeChange(size: number) {
-  pageSize.value = Number(size) || AUTH_PAGE_SIZE_DEFAULT;
+  pageSize.value = size || AUTH_PAGE_SIZE_DEFAULT;
   pageNum.value = 1;
   load();
 }

@@ -32,7 +32,7 @@ describe('数据源元信息（计数 / 未缓存）', () => {
   it('buildCountIndex 丢掉没有 resource / 计数非法的行', () => {
     const idx = buildCountIndex([
       { count: 5, resource: '' },
-      { apiGroup: '', count: Number.NaN, resource: 'secrets' },
+      { apiGroup: '', count: NaN, resource: 'secrets' },
       { apiGroup: '', count: 7, resource: 'services' },
     ]);
     expect(idx.size).toBe(1);

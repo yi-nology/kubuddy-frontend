@@ -95,7 +95,9 @@ function src(rel: string): string {
 
 describe('pANELS_19', () => {
   it('覆盖全部 19 个资源名（不多不少）', () => {
-    expect(Object.keys(PANELS_19).toSorted()).toEqual(EXPECTED_RESOURCES);
+    expect(
+      Object.keys(PANELS_19).toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+    ).toEqual(EXPECTED_RESOURCES);
     expect(PANEL_RESOURCE_NAMES).toHaveLength(19);
   });
 

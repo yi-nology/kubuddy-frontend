@@ -73,8 +73,6 @@ async function loadAndConvertEnv(
     port: number;
   }
 > {
-  const envConfig = await loadEnv(match, confFiles);
-
   const {
     VITE_APP_TITLE,
     VITE_ARCHIVER,
@@ -86,7 +84,7 @@ async function loadAndConvertEnv(
     VITE_PORT,
     VITE_PWA,
     VITE_VISUALIZER,
-  } = envConfig;
+  } = await loadEnv(match, confFiles);
 
   const compressTypes = (VITE_COMPRESS ?? '')
     .split(',')

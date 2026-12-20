@@ -59,7 +59,7 @@ export function attachTrace<T extends TracedConfig>(
   }
   // 泛型 T 只能通过约束类型访问索引签名，故此处落回 TracedConfig 再操作
   const target = config as TracedConfig;
-  target.headers = target.headers ?? {};
+  target.headers ??= {};
   // 不要覆盖调用方显式指定的 trace（例如透传上游链路）
   if (!target.headers[TRACE_HEADER]) {
     target.headers[TRACE_HEADER] = target.__traceId;

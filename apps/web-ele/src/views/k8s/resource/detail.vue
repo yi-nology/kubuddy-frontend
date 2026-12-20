@@ -228,8 +228,8 @@ async function loadReplicaSets() {
   const { clusterId, namespace } = target.value;
   if (!clusterId || !namespace || !isWorkload.value) return;
   const selector = detail.value?.spec?.selector?.matchLabels ?? {};
-  const labelSelector = Object.keys(selector)
-    .map((k) => `${k}=${selector[k]}`)
+  const labelSelector = Object.entries(selector)
+    .map(([k, value]) => `${k}=${value}`)
     .join(',');
   try {
     const res: any = await k8sGetPath(
@@ -1033,9 +1033,9 @@ function onEdit() {
   if (!t.clusterId || !t.resource || !t.name) return;
   void router
     .push(
-      `/k8s/${encodeURIComponent(t.clusterId)}/${t.apiGroup || 'api'}/${t.version}` +
-        `${t.namespace ? `/namespaces/${encodeURIComponent(t.namespace)}` : ''}` +
-        `/${t.resource}/${encodeURIComponent(t.name)}/edit`,
+      `/k8s/${encodeURIComponent(t.clusterId)}/${t.apiGroup || 'api'}/${t.version}${
+        t.namespace ? `/namespaces/${encodeURIComponent(t.namespace)}` : ''
+      }/${t.resource}/${encodeURIComponent(t.name)}/edit`,
     )
     .catch(() => undefined);
 }
@@ -1088,7 +1088,7 @@ async function onCreateCopy() {
   // structuredClone 对 Proxy 会抛 DataCloneError。
   // eslint-disable-next-line unicorn/prefer-structured-clone -- 响应式 Proxy 不能 structuredClone
   const body = JSON.parse(JSON.stringify(detail.value));
-  body.metadata = body.metadata ?? {};
+  body.metadata ??= {};
   body.metadata.name = `${t.name}-copy`;
   delete body.metadata.uid;
   delete body.metadata.resourceVersion;

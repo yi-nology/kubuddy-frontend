@@ -508,11 +508,11 @@ async function loadNamespaces() {
 }
 
 function next() {
-  if (step.value < STEP_TITLES.length) step.value = step.value + 1;
+  if (step.value < STEP_TITLES.length) step.value += 1;
 }
 
 function prev() {
-  if (step.value > 1) step.value = step.value - 1;
+  if (step.value > 1) step.value -= 1;
 }
 
 onMounted(async () => {

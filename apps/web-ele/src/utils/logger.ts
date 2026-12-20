@@ -106,86 +106,92 @@ function sanitize(
   depth = 0,
   seen = new WeakSet<object>(),
 ): unknown {
-  if (value === null || value === undefined) return value;
+  for (;;) {
+    if (value === null || value === undefined) return value;
 
-  const type = typeof value;
+    const type = typeof value;
 
-  if (type === 'string') {
-    const text = value as string;
-    return text.length > MAX_STRING_LENGTH
-      ? `${text.slice(0, MAX_STRING_LENGTH)}…(+ ${text.length - MAX_STRING_LENGTH})`
-      : text;
-  }
-  if (type === 'number' || type === 'boolean' || type === 'bigint')
-    return value;
-  if (type === 'function') return '[Function]';
-  if (type === 'symbol') return String(value);
-
-  if (value instanceof Date) {
-    return Number.isNaN(value.getTime()) ? 'Invalid Date' : value.toISOString();
-  }
-
-  if (value instanceof Error) {
-    return {
-      message: value.message,
-      name: value.name,
-      stack: value.stack,
-    };
-  }
-
-  if (depth >= MAX_DEPTH) {
-    return Array.isArray(value) ? '[Array]' : '[Object]';
-  }
-
-  if (seen.has(value as object)) return '[Circular]';
-  seen.add(value as object);
-
-  if (Array.isArray(value)) {
-    const items = value
-      .slice(0, MAX_ARRAY_ITEMS)
-      .map((item) => sanitize(item, depth + 1, seen));
-    if (value.length > MAX_ARRAY_ITEMS) {
-      items.push(`…(+ ${value.length - MAX_ARRAY_ITEMS})`);
+    if (type === 'string') {
+      const text = value as string;
+      return text.length > MAX_STRING_LENGTH
+        ? `${text.slice(0, MAX_STRING_LENGTH)}…(+ ${text.length - MAX_STRING_LENGTH})`
+        : text;
     }
-    seen.delete(value as object);
-    return items;
-  }
+    if (type === 'number' || type === 'boolean' || type === 'bigint')
+      return value;
+    if (type === 'function') return '[Function]';
+    if (type === 'symbol') return String(value);
 
-  if (value instanceof Map) {
-    seen.delete(value as object);
-    return sanitize(Object.fromEntries(value), depth, seen);
-  }
-  if (value instanceof Set) {
-    seen.delete(value as object);
-    return sanitize([...value], depth, seen);
-  }
-
-  const source = value as Record<string, unknown>;
-  // Secret 的敏感内容藏在 data / stringData 的值里（键名不可预判）
-  const secretLike = source.kind === 'Secret';
-  const out: Record<string, unknown> = {};
-  let count = 0;
-  for (const key of Object.keys(source)) {
-    if (count >= MAX_OBJECT_KEYS) {
-      out['…'] = `(+ ${Object.keys(source).length - MAX_OBJECT_KEYS} keys)`;
-      break;
+    if (value instanceof Date) {
+      return Number.isNaN(value.getTime())
+        ? 'Invalid Date'
+        : value.toISOString();
     }
-    if (SENSITIVE_KEY.test(key)) {
-      out[key] = REDACTED;
-    } else if (secretLike && (key === 'data' || key === 'stringData')) {
-      out[key] = redactValues(source[key]);
-    } else {
-      try {
-        out[key] = sanitize(source[key], depth + 1, seen);
-      } catch (error) {
-        out[key] = `[Unreadable: ${(error as Error)?.message ?? 'error'}]`;
+
+    if (value instanceof Error) {
+      return {
+        message: value.message,
+        name: value.name,
+        stack: value.stack,
+      };
+    }
+
+    if (depth >= MAX_DEPTH) {
+      return Array.isArray(value) ? '[Array]' : '[Object]';
+    }
+
+    if (seen.has(value as object)) return '[Circular]';
+    seen.add(value as object);
+
+    if (Array.isArray(value)) {
+      const items = value
+        .slice(0, MAX_ARRAY_ITEMS)
+        .map((item) => sanitize(item, depth + 1, seen));
+      if (value.length > MAX_ARRAY_ITEMS) {
+        items.push(`…(+ ${value.length - MAX_ARRAY_ITEMS})`);
       }
+      seen.delete(value as object);
+      return items;
     }
-    count += 1;
+
+    if (value instanceof Map) {
+      seen.delete(value as object);
+      value = Object.fromEntries(value);
+      continue;
+    }
+    if (value instanceof Set) {
+      seen.delete(value as object);
+      value = [...value];
+      continue;
+    }
+
+    const source = value as Record<string, unknown>;
+    // Secret 的敏感内容藏在 data / stringData 的值里（键名不可预判）
+    const secretLike = source.kind === 'Secret';
+    const out: Record<string, unknown> = {};
+    let count = 0;
+    for (const [key, entry] of Object.entries(source)) {
+      if (count >= MAX_OBJECT_KEYS) {
+        out['…'] = `(+ ${Object.keys(source).length - MAX_OBJECT_KEYS} keys)`;
+        break;
+      }
+      if (SENSITIVE_KEY.test(key)) {
+        out[key] = REDACTED;
+      } else if (secretLike && (key === 'data' || key === 'stringData')) {
+        out[key] = redactValues(entry);
+      } else {
+        try {
+          out[key] = sanitize(entry, depth + 1, seen);
+        } catch (error) {
+          out[key] = `[Unreadable: ${(error as Error)?.message ?? 'error'}]`;
+        }
+      }
+      count += 1;
+    }
+    // 只在「祖先链」上判重：同一对象被两个兄弟字段引用是正常结构，不该报 Circular
+    seen.delete(value as object);
+    return out;
   }
-  // 只在「祖先链」上判重：同一对象被两个兄弟字段引用是正常结构，不该报 Circular
-  seen.delete(value as object);
-  return out;
 }
 
 /**

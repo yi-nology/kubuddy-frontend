@@ -18,7 +18,7 @@ describe('streamBaseUrl 端口推导', () => {
   }): string => {
     const STREAM_PORT = 19_095;
     const pagePort = loc.port;
-    const n = pagePort ? Number(pagePort) : Number.NaN;
+    const n = pagePort ? Number(pagePort) : NaN;
     if (Number.isInteger(n) && n >= 30_000 && n <= 32_767) {
       return `${loc.protocol}//${loc.hostname}:${n + 1}`;
     }

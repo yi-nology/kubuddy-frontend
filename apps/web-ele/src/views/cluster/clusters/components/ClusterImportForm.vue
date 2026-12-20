@@ -174,8 +174,7 @@ function onContextChange(ctxName: string) {
 /** 切导入方式：kubeconfig 与 token 的凭据互斥。 */
 watch(importType, (v) => {
   if (v === 'token')
-    apiServerUrl.value =
-      apiServerUrl.value || props.initial?.spec?.apiServerUrl || '';
+    apiServerUrl.value ||= props.initial?.spec?.apiServerUrl || '';
 });
 
 /** 原版 NodePort 范围右侧显示的生效值。 */

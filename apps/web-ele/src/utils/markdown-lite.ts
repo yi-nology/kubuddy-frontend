@@ -51,7 +51,7 @@ export function renderMarkdown(md: string): string {
     /```([a-zA-Z0-9]*)\n([\s\S]*?)```/g,
     (_m, _lang, code) => {
       blocks.push(`<pre><code>${code.replace(/\n$/, '')}</code></pre>`);
-      return `\u0000BLOCK${blocks.length - 1}\u0000`;
+      return `\0BLOCK${blocks.length - 1}\0`;
     },
   );
 

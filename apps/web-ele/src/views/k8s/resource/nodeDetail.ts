@@ -70,9 +70,7 @@ export function nodeConditions(node: any): NodeConditionItem[] {
       const variant: NodeConditionItem['variant'] = isReady ? 'dark' : 'light';
       const abnormal = isReady
         ? status !== 'True'
-        : isPressure
-          ? status === 'True'
-          : true;
+        : !isPressure || status === 'True';
       return {
         abnormal,
         detail: [

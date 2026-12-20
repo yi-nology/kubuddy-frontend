@@ -54,7 +54,7 @@ describe('formatBytes（ConfigMap 大小）', () => {
     expect(formatBytes(0)).toBe('0 B');
     expect(formatBytes(570)).toBe('570 B');
     expect(formatBytes(-1)).toBe('0 B');
-    expect(formatBytes(Number.NaN)).toBe('0 B');
+    expect(formatBytes(NaN)).toBe('0 B');
   });
 
   it('逐级除 1024：>= 10 保留 0 位、否则 1 位小数', () => {

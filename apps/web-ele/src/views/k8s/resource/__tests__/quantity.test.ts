@@ -5,7 +5,7 @@ import { parseQuantity } from '../quantity';
 /** metrics-server 用量字段解析（原版用 BigNumber，这里等价换算）。 */
 describe('quantity 解析', () => {
   it('cpu 用量：n / u / m / 无单位', () => {
-    expect(parseQuantity('1279063977n')).toBeCloseTo(1.279_063_977, 6);
+    expect(parseQuantity('1279063977n')).toBeCloseTo(1.279063977, 6);
     // u = 微（1e-6）⇒ 349500000u = 349.5 核
     expect(parseQuantity('349500000u')).toBeCloseTo(349.5, 6);
     expect(parseQuantity('3495m')).toBeCloseTo(3.495, 6);
@@ -22,6 +22,6 @@ describe('quantity 解析', () => {
     expect(parseQuantity('')).toBe(0);
     expect(parseQuantity('abc')).toBe(0);
     expect(parseQuantity(undefined)).toBe(0);
-    expect(parseQuantity(Number.NaN)).toBe(0);
+    expect(parseQuantity(NaN)).toBe(0);
   });
 });

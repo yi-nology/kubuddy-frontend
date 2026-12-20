@@ -98,7 +98,7 @@ export function useTabs() {
 
     // 当前处于最左侧或者减去固定标签页的数量等于0
     const disabledCloseLeft =
-      index === 0 || index - affixTabs.length <= 0 || !isCurrentTab;
+      index === 0 || index <= affixTabs.length || !isCurrentTab;
 
     const disabledCloseRight = !isCurrentTab || index === tabs.length - 1;
 

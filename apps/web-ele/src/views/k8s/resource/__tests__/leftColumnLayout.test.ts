@@ -31,7 +31,7 @@ describe('发布版本面板的三态断点（原版 leftColumnLayout）', () =>
   it('宽度非法时按 full（原版 F() 的默认分支）', () => {
     expect(columnMode(0)).toBe('full');
     expect(columnMode(-10)).toBe('full');
-    expect(columnMode(Number.NaN)).toBe('full');
+    expect(columnMode(NaN)).toBe('full');
     expect(columnMode(undefined)).toBe('full');
     expect(columnMode('1200')).toBe('full');
   });

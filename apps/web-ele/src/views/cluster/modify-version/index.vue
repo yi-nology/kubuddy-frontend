@@ -47,7 +47,7 @@ const modifiedCount = computed(
  *  3 段（host:repo:tag）⇒ image=host:repo；1 段 ⇒ version=latest。
  */
 function parseImage(image: string) {
-  const parts = String(image ?? '').split(':');
+  const parts = (image ?? '').split(':');
   let base = parts[0] ?? '';
   if (parts.length === 3) base = `${parts[0]}:${parts[1]}`;
   const lastPart = parts[parts.length - 1];

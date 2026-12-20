@@ -278,7 +278,7 @@ export class FormApi {
     }
 
     let el = document.querySelector(
-      `[name="${firstErrorFieldName}"]`,
+      `[name="${CSS.escape(firstErrorFieldName)}"]`,
     ) as HTMLElement;
 
     // 如果通过 name 属性找不到，尝试通过组件引用查找, 正常情况下不会走到这，怕哪天 vee-validate 改了 name 属性有个兜底的

@@ -58,7 +58,7 @@ const cap = computed(() =>
 const labels = computed<{ key: string; value: string }[]>(() => {
   const raw = props.node?.metadata?.labels ?? {};
   return Object.keys(raw)
-    .toSorted()
+    .toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0))
     .map((key) => ({ key, value: String(raw[key] ?? '') }));
 });
 
@@ -71,7 +71,7 @@ const roles = computed<string[]>(() => {
     .filter((k) => k.startsWith('node-role.kubernetes.io/'))
     .map((k) => k.slice('node-role.kubernetes.io/'.length))
     .filter(Boolean)
-    .toSorted();
+    .toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 });
 
 const netRows = computed(() => nodeNetworkRows(props.node));

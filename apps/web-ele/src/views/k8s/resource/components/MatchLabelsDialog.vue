@@ -70,7 +70,7 @@ const pairs = computed<LabelPair[]>(() => {
         continue;
       }
       const value_ = String(value);
-      const id = `${key}\u0000${value_}`;
+      const id = `${key}\0${value_}`;
       if (seen.has(id)) {
         continue;
       }

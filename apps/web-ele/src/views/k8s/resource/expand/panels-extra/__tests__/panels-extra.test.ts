@@ -65,7 +65,11 @@ function panelSrc(file: string): string {
 
 describe('pANELS_EXTRA_6', () => {
   it('覆盖 6 个资源名（不多不少）', () => {
-    expect(Object.keys(PANELS_EXTRA_6).toSorted()).toEqual(EXPECTED_RESOURCES);
+    expect(
+      Object.keys(PANELS_EXTRA_6).toSorted((a, b) =>
+        a < b ? -1 : a > b ? 1 : 0,
+      ),
+    ).toEqual(EXPECTED_RESOURCES);
     expect(PANEL_EXTRA_RESOURCE_NAMES).toHaveLength(6);
   });
 

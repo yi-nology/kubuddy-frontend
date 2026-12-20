@@ -164,10 +164,10 @@ const adjustCropperToAspectRatio = () => {
   const containerHeightVal = containerHeight.value;
 
   // 根据比例计算裁剪框尺寸
-  let newHeight: number, newWidth: number;
+  let newHeight: number;
 
   // 先按宽度优先计算
-  newWidth = containerWidthVal;
+  let newWidth: number = containerWidthVal;
   newHeight = newWidth / ratio;
 
   // 如果高度超出容器，按高度优先计算

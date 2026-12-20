@@ -79,7 +79,7 @@ const getOptions = computed(() => {
           ...(childrenField ? [childrenField] : []),
         ]),
         label: labelFn ? labelFn(item) : get(item, labelField),
-        value: numberToString ? `${value}` : value,
+        value: numberToString ? String(value) : value,
         disabled: get(item, disabledField),
         ...(Array.isArray(children) && children.length > 0
           ? { children: transformData(children) }
@@ -168,12 +168,11 @@ async function fetchApi() {
 }
 
 async function handleFetchForVisible(visible: boolean) {
-  if (visible) {
-    if (props.alwaysLoad) {
-      await fetchApi();
-    } else if (!props.immediate && !unref(isFirstLoaded)) {
-      await fetchApi();
-    }
+  if (
+    visible &&
+    (props.alwaysLoad || (!props.immediate && !unref(isFirstLoaded)))
+  ) {
+    await fetchApi();
   }
 }
 
