@@ -18,7 +18,7 @@ export {
   // 这些图标原先是以 'lucide:xxx' 字符串交给 iconify 运行时解析的，
   // iconify 本地没有对应 collection ⇒ 运行时去 api.simplesvg.com 拉 JSON。
   // ⇒ 内网/离线部署（KuBuddy 的主战场）图标全部空白 + 出网依赖。
-  // 现在改为**直接引用本地 lucide-vue-next 组件**，彻底断掉外网依赖。
+  // 现在改为**直接引用本地 @lucide/vue 组件**，彻底断掉外网依赖。
   ChartLine,
   Check,
   ChevronDown,
@@ -44,7 +44,6 @@ export {
   FolderOpen,
   FoldHorizontal,
   Fullscreen,
-  Github,
   Grid,
   Grip,
   GripVertical,
@@ -117,4 +116,4 @@ export {
   UserRoundPen,
   Users,
   X,
-} from 'lucide-vue-next';
+} from '@lucide/vue';

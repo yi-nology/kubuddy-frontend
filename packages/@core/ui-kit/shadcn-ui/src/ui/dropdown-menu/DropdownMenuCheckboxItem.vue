@@ -8,7 +8,7 @@ import { computed } from 'vue';
 
 import { cn } from '@kubuddy-core/shared/utils';
 
-import { Check } from 'lucide-vue-next';
+import { Check } from '@lucide/vue';
 import {
   DropdownMenuCheckboxItem,
   DropdownMenuItemIndicator,

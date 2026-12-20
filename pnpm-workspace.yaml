@@ -67,6 +67,7 @@ catalog:
   '@intlify/unplugin-vue-i18n': ^11.2.9
   '@jspm/generator': ^2.19.0
   '@lezer/highlight': ^1.2.5
+  '@lucide/vue': ^1.94.0
   '@manypkg/get-packages': ^3.1.0
   '@pnpm/workspace.read-manifest': ^1000.3.1
   '@stylistic/stylelint-plugin': ^6.1.0
@@ -148,7 +149,6 @@ catalog:
   knip: ^6.57.0
   lefthook: ^2.3.3
   lodash.clonedeep: ^4.5.0
-  lucide-vue-next: ^0.577.0
   nitropack: ^2.14.0
   nprogress: ^0.2.0
   ora: ^10.0.0

@@ -54,6 +54,9 @@ catalogs:
     '@lezer/highlight':
       specifier: ^1.2.5
       version: 1.2.5
+    '@lucide/vue':
+      specifier: ^1.94.0
+      version: 1.94.0
     '@manypkg/get-packages':
       specifier: ^3.1.0
       version: 3.1.0
@@ -294,9 +297,6 @@ catalogs:
     lodash.clonedeep:
       specifier: ^4.5.0
       version: 4.5.0
-    lucide-vue-next:
-      specifier: ^0.577.0
-      version: 0.577.0
     nitropack:
       specifier: ^2.14.0
       version: 2.14.0
@@ -984,9 +984,9 @@ importers:
       '@iconify/vue':
         specifier: 'catalog:'
         version: 5.0.6(vue@3.5.48(typescript@6.0.3))
-      lucide-vue-next:
+      '@lucide/vue':
         specifier: 'catalog:'
-        version: 0.577.0(vue@3.5.48(typescript@6.0.3))
+        version: 1.94.0(vue@3.5.48(typescript@6.0.3))
       vue:
         specifier: ^3.5.48
         version: 3.5.48(typescript@6.0.3)
@@ -1227,15 +1227,15 @@ importers:
       '@kubuddy-core/typings':
         specifier: workspace:*
         version: link:../../base/typings
+      '@lucide/vue':
+        specifier: 'catalog:'
+        version: 1.94.0(vue@3.5.48(typescript@6.0.3))
       '@vueuse/core':
         specifier: 'catalog:'
         version: 15.1.0(vue@3.5.48(typescript@6.0.3))
       class-variance-authority:
         specifier: 'catalog:'
         version: 0.7.1
-      lucide-vue-next:
-        specifier: 'catalog:'
-        version: 0.577.0(vue@3.5.48(typescript@6.0.3))
       reka-ui:
         specifier: 'catalog:'
         version: 2.12.0(vue@3.5.48(typescript@6.0.3))
@@ -3239,6 +3239,11 @@ packages:
 
   '@lezer/yaml@1.1.0':
     resolution: {integrity: sha512-BQYEPmT/2aOJM5mJ0dwDmGp33CyQb9XBAEh389zSnsvO/4WgPx1HGNqz5ZwP8hYkZaDNf757XyHIjAf2gUu49w==}
+
+  '@lucide/vue@1.94.0':
+    resolution: {integrity: sha512-p5Zn9teNLyrZqF3hC5ZnynqXqOOmw+Ax5d1aZ8QgqvkU1tQ9sI+m2M3AQdz4q2JwGWnkY6sz1q0CpD2jsGIfZQ==}
+    peerDependencies:
+      vue: ^3.5.48
 
   '@manypkg/find-root@3.1.0':
     resolution: {integrity: sha512-BcSqCyKhBVZ5YkSzOiheMCV41kqAFptW6xGqYSTjkVTl9XQpr+pqHhwgGCOHQtjDCv7Is6EFyA14Sm5GVbVABA==}
@@ -7914,11 +7919,6 @@ packages:
   lru-cache@5.1.1:
     resolution: {integrity: sha512-KpNARQA3Iwv+jTA0utUVVbrh+Jlrr1Fv0e56GGzAFOXN7dk/FviaDW8LHmK52DlcH4WP2n6gI8vN1aesBFgo9w==}
 
-  lucide-vue-next@0.577.0:
-    resolution: {integrity: sha512-py05bAfv9SHVJqscbiOnjcnLlEmOffA58a+7XhZuFxrs6txe1E8VoR1ngWGTYO+9aVKABAz8l3ee3PqiQN9QPA==}
-    peerDependencies:
-      vue: ^3.5.48
-
   lz-string@1.5.0:
     resolution: {integrity: sha512-h5bgJWpxJNswbU7qCrV0tIKQCaS3blPDrqKWx+QxzuzL1zGUzij9XCWLrSLsJPu5t+eWA/ycetzYAO5IOMcWAQ==}
     hasBin: true
@@ -12253,6 +12253,10 @@ snapshots:
       '@lezer/common': 1.5.7
       '@lezer/highlight': 1.2.5
       '@lezer/lr': 1.4.13
+
+  '@lucide/vue@1.94.0(vue@3.5.48(typescript@6.0.3))':
+    dependencies:
+      vue: 3.5.48(typescript@6.0.3)
 
   '@manypkg/find-root@3.1.0':
     dependencies:
@@ -16601,10 +16605,6 @@ snapshots:
   lru-cache@5.1.1:
     dependencies:
       yallist: 3.1.1
-
-  lucide-vue-next@0.577.0(vue@3.5.48(typescript@6.0.3)):
-    dependencies:
-      vue: 3.5.48(typescript@6.0.3)
 
   lz-string@1.5.0: {}
 

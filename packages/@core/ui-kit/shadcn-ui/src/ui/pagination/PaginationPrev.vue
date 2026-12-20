@@ -5,7 +5,7 @@ import { computed } from 'vue';
 
 import { cn } from '@kubuddy-core/shared/utils';
 
-import { ChevronLeft } from 'lucide-vue-next';
+import { ChevronLeft } from '@lucide/vue';
 import { PaginationPrev } from 'reka-ui';
 
 import { Button } from '../button';
