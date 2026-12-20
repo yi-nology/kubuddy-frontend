@@ -31,133 +31,146 @@ verifyDepsBeforeRun: false
 overrides:
   '@ast-grep/napi': 'catalog:'
   '@ctrl/tinycolor': 'catalog:'
+  # 传递依赖安全补丁（均保持在父包声明的 semver 主版本范围内）
+  brace-expansion@^2: ^2.1.7
+  browserslist@^4: ^4.29.6
   clsx: 'catalog:'
+  cross-spawn@^7: ^7.1.2
+  fast-uri@^3: ^3.1.9
+  immutable@^5: ^5.2.1
+  js-yaml@^4: ^4.3.2
+  node-forge@^1: ^1.4.5
   pinia: 'catalog:'
+  postcss-selector-parser@^6: ^6.1.5
+  svgo@^4: ^4.1.0
+  tar@^7: ^7.5.24
+  typescript: 'catalog:'
+  undici@^7: ^7.30.1
   vue: 'catalog:'
 
 catalog:
-  '@ast-grep/napi': ^0.51.3
-  '@clack/prompts': ^1.4.0
-  '@codemirror/lang-yaml': ^6.1.3
+  '@ast-grep/napi': ^0.51.4
+  '@clack/prompts': ^1.9.0
+  '@codemirror/lang-yaml': ^6.1.4
   '@codemirror/language': ^6.13.1
   '@codemirror/state': ^6.7.6
   '@codemirror/view': ^6.44.3
-  '@commitlint/cli': ^21.0.1
-  '@commitlint/config-conventional': ^21.0.1
-  '@ctrl/tinycolor': ^4.2.0
-  '@eslint-community/eslint-plugin-eslint-comments': ^4.7.1
+  '@commitlint/cli': ^21.3.0
+  '@commitlint/config-conventional': ^21.3.0
+  '@ctrl/tinycolor': ^4.3.2
+  '@eslint-community/eslint-plugin-eslint-comments': ^4.8.1
   '@eslint/js': ^10.0.1
-  '@iconify/json': ^2.2.567
+  '@iconify/json': ^2.2.572
   '@iconify/tailwind4': ^1.2.3
-  '@iconify/vue': ^5.0.1
-  '@intlify/core-base': ^11.4.27
-  '@intlify/unplugin-vue-i18n': ^11.2.3
+  '@iconify/vue': ^5.0.6
+  '@intlify/core-base': ^11.5.2
+  '@intlify/unplugin-vue-i18n': ^11.2.9
   '@jspm/generator': ^2.19.0
   '@lezer/highlight': ^1.2.5
   '@manypkg/get-packages': ^3.1.0
   '@pnpm/workspace.read-manifest': ^1000.3.1
-  '@stylistic/stylelint-plugin': ^6.0.2
-  '@tailwindcss/typography': ^0.5.19
-  '@tailwindcss/vite': ^4.3.0
-  '@tanstack/vue-store': ^0.11.0
-  '@tiptap/core': ^3.35.2
-  '@tiptap/extension-highlight': ^3.35.2
-  '@tiptap/extension-image': ^3.35.2
-  '@tiptap/extension-link': ^3.35.2
-  '@tiptap/extension-placeholder': ^3.35.2
-  '@tiptap/extension-text-align': ^3.35.2
-  '@tiptap/extension-text-style': ^3.35.2
-  '@tiptap/pm': ^3.35.2
-  '@tiptap/starter-kit': ^3.35.2
-  '@tiptap/vue-3': ^3.35.2
-  '@tsdown/css': ^0.23.9
+  '@stylistic/stylelint-plugin': ^6.1.0
+  '@tailwindcss/typography': ^0.5.20
+  '@tailwindcss/vite': ^4.3.5
+  '@tanstack/vue-store': ^0.11.3
+  '@tiptap/core': ^3.35.3
+  '@tiptap/extension-highlight': ^3.35.3
+  '@tiptap/extension-image': ^3.35.3
+  '@tiptap/extension-link': ^3.35.3
+  '@tiptap/extension-placeholder': ^3.35.3
+  '@tiptap/extension-text-align': ^3.35.3
+  '@tiptap/extension-text-style': ^3.35.3
+  '@tiptap/pm': ^3.35.3
+  '@tiptap/starter-kit': ^3.35.3
+  '@tiptap/vue-3': ^3.35.3
+  '@tsdown/css': ^0.23.11
   '@types/archiver': ^8.0.0
   '@types/html-minifier-terser': ^7.0.2
   '@types/js-yaml': 4.0.9
   '@types/json-bigint': ^1.0.4
   '@types/lodash.clonedeep': ^4.5.9
-  '@types/node': ^25.9.1
+  '@types/node': ^26.6.12
   '@types/nprogress': ^0.2.3
   '@types/qrcode': ^1.5.6
   '@types/qs': ^6.15.1
   '@types/sortablejs': ^1.15.9
-  '@typescript-eslint/eslint-plugin': ^8.75.0
-  '@typescript-eslint/parser': ^8.75.0
-  '@vitejs/plugin-vue': ^6.0.7
-  '@vitejs/plugin-vue-jsx': ^5.1.5
-  '@vue/shared': ^3.5.34
-  '@vue/test-utils': ^2.4.10
+  '@typescript-eslint/eslint-plugin': ^8.76.0
+  '@typescript-eslint/parser': ^8.76.0
+  '@vitejs/plugin-vue': ^6.1.2
+  '@vitejs/plugin-vue-jsx': ^5.1.8
+  '@vue/shared': ^3.5.48
+  '@vue/test-utils': ^2.6.0
   '@vueuse/core': ^15.1.0
-  '@vueuse/integrations': ^14.3.0
+  '@vueuse/integrations': ^15.1.0
   '@vueuse/motion': ^3.0.3
   archiver: ^8.0.0
-  axios: ^1.16.1
+  axios: ^1.22.0
   axios-mock-adapter: ^2.1.0
-  cac: ^7.0.0
+  cac: ^7.1.1
   chalk: ^6.0.1
   cheerio: ^1.2.0
-  circular-dependency-scanner: ^3.0.1
+  circular-dependency-scanner: ^3.1.0
   class-variance-authority: ^0.7.1
   clsx: ^2.1.1
   codemirror: ^6.0.2
   commitlint-plugin-function-rules: ^5.0.1
   consola: ^3.4.2
   cross-env: ^10.1.0
-  cspell: ^10.0.0
-  cz-git: ^1.13.1
-  czg: ^1.13.1
-  dayjs: ^1.11.20
+  cspell: ^10.7.0
+  cz-git: ^1.14.1
+  czg: ^1.14.1
+  dayjs: ^1.11.23
   defu: ^6.1.7
   dotenv: ^18.0.10
   echarts: ^6.1.0
-  element-plus: ^2.14.0
+  element-plus: ^2.14.10
   elkjs: ^0.12.2
   es-toolkit: ^1.54.0
-  eslint: ^10.4.0
+  eslint: ^10.17.0
   eslint-plugin-better-tailwindcss: ^4.12.0
-  eslint-plugin-command: ^3.5.2
-  eslint-plugin-jsonc: ^3.1.2
-  eslint-plugin-n: ^18.0.1
-  eslint-plugin-perfectionist: ^5.9.0
-  eslint-plugin-pnpm: ^1.6.1
+  eslint-plugin-command: ^4.0.0
+  eslint-plugin-jsonc: ^3.4.2
+  eslint-plugin-n: ^18.6.0
+  eslint-plugin-perfectionist: ^5.14.0
+  eslint-plugin-pnpm: ^1.9.1
   eslint-plugin-unicorn: ^64.0.0
   eslint-plugin-unused-imports: ^4.4.1
-  eslint-plugin-vue: ^10.9.1
-  eslint-plugin-yml: ^3.3.2
-  execa: ^9.6.1
+  eslint-plugin-vue: ^10.13.0
+  eslint-plugin-yml: ^3.10.1
+  execa: ^10.2.1
   get-port: ^7.2.0
-  globals: ^17.6.0
-  happy-dom: ^20.9.0
+  globals: ^17.15.0
+  happy-dom: ^21.0.4
   html-minifier-terser: ^7.2.0
   is-ci: ^4.1.0
-  js-yaml: 4.1.1
+  js-yaml: ^4.3.2
   json-bigint: ^1.0.0
-  knip: ^6.53.0
-  lefthook: ^2.3.2
+  knip: ^6.57.0
+  lefthook: ^2.3.3
   lodash.clonedeep: ^4.5.0
   lucide-vue-next: ^0.577.0
-  nitropack: ^2.13.4
+  nitropack: ^2.14.0
   nprogress: ^0.2.0
   ora: ^10.0.0
-  oxfmt: ^0.82.0
-  oxlint: ^1.97.0
-  oxlint-tsgolint: ^7.0.2009
-  pinia: ^4.1.0
+  oxfmt: ^0.83.0
+  oxlint: ^1.98.0
+  oxlint-tsgolint: ^7.1.2000
+  pinia: ^4.1.1
   pinia-plugin-persistedstate: ^4.7.1
-  pkg-types: ^2.3.1
-  playwright: ^1.66.0
-  postcss: ^8.5.15
+  pkg-types: ^2.4.0
+  playwright: ^1.66.1
+  postcss: ^8.5.35
   postcss-html: ^2.0.1
   postcss-scss: ^4.0.9
-  publint: ^0.3.21
+  publint: ^0.3.25
   qrcode: ^1.5.4
   qs: ^6.17.2
-  reka-ui: ^2.9.7
-  rimraf: ^6.1.3
-  rolldown: ^1.5.0
-  rollup-plugin-visualizer: ^7.0.1
-  sass: ^1.109.0
-  sass-embedded: ^1.109.0
+  reka-ui: ^2.12.0
+  rimraf: ^6.1.5
+  rolldown: ^1.5.1
+  rollup-plugin-visualizer: ^7.3.0
+  sass: ^2.2.0
+  sass-embedded: ^2.2.0
   secure-ls: ^2.0.0
   sortablejs: ^1.15.7
   stylelint: ^18.2.0
@@ -167,39 +180,39 @@ catalog:
   stylelint-config-recommended-vue: ^2.0.0
   stylelint-config-standard: ^41.1.0
   stylelint-order: ^9.0.0
-  stylelint-scss: ^7.1.1
-  tailwind-merge: ^3.6.0
-  tailwindcss: ^4.3.0
+  stylelint-scss: ^7.5.0
+  tailwind-merge: ^3.7.3
+  tailwindcss: ^4.3.5
   theme-colors: ^0.1.0
   tippy.js: ^6.3.7
-  tsdown: ^0.23.9
-  turbo: ^2.9.14
-  tw-animate-css: ^1.4.0
+  tsdown: ^0.23.11
+  turbo: ^2.11.17
+  tw-animate-css: ^1.5.0
   typescript: ^6.0.3
-  unplugin-dts: ^1.0.1
+  unplugin-dts: ^1.1.2
   unplugin-element-plus: ^0.11.2
   unplugin-vue: ^8.0.1
   vee-validate: ^4.15.1
-  vite: ^8.4.2
+  vite: ^8.4.4
   vite-plugin-compression: ^0.5.1
   vite-plugin-lazy-import: ^1.0.7
   vite-plugin-pwa: ^2.0.0
-  vite-plugin-vue-devtools: ^8.1.2
-  vitest: ^4.1.7
-  vue: ^3.5.34
-  vue-eslint-parser: ^10.4.0
-  vue-i18n: ^11.4.27
+  vite-plugin-vue-devtools: ^8.2.1
+  vitest: ^5.1.2
+  vue: ^3.5.48
+  vue-eslint-parser: ^10.5.1
+  vue-i18n: ^11.5.2
   vue-json-pretty: ^2.6.0
-  vue-router: ^5.7.0
-  vue-tippy: ^6.7.1
-  vue-tsc: ^3.4.1
-  vxe-pc-ui: ^4.21.25
-  vxe-table: ^4.24.15
-  watermark-js-plus: ^1.6.3
+  vue-router: ^5.7.6
+  vue-tippy: ^6.8.0
+  vue-tsc: ^3.4.3
+  vxe-pc-ui: ^4.21.31
+  vxe-table: ^4.24.17
+  watermark-js-plus: ^1.6.8
   xterm: ^5.3.0
   xterm-addon-fit: ^0.8.0
-  yaml: ^2.9.0
-  yaml-eslint-parser: ^2.0.0
+  yaml: ^2.9.1
+  yaml-eslint-parser: ^2.1.0
   zod: ^4.6.7
   zod-defaults: 0.2.3
 

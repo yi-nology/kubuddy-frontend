@@ -1,3 +1,4 @@
+export { execaCommand } from './command';
 export * from './constants';
 export * from './date';
 export { formatFile } from './formatter';

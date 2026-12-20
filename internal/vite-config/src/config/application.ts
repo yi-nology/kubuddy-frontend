@@ -6,7 +6,6 @@ import path, { relative } from 'node:path';
 
 import { findMonorepoRoot } from '@kubuddy/node-utils';
 
-import { NodePackageImporter } from 'sass-embedded';
 import { defineConfig, loadEnv, mergeConfig } from 'vite';
 
 import { defaultImportmapOptions, getDefaultPwaOptions } from '../options';
@@ -113,8 +112,8 @@ function createCssOptions(injectGlobalScss = true): CSSOptions {
               }
               return content;
             },
-            // api: 'modern',
-            importers: [new NodePackageImporter()],
+            // 全局样式由 Vite 内置 Sass importer 解析；Vite 8 会同时下发旧版单数 importer，
+            // 与 sass 2.x 的 NodePackageImporter 冲突（findFileUrl is not a function），仓内未用 pkg: 协议故不再挂载。
           },
         }
       : {},

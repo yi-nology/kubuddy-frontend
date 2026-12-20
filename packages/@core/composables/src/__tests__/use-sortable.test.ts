@@ -1,17 +1,17 @@
 import type { SortableOptions } from 'sortablejs';
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { useSortable } from '../use-sortable';
 
+// vitest 5 要求 vi.mock 位于模块顶层（此前写在 beforeEach 里也会被提升，行为不变）
+vi.mock('sortablejs/modular/sortable.complete.esm.js', () => ({
+  default: {
+    create: vi.fn(),
+  },
+}));
+
 describe('useSortable', () => {
-  beforeEach(() => {
-    vi.mock('sortablejs/modular/sortable.complete.esm.js', () => ({
-      default: {
-        create: vi.fn(),
-      },
-    }));
-  });
   it('should call Sortable.create with the correct options', async () => {
     // Create a mock element
     const mockElement = document.createElement('div') as HTMLDivElement;
