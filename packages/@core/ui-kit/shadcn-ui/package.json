@@ -37,9 +37,9 @@
     "@kubuddy-core/icons": "workspace:*",
     "@kubuddy-core/shared": "workspace:*",
     "@kubuddy-core/typings": "workspace:*",
+    "@lucide/vue": "catalog:",
     "@vueuse/core": "catalog:",
     "class-variance-authority": "catalog:",
-    "lucide-vue-next": "catalog:",
     "reka-ui": "catalog:",
     "vee-validate": "catalog:",
     "vue": "catalog:"
