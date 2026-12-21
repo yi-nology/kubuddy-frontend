@@ -937,6 +937,7 @@ html.dark .kb-gs-guide-popper.el-popover.el-popper {
   color: var(--el-text-color-regular);
   background-color: var(--kb-color-bg-overlay);
   border-color: var(--kb-color-border-strong);
+  box-shadow: var(--kb-shadow-overlay);
 }
 
 .kb-gs-guide-popper .el-popper__arrow::before {

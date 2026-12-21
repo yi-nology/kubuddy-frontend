@@ -524,6 +524,11 @@ onBeforeUnmount(() => {
   background: rgb(15 17 21 / 32%);
 }
 
+/* 暗色遮罩对齐原版：rgb(0 0 0 / 60%) = --kb-color-bg-mask 暗色值 */
+html.dark .kb-gs-mask {
+  background: var(--kb-color-bg-mask);
+}
+
 .kb-gs-palette {
   display: flex;
   flex-direction: column;
@@ -532,15 +537,10 @@ onBeforeUnmount(() => {
   max-height: min(800px, calc(100vh - 120px));
   overflow: hidden;
   color: var(--el-text-color-primary);
-  background: #fff;
-  border: 1px solid #e5e7eb;
-  border-radius: 12px;
-  box-shadow: 0 12px 32px rgb(16 24 40 / 12%);
-}
-
-html.dark .kb-gs-palette {
   background: var(--kb-color-bg-elevated);
-  border-color: var(--kb-color-border);
+  border: 1px solid var(--kb-color-border);
+  border-radius: 12px;
+  box-shadow: var(--kb-shadow-lg);
 }
 
 .kb-gs-input {
@@ -550,22 +550,17 @@ html.dark .kb-gs-palette {
   height: 46px;
   padding: 12px 16px;
   margin: 12px;
-  background: #f6f7f9;
+  background: var(--kb-color-bg-base);
   border: 1px solid var(--el-color-primary);
   border-radius: 8px;
-  box-shadow: 0 0 0 3px #ebeff4;
-}
-
-html.dark .kb-gs-input {
-  background: var(--kb-color-bg-subtle);
-  box-shadow: 0 0 0 3px rgb(120 160 220 / 18%);
+  box-shadow: 0 0 0 3px var(--kb-color-primary-soft);
 }
 
 .kb-gs-input__glyph {
   display: flex;
   align-items: center;
   font-size: 20px;
-  color: #4b5563;
+  color: var(--kb-color-text-regular);
 }
 
 .kb-gs-input__field {
@@ -587,15 +582,18 @@ html.dark .kb-gs-input {
 }
 
 .kb-gs-input__kbd {
+  box-sizing: content-box;
   padding: 1px 6px;
   font:
     12px ui-monospace,
     SFMono-Regular,
     Menlo,
     monospace;
-  line-height: 17px;
-  color: #6b7280;
+  line-height: normal;
+  color: var(--kb-color-text-secondary);
   background: transparent;
+  border: 1px solid var(--kb-color-border);
+  border-bottom-width: 2px;
   border-radius: 4px;
 }
 
@@ -605,19 +603,13 @@ html.dark .kb-gs-input {
   align-items: center;
   min-height: 45px;
   padding: 8px 16px;
-  background: #f9fafb;
-  border-top: 1px solid #eef0f3;
-  border-bottom: 1px solid #eef0f3;
-}
-
-html.dark .kb-gs-scope {
   background: var(--kb-color-bg-subtle);
-  border-color: var(--kb-color-border-lighter);
+  border-bottom: 1px solid var(--kb-color-border-lighter);
 }
 
 .kb-gs-scope__label {
   font-size: 12px;
-  color: #6b7280;
+  color: var(--kb-color-text-secondary);
 }
 
 .kb-gs-scope__select {
@@ -631,7 +623,7 @@ html.dark .kb-gs-scope {
 .kb-gs-scope__meta {
   margin-left: auto;
   font-size: 12px;
-  color: #6b7280;
+  color: var(--kb-color-text-secondary);
 }
 
 .kb-gs-type-option {
@@ -679,7 +671,7 @@ html.dark .kb-gs-scope {
 .kb-gs-empty__note {
   margin: 4px 0 0;
   font-size: 12px;
-  color: #6b7280;
+  color: var(--kb-color-text-secondary);
 }
 
 .kb-gs-group__head {
@@ -693,12 +685,12 @@ html.dark .kb-gs-scope {
 .kb-gs-group__kind {
   font-size: 12px;
   font-weight: 600;
-  color: #6b7280;
+  color: var(--kb-color-text-secondary);
 }
 
 .kb-gs-group__count {
   font-size: 12px;
-  color: #6b7280;
+  color: var(--kb-color-text-secondary);
 }
 
 .kb-gs-group__spacer {
@@ -708,7 +700,7 @@ html.dark .kb-gs-scope {
 .kb-gs-group__more {
   padding: 0;
   font-size: 12px;
-  color: var(--el-color-primary);
+  color: var(--kb-current-primary-text, var(--kb-color-primary-text));
   cursor: pointer;
   background: transparent;
   border: none;
@@ -725,12 +717,7 @@ html.dark .kb-gs-scope {
 
 .kb-gs-item--active,
 .kb-gs-item:hover {
-  background: #ebeff4;
-}
-
-html.dark .kb-gs-item--active,
-html.dark .kb-gs-item:hover {
-  background: var(--el-fill-color-light);
+  background: var(--kb-color-primary-soft);
 }
 
 .kb-gs-item__icon {
@@ -758,12 +745,12 @@ html.dark .kb-gs-item:hover {
     SFMono-Regular,
     Menlo,
     monospace;
-  color: #6b7280;
+  color: var(--kb-color-text-secondary);
 }
 
 .kb-gs-mark {
   font-weight: 700;
-  color: var(--el-color-primary);
+  color: var(--kb-current-primary-text, var(--kb-color-primary-text));
   background: transparent;
 }
 
@@ -774,14 +761,9 @@ html.dark .kb-gs-item:hover {
   height: 34px;
   padding: 8px 16px;
   font-size: 12px;
-  color: #6b7280;
-  background: #f9fafb;
-  border-top: 1px solid #eef0f3;
-}
-
-html.dark .kb-gs-foot {
+  color: var(--kb-color-text-secondary);
   background: var(--kb-color-bg-subtle);
-  border-color: var(--kb-color-border-lighter);
+  border-top: 1px solid var(--kb-color-border-lighter);
 }
 
 .kb-gs-foot__spacer {
