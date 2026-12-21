@@ -1,10 +1,9 @@
 <script lang="ts" setup>
 import type { MenuItemProps } from '../types';
 
-import { computed } from 'vue';
+import { computed, defineComponent, h } from 'vue';
 
 import { useNamespace } from '@kubuddy-core/composables';
-import { ChevronDown, ChevronRight } from '@kubuddy-core/icons';
 import { VbenIcon } from '@kubuddy-core/shadcn-ui';
 
 import { useMenuContext } from '../hooks';
@@ -61,15 +60,35 @@ const hiddenTitle = computed(() => {
   );
 });
 
-const iconComp = computed(() => {
-  return (mode.value === 'horizontal' && !isFirstLevel.value) ||
-    (mode.value === 'vertical' && collapse.value)
-    ? ChevronRight
-    : ChevronDown;
+/**
+ * 原版侧栏展开箭头字形：Element Plus ArrowDown（1024 viewBox 实心 path，
+ * 逐字取自 30895 DOM）。vben 原先用 lucide ChevronDown（24 viewBox 描边），
+ * 字形与尺寸（16px vs 原版 12px）都不同。
+ */
+const MenuArrowDown = defineComponent({
+  name: 'KbMenuArrowDown',
+  setup() {
+    return () =>
+      h(
+        'svg',
+        {
+          xmlns: 'http://www.w3.org/2000/svg',
+          viewBox: '0 0 1024 1024',
+        },
+        [
+          h('path', {
+            d: 'M831.872 340.864 512 652.672 192.128 340.864a30.59 30.59 0 0 0-42.752 0 29.12 29.12 0 0 0 0 41.6L489.664 714.24a32 32 0 0 0 44.672 0l340.288-331.712a29.12 29.12 0 0 0 0-41.728 30.59 30.59 0 0 0-42.752 0z',
+            fill: 'currentColor',
+          }),
+        ],
+      );
+  },
 });
 
 const iconArrowStyle = computed(() => {
-  return opened.value ? { transform: `rotate(180deg)` } : {};
+  return opened.value
+    ? { transform: 'rotateZ(180deg)' }
+    : { transform: 'none' };
 });
 </script>
 <template>
@@ -92,13 +111,11 @@ const iconArrowStyle = computed(() => {
       <slot name="title" />
     </div>
 
-    <component
-      :is="iconComp"
+    <MenuArrowDown
       v-if="!isMenuMore"
       v-show="showArrowIcon"
       :class="[e('icon-arrow')]"
       :style="iconArrowStyle"
-      class="size-4"
     />
   </div>
 </template>

@@ -745,6 +745,31 @@ html.dark .tool-bar-ri .el-link.kuboard-version .el-link__inner {
   line-height: var(--menu-item-height);
 }
 
+/* 子菜单行对齐原版（30895 DOM）：
+ *   · 行右内距 44px 给展开箭头留位（原版 .el-sub-menu__title padding-right: 44px）
+ *   · 标题占满剩余宽度，超长省略（原版标题块 width=可用宽度，不设 140px 上限）
+ *   · 展开箭头 EP ArrowDown 12×12，右边缘距行右 34px（right 20 + margin-right 8 + 18-12），居中
+ */
+.vben-menu.is-vertical:not(.is-collapse) .vben-sub-menu-content {
+  padding-right: 44px !important;
+}
+
+.vben-menu.is-vertical:not(.is-collapse) .vben-sub-menu-content__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: none;
+}
+
+.vben-menu.is-vertical:not(.is-collapse) .vben-sub-menu-content__icon-arrow {
+  right: 34px;
+  width: 12px;
+  height: 12px;
+  margin-top: -6px;
+  margin-right: 0;
+  font-size: 12px;
+  transition: transform 0.3s;
+}
+
 .vben-menu.is-vertical .vben-menu-item.is-active,
 .vben-menu.is-vertical .vben-menu-item.is-active .vben-menu-item__content {
   font-weight: 500;
