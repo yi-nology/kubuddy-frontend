@@ -164,11 +164,19 @@ const contentWidthStyle = computed((): CSSProperties => {
   return {};
 });
 
+/**
+ * 底部折叠按钮区的实际占位高度：按钮关闭（原版没有侧栏内折叠按钮）时不留 42px 空白，
+ * 菜单区高度 = 100% - headerHeight（30895 实测 1000 - 56 = 944）。
+ */
+const collapseAreaHeight = computed(() => {
+  return props.showCollapseButton ? props.collapseHeight : 0;
+});
+
 const contentStyle = computed((): CSSProperties => {
-  const { collapseHeight, headerHeight } = props;
+  const { headerHeight } = props;
 
   return {
-    height: `calc(100% - ${headerHeight + collapseHeight}px)`,
+    height: `calc(100% - ${headerHeight + collapseAreaHeight.value}px)`,
     // 原版 Kuboard 侧栏：Logo 区高 56，菜单紧贴 Logo 区（无 8px 顶部内边距）
     paddingTop: '0px',
     ...contentWidthStyle.value,
@@ -186,15 +194,15 @@ const headerStyle = computed((): CSSProperties => {
 });
 
 const extraContentStyle = computed((): CSSProperties => {
-  const { collapseHeight, headerHeight } = props;
+  const { headerHeight } = props;
   return {
-    height: `calc(100% - ${headerHeight + collapseHeight}px)`,
+    height: `calc(100% - ${headerHeight + collapseAreaHeight.value}px)`,
   };
 });
 
 const collapseStyle = computed((): CSSProperties => {
   return {
-    height: `${props.collapseHeight}px`,
+    height: `${collapseAreaHeight.value}px`,
   };
 });
 

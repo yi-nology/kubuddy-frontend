@@ -64,7 +64,7 @@ const logoStyle = computed((): CSSProperties => {
   <header
     :class="theme"
     :style="style"
-    class="top-0 flex w-full flex-[0_0_auto] items-center border-b border-border bg-header px-5 transition-[margin-top] duration-200"
+    class="kb-layout-header top-0 flex w-full flex-[0_0_auto] items-center border-b border-border bg-header px-5 transition-[margin-top] duration-200"
   >
     <div v-if="slots.logo" :style="logoStyle">
       <slot name="logo" />

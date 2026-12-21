@@ -709,7 +709,9 @@ html.dark .tool-bar-ri .el-link.kuboard-version .el-link__inner {
 /* 原版侧栏菜单（30895 实测：40px 行高 / margin 2px 8px / 圆角 8 / 缩进 20 / 子项 40 / 图标 18）
  * 覆盖 vben menu-ui 的 CSS 变量；暗色仍走 .is-dark 原变量。 */
 .vben-menu.is-vertical.is-light.is-rounded,
-.vben-menu.is-vertical.is-light.is-rounded .vben-menu {
+.vben-menu.is-vertical.is-light.is-rounded .vben-menu,
+.vben-menu.is-vertical.is-dark.is-rounded,
+.vben-menu.is-vertical.is-dark.is-rounded .vben-menu {
   --menu-item-height: 40px;
   --menu-item-padding-y: 0px;
   --menu-item-padding-x: 20px;
@@ -729,6 +731,49 @@ html.dark .tool-bar-ri .el-link.kuboard-version .el-link__inner {
   --menu-submenu-hover-background-color: var(--kb-color-bg-hover);
   --menu-submenu-active-color: var(--kb-current-primary, #395a8f);
   --menu-submenu-active-background-color: transparent;
+}
+
+/* 暗色侧栏（30895 实测）：激活项主色 = primary 55% 混正文色（rgb(135,154,186)），
+ * 激活底 = primary 24% 透明；普通项 #b6bbc6 / hover #e6e8ee / hover 底 rgb(255 255 255 / 6%)。 */
+html.dark .vben-menu.is-vertical.is-dark.is-rounded,
+html.dark .vben-menu.is-vertical.is-dark.is-rounded .vben-menu {
+  --menu-item-active-color: color-mix(
+    in srgb,
+    var(--kb-current-primary, #395a8f) 55%,
+    var(--kb-color-text-primary)
+  );
+  --menu-item-active-background-color: color-mix(
+    in srgb,
+    var(--kb-current-primary, #395a8f) 24%,
+    transparent
+  );
+  --menu-submenu-active-color: color-mix(
+    in srgb,
+    var(--kb-current-primary, #395a8f) 55%,
+    var(--kb-color-text-primary)
+  );
+}
+
+/* 暗色侧栏右边框 / 顶栏下边框：原版为 rgba(255,255,255,0.08)（--kb-color-border-hairline），
+ * vben 默认走 --border（#262a33）。 */
+html.dark aside > .bg-sidebar,
+html.dark aside > .bg-sidebar-deep {
+  border-right-color: var(--kb-color-border-hairline);
+}
+
+html.dark .kb-layout-header {
+  border-bottom-color: var(--kb-color-border-hairline);
+}
+
+/* 折叠态侧栏（30895 实测）：单项 40 高 / margin 2px 4px / padding 0 20px / 圆角 8 / x=4 w=57 */
+.vben-menu.is-vertical.is-collapse.is-rounded,
+.vben-menu.is-vertical.is-collapse.is-rounded .vben-menu {
+  --menu-item-collapse-padding-y: 0px;
+  --menu-item-collapse-padding-x: 20px;
+  --menu-item-collapse-margin-y: 2px;
+  --menu-item-collapse-margin-x: 4px;
+  --menu-item-height: 40px;
+  --menu-item-radius: 8px;
 }
 
 .vben-menu.is-vertical:not(.is-collapse) > .vben-menu-item,

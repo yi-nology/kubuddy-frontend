@@ -63,6 +63,10 @@ export const overridesPreferences = defineOverridesPreferences({
     width: 211,
     // 原版折叠宽度（实测 main.x=66：65px + 1px 边框）
     collapseWidth: 66,
+    // 原版侧栏内没有「固定侧栏」pin 按钮与底部折叠按钮（30895 实测 aside 内只有 logo + 菜单，
+    // 折叠由顶栏汉堡按钮控制）⇒ 关掉 vben 的两个侧栏内按钮，并释放其底部 42px 占位。
+    collapsedButton: false,
+    fixedButton: false,
   },
   /**
    * 标签页栏**关闭**（2026-12-11 用户决定）。

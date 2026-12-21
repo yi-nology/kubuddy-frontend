@@ -86,6 +86,12 @@ aside a:has(img[alt='KuBuddy']) img {
   object-fit: contain;
 }
 
+/* 折叠态侧栏 Logo：原版 .logo-img 恒带 margin-right 8px（即使文字已隐藏），
+ * 居中后图标停在 x=14.5（复刻少了这个 margin 会右移到 18.5）。 */
+aside a:has(img[alt='KuBuddy']):not(:has(> span)) img {
+  margin-right: 8px;
+}
+
 aside a:has(img[alt='KuBuddy']) > span {
   font-size: 16px;
   font-weight: 700;
