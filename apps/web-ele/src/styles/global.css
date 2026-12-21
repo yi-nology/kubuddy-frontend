@@ -770,6 +770,30 @@ html.dark .tool-bar-ri .el-link.kuboard-version .el-link__inner {
   transition: transform 0.3s;
 }
 
+/* 侧栏菜单悬停 / 展开子列表对齐原版（30895 实测）：
+ *   · 子菜单标题 hover 时文字与箭头变深色（vben 把 hover 颜色注释掉了，仅改背景）
+ *   · 图标 hover 不放大（vben 默认 scale(1.2)），过渡只有 fill 0.15s
+ *   · 展开的子列表建立独立格式上下文（原版 ul overflow-x: clip），首末子项 margin 不折叠，
+ *     首个子项 y 与原版一致（原版列表 y=226、子项 y=228；折叠 margin 时子项会掉到 226）
+ */
+.vben-menu.is-vertical:not(.is-collapse)
+  .vben-sub-menu-content:not(.is-active):hover {
+  color: var(--kb-color-text-primary);
+}
+
+.vben-menu.is-vertical .vben-menu__icon {
+  transition: fill 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.vben-menu.is-vertical .vben-menu-item:hover .vben-menu__icon,
+.vben-menu.is-vertical .vben-sub-menu-content:hover .vben-menu__icon {
+  transform: none;
+}
+
+.vben-menu.is-vertical:not(.is-collapse) .vben-sub-menu > ul {
+  display: flow-root;
+}
+
 .vben-menu.is-vertical .vben-menu-item.is-active,
 .vben-menu.is-vertical .vben-menu-item.is-active .vben-menu-item__content {
   font-weight: 500;
