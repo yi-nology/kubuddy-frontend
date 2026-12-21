@@ -83,10 +83,9 @@ const iconArrowStyle = computed(() => {
     <slot />
 
     <VbenIcon
-      v-if="!isMenuMore"
+      v-if="!isMenuMore && icon"
       :class="nsMenu.e('icon')"
       :icon="icon"
-      fallback
     />
 
     <div v-if="!hiddenTitle" :class="[e('title')]">

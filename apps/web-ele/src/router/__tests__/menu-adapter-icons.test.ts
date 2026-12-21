@@ -61,6 +61,11 @@ describe('resolveMenuIcon · Element Plus 图标映射', () => {
     expect(resolveMenuIcon({ icon: 'ElIconUnknown' })).toBe(Square);
   });
 
+  it('无 icon/svgicon 的分组（如 CRD 分组）不返回图标', () => {
+    expect(resolveMenuIcon({})).toBeUndefined();
+    expect(resolveMenuIcon(undefined)).toBeUndefined();
+  });
+
   it('svgicon 优先于 icon', () => {
     expect(resolveMenuIcon({ icon: 'ElIconStar', svgicon: 'pod' })).toBe(
       'svg:kb-pod',
