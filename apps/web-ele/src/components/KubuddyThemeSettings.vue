@@ -135,7 +135,8 @@ function handleFooterChange(value: boolean | number) {
               <i
                 v-for="(color, di) in paletteDots(palette)"
                 :key="color"
-                :class="['palette-dot', { 'palette-dot--accent': di === 5 }]"
+                :class="{ 'palette-dot--accent': di === 5 }"
+                class="palette-dot"
                 :style="
                   di === 5
                     ? {
