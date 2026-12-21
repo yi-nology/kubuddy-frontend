@@ -104,8 +104,8 @@ async function handleCommand(value: unknown) {
 }
 
 .header-icon-btn:hover:not(:disabled) {
-  color: var(--el-color-primary);
-  background-color: var(--el-fill-color-light);
+  color: var(--kb-current-primary-text, var(--kb-color-primary-text));
+  background-color: var(--kb-color-bg-hover);
 }
 
 .header-icon-btn:active:not(:disabled) {

@@ -264,8 +264,8 @@ function handleFooterChange(value: boolean | number) {
 }
 
 .theme-setting .header-icon-btn:hover:not(:disabled) {
-  color: var(--el-color-primary);
-  background-color: var(--el-fill-color-light);
+  color: var(--kb-current-primary-text, var(--kb-color-primary-text));
+  background-color: var(--kb-color-bg-hover);
 }
 
 .theme-setting .header-icon-btn:active:not(:disabled) {
@@ -273,10 +273,14 @@ function handleFooterChange(value: boolean | number) {
 }
 
 .theme-setting .header-icon-btn .el-icon {
-  font-size: 16px;
+  font-size: 18px;
 }
 
-.theme-setting .header-icon-btn svg,
+.theme-setting .header-icon-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
 .kubuddy-theme-drawer svg {
   width: 1em;
   height: 1em;

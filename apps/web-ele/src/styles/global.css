@@ -80,6 +80,8 @@ html:root .light {
   --kb-palette-accent-dark: #60a5fa;
   --kb-color-accent: var(--kb-palette-accent);
   --kb-color-primary-text: var(--kb-color-primary);
+  /* 不受 html:root .light 重置 --el-color-primary 影响的当前主题色文字版 */
+  --kb-current-primary-text: var(--kb-current-primary, #395a8f);
   --kb-color-primary-text-hover: color-mix(
     in srgb,
     var(--el-color-primary) 45%,
@@ -502,6 +504,11 @@ html.dark .dark {
     var(--el-color-primary) 55%,
     var(--kb-color-text-primary)
   );
+  --kb-current-primary-text: color-mix(
+    in srgb,
+    var(--kb-current-primary, #395a8f) 55%,
+    var(--kb-color-text-primary)
+  );
   --kb-color-primary-text-hover: color-mix(
     in srgb,
     var(--el-color-primary) 45%,
@@ -619,8 +626,8 @@ html.dark .editor-body:not(.is-dark) {
 }
 
 .header-icon-btn:hover:not(:disabled) {
-  color: var(--el-color-primary);
-  background-color: var(--el-fill-color-light);
+  color: var(--kb-current-primary-text, var(--kb-color-primary-text));
+  background-color: var(--kb-color-bg-hover);
 }
 
 .header-icon-btn:active:not(:disabled) {
@@ -628,13 +635,19 @@ html.dark .editor-body:not(.is-dark) {
 }
 
 .header-icon-btn--accent {
-  color: var(--el-color-primary);
+  color: var(--kb-current-primary-text, var(--kb-color-primary-text));
 }
 
+/* 顶栏按钮图标 18×18（30895 实测：el-icon / svg 均 18px；暗色搜索按钮为 primary 55% 混色）。
+ * el-icon 设 font-size:18px，让 Element Plus 的 .el-icon svg{width:1em} 同为 18px。 */
 .header-icon-btn .el-icon,
 .header-icon-btn svg {
-  width: 1em;
-  height: 1em;
+  width: 18px;
+  height: 18px;
+}
+
+.header-icon-btn .el-icon {
+  font-size: 18px;
 }
 
 .header-icon-btn .global-search-trigger__glyph {
