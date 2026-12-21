@@ -80,8 +80,14 @@ html:root .light {
   --kb-palette-accent-dark: #60a5fa;
   --kb-color-accent: var(--kb-palette-accent);
   --kb-color-primary-text: var(--kb-color-primary);
+
   /* 不受 html:root .light 重置 --el-color-primary 影响的当前主题色文字版 */
   --kb-current-primary-text: var(--kb-current-primary, #395a8f);
+  --kb-current-primary-text-hover: color-mix(
+    in srgb,
+    var(--kb-current-primary, #395a8f) 45%,
+    var(--kb-color-text-primary)
+  );
   --kb-color-primary-text-hover: color-mix(
     in srgb,
     var(--el-color-primary) 45%,
@@ -509,6 +515,11 @@ html.dark .dark {
     var(--kb-current-primary, #395a8f) 55%,
     var(--kb-color-text-primary)
   );
+  --kb-current-primary-text-hover: color-mix(
+    in srgb,
+    var(--kb-current-primary, #395a8f) 45%,
+    var(--kb-color-text-primary)
+  );
   --kb-color-primary-text-hover: color-mix(
     in srgb,
     var(--el-color-primary) 45%,
@@ -654,6 +665,23 @@ html.dark .editor-body:not(.is-dark) {
   width: 20px;
   height: 20px;
   fill: currentcolor;
+}
+
+/* Element Plus 链接按钮（is-link / primary）对齐原版：
+ *   · 字重 400（EP 默认 500，原版链接按钮 400）
+ *   · 文字色 = 主色文字版（亮 rgb(57,90,143) / 暗 primary 55% 混正文）
+ *   · hover = 主色文字 hover 版（亮 rgb(42.7,59.75,86.9) / 暗 rgb(152.2,168.1,195.3)） */
+.el-button.is-link {
+  font-weight: 400;
+}
+
+.el-button.el-button--primary.is-link {
+  color: var(--kb-current-primary-text, var(--kb-color-primary-text));
+}
+
+.el-button.el-button--primary.is-link:not(.is-disabled):hover,
+.el-button.el-button--primary.is-link:not(.is-disabled):focus {
+  color: var(--kb-current-primary-text-hover);
 }
 
 .tool-bar-ri .el-link.kuboard-version,
