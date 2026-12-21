@@ -133,10 +133,17 @@ function handleFooterChange(value: boolean | number) {
           >
             <span class="palette-dots">
               <i
-                v-for="color in paletteDots(palette)"
+                v-for="(color, di) in paletteDots(palette)"
                 :key="color"
-                :style="{ backgroundColor: color }"
-                class="palette-dot"
+                :class="['palette-dot', { 'palette-dot--accent': di === 5 }]"
+                :style="
+                  di === 5
+                    ? {
+                        '--dot-dark': palette.accentDark,
+                        '--dot-light': palette.accent,
+                      }
+                    : { backgroundColor: color }
+                "
               ></i>
             </span>
             <span class="palette-name">{{ palette.name }}</span>
@@ -288,7 +295,7 @@ function handleFooterChange(value: boolean | number) {
 
 .kubuddy-theme-drawer.el-drawer {
   border-radius: 12px 0 0 12px;
-  box-shadow: 0 12px 32px rgb(16 24 40 / 12%);
+  box-shadow: var(--kb-shadow-lg);
 }
 
 .kubuddy-theme-drawer .el-drawer__header {
@@ -361,7 +368,7 @@ function handleFooterChange(value: boolean | number) {
   text-align: left;
   cursor: pointer;
   background-color: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-light);
+  border: 1px solid var(--el-border-color);
   border-radius: 8px;
   transition: all 0.15s ease;
 }
@@ -386,7 +393,16 @@ function handleFooterChange(value: boolean | number) {
   width: 14px;
   height: 14px;
   border-radius: 9999px;
-  box-shadow: inset 0 0 0 1px #e5e7eb;
+  box-shadow: inset 0 0 0 1px var(--kb-color-border);
+}
+
+/* 色板最后一颗 accent 圆点：亮色用 palette.accent、暗色用 palette.accentDark（30895 实测） */
+.kubuddy-theme-drawer .palette-dot--accent {
+  background-color: var(--dot-light);
+}
+
+html.dark .kubuddy-theme-drawer .palette-dot--accent {
+  background-color: var(--dot-dark);
 }
 
 .kubuddy-theme-drawer .palette-name {
@@ -405,7 +421,7 @@ function handleFooterChange(value: boolean | number) {
   justify-content: center;
   font-size: 15px;
   line-height: 15px;
-  color: var(--el-color-primary);
+  color: var(--kb-current-primary-text, var(--kb-color-primary-text));
 }
 
 .kubuddy-theme-drawer .theme-item {
