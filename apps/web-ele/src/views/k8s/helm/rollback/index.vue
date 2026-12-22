@@ -13,6 +13,8 @@ import { ElMessage } from '#/adapter/element-plus';
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { listRevisions, rollbackRelease } from '#/api/core/helm';
 
+import { releaseSessionRoute } from '../releaseSession';
+
 defineOptions({ name: 'HelmReleaseRollback' });
 
 const route = useRoute();
@@ -83,16 +85,14 @@ async function submit() {
   }
   submitting.value = true;
   try {
-    const res: any = await rollbackRelease(clusterId, namespace, releaseName, {
+    const res = await rollbackRelease(clusterId, namespace, releaseName, {
       revision: form.value.revision,
       timeout: form.value.timeout,
       wait: form.value.wait,
     });
-    ElMessage.success(
-      `回滚已提交${res?.sessionId ? `（会话 ${res.sessionId}）` : ''}`,
-    );
-    router.push(
-      `/helm/releases/${encodeURIComponent(clusterId)}/${encodeURIComponent(namespace)}/${encodeURIComponent(releaseName)}/view`,
+    ElMessage.info('回滚已提交');
+    await router.push(
+      releaseSessionRoute(clusterId, namespace, releaseName, 'rollback', res),
     );
   } catch (error: any) {
     ElMessage.error(error?.message ?? '回滚失败');

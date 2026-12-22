@@ -1,6 +1,6 @@
 {
   "name": "kubuddy-frontend-monorepo",
-  "version": "0.3.16",
+  "version": "0.3.17",
   "description": "KuBuddy 前端：Kubernetes 多集群管控平台控制台（Vue 3 + Vite + TypeScript）",
   "private": true,
   "keywords": [

@@ -49,6 +49,34 @@ import { attachTrace, elapsedMs } from './middleware/trace';
 
 const { apiURL } = useAppConfig(import.meta.env, import.meta.env.PROD);
 
+// 只放行 Helm 的同步成功码和提交 Release 操作的受理码。此处已经校验 HTTP 2xx。
+function isHelmSuccess(
+  url: string | undefined,
+  method: string | undefined,
+  code: number,
+) {
+  const path = url?.split('?', 1)[0] ?? '';
+  if (!/^\/api\/helm\.ku(?:buddy|board)\.cn\/v4\//.test(path)) return false;
+  if (code === 0) return true;
+  if (code !== 202) return false;
+  const release = path.split('/').slice(4);
+  const [cluster, namespaces, ns, releases, name, action] = release;
+  if (!cluster || namespaces !== 'namespaces' || !ns || releases !== 'releases')
+    return false;
+  switch (method?.toLowerCase()) {
+    case 'delete':
+    case 'put':
+      return release.length === 5 && !!name;
+    case 'post':
+      return (
+        release.length === 4 ||
+        (release.length === 6 && !!name && action === 'rollback')
+      );
+    default:
+      return false;
+  }
+}
+
 /**
  * 建一个带完整中间件链的客户端。
  *
@@ -137,7 +165,10 @@ export function createRequestClient(
           logRequestOutcome({ config: traced, durationMs, ok: true, status });
           return body;
         }
-        if (code === Rc.SUCCESS) {
+        if (
+          code === Rc.SUCCESS ||
+          isHelmSuccess(config.url, config.method, code)
+        ) {
           logRequestOutcome({ config: traced, durationMs, ok: true, status });
           return config.responseReturn === 'body' ? body : envelope.data;
         }

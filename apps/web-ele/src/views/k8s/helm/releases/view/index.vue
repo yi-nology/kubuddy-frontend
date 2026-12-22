@@ -10,7 +10,7 @@
  *            GET  .../releases/{name}/revisions/{revision}/manifest|notes|values
  *   · 事件    SSE  .../releases/{name}/events?sessionId=...
  */
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { ElMessage, ElMessageBox } from '#/adapter/element-plus';
@@ -23,9 +23,11 @@ import {
   getReleaseNotes,
   getReleaseValues,
   listRevisions,
-  streamReleaseEvents,
   uninstallRelease,
 } from '#/api/core/helm';
+
+import ReleaseEvents from '../../ReleaseEvents.vue';
+import { releaseSessionRoute } from '../../releaseSession';
 
 defineOptions({ name: 'HelmReleaseView' });
 
@@ -78,25 +80,12 @@ const [RevisionGrid, revisionGridApi] = useVbenVxeGrid<Record<string, any>>({
   },
 });
 
-const [EventGrid, eventGridApi] = useVbenVxeGrid<Record<string, any>>({
-  gridOptions: {
-    columns: [
-      { field: 'time', title: '时间', width: 200 },
-      { field: 'type', title: '类型', width: 120 },
-      { field: 'action', title: '操作', width: 110 },
-      { field: 'exitCode', title: '退出码', width: 90 },
-      { field: 'message', title: '消息', minWidth: 320 },
-    ],
-    data: [],
-    height: 'auto',
-  },
-});
+const sessionId = computed(() => String(route.query.sessionId ?? ''));
+const activeTab = ref(sessionId.value ? 'events' : 'resources');
 
-/** 事件流：会话 id（从路由 query 取，或手工填写）。 */
-const sessionId = ref(String(route.query.sessionId ?? ''));
-const eventRows = ref<Record<string, any>[]>([]);
-const connected = ref(false);
-let stopStream: (() => void) | null = null;
+watch(sessionId, (value) => {
+  activeTab.value = value ? 'events' : 'resources';
+});
 
 const dialogVisible = ref(false);
 const dialogTitle = ref('');
@@ -211,56 +200,13 @@ async function openRevisionContent(
   }
 }
 
-function disconnect() {
-  stopStream?.();
-  stopStream = null;
-  connected.value = false;
-}
-
-/** 连接操作事件流（SSE）。 */
-function connectEvents() {
-  if (!sessionId.value) {
-    ElMessage.warning('请填写会话 ID');
-    return;
-  }
-  disconnect();
-  eventRows.value = [];
-  eventGridApi.setGridOptions({ data: [] });
-  stopStream = streamReleaseEvents(
-    clusterId.value,
-    namespace.value,
-    releaseName.value,
-    sessionId.value,
-    {
-      onEnd: () => {
-        connected.value = false;
-      },
-      onError: (error: any) => {
-        connected.value = false;
-        ElMessage.error(error?.message ?? '事件流连接失败');
-      },
-      onEvent: (event: any) => {
-        eventRows.value = [
-          ...eventRows.value,
-          {
-            action: event.action ?? '',
-            exitCode: event.exitCode ?? '',
-            message: event.logLine ?? '',
-            time: new Date().toLocaleString(),
-            type: event.type ?? '',
-          },
-        ];
-        eventGridApi.setGridOptions({ data: eventRows.value });
-      },
-    },
-  );
-  connected.value = true;
-}
-
 async function onUninstall() {
+  const targetCluster = clusterId.value;
+  const targetNamespace = namespace.value;
+  const targetName = releaseName.value;
   try {
     await ElMessageBox.confirm(
-      `确认卸载 Release ${releaseName.value}（命名空间 ${namespace.value}）？`,
+      `确认卸载 Release ${targetName}（集群 ${targetCluster}，命名空间 ${targetNamespace}）？`,
       '卸载确认',
       { confirmButtonText: '卸载', type: 'warning' },
     );
@@ -269,15 +215,21 @@ async function onUninstall() {
   }
   uninstalling.value = true;
   try {
-    const res: any = await uninstallRelease(
-      clusterId.value,
-      namespace.value,
-      releaseName.value,
+    const res = await uninstallRelease(
+      targetCluster,
+      targetNamespace,
+      targetName,
     );
-    ElMessage.success(
-      `卸载已提交${res?.sessionId ? `（会话 ${res.sessionId}）` : ''}`,
+    ElMessage.info('卸载已提交');
+    await router.push(
+      releaseSessionRoute(
+        targetCluster,
+        targetNamespace,
+        targetName,
+        'uninstall',
+        res,
+      ),
     );
-    router.push('/helm/releases/list');
   } catch (error: any) {
     ElMessage.error(error?.message ?? '卸载失败');
   } finally {
@@ -285,16 +237,19 @@ async function onUninstall() {
   }
 }
 
-onMounted(async () => {
-  await loadClusterName();
-  await loadDetail();
-  await loadResources();
-  await loadRevisions();
-  if (sessionId.value) connectEvents();
-});
+async function refreshRelease() {
+  await Promise.all([loadDetail(), loadResources(), loadRevisions()]);
+}
 
-onUnmounted(() => {
-  disconnect();
+onMounted(() => {
+  void loadClusterName();
+  // 安装尚未完成、或刚刚卸载时，Release 可能尚不存在。
+  if (
+    !sessionId.value ||
+    !['install', 'uninstall'].includes(String(route.query.action))
+  ) {
+    void refreshRelease();
+  }
 });
 </script>
 
@@ -332,9 +287,10 @@ onUnmounted(() => {
         </el-button>
         <el-button
           @click="
-            router.push(
-              `/helm/events/${encodeURIComponent(clusterId)}/${encodeURIComponent(namespace)}/${encodeURIComponent(releaseName)}`,
-            )
+            router.push({
+              path: `/helm/events/${encodeURIComponent(clusterId)}/${encodeURIComponent(namespace)}/${encodeURIComponent(releaseName)}`,
+              query: sessionId ? { sessionId } : {},
+            })
           "
         >
           操作事件
@@ -380,12 +336,12 @@ onUnmounted(() => {
       </el-descriptions-item>
     </el-descriptions>
 
-    <el-tabs class="tabs">
-      <el-tab-pane label="K8S 资源">
+    <el-tabs v-model="activeTab" class="tabs">
+      <el-tab-pane label="K8S 资源" name="resources">
         <ResourceGrid />
       </el-tab-pane>
 
-      <el-tab-pane label="版本历史">
+      <el-tab-pane label="版本历史" name="history">
         <RevisionGrid>
           <template #action="{ row }">
             <a
@@ -410,20 +366,20 @@ onUnmounted(() => {
         </RevisionGrid>
       </el-tab-pane>
 
-      <el-tab-pane label="操作事件">
-        <div class="event-bar">
-          <el-input
-            v-model="sessionId"
-            class="w-64"
-            placeholder="请输入会话 ID（提交操作后返回）"
-          />
-          <el-button type="primary" @click="connectEvents">连接</el-button>
-          <el-button @click="disconnect">断开</el-button>
-          <el-tag :type="connected ? 'success' : 'info'">
-            {{ connected ? '已连接' : '未连接' }}
-          </el-tag>
-        </div>
-        <EventGrid />
+      <el-tab-pane label="操作事件" name="events">
+        <ReleaseEvents
+          :key="route.fullPath"
+          :cluster-id="clusterId"
+          :namespace="namespace"
+          :release-name="releaseName"
+          :session-id="sessionId"
+          @finished="
+            (event) =>
+              event.action !== 'uninstall' &&
+              event.type === 'COMPLETED' &&
+              refreshRelease()
+          "
+        />
       </el-tab-pane>
     </el-tabs>
 
@@ -472,13 +428,6 @@ onUnmounted(() => {
 
 .tabs {
   background: var(--el-bg-color);
-}
-
-.event-bar {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  margin-bottom: 10px;
 }
 
 .w-64 {

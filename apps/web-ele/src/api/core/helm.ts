@@ -12,28 +12,11 @@
  * ⚠️ 信封口径：后端**部分** Helm 端点用非 200 的 code 表达成功（HTTP 仍是 2xx）：
  *   · code=0   ⇒ 同步结果（HelmMarketController 的写接口、values-schema）
  *   · code=202 ⇒ 异步操作已提交（install / upgrade / rollback / uninstall）
- *   requestClient 只认 code=200，其余一律抛 KubuddyApiError ⇒ 这里在 API 层
- *   把这两类 code 还原成正常返回值（KubuddyApiError.data 即原始 data 段）。
+ *   requestClient 在记录日志前已按 Helm 路径识别成功信封。
  */
-import { KubuddyApiError, requestClient } from '#/api/request';
+import { requestClient } from '#/api/request';
 
-/** Helm API 前缀。 */
 const HELM_BASE = '/api/helm.kubuddy.cn/v4';
-
-/** 视为「成功」的非 200 信封 code（HTTP 状态仍是 2xx）。 */
-const LOOSE_OK_CODES = new Set([0, 202]);
-
-/** 把 code=0 / code=202 的成功信封还原成正常返回值。 */
-async function loose<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    if (error instanceof KubuddyApiError && LOOSE_OK_CODES.has(error.code)) {
-      return error.data as T;
-    }
-    throw error;
-  }
-}
 
 // ---------------------------------------------------------------------------
 // 响应模型
@@ -324,11 +307,9 @@ export function installRelease(
   namespace: string,
   payload: HelmReleaseActionPayload,
 ) {
-  return loose(() =>
-    requestClient.post<HelmSubmitResponse>(
-      `${HELM_BASE}/${encodeURIComponent(clusterId)}/namespaces/${encodeURIComponent(namespace)}/releases`,
-      payload,
-    ),
+  return requestClient.post<HelmSubmitResponse>(
+    `${HELM_BASE}/${encodeURIComponent(clusterId)}/namespaces/${encodeURIComponent(namespace)}/releases`,
+    payload,
   );
 }
 
@@ -339,11 +320,9 @@ export function upgradeRelease(
   name: string,
   payload: HelmReleaseActionPayload,
 ) {
-  return loose(() =>
-    requestClient.put<HelmSubmitResponse>(
-      `${HELM_BASE}/${encodeURIComponent(clusterId)}/namespaces/${encodeURIComponent(namespace)}/releases/${encodeURIComponent(name)}`,
-      payload,
-    ),
+  return requestClient.put<HelmSubmitResponse>(
+    `${HELM_BASE}/${encodeURIComponent(clusterId)}/namespaces/${encodeURIComponent(namespace)}/releases/${encodeURIComponent(name)}`,
+    payload,
   );
 }
 
@@ -354,11 +333,9 @@ export function rollbackRelease(
   name: string,
   payload: HelmRollbackPayload,
 ) {
-  return loose(() =>
-    requestClient.post<HelmSubmitResponse>(
-      `${HELM_BASE}/${encodeURIComponent(clusterId)}/namespaces/${encodeURIComponent(namespace)}/releases/${encodeURIComponent(name)}/rollback`,
-      payload,
-    ),
+  return requestClient.post<HelmSubmitResponse>(
+    `${HELM_BASE}/${encodeURIComponent(clusterId)}/namespaces/${encodeURIComponent(namespace)}/releases/${encodeURIComponent(name)}/rollback`,
+    payload,
   );
 }
 
@@ -368,10 +345,8 @@ export function uninstallRelease(
   namespace: string,
   name: string,
 ) {
-  return loose(() =>
-    requestClient.delete<HelmSubmitResponse>(
-      `${HELM_BASE}/${encodeURIComponent(clusterId)}/namespaces/${encodeURIComponent(namespace)}/releases/${encodeURIComponent(name)}`,
-    ),
+  return requestClient.delete<HelmSubmitResponse>(
+    `${HELM_BASE}/${encodeURIComponent(clusterId)}/namespaces/${encodeURIComponent(namespace)}/releases/${encodeURIComponent(name)}`,
   );
 }
 
@@ -386,9 +361,7 @@ export function listChartRepos() {
 
 /** 新增 Chart 仓库。 */
 export function createChartRepo(payload: HelmChartRepoCreatePayload) {
-  return loose(() =>
-    requestClient.post<HelmChartRepo>(`${HELM_BASE}/chart-repos`, payload),
-  );
+  return requestClient.post<HelmChartRepo>(`${HELM_BASE}/chart-repos`, payload);
 }
 
 /** 更新 Chart 仓库（仓库名不可改）。 */
@@ -396,30 +369,24 @@ export function updateChartRepo(
   id: string,
   payload: HelmChartRepoUpdatePayload,
 ) {
-  return loose(() =>
-    requestClient.put<HelmChartRepo>(
-      `${HELM_BASE}/chart-repos/${encodeURIComponent(id)}`,
-      payload,
-    ),
+  return requestClient.put<HelmChartRepo>(
+    `${HELM_BASE}/chart-repos/${encodeURIComponent(id)}`,
+    payload,
   );
 }
 
 /** 删除 Chart 仓库。 */
 export function deleteChartRepo(id: string) {
-  return loose(() =>
-    requestClient.delete<Record<string, unknown>>(
-      `${HELM_BASE}/chart-repos/${encodeURIComponent(id)}`,
-    ),
+  return requestClient.delete<Record<string, unknown>>(
+    `${HELM_BASE}/chart-repos/${encodeURIComponent(id)}`,
   );
 }
 
 /** 刷新 Chart 仓库索引（后端为 PUT /chart-repos/{id}/refresh）。 */
 export function refreshChartRepo(id: string) {
-  return loose(() =>
-    requestClient.put<HelmChartRepo>(
-      `${HELM_BASE}/chart-repos/${encodeURIComponent(id)}/refresh`,
-      {},
-    ),
+  return requestClient.put<HelmChartRepo>(
+    `${HELM_BASE}/chart-repos/${encodeURIComponent(id)}/refresh`,
+    {},
   );
 }
 
@@ -430,50 +397,34 @@ export function listCharts(params?: { keyword?: string; repoName?: string }) {
   });
 }
 
-/**
- * Chart 元信息。
- *
- * ⚠️ 必须包 `loose()`：后端这个端点的成功信封是 **`code:0`**（不是 200），
- * 而客户端信封只认 200 ⇒ 不包会被当成失败抛出，`Promise.all` 里连带
- * README / values 一起作废，Chart 详情抽屉表现为「字段全空 + 暂无 README」。
- * （2026-12-07 在 43 环境实测复现：四个接口都 200，控制台报
- *  `请求失败 GET .../chart-info` 与 `加载 Chart 详情失败`。）
- */
+/** Chart 元信息。 */
 export function getChartInfo(repo: string, name: string, version?: string) {
-  return loose(() =>
-    requestClient.get<HelmChartInfo>(
-      `${HELM_BASE}/charts/${encodeURIComponent(repo)}/${encodeURIComponent(name)}/chart-info`,
-      { params: version ? { version } : undefined },
-    ),
+  return requestClient.get<HelmChartInfo>(
+    `${HELM_BASE}/charts/${encodeURIComponent(repo)}/${encodeURIComponent(name)}/chart-info`,
+    { params: version ? { version } : undefined },
   );
 }
 
-/** Chart README（Markdown 文本）。同样包 loose()：与 chart-info 保持同一容错口径。 */
+/** Chart README（Markdown 文本）。 */
 export function getChartReadme(repo: string, name: string, version?: string) {
-  return loose(() =>
-    requestClient.get<string>(
-      `${HELM_BASE}/charts/${encodeURIComponent(repo)}/${encodeURIComponent(name)}/readme`,
-      { params: version ? { version } : undefined },
-    ),
+  return requestClient.get<string>(
+    `${HELM_BASE}/charts/${encodeURIComponent(repo)}/${encodeURIComponent(name)}/readme`,
+    { params: version ? { version } : undefined },
   );
 }
 
-/** Chart 默认 values（YAML 文本）。同样包 loose()。 */
+/** Chart 默认 values（YAML 文本）。 */
 export function getChartValues(repo: string, name: string, version?: string) {
-  return loose(() =>
-    requestClient.get<string>(
-      `${HELM_BASE}/charts/${encodeURIComponent(repo)}/${encodeURIComponent(name)}/values`,
-      { params: version ? { version } : undefined },
-    ),
+  return requestClient.get<string>(
+    `${HELM_BASE}/charts/${encodeURIComponent(repo)}/${encodeURIComponent(name)}/values`,
+    { params: version ? { version } : undefined },
   );
 }
 
-/** Chart 可用版本列表。同样包 loose()。 */
+/** Chart 可用版本列表。 */
 export function listChartVersions(repo: string, name: string) {
-  return loose(() =>
-    requestClient.get<HelmChartVersion[]>(
-      `${HELM_BASE}/charts/${encodeURIComponent(repo)}/${encodeURIComponent(name)}/versions`,
-    ),
+  return requestClient.get<HelmChartVersion[]>(
+    `${HELM_BASE}/charts/${encodeURIComponent(repo)}/${encodeURIComponent(name)}/versions`,
   );
 }
 
@@ -515,11 +466,9 @@ export function getValuesSchema(
   name: string,
   version?: string,
 ) {
-  return loose(() =>
-    requestClient.get<string | undefined>(
-      `${HELM_BASE}/${encodeURIComponent(clusterId)}/namespaces/${encodeURIComponent(namespace)}/charts/${encodeURIComponent(repo)}/${encodeURIComponent(name)}/values-schema`,
-      { params: version ? { version } : undefined },
-    ),
+  return requestClient.get<string | undefined>(
+    `${HELM_BASE}/${encodeURIComponent(clusterId)}/namespaces/${encodeURIComponent(namespace)}/charts/${encodeURIComponent(repo)}/${encodeURIComponent(name)}/values-schema`,
+    { params: version ? { version } : undefined },
   );
 }
 
@@ -552,7 +501,7 @@ export function streamReleaseEvents(
   const controller = new AbortController();
   const url = `${HELM_BASE}/${encodeURIComponent(clusterId)}/namespaces/${encodeURIComponent(namespace)}/releases/${encodeURIComponent(name)}/events?sessionId=${encodeURIComponent(sessionId)}`;
   const parse = createHelmEventParser((event, eventType) => {
-    options.onEvent?.(event, eventType);
+    if (!controller.signal.aborted) options.onEvent?.(event, eventType);
   });
 
   requestClient
@@ -560,7 +509,9 @@ export function streamReleaseEvents(
       onMessage: (chunk) => parse(chunk),
       signal: controller.signal,
     })
-    .then(() => options.onEnd?.())
+    .then(() => {
+      if (!controller.signal.aborted) options.onEnd?.();
+    })
     .catch((error: unknown) => {
       if (controller.signal.aborted) return;
       options.onError?.(error);
@@ -580,7 +531,7 @@ export function createHelmEventParser(
 ): (chunk: string) => void {
   let buffer = '';
   return (chunk: string) => {
-    buffer += chunk.replaceAll('\r\n', '\n');
+    buffer = (buffer + chunk).replaceAll('\r\n', '\n');
     let index = buffer.indexOf('\n\n');
     while (index !== -1) {
       const frame = buffer.slice(0, index);

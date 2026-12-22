@@ -16,6 +16,8 @@ import { createApp, defineComponent, h } from 'vue';
 
 import { describe, expect, it } from 'vitest';
 
+import { ButtonStub, SlotStub } from '#/views/k8s/__tests__/elementStubs';
+
 import KbObjectName from '../components/KbObjectName.vue';
 
 /** el-tooltip 桩：把 content / disabled / show-after 暴露成 data 属性。 */
@@ -39,36 +41,6 @@ const TooltipStub = defineComponent({
         },
         slots.default?.(),
       );
-  },
-});
-
-/** el-button 桩：保留 type / link / style，class 由 fallthrough 合并。 */
-const ButtonStub = defineComponent({
-  name: 'ElButton',
-  props: {
-    link: Boolean,
-    style: { default: undefined, type: [Object, String] },
-    type: { default: '', type: String },
-  },
-  setup(props, { slots }) {
-    return () =>
-      h(
-        'button',
-        {
-          'data-link': String(!!props.link),
-          'data-type': props.type,
-          style: props.style as any,
-        },
-        slots.default?.(),
-      );
-  },
-});
-
-/** 其余 el-* 只透传插槽（el-icon 的 class 由 fallthrough 落到根节点）。 */
-const SlotStub = defineComponent({
-  name: 'ElSlotStub',
-  setup(_, { slots }) {
-    return () => h('div', {}, slots.default?.());
   },
 });
 

@@ -5,10 +5,11 @@ import { useAccessStore, useUserStore } from '@kubuddy/stores';
 import { startProgress, stopProgress } from '@kubuddy/utils';
 
 import { OIDC_CALLBACK_PATH } from '#/constants/oidc';
-import { accessRoutes, coreRouteNames } from '#/router/routes';
+import { coreRouteNames } from '#/router/routes';
 import { useAuthStore } from '#/store';
+import { sanitizeRedirect } from '#/utils/oidc';
 
-import { generateAccess } from './access';
+import { ensureAccessRoutes } from './access';
 import { KUBUDDY_LOGIN_PATH } from './constants';
 
 /**
@@ -55,7 +56,7 @@ function setupCommonGuard(router: Router) {
  * @param router
  */
 function setupAccessGuard(router: Router) {
-  router.beforeEach(async (to, from) => {
+  router.beforeEach(async (to) => {
     const accessStore = useAccessStore();
     const userStore = useUserStore();
     const authStore = useAuthStore();
@@ -63,10 +64,10 @@ function setupAccessGuard(router: Router) {
     // 基本路由，这些路由不需要进入权限拦截
     if (coreRouteNames.includes(to.name as string)) {
       if (to.path === KUBUDDY_LOGIN_PATH && accessStore.accessToken) {
-        return decodeURIComponent(
-          (to.query?.redirect as string) ||
-            userStore.userInfo?.homePath ||
-            preferences.app.defaultHomePath,
+        return (
+          sanitizeRedirect(to.query.to ?? to.query.redirect) ||
+          userStore.userInfo?.homePath ||
+          preferences.app.defaultHomePath
         );
       }
       //
@@ -139,32 +140,14 @@ function setupAccessGuard(router: Router) {
     // 生成路由表
     // 当前登录用户拥有的角色标识列表
     const userInfo = userStore.userInfo || (await authStore.fetchUserInfo());
-    const userRoles = userInfo.roles ?? [];
+    await ensureAccessRoutes(router, userInfo.roles);
 
-    // 生成菜单和路由
-    const { accessibleMenus, accessibleRoutes } = await generateAccess({
-      roles: userRoles,
-      router,
-      // 则会在菜单中显示，但是访问会被重定向到403
-      routes: accessRoutes,
-    });
-
-    // 保存菜单信息和路由信息
-    accessStore.setAccessMenus(accessibleMenus);
-    accessStore.setAccessRoutes(accessibleRoutes);
-    accessStore.setIsAccessChecked(true);
-    const redirectPath = (from.query.redirect ??
-      (to.path === preferences.app.defaultHomePath
-        ? userInfo.homePath || preferences.app.defaultHomePath
-        : to.fullPath)) as string;
-
-    const resolved = router.resolve(decodeURIComponent(redirectPath));
-    /**
-     * 首页分支用的是「配置里的 homePath」而不是 to.fullPath ⇒ query/hash 会被丢掉。
-     * 原版会保留（实测 /home/index?x=1 → /home/index?x=1，/layout?x=1 → /home/index?x=1）
-     * ⇒ 仅在这一支（且不是登录回跳）里把原 query/hash 补回来。
-     */
-    if (!from.query.redirect && to.path === preferences.app.defaultHomePath) {
+    // Vue Router 已经处理过 query 的编码，二次解码会把值里的 %26 变成参数分隔符。
+    const home = to.path === preferences.app.defaultHomePath;
+    const resolved = router.resolve(
+      home ? userInfo.homePath || preferences.app.defaultHomePath : to.fullPath,
+    );
+    if (home) {
       resolved.query = to.query;
       resolved.hash = to.hash;
     }

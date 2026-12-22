@@ -1,75 +1,117 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createPinia, setActivePinia } from 'pinia';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { KubuddyApiError } from '#/api/request';
+import { requestClient } from '#/api/request';
+import {
+  releaseOutcome,
+  releaseSessionRoute,
+} from '#/views/k8s/helm/releaseSession';
 
 import {
+  createHelmEventParser,
   getChartInfo,
   getChartReadme,
   getChartValues,
+  installRelease,
   listChartVersions,
+  rollbackRelease,
+  uninstallRelease,
+  upgradeRelease,
 } from '../helm';
 
-/**
- * 回归：Chart 详情四个接口必须容忍 `code:0` 的成功信封。
- *
- * 背景（2026-12-07 在 43 环境实测）：后端 `/charts/{repo}/{name}/chart-info`
- * 的成功响应是 `{code:0, data:{...}}`，而客户端信封只认 200 ⇒ 不包 `loose()`
- * 就会被当成失败抛出，`Promise.all` 里连带 README / values 一起作废，
- * Chart 详情抽屉表现为「字段全空 + 暂无 README」。
- */
-const getMock = vi.fn();
+// 在传输层注入信封，保留真实的拆包、错误处理和业务方法。
+const originalAdapter = requestClient.instance.defaults.adapter;
+const responses: { code: number; data?: unknown; message?: string }[] = [];
 
-vi.mock('#/api/request', async () => {
-  const actual =
-    await vi.importActual<typeof import('#/api/request')>('#/api/request');
-  return {
-    ...actual,
-    requestClient: {
-      get: (...args: unknown[]) => getMock(...args),
-    },
+beforeEach(() => {
+  setActivePinia(createPinia());
+  requestClient.instance.defaults.adapter = async (config) => {
+    const data = responses.shift();
+    if (!data) throw new Error('没有更多模拟响应');
+    return { config, data, headers: {}, status: 200, statusText: 'OK' };
   };
 });
 
-describe('chart 详情接口容忍 code:0', () => {
-  beforeEach(() => {
-    getMock.mockReset();
+afterEach(() => {
+  requestClient.instance.defaults.adapter = originalAdapter;
+  responses.length = 0;
+});
+
+describe('helm 成功信封', () => {
+  it('chart 信息、README、values、版本能读取 code=0 的 data', async () => {
+    const values = [
+      { name: 'kbtest' },
+      '# kbtest',
+      'replicaCount: 1',
+      [{ version: '0.1.0' }],
+    ];
+    responses.push(...values.map((data) => ({ code: 0, data })));
+    await expect(
+      Promise.all([
+        getChartInfo('internal', 'kbtest'),
+        getChartReadme('internal', 'kbtest'),
+        getChartValues('internal', 'kbtest'),
+        listChartVersions('internal', 'kbtest'),
+      ]),
+    ).resolves.toEqual(values);
   });
 
-  it('chart-info 遇到 code:0 时返回 data 而不是抛错', async () => {
-    getMock.mockRejectedValue(
-      new KubuddyApiError(0, '请求失败', { name: 'kbtest', version: '0.1.0' }),
-    );
-    await expect(getChartInfo('kb-internal', 'kbtest')).resolves.toEqual({
-      name: 'kbtest',
-      version: '0.1.0',
+  it('四种异步操作均接受 202，并把会话带到同一 Release', async () => {
+    const data = { sessionId: 'session-123' };
+    for (let i = 0; i < 4; i++) responses.push({ code: 202, data });
+    const args = ['cluster-b', 'default', 'example'] as const;
+    const payload = {
+      chart: 'repo/sample',
+      name: 'example',
+      namespace: 'default',
+    };
+    const submitted = [
+      await installRelease(args[0], args[1], payload),
+      await upgradeRelease(...args, payload),
+      await rollbackRelease(...args, { revision: 1 }),
+      await uninstallRelease(...args),
+    ] as const;
+    expect(submitted).toEqual([data, data, data, data]);
+    expect(releaseSessionRoute(...args, 'rollback', submitted[2])).toEqual({
+      path: '/helm/releases/cluster-b/default/example/view',
+      query: { action: 'rollback', sessionId: 'session-123' },
     });
   });
 
-  it('readme / values / versions 同样容忍 code:0', async () => {
-    getMock.mockRejectedValueOnce(
-      new KubuddyApiError(0, '请求失败', '# kbtest'),
+  it('其他接口和真正的业务失败仍然拒绝', async () => {
+    responses.push(
+      { code: 500, message: 'boom' },
+      { code: 202 },
+      { code: 0 },
+      { code: 202 },
     );
-    await expect(getChartReadme('kb-internal', 'kbtest')).resolves.toBe(
-      '# kbtest',
-    );
-
-    getMock.mockRejectedValueOnce(
-      new KubuddyApiError(0, '请求失败', 'replicaCount: 1'),
-    );
-    await expect(getChartValues('kb-internal', 'kbtest')).resolves.toBe(
-      'replicaCount: 1',
-    );
-
-    getMock.mockRejectedValueOnce(
-      new KubuddyApiError(0, '请求失败', [{ version: '0.1.0' }]),
-    );
-    await expect(listChartVersions('kb-internal', 'kbtest')).resolves.toEqual([
-      { version: '0.1.0' },
-    ]);
+    await expect(getChartInfo('internal', 'kbtest')).rejects.toThrow('boom');
+    await expect(getChartInfo('internal', 'kbtest')).rejects.toMatchObject({
+      code: 202,
+    });
+    await expect(requestClient.get('/api/x')).rejects.toMatchObject({
+      code: 0,
+    });
+    await expect(requestClient.post('/api/x')).rejects.toMatchObject({
+      code: 202,
+    });
   });
 
-  it('真正失败（非 0/202）仍然抛出', async () => {
-    getMock.mockRejectedValue(new KubuddyApiError(500, 'boom'));
-    await expect(getChartInfo('kb-internal', 'kbtest')).rejects.toThrow('boom');
+  it('分块 SSE 区分连接、失败、取消和完成', () => {
+    const results: string[] = [];
+    const parse = createHelmEventParser((event, type) => {
+      results.push(releaseOutcome(event, type));
+    });
+    parse('event: connected\r\ndata: ready\r\n\r');
+    parse('\nevent: FAILED\ndata: {"completed":true,"terminated":true}\n\n');
+    parse('data: {"type":"CANCELED","exitCode":137}\n\ndata: {"type":"COM');
+    parse('PLETED","exitCode":0}\n\nevent: error\ndata: Session not found\n\n');
+    expect(results).toEqual([
+      '',
+      '操作失败',
+      '操作已取消',
+      '操作成功',
+      '会话不可用',
+    ]);
   });
 });

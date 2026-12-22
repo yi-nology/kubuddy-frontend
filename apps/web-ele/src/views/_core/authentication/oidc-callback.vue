@@ -16,11 +16,11 @@
 import { onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
-import { preferences } from '@kubuddy/preferences';
 import { useAccessStore } from '@kubuddy/stores';
 
 import { oidcFinish } from '#/api/core/oidc';
 import { OIDC_REDIRECT_STORAGE_KEY } from '#/constants/oidc';
+import { navigateAfterLogin } from '#/router/access';
 import { KUBUDDY_LOGIN_PATH } from '#/router/constants';
 import { useAuthStore } from '#/store';
 
@@ -61,14 +61,13 @@ async function finishLogin(token: string) {
   accessStore.setAccessToken(token);
   const userInfo = await authStore.fetchUserInfo();
   // 暂存的是**已净化**的站内路径（上游同款：写进去之前就净化过）⇒ 不再解码。
-  const target =
-    readSavedRedirect() || userInfo.homePath || preferences.app.defaultHomePath;
+  const target = readSavedRedirect();
   try {
     sessionStorage.removeItem(OIDC_REDIRECT_STORAGE_KEY);
   } catch {
     // 忽略：清不掉不影响登录
   }
-  await router.replace(target);
+  await navigateAfterLogin(router, userInfo, target);
 }
 
 onMounted(async () => {

@@ -13,7 +13,7 @@
  */
 export interface InflightGate {
   /** 尝试进入：`run` 可以发起请求（必须配对 `exit`），`pending` 表示同 key 已在飞。 */
-  tryEnter: (key: string) => 'pending' | 'run';
+  tryEnter: (key: string, latestOnly?: boolean) => 'pending' | 'run';
   /** 结束一次请求。 */
   exit: (key: string) => void;
   /** 当前在飞的 key（排障与断言用）。 */
@@ -24,8 +24,11 @@ export function createInflightGate(): InflightGate {
   const keys = new Set<string>();
 
   return {
-    tryEnter(key) {
+    tryEnter(key, latestOnly = false) {
       if (keys.has(key)) return 'pending';
+      // 页面只采纳最后一次请求的结果。A → B → A 必须重新启动 A。
+      // 该模式下调用方也只允许最后一次请求 exit。
+      if (latestOnly) keys.clear();
       keys.add(key);
       return 'run';
     },

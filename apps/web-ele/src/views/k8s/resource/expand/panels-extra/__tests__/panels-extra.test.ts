@@ -9,9 +9,11 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { createApp, defineComponent, h } from 'vue';
+import { createApp } from 'vue';
 
 import { describe, expect, it } from 'vitest';
+
+import { registerPanelStubs } from '#/views/k8s/__tests__/elementStubs';
 
 import { PANELS_19 } from '../../panels';
 import ClusterRoleBindingExpandPanel from '../ClusterRoleBindingExpandPanel.vue';
@@ -129,54 +131,10 @@ describe('调度器', () => {
 
 /* ------------------------------ 渲染冒烟 ------------------------------ */
 
-const SlotStub = defineComponent({
-  name: 'ElSlotStub',
-  setup(_, { slots }) {
-    return () => h('div', {}, slots.default?.());
-  },
-});
-
-const CardStub = defineComponent({
-  name: 'ElCard',
-  setup(_, { slots }) {
-    return () =>
-      h('div', { class: 'stub-card' }, [slots.header?.(), slots.default?.()]);
-  },
-});
-
-const TableStub = defineComponent({
-  name: 'ElTable',
-  setup(_, { slots }) {
-    return () => h('div', { class: 'stub-table' }, slots.default?.());
-  },
-});
-
-const TableColumnStub = defineComponent({
-  name: 'ElTableColumn',
-  props: { label: { default: '', type: String } },
-  setup(props) {
-    return () => h('div', { class: 'stub-column' }, props.label);
-  },
-});
-
-const EmptyStub = defineComponent({
-  name: 'ElEmpty',
-  props: { description: { default: '', type: String } },
-  setup(props) {
-    return () => h('div', { class: 'stub-empty' }, props.description);
-  },
-});
-
 function renderText(component: any, row: any): string {
   const container = document.createElement('div');
   const app = createApp(component, { row, resource: 'x' });
-  app.component('ElCard', CardStub);
-  app.component('ElIcon', SlotStub);
-  app.component('ElTag', SlotStub);
-  app.component('ElTooltip', SlotStub);
-  app.component('ElTable', TableStub);
-  app.component('ElTableColumn', TableColumnStub);
-  app.component('ElEmpty', EmptyStub);
+  registerPanelStubs(app);
   app.mount(container);
   const text = container.textContent ?? '';
   app.unmount();

@@ -6,103 +6,21 @@
 // 仓库未引入 @vue/test-utils，沿用 createApp + 桩组件的做法
 // （同 resourceMap/__tests__/scale-dialog-prefill.test.ts）。
 
-import { createApp, defineComponent, h } from 'vue';
+import { createApp } from 'vue';
 
 import { describe, expect, it } from 'vitest';
+
+import { registerPanelStubs } from '#/views/k8s/__tests__/elementStubs';
 
 import ConfigMapExpandPanel from '../ConfigMapExpandPanel.vue';
 import DeploymentExpandPanel from '../DeploymentExpandPanel.vue';
 import PodExpandPanel from '../PodExpandPanel.vue';
 import SecretExpandPanel from '../SecretExpandPanel.vue';
 
-/** 只透传插槽的桩（el-tag / el-tooltip / el-icon / el-button …）。 */
-const SlotStub = defineComponent({
-  name: 'ElSlotStub',
-  setup(_, { slots }) {
-    return () => h('div', {}, slots.default?.());
-  },
-});
-
-/** el-card：渲染 header 槽 + 默认槽。 */
-const CardStub = defineComponent({
-  name: 'ElCard',
-  setup(_, { slots }) {
-    return () =>
-      h('div', { class: 'stub-card' }, [slots.header?.(), slots.default?.()]);
-  },
-});
-
-/** el-table / el-table-column：不渲染行（行内容由 column 的作用域插槽给出，桩下无 row）。 */
-const TableStub = defineComponent({
-  name: 'ElTable',
-  setup(_, { slots }) {
-    // 渲染默认槽（列），但列桩只出列头文案 ⇒ 不会碰到没有 row 的作用域插槽。
-    return () => h('div', { class: 'stub-table' }, slots.default?.());
-  },
-});
-
-const TableColumnStub = defineComponent({
-  name: 'ElTableColumn',
-  props: { label: { default: '', type: String } },
-  setup(props) {
-    // 只渲染列头文案（EP 的表头也是 label）；不渲染作用域插槽（桩下没有 row）。
-    return () => h('div', { class: 'stub-column' }, props.label);
-  },
-});
-
-/** el-empty：把 description 渲染出来，供断言读空态文案。 */
-const EmptyStub = defineComponent({
-  name: 'ElEmpty',
-  props: { description: { default: '', type: String } },
-  setup(props) {
-    return () => h('div', { class: 'stub-empty' }, props.description);
-  },
-});
-
-/** el-progress：把 percentage 渲染成 data 属性。 */
-const ProgressStub = defineComponent({
-  name: 'ElProgress',
-  props: { percentage: { default: 0, type: Number } },
-  setup(props) {
-    return () =>
-      h('div', {
-        class: 'stub-progress',
-        'data-percentage': String(props.percentage),
-      });
-  },
-});
-
-/** el-alert：把 title 渲染出来。 */
-const AlertStub = defineComponent({
-  name: 'ElAlert',
-  props: { title: { default: '', type: String } },
-  setup(props) {
-    return () => h('div', { class: 'stub-alert' }, props.title);
-  },
-});
-
 /** 挂载面板，返回根元素。 */
 function mount(component: any, props: any): HTMLElement {
   const app = createApp(component, props);
-  app.component('ElCard', CardStub);
-  app.component('ElTable', TableStub);
-  app.component('ElTableColumn', TableColumnStub);
-  app.component('ElEmpty', EmptyStub);
-  app.component('ElProgress', ProgressStub);
-  app.component('ElAlert', AlertStub);
-  for (const name of [
-    'el-tag',
-    'el-tooltip',
-    'el-icon',
-    'el-button',
-    'el-link',
-    'el-divider',
-    'el-badge',
-    'el-switch',
-    'el-input-number',
-  ]) {
-    app.component(name, SlotStub);
-  }
+  registerPanelStubs(app);
   const root = document.createElement('div');
   app.mount(root);
   return root;

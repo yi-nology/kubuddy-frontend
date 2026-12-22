@@ -149,8 +149,7 @@ export interface LoginRedirect {
  *   - to 能解析出**非 404** 的路由 ⇒ 跳它；
  *   - 否则 ⇒ 落默认首页，并提示「无权访问您刚才打开的页面，已返回首页」。
  *
- * ⚠️ 与上游同 limitation：K8s 资源页等**动态路由在登录前尚未注册** ⇒
- * resolve 会落到 404 ⇒ 同样回落首页（上游一模一样，不是复刻端独有的缺陷）。
+ * 调用前需要完成当前用户的动态路由注册。
  */
 export function resolveLoginRedirect(
   router: Router,

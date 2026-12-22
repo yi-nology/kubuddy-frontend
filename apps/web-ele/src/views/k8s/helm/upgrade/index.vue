@@ -44,6 +44,8 @@ import {
   tokenizeYaml,
 } from '#/utils/yaml-highlight';
 
+import { releaseSessionRoute } from '../releaseSession';
+
 defineOptions({ name: 'HelmReleaseUpgrade' });
 
 const route = useRoute();
@@ -245,17 +247,19 @@ async function submit() {
 
   submitting.value = true;
   try {
-    const res: any = await upgradeRelease(
+    const res = await upgradeRelease(
       clusterId,
       namespace,
       releaseName,
       payload,
     );
-    ElMessage.success(
-      `升级已提交${res?.sessionId ? `（会话 ${res.sessionId}）` : ''}`,
-    );
-    router.push(
-      `/helm/releases/${encodeURIComponent(clusterId)}/${encodeURIComponent(namespace)}/${encodeURIComponent(releaseName)}/view`,
+    if (payload.dryRun) {
+      ElMessage.success('升级校验通过，未执行变更');
+      return;
+    }
+    ElMessage.info('升级已提交');
+    await router.push(
+      releaseSessionRoute(clusterId, namespace, releaseName, 'upgrade', res),
     );
   } catch (error: any) {
     ElMessage.error(error?.message ?? '升级失败');

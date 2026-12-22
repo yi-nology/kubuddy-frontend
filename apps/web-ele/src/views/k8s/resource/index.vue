@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { FilterConditions } from './nodeFilters';
+import type { DirectQuery } from './resourceList';
 import type { CacheStatusItem, ScopeMode } from './scope';
 
 /**
@@ -34,34 +35,22 @@ import {
   onBeforeUnmount,
   onMounted,
   ref,
+  shallowRef,
   watch,
 } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { IconifyIcon } from '@kubuddy/icons';
 
-import { ElMessage, ElMessageBox } from '#/adapter/element-plus';
+import { ElMessage } from '#/adapter/element-plus';
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import {
   getCacheStatus,
   listClusterCache,
-  listK8sObjectDirectly,
   unwrapList,
 } from '#/api/core/cluster';
-import {
-  crdPrinterColumns,
-  deleteClusterCacheItems,
-} from '#/api/core/cluster-cache-ext';
-import {
-  k8sDeletePath,
-  k8sGetPath,
-  k8sList,
-  k8sNamespaces,
-  k8sPatchPath,
-  k8sPostPath,
-  k8sPutPath,
-} from '#/api/core/k8s';
-import { restartWorkload } from '#/api/core/k8s-ops';
+import { crdPrinterColumns } from '#/api/core/cluster-cache-ext';
+import { k8sGetPath, k8sNamespaces } from '#/api/core/k8s';
 import AuthIcon from '#/components/AuthIcon.vue';
 import KbRowAction from '#/components/KbRowAction.vue';
 import { useClusterStore } from '#/store/cluster';
@@ -87,7 +76,6 @@ import {
   officialDocUrl,
   relativeTime,
   RESOURCE_COLUMNS,
-  toRow,
 } from './columns';
 import CreateResourceDialog from './components/CreateResourceDialog.vue';
 import ExportCsvDialog from './components/ExportCsvDialog.vue';
@@ -109,10 +97,8 @@ import {
   resolveNamespaced,
   resolveResourceContext,
   routePatternOf,
-  versionOnly,
 } from './helpers';
 import { createInflightGate } from './inflight';
-import { labelPatchBody, labelPatchPath, parseLabelLines } from './labelBatch';
 import { isDirectListPage, listPageKey } from './listFamily';
 import { LIST_PAGE_SIZES, listPageSize } from './listPageSize';
 import {
@@ -127,6 +113,7 @@ import {
   PRINTER_COLUMN_EXTRA,
 } from './printerColumns';
 import { readyCellOf } from './readyCell';
+import { activeListScope, listRow, readDirectPage } from './resourceList';
 import {
   buildScopeQuery,
   cacheStatusOf,
@@ -141,6 +128,7 @@ import {
   scopeLabelOf,
 } from './scope';
 import { guessTimeZone, toRfc3339InZone } from './timeRange';
+import { useResourceActions } from './useResourceActions';
 
 import './styles/list.css';
 // 表头排序控件（button.caret-wrapper，EP 同款视觉）—— 全局样式。
@@ -379,8 +367,8 @@ const sortDir = ref<'' | 'asc' | 'desc'>('');
 let applyingSort = false;
 /** 服务端返回的总条数（分页器据此渲染页数）。 */
 const totalRows = ref(0);
-/** 直连 apiserver 兜底得到的整份列表（缓存里没有该资源时用，翻页复用不重复拉）。 */
-const directRows = ref<Record<string, any>[]>([]);
+// 游标与首屏参数同生共灭。
+const directQuery = shallowRef<DirectQuery | null>(null);
 /** 直连族（k8sList）的游标：有值 ⇒ 还能「加载更多」。 */
 const directToken = ref<null | string>(null);
 const directLoadingMore = ref(false);
@@ -455,11 +443,10 @@ const cacheSyncType = ref('');
 const cachePollingMinutes = ref(0);
 /** 表格勾选数（批量按钮可用性）。 */
 const selectedCount = ref(0);
+const canBatchLabel = computed(() => ctx.value.resource === 'nodes');
 /** YAML 查看弹窗。 */
 const yamlVisible = ref(false);
 const yamlText = ref('');
-/** 批量操作正在执行。 */
-const batchRunning = ref(false);
 
 /**
  * 存活状态筛选：alive = 存活对象（默认），dead = 缓存里**已被 K8s 删除**的对象。
@@ -487,70 +474,22 @@ const resolvedKind = ref<ClusterKindInfo | null>(null);
  * 集群级）—— 差异 E 的判据，见 namespaced 的注释。
  */
 const kindSettled = ref(false);
-/** 正在删除的行（防重复点击）。 */
-const deleting = ref('');
-
-/**
- * 「批量打标签」弹窗（**节点页**工具条：删除 / 批量打标签 / 导出 CSV）。
- *
- * 43 原版实测（2026-12-10，全新会话）：nodes 工具条确实有该项（batchLabel=true）。
- * 该入口曾在 b59b15e 被移除，本轮按 43 原版证据恢复。
- */
-const batchLabelVisible = ref(false);
-/** 输入框内容（每行 键=值）。 */
-const batchLabelText = ref('');
-/** 提交中。 */
-const batchLabelRunning = ref(false);
-
-/** 该资源是否支持「批量打标签」（原版只有节点页有）。 */
-const canBatchLabel = computed(() => ctx.value.resource === 'nodes');
-
-/** 打开弹窗（清空上一次输入）。 */
-function openBatchLabel() {
-  if (selectedCount.value === 0) {
-    ElMessage.warning('请先选择要打标签的节点');
-    return;
-  }
-  batchLabelText.value = '';
-  batchLabelVisible.value = true;
-}
-
-/** 提交：对每个勾选节点 PATCH metadata.labels（合并语义）。 */
-async function submitBatchLabel() {
-  const { errors, labels } = parseLabelLines(batchLabelText.value);
-  if (errors.length > 0) {
-    ElMessage.error(`以下行格式不对（要 键=值）：${errors.join('、')}`);
-    return;
-  }
-  if (Object.keys(labels).length === 0) {
-    ElMessage.warning('请至少输入一个 键=值');
-    return;
-  }
-  const rows = pickedRows();
-  batchLabelVisible.value = false;
-  batchLabelRunning.value = true;
-  let ok = 0;
-  const failed: string[] = [];
-  for (const row of rows) {
-    const clusterId =
-      String(row?.__clusterId ?? '') ||
-      ctx.value.clusterId ||
-      clusterStore.currentId;
-    try {
-      await k8sPatchPath(
-        clusterId,
-        labelPatchPath(collectionPathOf(row), String(row?.name ?? '')),
-        labelPatchBody(labels),
-      );
-      ok += 1;
-    } catch {
-      failed.push(String(row?.name ?? ''));
-    }
-  }
-  batchLabelRunning.value = false;
-  reportBatch(ok, failed, '打标签');
-  await loadItems(true);
-}
+const {
+  batchCopy,
+  batchDelete,
+  batchLabelRunning,
+  batchLabelText,
+  batchLabelVisible,
+  batchRestart,
+  batchRunning,
+  batchScale,
+  copyOne,
+  deleting,
+  labelItems,
+  openBatchLabel,
+  removeRow,
+  submitBatchLabel,
+} = useResourceActions(pickedRows, () => loadItems(true));
 
 /** 导出 CSV 弹窗（对齐上游 v4.3.7.1 的 ExportCsvDialog）。 */
 const exportVisible = ref(false);
@@ -703,16 +642,7 @@ const effectiveApiVersion = computed(() =>
   fullApiVersion(resolvedKind.value, ctx.value.apiGroup, ctx.value.version),
 );
 
-/** 仅版本号（拼 apiserver 路径用）。 */
-const effectiveVersion = computed(() => versionOnly(effectiveApiVersion.value));
-
-/**
- * 工具条「新增」是否显示 —— 数据驱动，不再写死黑名单。
- *
- * 上游判据（objectList 主包）：meta.canCreateFromYaml || meta.canCreateFromForm
- * 才给「新增」（再叠加创建权限）。两个开关都 false 的资源（节点、事件）没有「新增」。
- * 后端菜单 meta 已下发这两项（hasCreatePage ⇒ canCreateFromForm；canCreateFromYaml 默认 true）。
- */
+// 创建能力仍由菜单配置决定。
 const canCreate = computed(() => {
   const meta: any = currentMenuNode.value?.meta;
   if (!meta) return false;
@@ -781,7 +711,7 @@ const exportScopes = computed(() => {
   if (scopeMode.value === 'search') {
     const cid = singleCluster.value.trim();
     if (!cid) return [];
-    const ns = namespace.value.trim();
+    const ns = namespaced.value ? namespace.value.trim() : '';
     return !ns || ns === '*' ? [`${cid}/*`] : [`${cid}/${ns}`];
   }
   return normalizeScopes(scopes.value);
@@ -1529,7 +1459,7 @@ const activeScopeQuery = computed(() =>
   buildScopeQuery({
     clusterId: singleCluster.value,
     mode: scopeMode.value,
-    namespace: namespace.value,
+    namespace: namespaced.value ? namespace.value : '*',
     scopes: scopes.value,
   }),
 );
@@ -1586,7 +1516,8 @@ const TABLE_EMPTY_DESC =
  */
 const queryKey = computed(() =>
   JSON.stringify([
-    ctx.value.clusterId || clusterStore.currentId,
+    pageClusterId.value,
+    scopeMode.value,
     ctx.value.apiGroup,
     ctx.value.resource,
     keyword.value.trim(),
@@ -1619,7 +1550,7 @@ function applyFilter() {
   // clusterIdNamespaces 完成，前端不再重复过滤。
   const ns = namespace.value === '*' ? '' : namespace.value.trim();
   let rows = allRows.value;
-  if (ns && scopeMode.value === 'search') {
+  if (namespaced.value && ns && scopeMode.value === 'search') {
     rows = rows.filter((r) => String(r.namespace ?? '') === ns);
   }
   if (kw) {
@@ -1749,32 +1680,40 @@ function restoreSortState() {
   }
 }
 
-/** 标签筛选变化 ⇒ 重刷表格。 */
-/**
- * 拉取资源列表：先走集群缓存，缓存没有再直连 apiserver。
- *
- * @param force 增删改之后的强制重取（跳过在飞去重）。
- */
-/**
- * 本页所属集群（所有集群级查询与列表取数共用的唯一来源）。
- *
- * ⚠️ 别退回 `ctx.clusterId || clusterStore.currentId`：CR 路由
- * `/k8s/cr/{group}/{resource}` 没有集群段 ⇒ 会落到「当前集群」，而列表取数用的是作用域
- * ⇒ 两条路径分叉，表现是 CR 页的 `crd-printer-columns` 打到另一台集群、额外列整组消失。
- * 详见 ./pageCluster.ts 的取证注释。
- */
-const pageClusterId = computed(() =>
-  resolvePageCluster({
-    scopeClusterId: firstScopeOf(scopes.value, namespaced.value).clusterId,
-    storeClusterId: clusterStore.currentId,
-    urlClusterId: ctx.value.clusterId,
+const listScope = computed(() =>
+  activeListScope({
+    clusterId: singleCluster.value,
+    mode: scopeMode.value,
+    namespace: namespace.value,
+    namespaced: namespaced.value,
+    scopes: scopes.value,
   }),
 );
 
+// 显式选定的范围优先。URL 和全局集群仅用于未选范围时的类型查询。
+const pageClusterId = computed(
+  () =>
+    listScope.value.clusterId ||
+    resolvePageCluster({
+      urlClusterId: ctx.value.clusterId,
+      storeClusterId: clusterStore.currentId,
+    }),
+);
+
 async function loadItems(force = false) {
-  const id = pageClusterId.value || (await clusterStore.ensureClusterId());
+  if (!pageClusterId.value) await clusterStore.ensureClusterId();
+  const id = pageClusterId.value;
   // 取数上下文变了 ⇒ 回第 1 页，避免「第 3 页 + 新筛选」这种页码与请求不一致
   if (queryKey.value !== lastQueryKey) {
+    if (lastQueryKey) {
+      // 输入范围变化后先移除上一屏的勾选及数据，避免在慢请求期间继续操作旧列表。
+      gridApi.grid?.clearCheckboxRow?.();
+      selectedCount.value = 0;
+      allRows.value = [];
+      currentPageRows.value = [];
+      totalRows.value = 0;
+      gridApi.setGridOptions({ data: [] });
+    }
     lastQueryKey = queryKey.value;
     pageNum.value = 1;
     // 换资源/换范围 ⇒ 排序归零（否则把「创建时间」带到不支持该列的新列表上）。
@@ -1797,16 +1736,27 @@ async function loadItems(force = false) {
     if (lastPageKey !== '') advancedOpen.value = false;
     lastPageKey = pageKey;
   }
-  // 同一次取数会被 watch(immediate) / onMounted / clusterId 变化连触发 2–3 次，
-  // 密文这类大资源等于把同一个大包并发拉 2–3 份（实测 3 次 ⇒ 首屏被拖死）。
-  // key = 完整取数状态：状态变了 key 就变 ⇒ 天然不会被拦；key 没变即为重复触发。
   const inflightKey = force ? `${requestKey.value}|force` : requestKey.value;
-  if (inflight.tryEnter(inflightKey) === 'pending') return;
+  if (inflight.tryEnter(inflightKey, true) === 'pending') return;
+  const seq = ++loadSeq;
+  directLoadingMore.value = false;
+  directToken.value = null;
+  directQuery.value = null;
   try {
-    await fetchList(id, ++loadSeq);
+    await fetchList(id, seq);
+  } catch {
+    if (seq !== loadSeq) return;
+    allRows.value = [];
+    totalRows.value = 0;
+    applyFilter();
+    ElMessage.error('读取资源列表失败，请重试');
   } finally {
-    inflight.exit(inflightKey);
+    if (seq === loadSeq) {
+      inflight.exit(inflightKey);
+      loading.value = false;
+    }
   }
+  if (seq !== loadSeq) return;
   // 表格渲染完才能量到内容宽 ⇒ 取数后下一帧量 + 挂观察器。
   void nextTick(() => {
     observeAdaptiveColumns();
@@ -1818,6 +1768,7 @@ async function loadItems(force = false) {
 async function fetchList(id: string, seq: number) {
   if (!id || !ctx.value.resource) {
     allRows.value = [];
+    totalRows.value = 0;
     applyFilter();
     return;
   }
@@ -1830,7 +1781,6 @@ async function fetchList(id: string, seq: number) {
     pickCluster.value || (directList.value && !scopeReady.value);
   if (skipForScope) {
     if (seq === loadSeq) {
-      directRows.value = [];
       allRows.value = [];
       totalRows.value = 0;
       directToken.value = null;
@@ -1844,194 +1794,124 @@ async function fetchList(id: string, seq: number) {
   // （差异 E —— resolvedKind 现在排在菜单 scopeType 之前，残留会传染下一屏）。
   resolvedKind.value = null;
   kindSettled.value = false;
-  resolvedKind.value = await resolveKindInfo(
+  loading.value = true;
+  const info = await resolveKindInfo(
     id,
     ctx.value.apiGroup,
     ctx.value.resource,
   );
+  if (seq !== loadSeq) return;
+  resolvedKind.value = info;
   // 问过了：为空即「集群里没有这个资源」，namespaced 据此落到集群级
   kindSettled.value = true;
   // CRD 打印列只在未登记资源上取
-  await loadPrinterColumns(id);
-
-  loading.value = true;
-  // 分组视图要的每集群同步状态（cache-status），与数据并行取
-  const statusTask = loadCacheStatus(ctx.value.apiGroup, ctx.value.resource);
-  try {
-    let rows: Record<string, any>[] = [];
-    let total = 0;
-    if (directList.value) {
-      // 直连族：走 /cluster-cache/direct（首块 100 条；更多靠 continueToken 累加）
-      directToken.value = null;
-      rows = await fetchDirectRows(id);
-      total = rows.length;
-    } else {
-      try {
-        const res: any = await listClusterCache({
-          // 参数口径对齐原版（§5.14 差异 A）：默认态原版**不传** aliveType，
-          // 改传 abnormalWorkloadFirst=true（异常工作负载优先）；只有切到
-          // 「已删除」筛选时才传 aliveType=dead（原版同）。
-          ...(aliveType.value === 'dead'
-            ? { aliveType: 'dead' as const }
-            : { abnormalWorkloadFirst: abnormalFirstParam() }),
-          // 「创建时间」范围：按「时区」把墙上时间换算成 RFC3339（结束补 999 毫秒）。
-          ...createTimeParams(),
-          // 「失效时间」区间（原版 DeleteTimePicker ⇒ deleteTimeStart/End）
-          ...(deleteTimeRange.value.length === 2
-            ? {
-                deleteTimeStart: deleteTimeRange.value[0],
-                deleteTimeEnd: deleteTimeRange.value[1],
-              }
-            : {}),
-          // 事件类型（原版 events 页类型列 select ⇒ column1 等值过滤）
-          ...(eventType.value ? { column1: eventType.value } : {}),
-          apiGroup: ctx.value.apiGroup,
-          namespaced: namespaced.value ? 'true' : 'false',
-          pageNum: pageNum.value,
-          pageSize: pageSize.value,
-          // 名称关键字交给服务端（LIKE 匹配），否则只会过滤当前这一页
-          name: keyword.value.trim() || undefined,
-          // 排序口径对齐原版：ClusterCacheController 的 orderBy 默认值是 "name"、
-          // 原版列表页 prop 也是 orderBy:{default:"name"}。按创建时间倒序时，
-          // 体积巨大的 helm release Secret 全挤在第 1–2 页（实测 1.69 MB / 5.98 MB，
-          // 第 2 页在这条链路上直接被中断）；按 name 则是 244 KB / 781 KB（原版 236 KB）。
-          // ⚠️ 只能是 "name"：后端把 "name,asc" 当「非 name」落到 creation DESC。
-          // 排序（ISSUE-138）：用户点了「创建时间」表头就带 orderBy=creationTime +
-          // sortOrder；否则保持默认 `name`（大体积 helm Secret 不挤在第 1 页）。
-          orderBy: sortBy.value || 'name',
-          ...(sortBy.value && sortDir.value
-            ? { sortOrder: sortDir.value }
-            : {}),
-          resource: ctx.value.resource,
-          ...activeScopeQuery.value,
-        });
-        total = Number(res?.total ?? res?.data?.total ?? 0);
-        // 缓存里有数据 ⇒ 兜底列表作废（否则翻页还会串用上一份直连结果）
-        directRows.value = [];
-        rows = unwrapList(res).map((it: any) => {
-          const row = toRow(
-            it?.data ?? it,
-            it?.clusterName || clusterNameOf(id),
-          );
-          // 缓存项的 id / deleteTime 不在 K8s 对象里，单独挂到行上：
-          // deleteTime 有值 ⇒ 该对象在 K8s 侧已删除，只能用 id 清缓存
-          // （上游 index-DDJmL92w.js 的 ge() 分支）。
-          row.__cacheId = it?.id ?? '';
-          row.__clusterId = String(it?.clusterId ?? id);
-          row.deleteTime = it?.deleteTime ?? '';
-          return row;
-        });
-      } catch {
-        rows = [];
-        // 请求失败时不要留着上一次的总数（否则分页器显示旧页数、且兜底被跳过）
-        total = 0;
-      }
-      // 已删除态只在缓存里存在，直连 apiserver 兜底无意义。
-      // 缓存空 ⇒ 直连 apiserver 取整份列表，再按当前页切片（翻页复用同一份）。
-      if (rows.length === 0 && total === 0 && aliveType.value === 'alive') {
-        try {
-          const res: any = await k8sList(
-            id,
-            ctx.value.apiGroup,
-            ctx.value.resource,
-            directNamespace.value,
-          );
-          directRows.value = (res?.items ?? []).map((it: any) =>
-            toRow(it, clusterNameOf(id)),
-          );
-        } catch {
-          directRows.value = [];
-        }
-      }
-      if (directRows.value.length > 0) {
-        total = directRows.value.length;
-        const from = (pageNum.value - 1) * pageSize.value;
-        rows = directRows.value.slice(from, from + pageSize.value);
-      }
-    }
-    // 慢链路上翻页时，上一页的响应可能后到 ⇒ 丢弃，别盖掉当前页
-    if (seq !== loadSeq) return;
-    totalRows.value = total;
-    allRows.value = rows;
-  } finally {
-    loading.value = false;
-    void statusTask;
-    applyFilter();
-  }
-}
-
-/**
- * 直连族取数：对齐原版 `k8sList` 的 `/cluster-cache/direct`。
- *
- * clusterId 取单范围集群（多范围取首项 —— 原版 `k8sList` 只认 `singleNodeClusterLevel`）；
- * namespace 取范围里的名称空间（集群级或 `*` ⇒ 不带）；limit = 原版 chunkSize（默认 100）。
- */
-async function fetchDirectRows(
-  clusterId: string,
-): Promise<Record<string, any>[]> {
-  const first = firstScopeOf(scopes.value, namespaced.value);
-  const cid =
-    scopeMode.value === 'search' ? clusterId : first.clusterId || clusterId;
-  const rawNs =
-    scopeMode.value === 'search' ? namespace.value : first.namespace;
-  const ns = rawNs === '*' ? '' : rawNs;
-  const res: any = await listK8sObjectDirectly({
+  await loadPrinterColumns(id, seq);
+  if (seq !== loadSeq) return;
+  const source = {
     apiVersion: effectiveApiVersion.value,
-    clusterId: cid,
-    limit: 100,
-    name: keyword.value.trim() || undefined,
-    namespace: namespaced.value && ns ? ns : undefined,
+    clusterNameOf,
+    namespaced: namespaced.value,
     resource: ctx.value.resource,
-  });
-  directToken.value = res?.continueToken || null;
-  return (Array.isArray(res?.list) ? res.list : []).map((it: any) =>
-    directRowOf(it, cid),
+  };
+  const scope = listScope.value;
+  const query: DirectQuery = {
+    ...source,
+    clusterId: scope.clusterId,
+    namespace: scope.namespace,
+    name: keyword.value.trim() || undefined,
+  };
+  const statusTask = loadCacheStatus(
+    ctx.value.apiGroup,
+    ctx.value.resource,
+    seq,
   );
+  let rows: Record<string, any>[] = [];
+  let total = 0;
+  let direct = directList.value;
+  if (!direct) {
+    const res: any = await listClusterCache({
+      // 参数口径对齐原版（§5.14 差异 A）：默认态原版**不传** aliveType，
+      // 改传 abnormalWorkloadFirst=true（异常工作负载优先）；只有切到
+      // 「已删除」筛选时才传 aliveType=dead（原版同）。
+      ...(aliveType.value === 'dead'
+        ? { aliveType: 'dead' as const }
+        : { abnormalWorkloadFirst: abnormalFirstParam() }),
+      // 「创建时间」范围：按「时区」把墙上时间换算成 RFC3339（结束补 999 毫秒）。
+      ...createTimeParams(),
+      // 「失效时间」区间（原版 DeleteTimePicker ⇒ deleteTimeStart/End）
+      ...(deleteTimeRange.value.length === 2
+        ? {
+            deleteTimeStart: deleteTimeRange.value[0],
+            deleteTimeEnd: deleteTimeRange.value[1],
+          }
+        : {}),
+      // 事件类型（原版 events 页类型列 select ⇒ column1 等值过滤）
+      ...(eventType.value ? { column1: eventType.value } : {}),
+      apiGroup: ctx.value.apiGroup,
+      namespaced: namespaced.value ? 'true' : 'false',
+      pageNum: pageNum.value,
+      pageSize: pageSize.value,
+      // 名称关键字交给服务端（LIKE 匹配），否则只会过滤当前这一页
+      name: keyword.value.trim() || undefined,
+      // 排序口径对齐原版：ClusterCacheController 的 orderBy 默认值是 "name"、
+      // 原版列表页 prop 也是 orderBy:{default:"name"}。按创建时间倒序时，
+      // 体积巨大的 helm release Secret 全挤在第 1–2 页（实测 1.69 MB / 5.98 MB，
+      // 第 2 页在这条链路上直接被中断）；按 name 则是 244 KB / 781 KB（原版 236 KB）。
+      // ⚠️ 只能是 "name"：后端把 "name,asc" 当「非 name」落到 creation DESC。
+      // 排序（ISSUE-138）：用户点了「创建时间」表头就带 orderBy=creationTime +
+      // sortOrder；否则保持默认 `name`（大体积 helm Secret 不挤在第 1 页）。
+      orderBy: sortBy.value || 'name',
+      ...(sortBy.value && sortDir.value ? { sortOrder: sortDir.value } : {}),
+      resource: ctx.value.resource,
+      ...activeScopeQuery.value,
+    });
+    total = Number(res?.total ?? res?.data?.total ?? 0);
+    if (seq !== loadSeq) return;
+    rows = unwrapList(res).map((item: any) => listRow(item, source));
+    // 空查询是有效结果。只有后端明确未配置缓存、且范围唯一时，才允许直连。
+    if (
+      rows.length === 0 &&
+      !total &&
+      aliveType.value === 'alive' &&
+      scope.onlyOne &&
+      !createTime.value &&
+      !eventType.value &&
+      deleteTimeRange.value.length === 0
+    ) {
+      direct = await statusTask;
+      if (seq !== loadSeq) return;
+    }
+  }
+  if (direct && query.clusterId) {
+    const page = await readDirectPage(query);
+    if (seq !== loadSeq) return;
+    directQuery.value = query;
+    directToken.value = page.token;
+    rows = page.rows;
+    total = rows.length;
+  }
+  totalRows.value = total;
+  allRows.value = rows;
+  applyFilter();
 }
 
-/** 直连行 ⇒ 表格行（字段与缓存行对齐：__cacheId / __clusterId）。 */
-function directRowOf(it: any, clusterId: string): Record<string, any> {
-  const row = toRow(
-    it?.data ?? it,
-    it?.clusterName || clusterNameOf(clusterId),
-  );
-  row.__cacheId = it?.id ?? '';
-  row.__clusterId = String(it?.clusterId ?? clusterId);
-  return row;
-}
-
-/** 直连族「加载更多」：沿用 continueToken 追加一页（原版 accumulate 口径）。 */
 async function loadMoreDirect() {
-  if (!directToken.value || directLoadingMore.value) return;
+  const query = directQuery.value;
+  const token = directToken.value;
+  if (!token || !query || directLoadingMore.value) return;
+  const seq = loadSeq;
   directLoadingMore.value = true;
   try {
-    const first = firstScopeOf(scopes.value, namespaced.value);
-    const cid =
-      scopeMode.value === 'search'
-        ? ctx.value.clusterId || clusterStore.currentId
-        : first.clusterId;
-    const rawNs =
-      scopeMode.value === 'search' ? namespace.value : first.namespace;
-    const ns = rawNs === '*' ? '' : rawNs;
-    const res: any = await listK8sObjectDirectly({
-      apiVersion: effectiveApiVersion.value,
-      clusterId: cid,
-      continueToken: directToken.value,
-      limit: 100,
-      namespace: namespaced.value && ns ? ns : undefined,
-      resource: ctx.value.resource,
-    });
-    const more = (Array.isArray(res?.list) ? res.list : []).map((it: any) =>
-      directRowOf(it, cid),
-    );
-    directToken.value = res?.continueToken || null;
-    allRows.value = [...allRows.value, ...more];
+    const page = await readDirectPage(query, token);
+    if (seq !== loadSeq) return;
+    allRows.value = [...allRows.value, ...page.rows];
     totalRows.value = allRows.value.length;
+    directToken.value = page.token;
     applyFilter();
   } catch {
-    directToken.value = null;
+    if (seq === loadSeq) ElMessage.error('加载更多失败，请重试');
   } finally {
-    directLoadingMore.value = false;
+    if (seq === loadSeq) directLoadingMore.value = false;
   }
 }
 
@@ -2042,7 +1922,7 @@ async function loadMoreDirect() {
  * ⇒ 用「是否在 columns.ts 登记过」区分：未登记即视为 CRD 实例，走后端打印列。
  * 内置资源不请求（既省一次请求，也避免内置列与打印列重复）。
  */
-async function loadPrinterColumns(clusterId: string) {
+async function loadPrinterColumns(clusterId: string, seq: number) {
   crdColumns.value = [];
   crScope.value = '';
   if (!isCustomResource.value) return;
@@ -2052,8 +1932,10 @@ async function loadPrinterColumns(clusterId: string) {
       clusterId,
       resource: ctx.value.resource,
     });
+    if (seq !== loadSeq) return;
     crdColumns.value = Array.isArray(list) ? list : [];
   } catch {
+    if (seq !== loadSeq) return;
     crdColumns.value = [];
   }
   // CR 路由：顺带用 CRD 自身判定作用域（菜单口径对定制资源不可靠）
@@ -2063,108 +1945,20 @@ async function loadPrinterColumns(clusterId: string) {
         clusterId,
         `/apis/apiextensions.k8s.io/v1/customresourcedefinitions/${ctx.value.resource}.${ctx.value.apiGroup}`,
       );
+      if (seq !== loadSeq) return;
       const scope = String(crd?.spec?.scope ?? '');
       crScope.value =
         scope === 'Cluster' || scope === 'Namespaced' ? scope : '';
     } catch {
+      if (seq !== loadSeq) return;
       crScope.value = '';
     }
   }
 }
 
-/** K8s 对象删除路径（/k8s-api 代理的 apiserver 原生路径）。 */
-function deletePathOf(row: any): string {
-  const raw = row?.__raw ?? row;
-  const name = String(raw?.metadata?.name ?? row?.name ?? '');
-  if (!name) return '';
-  const base = ctx.value.apiGroup
-    ? `/apis/${ctx.value.apiGroup}/${effectiveVersion.value}`
-    : `/api/${effectiveVersion.value}`;
-  const ns = String(raw?.metadata?.namespace ?? row?.namespace ?? '');
-  const nsSegment = ns ? `/namespaces/${ns}` : '';
-  return `${base}${nsSegment}/${ctx.value.resource}/${encodeURIComponent(name)}`;
-}
-
-/**
- * 行删除：缓存里的「已删除对象」清缓存，其余走 K8s 删除。
- *
- * 上游 index-DDJmL92w.js 的 ge()：
- *   `deleteTime == null` ⇒ handleK8sDelete(...)
- *   `deleteTime != null` ⇒ confirm → deleteClusterCacheItems({ids:[row.id]})
- * 不能反着来：对已删对象发 K8s DELETE 只会拿到 404。
- */
-async function removeRow(row: any) {
-  const isCacheOnly = Boolean(row?.deleteTime);
-  const label = String(row?.name ?? '');
-  try {
-    await ElMessageBox.confirm(
-      isCacheOnly
-        ? '该对象已在 Kubernetes 侧删除，此操作只清理缓存项，是否继续？'
-        : `确定要删除 ${label} 吗？`,
-      isCacheOnly ? '删除缓存项' : '删除对象',
-      { cancelButtonText: '取消', confirmButtonText: '删除', type: 'warning' },
-    );
-  } catch {
-    return;
-  }
-  const clusterId = ctx.value.clusterId || clusterStore.currentId;
-  if (!clusterId) {
-    ElMessage.warning('缺少集群信息');
-    return;
-  }
-  deleting.value = label;
-  try {
-    if (isCacheOnly) {
-      const cacheId = String(row?.__cacheId ?? '');
-      if (!cacheId) {
-        ElMessage.warning('缺少缓存项 id，无法清缓存');
-        return;
-      }
-      // 返回值是**实际删除行数**。上游 ClusterCacheService.deleteClusterCacheItems
-      // 走 `delete from kb_cluster_sync_data where id in …`（只清**存活表**
-      // ClusterSyncDataMapper.java:110-111）⇒ 对「已删除对象」行（在
-      // kb_cluster_sync_data_deleted 里）恒为 0 —— 43 实测同一 id 返回 data:0。
-      // 这里如实报 0，不谎报成功（上游会静默成功，属上游缺陷，已在台账记明）。
-      const deleted = await deleteClusterCacheItems([cacheId]);
-      const affected = typeof deleted === 'number' ? deleted : 0;
-      if (affected > 0) {
-        ElMessage.success(`已删除 ${affected} 条缓存项`);
-      } else {
-        ElMessage.warning(
-          '未删除任何缓存项：该端点只清理存活表（kb_cluster_sync_data），不覆盖已删除对象表',
-        );
-      }
-    } else {
-      const path = deletePathOf(row);
-      if (!path) {
-        ElMessage.warning('无法解析对象路径');
-        return;
-      }
-      await k8sDeletePath(clusterId, path);
-      ElMessage.success('已提交删除');
-    }
-    await loadItems(true);
-  } catch (error: any) {
-    ElMessage.error(error?.message ?? '删除失败');
-  } finally {
-    deleting.value = '';
-  }
-}
-
-/** 「查看」⇒ 资源详情页。 */
 function goDetail(row: any) {
-  const name = row?.name;
-  if (!name) return;
-  const path = objectDetailPath({
-    apiGroup: ctx.value.apiGroup,
-    clusterId: ctx.value.clusterId || clusterStore.currentId,
-    name,
-    namespace: row?.namespace || ctx.value.namespace,
-    resource: ctx.value.resource,
-  });
-  if (path) {
-    router.push(path).catch(() => undefined);
-  }
+  const path = row?.__target && objectDetailPath(row.__target);
+  if (path) router.push(path).catch(() => undefined);
 }
 
 /** HPA「Reference」列的跳转目标（spec.scaleTargetRef）。 */
@@ -2179,10 +1973,9 @@ function goReference(row: any) {
   if (!ref) return;
   const path = objectDetailPath({
     apiVersion: ref.apiVersion,
-    clusterId:
-      row?.__clusterId || ctx.value.clusterId || clusterStore.currentId,
+    clusterId: clusterIdOf(row),
     name: ref.name,
-    namespace: row?.namespace || ctx.value.namespace,
+    namespace: row?.namespace,
     resource: kindToResource(ref.kind),
   });
   if (path) {
@@ -2209,8 +2002,7 @@ function goInvolvedObject(row: any) {
   if (!target) return;
   const path = objectDetailPath({
     apiVersion: target.apiVersion,
-    clusterId:
-      row?.__clusterId || ctx.value.clusterId || clusterStore.currentId,
+    clusterId: clusterIdOf(row),
     name: target.name,
     namespace: target.namespace,
     resource: kindToResource(target.kind),
@@ -2220,16 +2012,12 @@ function goInvolvedObject(row: any) {
   }
 }
 
-/** 行展开面板要用的集群 id（优先行上的，兼容多集群缓存行）。 */
-function expandClusterId(row: any): string {
-  return String(
-    row?.__clusterId ?? ctx.value.clusterId ?? clusterStore.currentId ?? '',
-  );
+function clusterIdOf(row: any): string {
+  return row?.__target?.clusterId ?? '';
 }
 
-/** 行展开面板要用的集群 K8s 版本（serviceaccounts 的 1.24 判定要用）。 */
 function expandClusterVersion(row: any): string {
-  const id = expandClusterId(row);
+  const id = clusterIdOf(row);
   const c: any = (clusters.value ?? []).find(
     (x: any) => String(x?.metadata?.uid ?? x?.uid ?? '') === id,
   );
@@ -2248,48 +2036,21 @@ function onExpandProxy(payload: { port?: number; row?: any }) {
 
 /** 「日志/终端」：容器组直接进日志页；工作负载先进详情页（由详情页列 Pod）。 */
 function openLogs(row: any) {
-  const name = row?.name;
-  if (!name) return;
-  const cid = ctx.value.clusterId || clusterStore.currentId;
-  const res = ctx.value.resource;
-  if (res === 'pods') {
-    const ns = String(row?.namespace ?? ctx.value.namespace ?? '');
-    router
-      .push(
-        `/k8s/${encodeURIComponent(
-          String(cid),
-        )}/api/v1/namespaces/${encodeURIComponent(
-          ns,
-        )}/pods/${encodeURIComponent(String(name))}/log`,
-      )
-      .catch(() => undefined);
+  const target = row?.__target;
+  if (!target) return;
+  if (target.resource !== 'pods') {
+    goDetail(row);
     return;
   }
-  goDetail(row);
+  const path = objectDetailPath(target);
+  if (path) router.push(`${path}/log`).catch(() => undefined);
 }
 
-/** 「编辑」⇒ 资源编辑页。 */
 function goEdit(row: any) {
-  const name = row?.name;
-  if (!name) return;
-  const path = objectDetailPath({
-    apiGroup: ctx.value.apiGroup,
-    clusterId: ctx.value.clusterId || clusterStore.currentId,
-    name,
-    namespace: row?.namespace || ctx.value.namespace,
-    resource: ctx.value.resource,
-  });
-  if (!path) return;
-  router.push(`${path}/edit`).catch(() => undefined);
+  const path = row?.__target && objectDetailPath(row.__target);
+  if (path) router.push(`${path}/edit`).catch(() => undefined);
 }
 
-/**
- * 「新增XXX」⇒ 打开原版同款创建弹窗（500px→800px el-dialog）。
- *
- * 上游：列表页工具条的「新增」打开 create 弹窗并把当前「集群/名称空间」作为默认值，
- * 弹窗里再选 表单/YAML/从已有对象复制。此前本仓是跳一条注入的 `{path}/create` 独立路由
- * （86 条），已停掉（见 router/menu-adapter.ts）。
- */
 function goCreate() {
   const meta: any = currentMenuNode.value?.meta;
   // 「新增」的目标范围按当前**范围**走（上游 ge() / createInScope）：
@@ -2325,21 +2086,34 @@ function goCreate() {
 }
 
 /** 取当前资源在各集群的缓存同步状态（分组视图的「最近更新 / 状态」）。 */
-async function loadCacheStatus(apiGroup: string, resource: string) {
+async function loadCacheStatus(
+  apiGroup: string,
+  resource: string,
+  seq: number,
+): Promise<boolean> {
   if (!resource) {
     cacheStatusItems.value = [];
     cacheSyncType.value = '';
-    return;
+    return false;
   }
   try {
     const res: any = await getCacheStatus({ apiGroup, resource });
+    if (seq !== loadSeq) return false;
     cacheStatusItems.value = (res?.items ?? []) as CacheStatusItem[];
     // 面板「更新方式」取响应**顶层** type（watch / polling / none），不是条目字段
     cacheSyncType.value = String(res?.type ?? '');
     cachePollingMinutes.value = Number(res?.pollingIntervalInMinutes ?? 0) || 0;
+    return (
+      Array.isArray(res?.items) &&
+      (['nocache', 'none'].includes(res.type) ||
+        (!res.type && res.items.length === 0))
+    );
   } catch {
-    cacheStatusItems.value = [];
-    cacheSyncType.value = '';
+    if (seq === loadSeq) {
+      cacheStatusItems.value = [];
+      cacheSyncType.value = '';
+    }
+    return false;
   }
 }
 
@@ -2745,20 +2519,6 @@ function servicePorts(
   return out;
 }
 
-/** 行的集群 uid（行上只有集群名字，代理接口按 uid 取数）。 */
-function clusterIdOf(row: any): string {
-  const name = String(row?.clusterName ?? '');
-  const hit = (clusters.value ?? []).find(
-    (c: any) => clusterStore.nameOf(c) === name,
-  );
-  return String(
-    clusterStore.uidOf(hit) ||
-      ctx.value.clusterId ||
-      clusterStore.currentId ||
-      '',
-  );
-}
-
 /**
  * CRD 行「定制资源列表」：原版 index-D2fqRGxU.js 的 ot()/K()。
  * 目标路径 /k8s/cr/<group>/<plural>（CRD 名 = <plural>.<group>，取 . 前那截）；
@@ -2774,7 +2534,7 @@ function crListPathOf(row: any): string {
 
 function goCrList(row: any) {
   const path = crListPathOf(row);
-  if (!path) return;
+  if (!path || !clusterIdOf(row)) return;
   const exists = router.getRoutes().some((r: any) => String(r.path) === path);
   if (!exists) {
     ElMessage.warning('该定制资源的菜单尚未加载，请刷新页面后重试');
@@ -2785,6 +2545,7 @@ function goCrList(row: any) {
 
 /** 行级「访问」打开代理对话框（复用详情页同一个组件）。 */
 function openServiceProxy(row: any, port: number) {
+  if (!clusterIdOf(row)) return;
   proxyRow.value = row;
   proxyPort.value = port;
   proxyVisible.value = true;
@@ -2794,232 +2555,6 @@ function openServiceProxy(row: any, port: number) {
 const batchable = computed(
   () => WORKLOAD_RESOURCES.has(ctx.value.resource) && selectedCount.value > 0,
 );
-
-/** 对象的集合路径（创建副本 / 伸缩用）。 */
-function collectionPathOf(row: any): string {
-  const base = ctx.value.apiGroup
-    ? `/apis/${ctx.value.apiGroup}/${effectiveVersion.value}`
-    : `/api/${effectiveVersion.value}`;
-  const ns = String(row?.namespace ?? '');
-  return `${base}${ns ? `/namespaces/${ns}` : ''}/${ctx.value.resource}`;
-}
-
-/** 提交给 apiserver 的对象体：剥掉服务端字段（否则 4xx）。 */
-function cleanBody(raw: any): any {
-  // eslint-disable-next-line unicorn/prefer-structured-clone -- raw 可能是 Vue 响应式代理，structuredClone 会抛 DataCloneError
-  const body = JSON.parse(JSON.stringify(raw ?? {}));
-  const meta = (body.metadata ??= {});
-  for (const key of [
-    'creationTimestamp',
-    'generation',
-    'managedFields',
-    'resourceVersion',
-    'selfLink',
-    'uid',
-  ]) {
-    delete meta[key];
-  }
-  delete body.status;
-  return body;
-}
-
-/** 单个对象删除（行级与批量共用）。 */
-async function deleteOne(row: any, clusterId: string) {
-  if (row?.deleteTime) {
-    const cacheId = String(row?.__cacheId ?? '');
-    if (cacheId) await deleteClusterCacheItems([cacheId]);
-    return;
-  }
-  const path = deletePathOf(row);
-  if (!path) throw new Error('无法解析对象路径');
-  await k8sDeletePath(clusterId, path);
-}
-
-/** 批量结果汇报（成功数 + 失败对象名）。 */
-function reportBatch(ok: number, failed: string[], verb: string) {
-  if (failed.length === 0) {
-    ElMessage.success(`已${verb} ${ok} 个对象`);
-    return;
-  }
-  ElMessage.warning(
-    `成功 ${ok} 个，失败 ${failed.length} 个：${failed.join('、')}`,
-  );
-}
-
-/** 批量删除（工具条「删除」：对勾选对象逐个删）。 */
-async function batchDelete() {
-  const rows = pickedRows();
-  if (rows.length === 0) {
-    ElMessage.warning('请先选择要删除的对象');
-    return;
-  }
-  try {
-    await ElMessageBox.confirm(
-      `确定要删除选中的 ${rows.length} 个对象吗？`,
-      '批量删除',
-      { cancelButtonText: '取消', confirmButtonText: '删除', type: 'warning' },
-    );
-  } catch {
-    return;
-  }
-  batchRunning.value = true;
-  let ok = 0;
-  const failed: string[] = [];
-  for (const row of rows) {
-    try {
-      await deleteOne(
-        row,
-        String(row?.__clusterId ?? '') ||
-          ctx.value.clusterId ||
-          clusterStore.currentId,
-      );
-      ok += 1;
-    } catch {
-      failed.push(String(row?.name ?? ''));
-    }
-  }
-  batchRunning.value = false;
-  reportBatch(ok, failed, '删除');
-  await loadItems(true);
-}
-
-/** 批量重启（对齐原版 DeploymentExpandedRow 的批量重启）。 */
-async function batchRestart() {
-  const rows = pickedRows();
-  if (rows.length === 0) {
-    ElMessage.warning('请先选择要重启的对象');
-    return;
-  }
-  try {
-    await ElMessageBox.confirm(
-      `确定要重启选中的 ${rows.length} 个对象吗？`,
-      '批量重启',
-      { cancelButtonText: '取消', confirmButtonText: '重启' },
-    );
-  } catch {
-    return;
-  }
-  batchRunning.value = true;
-  let ok = 0;
-  const failed: string[] = [];
-  for (const row of rows) {
-    try {
-      await restartWorkload({
-        cluster:
-          String(row?.__clusterId ?? '') ||
-          ctx.value.clusterId ||
-          clusterStore.currentId,
-        kind: ctx.value.resource,
-        name: String(row?.name ?? ''),
-        namespace: String(row?.namespace ?? ''),
-      });
-      ok += 1;
-    } catch {
-      failed.push(String(row?.name ?? ''));
-    }
-  }
-  batchRunning.value = false;
-  reportBatch(ok, failed, '重启');
-  await loadItems(true);
-}
-
-/** 批量伸缩：给每个勾选的工作负载写入同一个副本数。 */
-async function batchScale() {
-  const rows = pickedRows();
-  if (rows.length === 0) {
-    ElMessage.warning('请先选择要伸缩的对象');
-    return;
-  }
-  let input: string;
-  try {
-    const res: any = await ElMessageBox.prompt(
-      '请输入目标副本数（将应用到所选的全部工作负载）',
-      '批量伸缩',
-      {
-        cancelButtonText: '取消',
-        confirmButtonText: '确定',
-        inputErrorMessage: '请输入非负整数',
-        inputPattern: /^\d+$/,
-      },
-    );
-    input = String(res?.value ?? '').trim();
-  } catch {
-    return;
-  }
-  const replicas = Number(input);
-  batchRunning.value = true;
-  let ok = 0;
-  const failed: string[] = [];
-  for (const row of rows) {
-    const raw = row?.__raw;
-    if (!raw?.metadata?.name) {
-      failed.push(String(row?.name ?? ''));
-      continue;
-    }
-    try {
-      const body = cleanBody(raw);
-      body.spec = { ...body.spec, replicas };
-      await k8sPutPath(
-        String(row?.__clusterId ?? '') ||
-          ctx.value.clusterId ||
-          clusterStore.currentId,
-        `${collectionPathOf(row)}/${encodeURIComponent(String(raw.metadata.name))}`,
-        body,
-      );
-      ok += 1;
-    } catch {
-      failed.push(String(row?.name ?? ''));
-    }
-  }
-  batchRunning.value = false;
-  reportBatch(ok, failed, '伸缩');
-  await loadItems(true);
-}
-
-/** 批量创建副本：原名 + `-copy`（保留原 selector / 模板）。 */
-async function batchCopy() {
-  const rows = pickedRows();
-  if (rows.length === 0) {
-    ElMessage.warning('请先选择要创建副本的对象');
-    return;
-  }
-  try {
-    await ElMessageBox.confirm(
-      `确定要为选中的 ${rows.length} 个对象各创建一个副本吗？新对象名为「原名-copy」。`,
-      '批量创建副本',
-      { cancelButtonText: '取消', confirmButtonText: '创建' },
-    );
-  } catch {
-    return;
-  }
-  batchRunning.value = true;
-  let ok = 0;
-  const failed: string[] = [];
-  for (const row of rows) {
-    const raw = row?.__raw;
-    if (!raw?.metadata?.name) {
-      failed.push(String(row?.name ?? ''));
-      continue;
-    }
-    try {
-      const body = cleanBody(raw);
-      body.metadata.name = `${raw.metadata.name}-copy`;
-      await k8sPostPath(
-        String(row?.__clusterId ?? '') ||
-          ctx.value.clusterId ||
-          clusterStore.currentId,
-        collectionPathOf(row),
-        body,
-      );
-      ok += 1;
-    } catch {
-      failed.push(String(row?.name ?? ''));
-    }
-  }
-  batchRunning.value = false;
-  reportBatch(ok, failed, '创建副本');
-  await loadItems(true);
-}
 
 /** 行级「YAML」：直接展示缓存里的完整对象（不额外打 apiserver）。 */
 async function openYaml(row: any) {
@@ -3097,7 +2632,8 @@ function onScopeModeChange(mode: ScopeMode) {
     if (first.clusterId) {
       scopeStore.setSingleNode(first.clusterId, first.namespace || '*');
       void loadNamespacesFor(first.clusterId).then((list2) => {
-        namespaceOptions.value = list2;
+        if (first.clusterId === singleCluster.value)
+          namespaceOptions.value = list2;
       });
     }
   } else {
@@ -3126,8 +2662,11 @@ async function onScopeCluster(clusterId: string) {
   namespaceOptions.value = [];
   pageNum.value = 1;
   selectedCount.value = 0;
-  if (clusterId) namespaceOptions.value = await loadNamespacesFor(clusterId);
-  loadItems();
+  void loadItems();
+  if (clusterId) {
+    const list = await loadNamespacesFor(clusterId);
+    if (clusterId === singleCluster.value) namespaceOptions.value = list;
+  }
 }
 
 /** 单范围名称空间变化。 */
@@ -3153,39 +2692,6 @@ function dismissNarrowed() {
 function pickClusterFirst() {
   onScopeModeChange('tree');
   void nextTick(() => scopeTreeRef.value?.focusFilter?.());
-}
-
-/** 行级「创建副本」：原名 + `-copy`（与批量创建副本同语义）。 */
-async function copyOne(row: any) {
-  const raw = row?.__raw;
-  if (!raw?.metadata?.name) {
-    ElMessage.warning('缺少对象内容，无法创建副本');
-    return;
-  }
-  try {
-    await ElMessageBox.confirm(
-      `确定要为 ${raw.metadata.name} 创建一个副本吗？新对象名为「${raw.metadata.name}-copy」。`,
-      '创建副本',
-      { cancelButtonText: '取消', confirmButtonText: '创建' },
-    );
-  } catch {
-    return;
-  }
-  try {
-    const body = cleanBody(raw);
-    body.metadata.name = `${raw.metadata.name}-copy`;
-    await k8sPostPath(
-      String(row?.__clusterId ?? '') ||
-        ctx.value.clusterId ||
-        clusterStore.currentId,
-      collectionPathOf(row),
-      body,
-    );
-    ElMessage.success('已提交创建副本');
-    await loadItems(true);
-  } catch (error: any) {
-    ElMessage.error(error?.message ?? '创建副本失败');
-  }
 }
 
 /**
@@ -3255,6 +2761,8 @@ onMounted(async () => {
     // 两侧后端对裸 id 的语义实测一致（裸=0 行 / cid/*=121 / cid/default=1），
     // ⇒ 只需前端派生口径对齐。
     const cid = route.query.clusterId;
+    if (scopeMode.value === 'search' && singleCluster.value !== cid)
+      scopeStore.setSingleNode(cid, '*');
     const routeNs = namespaced.value ? String(directNamespace.value ?? '') : '';
     scopes.value = normalizeScopes(routeNs ? [`${cid}/${routeNs}`] : [cid]);
   } else if (!scopeReady.value && ctx.value.clusterId) {
@@ -3273,7 +2781,9 @@ onMounted(async () => {
   }
   // 单范围要先把集群的名称空间下拉填上（否则下拉是空的）
   if (singleCluster.value && namespaceOptions.value.length === 0) {
-    namespaceOptions.value = await loadNamespacesFor(singleCluster.value);
+    const id = singleCluster.value;
+    const list = await loadNamespacesFor(id);
+    if (id === singleCluster.value) namespaceOptions.value = list;
   }
   loadItems();
 });
@@ -4149,7 +3659,7 @@ onMounted(async () => {
                 （事件 / CRD …）在原版是**纯文本**，此处不再无条件可点。
               -->
                 <KbObjectName
-                  :deleting="deleting === String(row?.name ?? '')"
+                  :deleting="!!deleting && deleting === row.__target"
                   :link="nameLinkEnabled"
                   :name="row.name"
                   @click.stop
@@ -4199,7 +3709,7 @@ onMounted(async () => {
               <template #expand="{ row }">
                 <ResourceExpandedRow
                   :api-group="ctx.apiGroup"
-                  :cluster-id="expandClusterId(row)"
+                  :cluster-id="clusterIdOf(row)"
                   :cluster-version="expandClusterVersion(row)"
                   :resource="ctx.resource"
                   :row="row"
@@ -4316,7 +3826,7 @@ onMounted(async () => {
                     label="删除"
                     type="danger"
                     :class="{
-                      'is-deleting': deleting === String(row?.name ?? ''),
+                      'is-deleting': !!deleting && deleting === row.__target,
                     }"
                     @click.stop="removeRow(row)"
                   />
@@ -4329,7 +3839,10 @@ onMounted(async () => {
               （2026-12-07 实测 /k8s/cr/application.kubesphere.io/applications 等 CR 页），
               而缓存族 0 行时渲染的是「共 0 条 20条/页」的 el-pagination —— 两族的空态文案不同。
           -->
-            <div v-if="directList" class="table-pager table-pager--direct">
+            <div
+              v-if="directList || directQuery"
+              class="table-pager table-pager--direct"
+            >
               <span class="table-pager__loaded">已加载 {{ totalRows }} 条</span>
               <el-button
                 v-if="directToken"
@@ -4364,7 +3877,13 @@ onMounted(async () => {
       title="批量打标签"
       width="520px"
       :close-on-click-modal="false"
+      @closed="labelItems = []"
     >
+      <ul class="mb-3 max-h-40 overflow-auto">
+        <li v-for="{ target } in labelItems" :key="target.label">
+          {{ target.label }}
+        </li>
+      </ul>
       <el-alert
         class="mb-3"
         :closable="false"
@@ -4422,7 +3941,7 @@ onMounted(async () => {
     <ExportCsvDialog
       v-model="exportVisible"
       :api-group="ctx.apiGroup"
-      :cluster-id="ctx.clusterId || clusterStore.currentId"
+      :cluster-id="pageClusterId"
       :filters="exportFilters"
       :namespaced="namespaced"
       :page-num="pageNum"

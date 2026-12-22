@@ -163,8 +163,20 @@ export function k8sEvictPod(
 }
 
 /** DELETE 一个对象。 */
-export function k8sDeletePath(clusterId: string, path: string) {
-  return requestClient.delete<any>(`/k8s-api/${clusterId}${path}`);
+export function k8sDeletePath(clusterId: string, path: string, uid?: string) {
+  // 防止列表加载后同名对象被删除并重建。
+  return requestClient.delete<any>(
+    k8sApiPath(clusterId, path),
+    uid
+      ? {
+          data: {
+            apiVersion: 'v1',
+            kind: 'DeleteOptions',
+            preconditions: { uid },
+          },
+        }
+      : undefined,
+  );
 }
 
 /**

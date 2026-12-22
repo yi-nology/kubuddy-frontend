@@ -23,12 +23,11 @@ import type { UserInfo } from '@kubuddy/types';
 import type { LoginConfig } from '#/api/core/oidc';
 import type { UserSource } from '#/constants/oidc';
 
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { preferences } from '@kubuddy/preferences';
 
-import { ElMessage } from '#/adapter/element-plus';
 import { getLoginConfig, oidcLoginStartUrl } from '#/api/core/oidc';
 import {
   EpCircleClose,
@@ -45,8 +44,9 @@ import {
   USER_SOURCE_LABELS,
 } from '#/constants/oidc';
 import { SITE_URL } from '#/constants/site';
+import { navigateAfterLogin } from '#/router/access';
 import { useAuthStore, useBrandingStore } from '#/store';
-import { resolveLoginRedirect, sanitizeRedirect } from '#/utils/oidc';
+import { sanitizeRedirect } from '#/utils/oidc';
 
 import { classifyLoginFailure } from './loginError';
 import { loginTexts, normalizeLoginLocale } from './loginI18n';
@@ -143,33 +143,38 @@ const rules: FormRules = {
   username: [{ message: '请输入用户名', required: true, trigger: 'blur' }],
 };
 
+watch(userSource, () => {
+  form.totpCode = '';
+  mfaRequired.value = false;
+  loginError.value = '';
+});
+
 async function handleSubmit() {
+  if (authStore.loginLoading) return;
+  const source = userSource.value;
+  if (source === 'oidc') {
+    startOidcLogin();
+    return;
+  }
   const formInstance = formRef.value;
   if (!formInstance) {
     return;
   }
   loginError.value = '';
   const valid = await formInstance.validate().catch(() => false);
-  if (!valid) {
+  if (!valid || source !== userSource.value || authStore.loginLoading) {
     return;
   }
   try {
     const result = await authStore.authLogin(
-      { ...form },
+      { ...form, userSource: source },
       async (userInfo: UserInfo) => {
-        // 上游：登录成功后按 to 参数落回原页面；目标不存在 / 无权访问 ⇒ 回首页
-        // 并提示「无权访问您刚才打开的页面，已返回首页」（上游 login.redirectNoPermission）。
-        const defaultPath =
-          userInfo?.homePath || preferences.app.defaultHomePath;
-        const { path, fallback } = resolveLoginRedirect(
-          router,
-          redirectTarget.value,
-          defaultPath,
-        );
-        if (fallback) {
-          ElMessage.warning('无权访问您刚才打开的页面，已返回首页');
+        try {
+          localStorage.setItem(OIDC_LAST_LOGIN_SOURCE_KEY, source);
+        } catch {
+          // 禁用存储时仍继续登录。
         }
-        await router.push(path);
+        await navigateAfterLogin(router, userInfo, redirectTarget.value);
       },
     );
     if (result?.mfaRequired) {
@@ -312,7 +317,11 @@ const L = computed(() => loginTexts(locale.value));
       @submit.prevent
     >
       <el-form-item v-if="showSourceSelector" :label="USER_SOURCE_LABEL">
-        <el-radio-group v-model="userSource" data-testid="user-source-radio">
+        <el-radio-group
+          v-model="userSource"
+          :disabled="authStore.loginLoading"
+          data-testid="user-source-radio"
+        >
           <el-radio value="dao">{{ USER_SOURCE_LABELS.dao }}</el-radio>
           <el-radio
             v-if="loginConfig.enableUserRepositoryWebhook"
@@ -388,7 +397,7 @@ const L = computed(() => loginTexts(locale.value));
           round
           size="large"
           type="primary"
-          @click="userSource === 'oidc' ? startOidcLogin() : handleSubmit()"
+          @click="handleSubmit"
         >
           {{ userSource === 'oidc' ? oidcButtonText : L.login }}
         </el-button>

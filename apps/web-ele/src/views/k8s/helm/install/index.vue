@@ -32,6 +32,8 @@ import {
 import { k8sNamespaces } from '#/api/core/k8s';
 import { copyText } from '#/utils/clipboard';
 
+import { releaseSessionRoute } from '../releaseSession';
+
 defineOptions({ name: 'HelmReleaseInstall' });
 
 const route = useRoute();
@@ -58,6 +60,8 @@ const form = ref({
 });
 
 const submitting = ref(false);
+const loadingNamespaces = ref(false);
+let namespaceRequest = 0;
 const loadingCharts = ref(false);
 const loadingVersions = ref(false);
 const loadingSchema = ref(false);
@@ -68,7 +72,7 @@ const schemaValues = ref<Record<string, unknown>>({});
 /** 初始化闸门：首屏按 query 回填期间不触发 watch 的重置逻辑。 */
 const initialized = ref(false);
 
-async function loadClusters() {
+async function loadClusters(requestedId: unknown, requestedNamespace: unknown) {
   try {
     const res: any = await listClusters({ pageNum: 1, pageSize: 1000 });
     const list = res?.list ?? [];
@@ -76,30 +80,50 @@ async function loadClusters() {
   } catch {
     clusters.value = [];
   }
-  if (!form.value.clusterId) {
+  // Release 列表和市场都可以传入目标集群。显式目标失效时必须让用户重新选择。
+  if (requestedId !== undefined) {
+    if (
+      typeof requestedId !== 'string' ||
+      !requestedId ||
+      clusters.value.every((c) => c?.metadata?.uid !== requestedId)
+    ) {
+      ElMessage.warning('原集群不可用，请重新选择安装集群');
+      return;
+    }
+    form.value.clusterId = requestedId;
+  } else {
     const picked =
       clusters.value.find((c: any) => c?.status?.importStatus === 'success') ??
       clusters.value[0];
     form.value.clusterId = picked?.metadata?.uid ?? '';
-    if (form.value.clusterId) await loadNamespaces(form.value.clusterId);
   }
+  await loadNamespaces(
+    form.value.clusterId,
+    typeof requestedNamespace === 'string' ? requestedNamespace : '',
+  );
 }
 
-async function loadNamespaces(clusterId: string) {
+async function loadNamespaces(clusterId: string, requestedNamespace = '') {
+  const current = ++namespaceRequest;
+  loadingNamespaces.value = Boolean(clusterId);
   namespaces.value = [];
+  form.value.namespace = '';
   if (!clusterId) return;
+  let available: string[] = [];
   try {
     const res: any = await k8sNamespaces(clusterId);
     const items = res?.items ?? [];
-    namespaces.value = Array.isArray(items)
+    available = Array.isArray(items)
       ? items.map((it: any) => it?.metadata?.name ?? '').filter(Boolean)
       : [];
   } catch {
-    namespaces.value = [];
+    // 没有列出所有命名空间的权限时，仍允许手动输入目标命名空间。
   }
-  if (!namespaces.value.includes(form.value.namespace)) {
-    form.value.namespace = namespaces.value[0] ?? 'default';
-  }
+  if (current !== namespaceRequest || form.value.clusterId !== clusterId)
+    return;
+  namespaces.value = available;
+  form.value.namespace = requestedNamespace || available[0] || 'default';
+  loadingNamespaces.value = false;
 }
 
 async function loadRepos() {
@@ -213,6 +237,7 @@ function copyValues() {
 }
 
 async function submit() {
+  if (!initialized.value || loadingNamespaces.value || submitting.value) return;
   if (!form.value.clusterId) {
     ElMessage.warning('请选择集群');
     return;
@@ -231,25 +256,26 @@ async function submit() {
   }
   submitting.value = true;
   try {
-    const res: any = await installRelease(
-      form.value.clusterId,
-      form.value.namespace,
-      {
-        chart: `${form.value.repo}/${form.value.chart}`,
-        createNamespace: form.value.createNamespace,
-        dryRun: form.value.dryRun,
-        name: form.value.name,
-        namespace: form.value.namespace,
-        timeout: form.value.timeout,
-        values: form.value.values,
-        version: form.value.version,
-        wait: form.value.wait,
-      },
+    const { clusterId, namespace, name: releaseName, dryRun } = form.value;
+    const res = await installRelease(clusterId, namespace, {
+      chart: `${form.value.repo}/${form.value.chart}`,
+      createNamespace: form.value.createNamespace,
+      dryRun,
+      name: releaseName,
+      namespace,
+      timeout: form.value.timeout,
+      values: form.value.values,
+      version: form.value.version,
+      wait: form.value.wait,
+    });
+    if (dryRun) {
+      ElMessage.success('安装校验通过，未执行变更');
+      return;
+    }
+    ElMessage.info('安装已提交');
+    await router.push(
+      releaseSessionRoute(clusterId, namespace, releaseName, 'install', res),
     );
-    ElMessage.success(
-      `安装已提交${res?.sessionId ? `（会话 ${res.sessionId}）` : ''}`,
-    );
-    router.push('/helm/releases/list');
   } catch (error: any) {
     ElMessage.error(error?.message ?? '安装失败');
   } finally {
@@ -262,7 +288,7 @@ watch(
   () => form.value.clusterId,
   async (uid) => {
     if (!initialized.value) return;
-    if (uid) await loadNamespaces(uid);
+    await loadNamespaces(uid);
   },
 );
 
@@ -307,7 +333,7 @@ onMounted(async () => {
   if (q.name) form.value.chart = String(q.name);
   if (q.version) form.value.version = String(q.version);
 
-  await loadClusters();
+  await loadClusters(q.clusterId, q.namespace);
   await loadRepos();
   if (form.value.repo) await loadCharts();
   if (form.value.chart) {
@@ -336,6 +362,7 @@ onMounted(async () => {
         <div class="el-button-group kb-page__buttons">
           <el-button
             data-testid="install-submit-btn"
+            :disabled="!initialized || loadingNamespaces || !form.clusterId"
             :loading="submitting"
             type="primary"
             @click="submit"
@@ -367,6 +394,7 @@ onMounted(async () => {
         <el-form-item label="集群">
           <el-select
             v-model="form.clusterId"
+            :disabled="!initialized"
             class="w-full"
             placeholder="请选择集群"
             filterable
@@ -383,6 +411,7 @@ onMounted(async () => {
         <el-form-item label="命名空间">
           <el-select
             v-model="form.namespace"
+            :disabled="!initialized || loadingNamespaces || !form.clusterId"
             class="w-full"
             placeholder="请选择命名空间"
             filterable

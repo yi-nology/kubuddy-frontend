@@ -4,9 +4,13 @@
 // 本仓其余用例都不碰 DOM，因此默认环境是 node，这里必须显式声明
 // happy-dom（workspace 已把 happy-dom 列为依赖）。
 
-import { createApp, defineComponent, h } from 'vue';
+import type { FunctionalComponent } from 'vue';
+
+import { createApp, h } from 'vue';
 
 import { describe, expect, it, vi } from 'vitest';
+
+import { SlotStub } from '#/views/k8s/__tests__/elementStubs';
 
 import ScaleDialog from '../components/ScaleDialog.vue';
 
@@ -39,33 +43,16 @@ vi.mock('#/api/core/k8s', () => ({
 }));
 
 /** el-input-number 桩：把 modelValue 渲染出来，供断言读取。 */
-const InputNumberStub = defineComponent({
-  name: 'ElInputNumber',
-  props: { modelValue: { default: null, type: Number } },
-  setup(props) {
-    return () =>
-      h('span', { 'data-testid': 'replicas' }, String(props.modelValue));
-  },
-});
+const InputNumberStub: FunctionalComponent<{ modelValue?: null | number }> = ({
+  modelValue,
+}) => h('span', { 'data-testid': 'replicas' }, String(modelValue ?? null));
 
 /** el-dialog 桩：modelValue 为真时渲染默认插槽（组件用 v-model 控制显隐）。 */
-const DialogStub = defineComponent({
-  name: 'ElDialog',
-  props: { modelValue: { default: false, type: Boolean } },
-  setup(props, { slots }) {
-    return () =>
-      props.modelValue
-        ? h('div', { 'data-testid': 'dialog' }, slots.default?.())
-        : null;
-  },
-});
-
-/** el-form / el-form-item 桩：只透传插槽。 */
-const SlotStub = defineComponent({
-  setup(_, { slots }) {
-    return () => h('div', {}, slots.default?.());
-  },
-});
+const DialogStub: FunctionalComponent<{ modelValue?: boolean }> = (
+  { modelValue },
+  { slots },
+) =>
+  modelValue ? h('div', { 'data-testid': 'dialog' }, slots.default?.()) : null;
 
 /** 以「挂载时 modelValue 已为 true」的方式挂载（= 线上真实时机）。 */
 function mountOpen(node: any, modelValue = true) {

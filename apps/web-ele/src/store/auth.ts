@@ -21,7 +21,7 @@ import { isOidcToken } from '#/utils/oidc';
  * KuBuddy 认证 store。
  *
  * 与 vben 默认实现的差异：
- *  - 登录口令需 base64 编码（后端解码），userSource 固定 'dao'；
+ *  - 登录口令需 base64 编码（后端解码），userSource 由登录页选择，默认为 'dao'；
  *  - 后端可能返回 mfaRequired ⇒ 登录页需要再收一次 TOTP；
  *  - 没有 refresh token（KuBuddy 只有 login-refresh-token）⇒ 令牌失效直接回登录页。
  */
