@@ -2,6 +2,100 @@
 
 本文件由 `pnpm run gen:changelog` 自动生成，请勿手工编辑。版本号真相源是 git tag：发 `vX.Y.Z` tag 后重新生成。
 
+## v0.3.18
+
+### 杂项
+
+- **project** · 发布 v0.3.18 并同步工作区版本
+- **project** · 图标库从 lucide-vue-next 迁移到 @lucide/vue
+- **project** · 消除 unicorn 自动修复引入的两条 oxlint 告警
+- **project** · 升级 eslint-plugin-unicorn 到 v81 并收敛规则、修复违规
+- **project** · 全量升级前端 catalog 依赖并适配 execa 10 / vitest 5 / sass 2
+- **deps** · bump the non-breaking-changes group across 1 directory with 19 updates
+- **deps** · bump happy-dom from 20.9.0 to 21.0.4
+- **deps** · bump @types/node from 25.9.1 to 26.6.12
+- **tools** · oxfmt 格式化 ISSUE-166 探针
+- **tools** · 新增 ISSUE-166 取证探针（cluster-cache 原文 / direct 原文 / 触发全量重同步）
+- **@kubuddy/web-ele** · 删除 34 个零引用导出符号及连带类型
+- **@kubuddy/web-ele** · 删除 3 个零引用残留页面
+- **@kubuddy/web-ele** · 删除 3 个零引用的 views 下组件
+- **deps** · bump eslint-plugin-unicorn from 64.0.0 to 80.0.0
+- **deps** · bump eslint-plugin-command from 3.5.2 to 4.0.0
+
+### 修复
+
+- **@kubuddy/web-ele** · 修正多集群资源操作、登录回跳与 Helm 会话跟踪
+- **@kubuddy/web-ele** · 主题设置色点拆出静态 class 属性，修复 eslint vue/prefer-separate-static-class
+- **ui** · 主题设置抽屉暗色阴影/色板边框/色点描边/accent 色点对齐原版
+- **ui** · 全局搜索弹窗暗色主题与 ⌘K 徽标/范围条对齐原版
+- **ui** · 列表页 is-link 链接按钮配色与字重对齐原版
+- **layout** · 顶栏按钮图标尺寸与悬停/暗色配色对齐原版
+- **layout** · 暗色侧栏/折叠态与侧栏多余按钮对齐原版
+- **layout** · 侧栏菜单悬停配色/图标缩放与子列表间距对齐原版
+- **layout** · 侧栏子菜单展开箭头/右内距/标题省略对齐原版（EP ArrowDown 12×12）
+- **layout** · 无图标子菜单分组不再渲染默认列表图标（CRD 分组行对齐原版）
+- **layout** · 侧栏菜单 Element Plus 图标形状对齐原版（16 项 EP 实心 path）
+- **lint** · cspell 词表补 kbpub/Consolas/Menlo/Btuz
+- **k8s** · 版本过滤提示条按原版 pods-notice 重做（含「没有读取到容器组」空态说明）
+- **k8s** · StatefulSet 右栏版本过滤条「仅显示版本 #xxxxxx 的容器组 | 显示全部」对齐原版
+- **k8s** · 发布版本面板默认选中当前版本（事件区恢复显示）、去掉 notice 图标
+- **lint** · cspell 词表补 KHWUX/TMYF（原版产物文件名哈希 token）
+- **detail** · 事件表头改原版 primary 底/白字，空态与详情圆角对齐原版 CSS
+- **detail** · 发布版本内嵌事件区接真实事件 + 点版本行切换 + 全部/仅看告警/详情展开（ISSUE-182）
+- **popper** · 全局 Element Plus 弹层圆角/边框/box-sizing 对齐原版（ISSUE-181）
+- **sidebar** · 侧栏品牌区/菜单项/子项/激活态对齐原版（ISSUE-180）
+- **header** · 侧栏菜单顺序/资源全景图归属 + 全局搜索首次引导浮层（ISSUE-178）
+- **ci** · cspell 词表补 passwrod —— 主干 CI Lint 面拉绿
+- **auth** · 重置密码加确认框（对齐原版二次确认）+ 角色描述改必填单行；记档全景图组标题悬停提示取舍
+- **auth-list** · 对齐原版三个权限页表格——表头底色/文字色 13px 600、行底色与 44px 行高、users 页展开列在勾选列之前
+- **ci** · cspell 收口 mult/kuboardkb —— 主干 CI Lint 面拉绿
+- **login** · 对齐原版登录页外壳——左右架构全景 6 张卡 + 连接线、卡片 520/44-40-36/16px、EP 图标、右上工具条三态主题、深色、600px 断点
+- **resource-map** · 去掉节点 SVG <title> 子节点（消除 Service 节点文字前缀重复）；OIDC 静默续期后写 tokenRefreshTime
+- **ci** · cspell 词表补 IPIP/kcbc/qcgc —— 主干 CI Lint 面拉绿
+- **resource-detail** · 页签栏移至顶栏上下文条 + Pod 容器卡片 + 发布版本内嵌事件 + ConfigMap/Secret 条目区 + 双侧抽样修正
+- **ci** · cspell 词表补 chartrepo（详情页注释里的测试 Pod 名）—— 主干 CI Lint 面拉绿
+- **resource-detail** · 对齐原版详情页剩余差异（发布版本区/状态条件/去掉原版无的按钮块与块）
+- **resource-detail** · Service 后端地址容器组只认 targetRef.kind=Pod（kubelet 指向 Node 显示 -）
+- **layout** · 对齐原版视口固定高度/响应式页脚与侧栏断点/首页盒模型
+- **theme** · 深色主题对齐原版（令牌/表格/创建页/资源全景图/登录页）
+- **resource-detail** · objectYaml 剔除 status/managedFields 对齐原版 YAML 视图
+- **resource-map** · 节点悬停 title/aria-label 对齐原版（Kind / namespace）
+- **resource-map** · ISSUE-169 命名空间筛选下推 cluster-cache（含集群级资源），去掉集群级逆向补偿/直连兜底
+- **resource-map** · ISSUE-170 详情抽屉 YAML 不再前端重排键序（后端已按原版 Java HashMap 迭代序输出）
+- **resource-map** · 抽屉「复制」YAML 文本改用 js-yaml 默认 dump 对齐原版（ISSUE-167）
+- **other** · 资源全景图抽屉 YAML 复制按钮对齐原版（ISSUE-165）
+- **other** · 资源全景图详情抽屉 YAML 键序对齐原版 Java HashMap 桶序（ISSUE-163）
+- **ci** · cspell 词表补 lezer（新增 yamlThemes.ts 引入 @lezer/highlight）
+- **other** · 资源全景图适应屏幕对齐原版 fitView 包围盒口径
+- **other** · 补齐资源列表页深度测试问题（筛选条图标 / 行内提示 / 筛选间距 / CR 文档链接）
+- **other** · 资源列表页对齐原版（布局 / 范围树 / 筛选 / 表格 / 分页）
+- **other** · 资源全景图对齐原版（缩略图外框 / YAML 主题 / Node Shell 右键）
+- **other** · 资源全景图跟原版对齐（悬停速览 / 分组口径 / 相关页方向 / 编辑入口 / 小地图遮罩）
+- **other** · 资源全景图详情抽屉对齐原版 DetailsDrawer（元数据/状态/YAML/相关）
+
+### 新增
+
+- **k8s** · StatefulSet 版本详情抽屉（RevisionDetailDrawer，420px rtl）对齐 v4.3.7.3（ISSUE-185 残留）
+- **k8s** · 工作负载详情「发布版本」面板按 v4.3.7.3 三态分栏重写（ISSUE-185）
+- **api** · 对齐原版全局 HTTP 错误提示层（uv/ra/DB/zxe）+ 局部认领防双弹
+- **resource** · #741 就绪列按发布阶段四色标签 + 悬浮提示（ISSUE-179）
+- **header** · 顶栏/全局搜索/头像菜单/控件尺寸对齐原版 v4.3.7.3（ISSUE-176）
+- **v4.3.7.2 对齐** · 403 结构化权限提示 warning toast + 登录失败分级内联提示（原版槽位 / 文案逐字）
+- **resource-list** · 筛选/每页条数写地址栏（name/createTime/pageSize）+ 深链回填，对齐原版实测
+- **resource-detail** · Prometheus 折线图按原版 canvas 重绘 + 节点清空节点(排空节点)对话框与驱逐流程
+- **resource-detail** · 节点详情五块与头部按钮 + StatefulSet 版本视图卡 + DaemonSet/Job pods-root 容器组卡 + CronJob 任务区 + Ingress 详情
+- **resource-detail** · Service 详情补齐概览卡/端口表/后端地址三块
+- **theme** · 顶部主题设置抽屉对齐原版（调色板/自定义主色/暗色模式/重置/界面开关/页脚）
+- **@kubuddy/web-ele** · 补充资源全景图抽屉状态摘要模块与单测
+
+### 测试
+
+- **other** · 新增 fitMetrics 单测与适应屏幕 A/B 探针
+- **other** · 新增资源全景图悬停速览与分组框 A/B 探针；抽屉探针支持自定义 sources/relCats
+- **other** · 新增资源全景图详情抽屉 A/B 探针（按名字点同一个节点，逐页签采头部/尺寸/文本/控件）
+
+> 发布日期：2026-12-23
+
 ## v0.3.16
 
 ### 文档
