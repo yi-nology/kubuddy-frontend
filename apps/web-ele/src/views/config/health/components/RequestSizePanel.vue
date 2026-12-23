@@ -249,9 +249,16 @@ async function runProbe() {
       <el-button
         :loading="running"
         data-testid="health-request-size-probe-btn"
-        text
         @click="runProbe"
       >
+        <template #icon>
+          <svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+            <path
+              fill="currentColor"
+              d="M771.776 794.88A384 384 0 0 1 128 512h64a320 320 0 0 0 555.712 216.448H654.72a32 32 0 1 1 0-64h149.056a32 32 0 0 1 32 32v148.928a32 32 0 1 1-64 0v-50.56zM276.288 295.616h92.992a32 32 0 0 1 0 64H220.16a32 32 0 0 1-32-32V178.56a32 32 0 0 1 64 0v50.56A384 384 0 0 1 896.128 512h-64a320 320 0 0 0-555.776-216.384z"
+            />
+          </svg>
+        </template>
         检测请求长度
       </el-button>
     </div>
@@ -281,12 +288,7 @@ async function runProbe() {
       </div>
     </el-alert>
 
-    <el-descriptions
-      :column="2"
-      border
-      class="health-reqsize__env"
-      size="small"
-    >
+    <el-descriptions :column="2" border class="health-reqsize__env">
       <el-descriptions-item label="服务端上限（KuBuddy）">
         {{ backendLimit }}
       </el-descriptions-item>
@@ -324,14 +326,13 @@ async function runProbe() {
 
 .health-reqsize__result {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   align-items: center;
 }
 
 .health-reqsize__desc {
-  flex: 1;
-  font-size: 12px;
-  color: var(--el-text-color-regular);
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
 }
 
 .health-reqsize__alert-body {
@@ -348,7 +349,7 @@ async function runProbe() {
 .health-reqsize__note {
   margin: 0;
   font-size: 12px;
-  line-height: 1.6;
+  line-height: 18px;
   color: var(--el-text-color-secondary);
 }
 </style>

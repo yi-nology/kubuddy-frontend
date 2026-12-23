@@ -69,7 +69,7 @@ function isRunning(cluster: any, kind: string): boolean {
 </script>
 
 <template>
-  <el-table v-loading="loading" :data="rows" border height="100%" size="small">
+  <el-table v-loading="loading" :data="rows" border height="100%">
     <el-table-column fixed="left" label="集群名称" min-width="140">
       <template #default="{ row }">
         <span>{{ row.name }}</span>

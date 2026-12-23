@@ -62,7 +62,7 @@ function statusTagType(status?: string): string {
 </script>
 
 <template>
-  <el-table v-loading="loading" :data="rows" border height="100%" size="small">
+  <el-table v-loading="loading" :data="rows" border height="100%">
     <el-table-column fixed="left" label="资源类型" min-width="200">
       <template #default="{ row }">
         <span>{{ row.label }}</span>

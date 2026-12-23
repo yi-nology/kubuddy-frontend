@@ -54,18 +54,61 @@ import RequestSizePanel from './components/RequestSizePanel.vue';
 
 defineOptions({ name: 'ConfigHealth' });
 
-/** 自动刷新间隔（毫秒）。 */
-const AUTO_REFRESH_MS = 5000;
+/**
+ * 页头「自动刷新」下拉（原版 RefreshRepeat 组件的 6 档选项，逐字取自原版
+ * 30895 的中文下拉列表）。`duration` 到点后自动回到「自动刷新」档。
+ */
+interface AutoRefreshOption {
+  duration: number;
+  interval: number;
+  label: string;
+  value: string;
+}
+
+const AUTO_REFRESH_OPTIONS: AutoRefreshOption[] = [
+  { duration: 0, interval: 0, label: '自动刷新', value: '' },
+  {
+    duration: 60_000,
+    interval: 2000,
+    label: '1 分钟内，每 2 秒刷新',
+    value: '60:2',
+  },
+  {
+    duration: 180_000,
+    interval: 2000,
+    label: '3 分钟内，每 2 秒刷新',
+    value: '180:2',
+  },
+  {
+    duration: 300_000,
+    interval: 3000,
+    label: '5 分钟内，每 3 秒刷新',
+    value: '300:3',
+  },
+  {
+    duration: 600_000,
+    interval: 5000,
+    label: '10 分钟内，每 5 秒刷新',
+    value: '600:5',
+  },
+  {
+    duration: 600_000,
+    interval: 10_000,
+    label: '10 分钟内，每 10 秒刷新',
+    value: '600:10',
+  },
+];
 
 const router = useRouter();
 
 const loading = ref(false);
 const diagnostics = ref<Diagnostics | null>(null);
-const autoRefresh = ref(false);
+const autoRefresh = ref('');
 const runningClusterId = ref('');
 const runningAction = ref('');
 const runningFindingId = ref('');
 let timer: null | ReturnType<typeof setInterval> = null;
+let autoRefreshStop: null | ReturnType<typeof setTimeout> = null;
 
 const platform = computed<Record<string, any>>(
   () => diagnostics.value?.platform ?? {},
@@ -205,15 +248,25 @@ function stopTimer() {
     clearInterval(timer);
     timer = null;
   }
+  if (autoRefreshStop) {
+    clearTimeout(autoRefreshStop);
+    autoRefreshStop = null;
+  }
 }
 
-/** 自动刷新开关（真实定时器）。 */
-function toggleAutoRefresh() {
-  autoRefresh.value = !autoRefresh.value;
+/** 自动刷新档位切换（真实定时器；到点自动回到「自动刷新」）。 */
+function onAutoRefreshChange(value: string) {
+  autoRefresh.value = value;
   stopTimer();
-  if (autoRefresh.value) {
-    timer = setInterval(load, AUTO_REFRESH_MS);
+  const option = AUTO_REFRESH_OPTIONS.find((item) => item.value === value);
+  if (!option || option.interval <= 0) {
+    return;
   }
+  timer = setInterval(load, option.interval);
+  autoRefreshStop = setTimeout(() => {
+    stopTimer();
+    autoRefresh.value = '';
+  }, option.duration);
 }
 
 /** 需要二次确认的动作（原版 `p`：cache-evict / cluster-sync-restart）。 */
@@ -353,24 +406,41 @@ onUnmounted(stopTimer);
 
 <template>
   <div v-loading="loading" class="kb-page health-page">
-    <div class="kb-page__title-row">
-      <span>平台健康诊断</span>
-      <!--
-        自动刷新控件：原版 KbPage 的自动刷新是**圆形图标按钮**（无文案），
-        位置在页头右侧（index-BKoGh5c-.js 的 KbPage：
-        `!hideAutoRefresh && (...) ? <autoRefresh circle ref_key="autoRefresh"> : ""`）。
-        复刻此前是带文案「自动刷新」的文字按钮 ⇒ 页头多出一个原版没有的可见文案
-        （对拍差异表 /config/health 行：toolbar onlyMine=["自动刷新"]）。
-        此处改为同款圆形图标按钮（house pattern 见 cluster/clusters 页），文案去掉。
-      -->
-      <el-button
-        circle
-        size="small"
-        :type="autoRefresh ? 'primary' : 'default'"
-        @click="toggleAutoRefresh"
-      >
-        <AuthIcon name="refresh" />
-      </el-button>
+    <div class="kb-page__title-row width-full flx-justify-between">
+      <div class="kb-page__title-left">
+        <i class="el-icon kb-page-title-icon">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+            <path
+              fill="currentColor"
+              d="M192 256a64 64 0 0 0-64 64v448a64 64 0 0 0 64 64h640a64 64 0 0 0 64-64V320a64 64 0 0 0-64-64zm0-64h640a128 128 0 0 1 128 128v448a128 128 0 0 1-128 128H192A128 128 0 0 1 64 768V320a128 128 0 0 1 128-128"
+            />
+            <path
+              fill="currentColor"
+              d="M544 512h96a32 32 0 0 1 0 64h-96v96a32 32 0 0 1-64 0v-96h-96a32 32 0 0 1 0-64h96v-96a32 32 0 0 1 64 0zM352 128v64h320v-64zm-32-64h384a32 32 0 0 1 32 32v128a32 32 0 0 1-32 32H320a32 32 0 0 1-32-32V96a32 32 0 0 1 32-32"
+            />
+          </svg>
+        </i>
+        <span class="kb-page__title sle">平台健康诊断</span>
+      </div>
+      <div class="kb-page__buttons">
+        <el-button circle data-testid="kb-page-refresh" @click="load">
+          <AuthIcon name="refresh" :size="14" />
+        </el-button>
+        <el-select
+          class="health-auto-refresh"
+          :model-value="autoRefresh"
+          placeholder="自动刷新"
+          title="自动刷新"
+          @change="onAutoRefreshChange"
+        >
+          <el-option
+            v-for="option in AUTO_REFRESH_OPTIONS"
+            :key="option.value"
+            :label="option.label"
+            :value="option.value"
+          />
+        </el-select>
+      </div>
     </div>
 
     <!-- ① 综合评分 -->
@@ -425,22 +495,24 @@ onUnmounted(stopTimer);
               ></span>
             </span>
           </div>
+          <p class="health-score__hint">{{ DIAG_SCORE_FORMULA }}</p>
+          <p v-if="scores.unscoredFindingCount > 0" class="health-score__hint">
+            {{ diagScoreUnscored(scores.unscoredFindingCount) }}
+          </p>
         </div>
       </div>
-      <p class="health-score__hint">{{ DIAG_SCORE_FORMULA }}</p>
-      <p v-if="scores.unscoredFindingCount > 0" class="health-score__hint">
-        {{ diagScoreUnscored(scores.unscoredFindingCount) }}
-      </p>
     </el-card>
 
     <!-- ② 问题检测 -->
     <el-card class="health-section" shadow="never">
       <template #header>
-        <div class="card-header">
-          <div>问题检测</div>
-          <span class="card-header__extra"
-            >共 {{ findings.length }} 项问题</span
-          >
+        <div class="kb-header">
+          <div class="kb-header__title">问题检测</div>
+          <div class="kb-header__extra">
+            <span class="health-section__extra"
+              >共 {{ findings.length }} 项问题</span
+            >
+          </div>
         </div>
       </template>
       <FindingList
@@ -453,7 +525,7 @@ onUnmounted(stopTimer);
     <!-- ③ 平台自身 -->
     <el-card class="health-section" shadow="never">
       <template #header>平台自身</template>
-      <el-descriptions :column="2" border size="small">
+      <el-descriptions :column="2" border>
         <el-descriptions-item label="后端版本">
           {{ platform.version || '-' }}
         </el-descriptions-item>
@@ -494,11 +566,13 @@ onUnmounted(stopTimer);
     <!-- ④ 反向代理 -->
     <el-card class="health-section" shadow="never">
       <template #header>
-        <div class="card-header">
-          <div>反向代理</div>
-          <span class="card-header__extra">
-            终端与日志依赖 WebSocket，反向代理配置错误是最常见的故障源
-          </span>
+        <div class="kb-header">
+          <div class="kb-header__title">反向代理</div>
+          <div class="kb-header__extra">
+            <span class="health-section__extra"
+              >终端与日志依赖 WebSocket，反向代理配置错误是最常见的故障源</span
+            >
+          </div>
         </div>
       </template>
       <ProxyProbePanel :diagnostics="diagnostics" @probed="load" />
@@ -507,11 +581,13 @@ onUnmounted(stopTimer);
     <!-- ⑤ 请求长度预算 -->
     <el-card class="health-section" shadow="never">
       <template #header>
-        <div class="card-header">
-          <div>请求长度预算</div>
-          <span class="card-header__extra">
-            多选名称空间时，请求行过长会让列表请求发不出去
-          </span>
+        <div class="kb-header">
+          <div class="kb-header__title">请求长度预算</div>
+          <div class="kb-header__extra">
+            <span class="health-section__extra"
+              >多选名称空间时，请求行过长会让列表请求发不出去</span
+            >
+          </div>
         </div>
       </template>
       <RequestSizePanel
@@ -525,12 +601,14 @@ onUnmounted(stopTimer);
     <!-- ⑥ 容器文件传输自检 -->
     <el-card class="health-section" shadow="never">
       <template #header>
-        <div class="card-header">
-          <div>容器文件传输自检</div>
-          <span class="card-header__extra">
-            用户反馈「上传文件不能用」时先跑一次：判断是镜像缺
-            dd、目录不可写，还是集群 exec 通道不稳定
-          </span>
+        <div class="kb-header">
+          <div class="kb-header__title">容器文件传输自检</div>
+          <div class="kb-header__extra">
+            <span class="health-section__extra"
+              >用户反馈「上传文件不能用」时先跑一次：判断是镜像缺
+              dd、目录不可写，还是集群 exec 通道不稳定</span
+            >
+          </div>
         </div>
       </template>
       <ContainerTransferPanel :clusters="diagnostics?.clusters ?? []" />
@@ -569,13 +647,15 @@ onUnmounted(stopTimer);
           <template #title>
             <span>{{ item.symptom }}</span>
           </template>
-          <div class="faq-row">
-            <span class="faq-label">成因</span>
-            <span>{{ item.cause }}</span>
-          </div>
-          <div class="faq-row">
-            <span class="faq-label">处理</span>
-            <span>{{ item.fix }}</span>
+          <div class="health-faq">
+            <div class="health-faq__row">
+              <span class="health-faq__label">成因</span>
+              <span>{{ item.cause }}</span>
+            </div>
+            <div class="health-faq__row">
+              <span class="health-faq__label">处理</span>
+              <span>{{ item.fix }}</span>
+            </div>
           </div>
         </ElCollapseItem>
       </ElCollapse>
@@ -588,7 +668,19 @@ onUnmounted(stopTimer);
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 12px;
+  padding: 24px 20px;
+}
+
+.health-page {
+  --health-card-border: var(--kb-color-border-light);
+  --health-card-shadow:
+    0 1px 2px rgb(16 24 40 / 5%), inset 0 1px 0 rgb(255 255 255 / 60%);
+}
+
+:global(html.dark .health-page) {
+  --health-card-border: var(--kb-color-border);
+  --health-card-shadow:
+    0 1px 2px rgb(0 0 0 / 50%), inset 0 1px 0 rgb(255 255 255 / 6%);
 }
 
 .kb-page__title-row {
@@ -596,45 +688,122 @@ onUnmounted(stopTimer);
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  font-size: 16px;
-  font-weight: 500;
-  color: var(--el-text-color-primary);
+  height: 32px;
 }
 
-.card-header {
+.kb-page__title-left {
   display: flex;
-  gap: 12px;
-  align-items: baseline;
+  align-items: center;
+}
+
+.kb-page-title-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 8px;
+  font-size: 16px;
+  color: var(--kb-current-primary-text);
+}
+
+.kb-page__title {
+  margin-right: 12px;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 25px;
+  color: var(--kb-current-primary-text);
+}
+
+.kb-page__buttons {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.health-auto-refresh {
+  width: 140px;
+  margin-left: 8px;
+}
+
+.health-auto-refresh :deep(.el-select__placeholder) {
+  color: var(--el-text-color-regular);
+}
+
+.health-section.el-card {
+  padding: 16px;
+  border: 1px solid var(--health-card-border);
+  border-radius: 12px;
+  box-shadow: var(--health-card-shadow);
+}
+
+.health-section :deep(.el-card__header) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 22px;
+  padding: 0;
+  margin-bottom: 16px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 22px;
+  color: var(--kb-color-text-primary);
+  border-bottom: none;
+}
+
+.health-section :deep(.el-card__body) {
+  padding: 0;
+}
+
+.kb-header {
+  display: flex;
+  flex: 1;
+  align-items: center;
   justify-content: space-between;
 }
 
-.card-header__extra {
-  font-size: 12px;
+.kb-header__title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--kb-color-text-primary);
+}
+
+.kb-header__extra {
+  font-size: 14px;
   font-weight: 400;
-  color: var(--el-text-color-secondary);
+  line-height: normal;
+  color: var(--kb-color-text-primary);
+}
+
+.health-section__extra {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: normal;
+  color: var(--kb-color-text-secondary);
 }
 
 .health-score {
-  display: flex;
-  gap: 40px;
+  display: grid;
+  grid-template-columns: 160px 1fr;
+  gap: 20px;
   align-items: center;
 }
 
 .health-score__ring {
   position: relative;
-  width: 120px;
-  height: 120px;
+  width: 140px;
+  height: 140px;
 }
 
 .health-score__svg {
-  width: 120px;
-  height: 120px;
+  width: 140px;
+  height: 140px;
   transform: rotate(-90deg);
 }
 
 .health-score__track {
   fill: none;
-  stroke: var(--el-fill-color);
+  stroke: var(--kb-color-bg-inset);
   stroke-width: 10;
 }
 
@@ -668,57 +837,62 @@ onUnmounted(stopTimer);
 }
 
 .health-score__number {
-  font-size: 28px;
+  font-size: 32px;
   font-weight: 600;
-  line-height: 1.1;
+  line-height: 40px;
 }
 
 .health-score__caption {
   font-size: 12px;
-  color: var(--el-text-color-secondary);
+  color: var(--kb-color-text-secondary);
 }
 
 .health-score__dimensions {
   display: flex;
-  flex: 1;
-  gap: 24px;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .dimension {
   display: flex;
-  flex: 1;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 
 .dimension__head {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
+  font-size: 13px;
+  line-height: normal;
+  color: var(--kb-color-text-regular);
 }
 
 .dimension__label {
   font-size: 13px;
-  color: var(--el-text-color-secondary);
+  line-height: normal;
+  color: var(--kb-color-text-regular);
 }
 
 .dimension__score {
-  font-size: 16px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: normal;
+  color: var(--kb-color-text-regular);
 }
 
 .dimension__track {
   display: block;
   height: 6px;
   overflow: hidden;
-  background: var(--el-fill-color);
-  border-radius: 3px;
+  background: var(--kb-color-bg-inset);
+  border-radius: 9999px;
 }
 
 .dimension__fill {
   display: block;
   height: 100%;
-  border-radius: 3px;
+  border-radius: 9999px;
 }
 
 .dimension__fill--success {
@@ -734,28 +908,35 @@ onUnmounted(stopTimer);
 }
 
 .health-score__hint {
-  margin: 12px 0 0;
+  margin: 0;
   font-size: 12px;
-  line-height: 1.6;
-  color: var(--el-text-color-secondary);
+  line-height: 18px;
+  color: var(--kb-color-text-secondary);
 }
 
 .health-section__intro {
   margin: 0 0 8px;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
+  font-size: 13px;
+  color: var(--kb-color-text-secondary);
 }
 
-.faq-row {
+.health-faq {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.health-faq__row {
   display: flex;
   gap: 8px;
-  margin-bottom: 6px;
-  font-size: 12px;
-  line-height: 1.6;
+  margin: 0;
+  font-size: 13px;
+  line-height: 19.5px;
+  color: var(--kb-color-text-primary);
 }
 
-.faq-label {
+.health-faq__label {
   flex: none;
-  color: var(--el-text-color-secondary);
+  color: var(--kb-color-text-regular);
 }
 </style>

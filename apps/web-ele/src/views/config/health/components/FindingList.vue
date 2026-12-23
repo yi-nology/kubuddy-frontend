@@ -110,7 +110,7 @@ function isRunning(finding: DiagnosticsFinding): boolean {
 .health-findings {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .health-findings__empty {
