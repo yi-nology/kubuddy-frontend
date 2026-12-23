@@ -18,7 +18,7 @@
 | **yi-nology/kubuddy-frontend**（本仓） | 控制台前端 |
 | [yi-nology/kubuddy](https://github.com/yi-nology/kubuddy) | 官网 · 文档 · 版本页 · K8s 部署清单 |
 
-三个仓**版本同轨**：同一发布周期打同样的版本号（当前 `v0.1.0`），部署清单里的镜像 tag 由站点版本页统一索引。
+服务端、控制台和官网使用相同的发布标签。当前版本见[版本发布记录](https://yi-nology.github.io/kubuddy/changelog/)。
 
 ## 快速开始
 
