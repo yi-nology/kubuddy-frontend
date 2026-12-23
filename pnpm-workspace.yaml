@@ -64,7 +64,7 @@ catalog:
   '@iconify/tailwind4': ^1.2.3
   '@iconify/vue': ^5.0.6
   '@intlify/core-base': ^11.5.2
-  '@intlify/unplugin-vue-i18n': ^11.2.9
+  '@intlify/unplugin-vue-i18n': ^11.2.10
   '@jspm/generator': ^2.19.0
   '@lezer/highlight': ^1.2.5
   '@lucide/vue': ^1.94.0
