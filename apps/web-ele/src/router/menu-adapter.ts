@@ -160,8 +160,22 @@ export function resolveComponentPath(component: string, path: string): string {
   if (hasDedicatedPage(component)) {
     return component;
   }
+  // 后端 menu.go 为详情/编辑/新增子路由生成的组件末段固定是
+  // view/index / edit/index / create/index；新增路由的 **path** 以资源名结尾
+  // （没有 /create 后缀），只按 path 判断会落到列表页 ⇒ 先按组件末段判。
+  if (component.endsWith('/view/index')) {
+    return '/k8s/resource/detail';
+  }
+  if (component.endsWith('/create/index')) {
+    return '/k8s/resource/create';
+  }
   if (/\/edit(\/|$)/.test(path)) {
     return '/k8s/resource/edit';
+  }
+  // 可从编辑页创建（add 路由复用 edit/index）⇒ 同样落到创建页；
+  // 真正的编辑详情路由 path 带 `/:name/edit`，已被上一条截走。
+  if (component.endsWith('/edit/index')) {
+    return '/k8s/resource/create';
   }
   if (/\/:name(\/|$)/.test(path)) {
     return '/k8s/resource/detail';
@@ -268,6 +282,11 @@ export function convertKubuddyMenu(
 
       if (node.component) {
         route.component = resolveComponentPath(node.component, node.path);
+        // 详情页的页签切换只改 query（kb-tab-name）⇒ RouterView 的 tab key 必须按
+        // path 而非 fullPath，否则每次切页签都会销毁并重建整个详情页（重发全部请求）。
+        if (route.component === '/k8s/resource/detail') {
+          (route.meta as Record<string, any>).fullPathKey = false;
+        }
 
         // ② 页面节点的 children 拍平成同级
         if (node.children?.length) {

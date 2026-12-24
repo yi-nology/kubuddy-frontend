@@ -117,7 +117,13 @@ describe('同名对象与行内操作', () => {
         id,
         base,
         expect.objectContaining({
-          metadata: { name: 'demo-copy', namespace: 'default' },
+          metadata: {
+            annotations: {
+              'k8s.kuboard.cn/copied-from': `${id}/default/Deployment/demo`,
+            },
+            name: 'demo-copy',
+            namespace: 'default',
+          },
         }),
       );
       expect(api.patch).toHaveBeenCalledWith(id, `${base}/demo`, {

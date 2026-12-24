@@ -43,7 +43,12 @@ import { checkResourceAvailable } from '#/api/core/cluster-cache-ext';
 import { k8sNamespaces } from '#/api/core/k8s';
 import { useClusterStore } from '#/store/cluster';
 
-import { createFormPath, fullApiVersion, resolveKindInfo } from '../helpers';
+import {
+  createFormPath,
+  fullApiVersion,
+  hasCreateForm,
+  resolveKindInfo,
+} from '../helpers';
 import { kindLabel } from '../kindNames';
 import { isCopyable } from '../objectCopy';
 import DuplicateObjectDialog from './DuplicateObjectDialog.vue';
@@ -268,6 +273,12 @@ function openYaml(info: ClusterKindInfo) {
  * （每种资源一个表单页）。本仓只有一套通用创建页 ⇒ 换成同语义的 query 落点。
  */
 function openForm(info: ClusterKindInfo) {
+  // 前端没有该资源的表单组件 ⇒ 回退「从 YAML 创建」弹窗（而不是跳到列表/空表单页）
+  if (!hasCreateForm(info.resource || request.resource)) {
+    visible.value = false;
+    openYaml(info);
+    return;
+  }
   visible.value = false;
   const apiVersion = request.apiGroup ? (info.apiVersion ?? 'v1') : 'v1';
   const target = createFormPath({

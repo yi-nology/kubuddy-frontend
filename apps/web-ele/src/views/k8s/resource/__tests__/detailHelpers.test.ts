@@ -244,6 +244,14 @@ describe('ownerRefs / kindToResource / ownerDetailRoute · 归属链接', () => 
     expect(kindToResource('EndpointSlice')).toBe('endpointslices');
     expect(kindToResource('Endpoints')).toBe('endpoints');
     expect(kindToResource('')).toBe('');
+    // 辅音+y ⇒ ies（#84）；元音+y（Gateway）仍 +s
+    expect(kindToResource('NetworkPolicy')).toBe('networkpolicies');
+    expect(kindToResource('PodSecurityPolicy')).toBe('podsecuritypolicies');
+    expect(kindToResource('ValidatingAdmissionPolicy')).toBe(
+      'validatingadmissionpolicies',
+    );
+    expect(kindToResource('CSIStorageCapacity')).toBe('csistoragecapacities');
+    expect(kindToResource('Gateway')).toBe('gateways');
   });
 
   it('core 组归属走 /api，带组走 /apis 的组段', () => {
@@ -263,6 +271,33 @@ describe('ownerRefs / kindToResource / ownerDetailRoute · 归属链接', () => 
         uid: 'u',
       }),
     ).toBe('/k8s/c1/apps/v1/replicasets/rs-1');
+  });
+
+  it('namespaced 归属带 /namespaces/:namespace 段（#76）', () => {
+    expect(
+      ownerDetailRoute(
+        'c1',
+        {
+          apiVersion: 'apps/v1',
+          kind: 'ReplicaSet',
+          name: 'rs-1',
+          uid: 'u',
+        },
+        'default',
+      ),
+    ).toBe('/k8s/c1/apps/v1/namespaces/default/replicasets/rs-1');
+    expect(
+      ownerDetailRoute(
+        'c1',
+        {
+          apiVersion: 'batch/v1',
+          kind: 'Job',
+          name: 'job-1',
+          uid: 'u',
+        },
+        'kube-system',
+      ),
+    ).toBe('/k8s/c1/batch/v1/namespaces/kube-system/jobs/job-1');
   });
 
   it('归属对象的 apiserver 路径（供归属链逐层上溯）', () => {

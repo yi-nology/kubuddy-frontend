@@ -124,11 +124,17 @@ function onThemeCommand(cmd: string) {
   theme.value = cmd === 'light' ? 'light' : 'dark';
 }
 
-/** 暂停 / 继续滚动：暂停即冻结视图，缓冲继续接收。 */
+/**
+ * 暂停 / 继续滚动（#82）。
+ *
+ * 暂停时视图冻结，但 LogLineBuffer 继续累积所有新行；恢复时把缓冲内容
+ * 一次性补齐到视图（此前只滚动不补行 ⇒ 暂停期间的日志永久丢失）。
+ */
 function togglePause() {
   paused.value = !paused.value;
   follow.value = !paused.value;
   if (!paused.value) {
+    lines.value = [...buffer.content];
     void nextTick(() => scrollToBottom());
   }
 }
@@ -184,6 +190,7 @@ async function startStream() {
   try {
     const response = await openLogStream(
       {
+        charset: charset.value,
         clusterId: clusterId.value,
         container: selectedContainer.value,
         namespace: namespace.value,
@@ -196,10 +203,14 @@ async function startStream() {
     // 不能等 stream 结束（长流永远不会结束），否则状态永远停在「正在连接」。
     connected.value = true;
     connecting.value = false;
-    await readLogStream(response, (text: string) => {
-      const added = buffer.append(stripAnsi(text));
-      applyLines(added);
-    });
+    await readLogStream(
+      response,
+      (text: string) => {
+        const added = buffer.append(stripAnsi(text));
+        applyLines(added);
+      },
+      charset.value,
+    );
     buffer.flush();
     applyLines([...buffer.content].slice(lines.value.length));
   } catch (error) {
@@ -286,6 +297,9 @@ onBeforeUnmount(() => {
         <el-option label="UTF-8" value="UTF-8" />
         <el-option label="GBK" value="GBK" />
       </el-select>
+      <span v-if="charset !== 'UTF-8'" class="kb-toolbar-label">
+        非 UTF-8 日志由浏览器按所选编码解码
+      </span>
       <el-button text size="small" @click="searchOpen = !searchOpen">
         查 找
       </el-button>

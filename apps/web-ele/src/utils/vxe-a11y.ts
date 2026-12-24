@@ -220,6 +220,18 @@ export function watchSortStates(
 }
 
 /**
+ * 断开全局排序观察器并清掉页面闭包（#78）。
+ *
+ * 组件卸载时必须调用：观察器与 `sortStateProvider` 是模块级的，不清理会跨页存活
+ * （旧页面的 ref 被闭包持有，且下一次列表页挂载前仍持续响应 DOM 变化）。
+ */
+export function disposeSortObserver(): void {
+  sortObserver?.disconnect();
+  sortObserver = null;
+  sortStateProvider = null;
+}
+
+/**
  * 给 vxe 表头排序控件补 `role="button"` + `aria-label="按 {列名} 排序"`。
  *
  * 列名取同一 `th` 里的 `.vxe-cell--title`（取不到就退回 `th` 自身文本）。

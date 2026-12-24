@@ -39,4 +39,13 @@ describe('buildLogStreamUrl 的 container 参数', () => {
     const q = new URL(buildLogStreamUrl(base)).searchParams;
     expect(q.has('container')).toBe(false);
   });
+
+  it('给了 charset ⇒ 透传到查询串（#83）', () => {
+    const q = new URL(buildLogStreamUrl({ ...base, charset: 'GBK' }))
+      .searchParams;
+    expect(q.get('charset')).toBe('GBK');
+    expect(new URL(buildLogStreamUrl(base)).searchParams.has('charset')).toBe(
+      false,
+    );
+  });
 });

@@ -382,8 +382,11 @@ export function ownerRefs(obj: any): OwnerRef[] {
 /**
  * kind ⇒ 复数 resource 名（apiserver 路由用）。
  *
- * 只做两条规则，覆盖 K8s 内置 kind 的绝大多数：
- *  · 以 s/x/ch/sh 结尾 ⇒ +es（Ingress→ingresses、Class→classes 不涉及）；
+ * 规则按英文复数词形覆盖 K8s 内置 kind：
+ *  · 辅音 + y 结尾 ⇒ y 变 ies（NetworkPolicy→networkpolicies、
+ *    PodSecurityPolicy→podsecuritypolicies、CSIStorageCapacity→csistoragecapacities）；
+ *    元音 + y（Gateway）仍 +s ⇒ gateways；
+ *  · 以 s/x/ch/sh 结尾 ⇒ +es（Ingress→ingresses、Class→classes）；
  *  · 其余 ⇒ +s（ReplicaSet→replicasets、Job→jobs）。
  * Endpoints 本身已是复数，原样返回。
  */
@@ -391,6 +394,7 @@ export function kindToResource(kind: string): string {
   const k = kind ?? '';
   if (!k) return '';
   if (k === 'Endpoints') return 'endpoints';
+  if (/[^aeiou]y$/i.test(k)) return `${k.toLowerCase().slice(0, -1)}ies`;
   if (/(ch|sh|ss|x|s)$/i.test(k)) return `${k.toLowerCase()}es`;
   return `${k.toLowerCase()}s`;
 }
@@ -412,10 +416,17 @@ export function ownerApiPath(owner: OwnerRef, namespace: string): string {
   return `${base}${ns}/${resource}/${owner.name}`;
 }
 
-/** 归属对象的路由（族 B 形态；信息不全返回 null）。 */
+/**
+ * 归属对象的路由（族 B 形态；信息不全返回 null）。
+ *
+ * 后端 menu.go 对 namespaced 资源的详情路由固定带 `/namespaces/:namespace` 段
+ * （`/k8s/:clusterId/:group/:version/namespaces/:namespace/:resource/:name`）；
+ * 调用方需把当前对象所在 namespace 传进来（集群级资源传空串）。
+ */
 export function ownerDetailRoute(
   clusterId: string,
   owner: OwnerRef,
+  namespace = '',
 ): null | string {
   const [group = '', version = 'v1'] = owner.apiVersion.split('/', 2);
   const apiGroup = owner.apiVersion.includes('/') ? group : '';
@@ -423,7 +434,8 @@ export function ownerDetailRoute(
   const resource = kindToResource(owner.kind);
   if (!clusterId || !resource || !owner.name) return null;
   const groupSeg = apiGroup || 'api';
-  return `/k8s/${clusterId}/${groupSeg}/${ver}/${resource}/${owner.name}`;
+  const ns = namespace ? `/namespaces/${encodeURIComponent(namespace)}` : '';
+  return `/k8s/${clusterId}/${groupSeg}/${ver}${ns}/${resource}/${owner.name}`;
 }
 
 /**

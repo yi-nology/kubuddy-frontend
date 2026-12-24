@@ -98,6 +98,22 @@ export function workloadSelector(
   return selector;
 }
 
+/**
+ * 终端「批量执行」的容器选择（#85）。
+ *
+ * 优先当前终端容器；目标 Pod 不含该容器（或当前未指定容器）时回退该 Pod 的第一个主容器。
+ * 把空 container 传给 pods/exec 对多容器 Pod 会直接 400。
+ */
+export function batchContainerFor(pod: any, preferred?: string): string {
+  const containers = (pod?.spec?.containers ?? [])
+    .map((one: any) => String(one?.name ?? ''))
+    .filter(Boolean);
+  if (preferred && containers.includes(preferred)) {
+    return preferred;
+  }
+  return containers[0] ?? preferred ?? '';
+}
+
 /** 容器名（原版 w()）：容器存在则用它，否则取第一个主容器。 */
 export function containerNameOf(pod: any, containerName?: string): string {
   const containers = pod?.spec?.containers ?? [];

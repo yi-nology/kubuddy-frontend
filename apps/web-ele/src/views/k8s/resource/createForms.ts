@@ -1362,12 +1362,13 @@ export function buildConfigMapObject(
   return {
     apiVersion: 'v1',
     kind: 'ConfigMap',
+    // immutable 是 ConfigMap 的**顶层字段**（ObjectMeta 里没有它）。
+    ...(state.immutable ? { immutable: true } : {}),
     metadata: {
       name: state.name.trim(),
       ...(state.namespace ? { namespace: state.namespace } : {}),
       labels,
       ...(Object.keys(annotations).length > 0 ? { annotations } : {}),
-      ...(state.immutable ? { immutable: true } : {}),
     },
     data: kvToMap(state.entries),
   };

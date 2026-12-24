@@ -4,11 +4,7 @@ import { listK8sObjectDirectly } from '#/api/core/cluster';
 
 import { createInflightGate } from '../inflight';
 import { activeListScope, listRow, readDirectPage } from '../resourceList';
-import {
-  copyResourceBody,
-  resourceTarget,
-  scaleRequest,
-} from '../resourceTarget';
+import { resourceTarget, scaleRequest } from '../resourceTarget';
 
 vi.mock('#/api/core/cluster', () => ({ listK8sObjectDirectly: vi.fn() }));
 
@@ -79,7 +75,7 @@ describe('列表行操作与查询范围', () => {
       resourceTarget(source, { metadata: { name: 'missing-ns' } }),
     ).toBeNull();
   });
-  it('伸缩只写副本数，创建副本才清除版本号', () => {
+  it('伸缩只写副本数', () => {
     const target = resourceTarget(source, object);
     if (!target) throw new Error('未解析出操作目标');
     expect(scaleRequest(target, 0)).toEqual({
@@ -91,11 +87,6 @@ describe('列表行操作与查询范围', () => {
       scaleRequest({ ...target, resource: 'daemonsets' }, 1),
     ).toThrow('无效的伸缩对象或副本数');
     expect(() => scaleRequest(target, -1)).toThrow('无效的伸缩对象或副本数');
-    expect(copyResourceBody(object).metadata).toEqual({
-      name: 'test-copy',
-      namespace: 'default',
-    });
-    expect(object.metadata.resourceVersion).toBe('v2');
   });
   it('直连后续页保留所有筛选参数', async () => {
     vi.mocked(listK8sObjectDirectly).mockResolvedValue({
