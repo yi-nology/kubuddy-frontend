@@ -394,6 +394,7 @@ export function kindToResource(kind: string): string {
   const k = kind ?? '';
   if (!k) return '';
   if (k === 'Endpoints') return 'endpoints';
+  // cspell:ignore aeiou
   if (/[^aeiou]y$/i.test(k)) return `${k.toLowerCase().slice(0, -1)}ies`;
   if (/(ch|sh|ss|x|s)$/i.test(k)) return `${k.toLowerCase()}es`;
   return `${k.toLowerCase()}s`;
