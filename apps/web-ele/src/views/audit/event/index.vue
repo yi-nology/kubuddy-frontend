@@ -37,7 +37,10 @@ import dayjs from 'dayjs';
 
 import { ElMessage } from '#/adapter/element-plus';
 import { listAuditEvents, listAuditSessionSummary } from '#/api/core/audit';
+import { listUsers } from '#/api/core/auth';
 import AuthIcon from '#/components/AuthIcon.vue';
+import { USER_SOURCE_LABELS } from '#/constants/oidc';
+import { useMenuStore } from '#/store/menu';
 import { collapsedItemCount, viewportWidth } from '#/utils/searchCollapse';
 
 import AuditEventDialog from './components/AuditEventDialog.vue';
@@ -51,6 +54,63 @@ const viewMode = ref<ViewMode>('event');
 const sessionId = ref('');
 const userId = ref('');
 const loading = ref(false);
+
+const menuStore = useMenuStore();
+
+/**
+ * 会话视图「用户 ID」双下拉（对齐原版）：
+ *   ① 用户来源（默认「内建用户库」dao；按全局开关追加 OIDC 登录 / Webhook 用户库）；
+ *   ② 用户（展开时惰性加载 GET /auth users?pageSize=100&source=dao，选项显示名称 + 编号）。
+ * 选定用户后以 userId=<uid> 参与查询（用户来源只用于拉取用户列表，不上送查询）。
+ */
+const userSource = ref<string>('dao');
+const sessionUserOptions = ref<Array<{ name: string; uid: string }>>([]);
+const sessionUserLoading = ref(false);
+let loadedUserSource = '';
+
+/** 用户来源选项（原版按 login-menu globalSettings 的开关过滤）。 */
+const userSourceOptions = computed(() => {
+  const list = [{ label: USER_SOURCE_LABELS.dao, value: 'dao' }];
+  const settings = menuStore.globalSettings ?? {};
+  if (settings.enableOidc === true) {
+    list.push({ label: USER_SOURCE_LABELS.oidc, value: 'oidc' });
+  }
+  if (settings.enableUserRepositoryWebhook === true) {
+    list.push({ label: USER_SOURCE_LABELS.webhook, value: 'webhook' });
+  }
+  return list;
+});
+
+/** 用户来源切换：清空已选用户与用户缓存（下次展开按新来源重新拉取）。 */
+function onUserSourceChange() {
+  userId.value = '';
+  sessionUserOptions.value = [];
+  loadedUserSource = '';
+}
+
+/** 用户下拉展开时惰性加载（原版：GET /auth users?pageSize=100&source=dao）。 */
+async function onUserSelectVisible(visible: boolean) {
+  if (!visible || sessionUserLoading.value) {
+    return;
+  }
+  const source = userSource.value;
+  if (loadedUserSource === source && sessionUserOptions.value.length > 0) {
+    return;
+  }
+  sessionUserLoading.value = true;
+  try {
+    const res: any = await listUsers({ pageSize: 100, source });
+    sessionUserOptions.value = (res?.list ?? []).map((u: any) => ({
+      name: String(u?.metadata?.name ?? ''),
+      uid: String(u?.metadata?.uid ?? ''),
+    }));
+    loadedUserSource = source;
+  } catch {
+    sessionUserOptions.value = [];
+  } finally {
+    sessionUserLoading.value = false;
+  }
+}
 
 /**
  * 高级过滤（ISSUE-137）。
@@ -521,6 +581,9 @@ function onSearch() {
 function onReset() {
   sessionId.value = '';
   userId.value = '';
+  userSource.value = 'dao';
+  sessionUserOptions.value = [];
+  loadedUserSource = '';
   accessKeyId.value = '';
   apiGroup.value = '';
   clientKind.value = '';
@@ -637,7 +700,50 @@ onMounted(load);
                 />
               </el-form-item>
               <el-form-item label="用户 ID">
+                <!-- 会话视图：原版为双下拉（用户来源 + 用户）；事件视图为单个用户下拉 -->
+                <div v-if="viewMode === 'session'" class="user-id-pair">
+                  <el-select
+                    v-model="userSource"
+                    class="width-full"
+                    filterable
+                    style="width: 200px"
+                    @change="onUserSourceChange"
+                  >
+                    <el-option
+                      v-for="s in userSourceOptions"
+                      :key="s.value"
+                      :label="s.label"
+                      :value="s.value"
+                    />
+                  </el-select>
+                  <span class="user-id-colon">:</span>
+                  <el-select
+                    v-model="userId"
+                    class="width-full"
+                    clearable
+                    filterable
+                    :loading="sessionUserLoading"
+                    placeholder="请选择"
+                    style="flex-grow: 1"
+                    @visible-change="onUserSelectVisible"
+                  >
+                    <el-option
+                      v-for="u in sessionUserOptions"
+                      :key="u.uid"
+                      :label="u.name"
+                      :value="u.uid"
+                    >
+                      <div class="user-option">
+                        <span class="user-option__name">{{ u.name }}</span>
+                        <span class="text-mono text-color-secondary">{{
+                          u.uid
+                        }}</span>
+                      </div>
+                    </el-option>
+                  </el-select>
+                </div>
                 <el-select
+                  v-else
                   v-model="userId"
                   clearable
                   filterable
@@ -1427,6 +1533,8 @@ onMounted(load);
 }
 
 .search-grid :deep(.el-form-item) {
+  /* 不随网格行高（操作格 50px）拉伸，保持 32px（原版实测 32px） */
+  align-self: start;
   margin-bottom: 16px;
 }
 
@@ -1439,6 +1547,34 @@ onMounted(load);
 .search-grid :deep(.el-select),
 .search-grid :deep(.el-date-editor) {
   width: 100%;
+}
+
+.user-id-pair {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  width: 100%;
+}
+
+.user-id-colon {
+  flex: none;
+  line-height: 1;
+  color: var(--kb-color-text-regular);
+}
+
+.user-option {
+  display: flex;
+  gap: var(--kb-space-2, 8px);
+  align-items: center;
+  width: 100%;
+}
+
+.user-option__name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .search-actions {
