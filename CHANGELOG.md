@@ -2,6 +2,28 @@
 
 本文件由 `pnpm run gen:changelog` 自动生成，请勿手工编辑。版本号真相源是 git tag：发 `vX.Y.Z` tag 后重新生成。
 
+## v0.5.1
+
+### 杂项
+
+- **project** · 发布 v0.5.1 并同步 39 个工作区包的版本
+
+### 修复
+
+- **@kubuddy/web-ele** · detailHelpers 正则字面量加 cspell 忽略词，消除 CI cspell 失败
+- **@kubuddy/web-ele** · 审计修复：集群配置/导入导出、用户组角色、Helm 与全局搜索
+- **@kubuddy/web-ele** · 审计修复：审计策略规则模型、系统配置字段与配置备份
+- **@kubuddy/web-ele** · 审计修复：k8s 资源列表/详情/副本/刷新与 Pod 终端日志
+- **@kubuddy/web-ele** · 审计修复：登录 MFA 绑定跳转、登出回跳与登录页重置
+
+### 新增
+
+- **ui** · 审计事件页会话视图用户 ID 改为原版双下拉
+- **ui** · 审计事件页 /audit/event 视觉规格对齐原版
+- **ui** · 个人中心 /profile 视觉规格对齐原版
+
+> 发布日期：2026-12-25
+
 ## v0.5.0
 
 ### 杂项
