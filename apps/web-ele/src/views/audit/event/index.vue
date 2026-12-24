@@ -118,7 +118,7 @@ function applyFilterCollapse() {
 }
 
 watch(
-  [filterCollapsed, collapsedCount],
+  [filterCollapsed, collapsedCount, viewMode],
   () => {
     void nextTick(applyFilterCollapse);
   },
@@ -188,6 +188,28 @@ function statusType(
   if (code < 300) return 'success';
   if (code < 400) return 'warning';
   return 'danger';
+}
+
+/** 作用域标签色（原版：KuBuddy=危险色 / 集群=警告色 / 名称空间=成功色）。 */
+function scopeTagType(scope: string): 'danger' | 'success' | 'warning' {
+  if (scope === '集群') {
+    return 'warning';
+  }
+  if (scope === '名称空间') {
+    return 'success';
+  }
+  return 'danger';
+}
+
+/** 操作标签色（原版：查看/列表=成功色、创建/修改=警告色、删除=危险色）。 */
+function verbTagType(verb: string): 'danger' | 'success' | 'warning' {
+  if (verb === '创建' || verb === '修改') {
+    return 'warning';
+  }
+  if (verb === '删除') {
+    return 'danger';
+  }
+  return 'success';
 }
 
 const sessionClient = (row: AuditSessionSummary) =>
@@ -547,247 +569,731 @@ onMounted(load);
 </script>
 
 <template>
-  <div v-loading="loading" class="page">
-    <!--
-      filterCardRef：收起时按 first-N 隐藏 .el-form-item（原版 SearchForm collapsed 语义，
-      断点见 utils/searchCollapse：1440→2 项、1920→3 项）。
-    -->
-    <div ref="filterCardRef" class="toolbar">
-      <!--
-        筛选区结构对齐原版 15 项（顺序 / 类型 / 占位逐项对齐，探针 kb_probe_audit_fields 实测）：
-        发起时间(date) · 会话 ID · 用户 ID(select) · 客户端类型(select) · 状态码 · 客户端 ·
-        关联 Plan · 访问密钥 ID · 作用域(select) · 集群(select) · 名称空间(select) ·
-        资源分组(select) · 资源类型(select) · ID/名称 · 操作(select)。
-        此前：用户 ID 是裸输入、12 项藏在无标签 advanced 块、顺序不同、多一个原版没有的「本页过滤」。
-      -->
-      <el-form class="event-filter" :inline="true" @submit.prevent>
-        <el-form-item label="发起时间">
-          <el-date-picker
-            v-model="range"
-            class="w-96"
-            end-placeholder="结束时间"
-            range-separator="至"
-            start-placeholder="开始时间"
-            type="datetimerange"
-            @change="onSearch"
-          />
-        </el-form-item>
-        <el-form-item label="会话 ID">
-          <el-input
-            v-model="sessionId"
-            class="w-48"
-            clearable
-            placeholder="会话 ID"
-            @keyup.enter="onSearch"
-          />
-        </el-form-item>
-        <el-form-item label="用户 ID">
-          <el-select
-            v-model="userId"
-            class="w-48"
-            clearable
-            filterable
-            placeholder="请选择用户 ID"
-          >
-            <el-option
-              v-for="v in optionSets.userId"
-              :key="v"
-              :label="v"
-              :value="v"
+  <div v-loading="loading" class="kb-page audit-page">
+    <div class="kb-page__title-row width-full flx-justify-between">
+      <div class="kb-page__title-left">
+        <i class="el-icon kb-page-title-icon">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+            <path
+              fill="currentColor"
+              d="M192 128v768h640V128zm-32-64h704a32 32 0 0 1 32 32v832a32 32 0 0 1-32 32H160a32 32 0 0 1-32-32V96a32 32 0 0 1 32-32m160 448h384v64H320zm0-192h192v64H320zm0 384h384v64H320z"
             />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="客户端类型">
-          <el-select
-            v-model="clientKind"
-            class="w-48"
-            clearable
-            placeholder="请选择客户端类型"
+          </svg>
+        </i>
+        <span class="kb-page__title sle">操作审计</span>
+      </div>
+      <div class="kb-page__pre-buttons"></div>
+      <div class="kb-page__buttons">
+        <div class="audit-view-switch">
+          <el-radio-group
+            v-model="viewMode"
+            size="small"
+            @change="onViewChange"
           >
-            <el-option
-              v-for="v in CLIENT_KINDS"
-              :key="v"
-              :label="v"
-              :value="v"
-            />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="状态码">
-          <el-input
-            v-model="status"
-            class="w-48"
-            clearable
-            placeholder="请输入状态码"
-            @keyup.enter="onSearch"
-          />
-        </el-form-item>
-        <el-form-item label="客户端">
-          <el-input
-            v-model="clientName"
-            class="w-48"
-            clearable
-            placeholder="客户端"
-            @keyup.enter="onSearch"
-          />
-        </el-form-item>
-        <el-form-item label="关联 Plan">
-          <el-input
-            v-model="planId"
-            class="w-48"
-            clearable
-            placeholder="关联 Plan"
-            @keyup.enter="onSearch"
-          />
-        </el-form-item>
-        <el-form-item label="访问密钥 ID">
-          <el-input
-            v-model="accessKeyId"
-            class="w-48"
-            clearable
-            placeholder="访问密钥 ID"
-            @keyup.enter="onSearch"
-          />
-        </el-form-item>
-        <el-form-item label="作用域">
-          <el-select
-            v-model="scopeType"
-            class="w-48"
-            clearable
-            placeholder="请选择作用域"
-          >
-            <el-option label="KuBuddy" value="kuboard" />
-            <el-option label="集群" value="cluster" />
-            <el-option label="名称空间" value="namespace" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="集群">
-          <el-select
-            v-model="scopeCluster"
-            class="w-48"
-            clearable
-            filterable
-            placeholder="请选择集群"
-          >
-            <el-option
-              v-for="v in optionSets.cluster"
-              :key="v"
-              :label="v"
-              :value="v"
-            />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="名称空间">
-          <el-select
-            v-model="scopeNamespace"
-            class="w-48"
-            clearable
-            filterable
-            placeholder="请选择名称空间"
-          >
-            <el-option
-              v-for="v in optionSets.namespace"
-              :key="v"
-              :label="v"
-              :value="v"
-            />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="资源分组">
-          <el-select
-            v-model="apiGroup"
-            class="w-48"
-            clearable
-            filterable
-            placeholder="请选择资源分组"
-          >
-            <el-option
-              v-for="g in groupOptions"
-              :key="g.label"
-              :label="g.label"
-              :value="g.value"
-            />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="资源类型">
-          <el-select
-            v-model="resource"
-            class="w-48"
-            clearable
-            filterable
-            placeholder="请选择资源类型"
-          >
-            <el-option
-              v-for="v in optionSets.resourceType"
-              :key="v"
-              :label="v"
-              :value="v"
-            />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="ID/名称">
-          <el-input
-            v-model="name"
-            class="w-48"
-            clearable
-            placeholder="请输入ID/名称"
-            @keyup.enter="onSearch"
-          />
-        </el-form-item>
-        <el-form-item label="操作">
-          <el-select
-            v-model="verb"
-            class="w-48"
-            clearable
-            placeholder="请选择操作"
-          >
-            <el-option
-              v-for="o in VERB_OPTIONS"
-              :key="o.value"
-              :label="o.label"
-              :value="o.value"
-            />
-          </el-select>
-        </el-form-item>
-      </el-form>
-      <el-button type="primary" @click="onSearch">查询</el-button>
-      <el-button @click="onReset">重置</el-button>
-      <!-- 原版文案：收起态「展开」/ 展开态「合并」（20 环境 r9 探针） -->
-      <el-button @click="filterCollapsed = !filterCollapsed">
-        {{ filterCollapsed ? '展开' : '合并' }}
-      </el-button>
-
-      <div class="view-switch">
-        <el-radio-group v-model="viewMode" size="small" @change="onViewChange">
-          <el-radio-button value="event">按事件</el-radio-button>
-          <el-radio-button value="session">按会话</el-radio-button>
-        </el-radio-group>
+            <el-radio-button value="event">按事件</el-radio-button>
+            <el-radio-button value="session">按会话</el-radio-button>
+          </el-radio-group>
+          <span v-if="viewMode === 'session'" class="audit-view-hint">
+            按会话聚合查看 MCP 操作，点击会话行下钻查看该会话的事件明细
+          </span>
+        </div>
       </div>
     </div>
 
-    <div v-if="viewMode === 'session'" class="view-hint">
-      按会话聚合查看 MCP 操作，点击会话行下钻查看该会话的事件明细
-    </div>
+    <div class="kb-page__content">
+      <div class="table-box audit-event-table">
+        <!--
+          filterCardRef：收起时按 first-N 隐藏 .el-form-item（原版 SearchForm collapsed 语义，
+          断点见 utils/searchCollapse：1440→2 项、1920→3 项）。
+        -->
+        <div ref="filterCardRef" class="card table-search">
+          <!--
+            筛选区结构对齐原版：3 列网格（gap 0 20），末格为操作按钮（查询 / 重置 / 展开·合并）。
+            事件视图 15 项：发起时间 · 会话 ID · 用户 ID · 客户端类型 · 状态码 · 客户端 ·
+            关联 Plan · 访问密钥 ID · 作用域 · 集群 · 名称空间 · 资源分组 · 资源类型 · ID/名称 · 操作；
+            会话视图 14 项：会话时间 · 用户 ID · 会话 ID · 状态码 · 客户端 · 关联 Plan ·
+            访问密钥 ID · 作用域 · 集群 · 名称空间 · 资源分组 · 资源类型 · ID/名称 · 操作。
+          -->
+          <el-form @submit.prevent>
+            <div class="search-grid">
+              <el-form-item
+                :label="viewMode === 'session' ? '会话时间' : '发起时间'"
+              >
+                <el-date-picker
+                  v-model="range"
+                  end-placeholder="结束时间"
+                  range-separator="至"
+                  start-placeholder="开始时间"
+                  type="datetimerange"
+                  @change="onSearch"
+                />
+              </el-form-item>
+              <el-form-item v-if="viewMode === 'event'" label="会话 ID">
+                <el-input
+                  v-model="sessionId"
+                  clearable
+                  placeholder="会话 ID"
+                  @keyup.enter="onSearch"
+                />
+              </el-form-item>
+              <el-form-item label="用户 ID">
+                <el-select
+                  v-model="userId"
+                  clearable
+                  filterable
+                  placeholder="请选择用户 ID"
+                >
+                  <el-option
+                    v-for="v in optionSets.userId"
+                    :key="v"
+                    :label="v"
+                    :value="v"
+                  />
+                </el-select>
+              </el-form-item>
+              <el-form-item v-if="viewMode === 'event'" label="客户端类型">
+                <el-select
+                  v-model="clientKind"
+                  clearable
+                  placeholder="请选择客户端类型"
+                >
+                  <el-option
+                    v-for="v in CLIENT_KINDS"
+                    :key="v"
+                    :label="v"
+                    :value="v"
+                  />
+                </el-select>
+              </el-form-item>
+              <el-form-item v-if="viewMode === 'session'" label="会话 ID">
+                <el-input
+                  v-model="sessionId"
+                  clearable
+                  placeholder="会话 ID"
+                  @keyup.enter="onSearch"
+                />
+              </el-form-item>
+              <el-form-item label="状态码">
+                <el-input
+                  v-model="status"
+                  clearable
+                  placeholder="请输入状态码"
+                  @keyup.enter="onSearch"
+                />
+              </el-form-item>
+              <el-form-item label="客户端">
+                <el-input
+                  v-model="clientName"
+                  clearable
+                  placeholder="客户端"
+                  @keyup.enter="onSearch"
+                />
+              </el-form-item>
+              <el-form-item label="关联 Plan">
+                <el-input
+                  v-model="planId"
+                  clearable
+                  placeholder="关联 Plan"
+                  @keyup.enter="onSearch"
+                />
+              </el-form-item>
+              <el-form-item label="访问密钥 ID">
+                <el-input
+                  v-model="accessKeyId"
+                  clearable
+                  placeholder="访问密钥 ID"
+                  @keyup.enter="onSearch"
+                />
+              </el-form-item>
+              <el-form-item label="作用域">
+                <el-select
+                  v-model="scopeType"
+                  clearable
+                  placeholder="请选择作用域"
+                >
+                  <el-option label="KuBuddy" value="kuboard" />
+                  <el-option label="集群" value="cluster" />
+                  <el-option label="名称空间" value="namespace" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="集群">
+                <el-select
+                  v-model="scopeCluster"
+                  clearable
+                  filterable
+                  placeholder="请选择集群"
+                >
+                  <el-option
+                    v-for="v in optionSets.cluster"
+                    :key="v"
+                    :label="v"
+                    :value="v"
+                  />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="名称空间">
+                <el-select
+                  v-model="scopeNamespace"
+                  clearable
+                  filterable
+                  placeholder="请选择名称空间"
+                >
+                  <el-option
+                    v-for="v in optionSets.namespace"
+                    :key="v"
+                    :label="v"
+                    :value="v"
+                  />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="资源分组">
+                <el-select
+                  v-model="apiGroup"
+                  clearable
+                  filterable
+                  placeholder="请选择资源分组"
+                >
+                  <el-option
+                    v-for="g in groupOptions"
+                    :key="g.label"
+                    :label="g.label"
+                    :value="g.value"
+                  />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="资源类型">
+                <el-select
+                  v-model="resource"
+                  clearable
+                  filterable
+                  placeholder="请选择资源类型"
+                >
+                  <el-option
+                    v-for="v in optionSets.resourceType"
+                    :key="v"
+                    :label="v"
+                    :value="v"
+                  />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="ID/名称">
+                <el-input
+                  v-model="name"
+                  clearable
+                  placeholder="请输入ID/名称"
+                  @keyup.enter="onSearch"
+                />
+              </el-form-item>
+              <el-form-item label="操作">
+                <el-select v-model="verb" clearable placeholder="请选择操作">
+                  <el-option
+                    v-for="o in VERB_OPTIONS"
+                    :key="o.value"
+                    :label="o.label"
+                    :value="o.value"
+                  />
+                </el-select>
+              </el-form-item>
+              <div class="search-actions">
+                <el-button type="primary" @click="onSearch">
+                  <template #icon>
+                    <AuthIcon name="search" :size="14" />
+                  </template>
+                  查询
+                </el-button>
+                <el-button @click="onReset">
+                  <template #icon>
+                    <AuthIcon name="delete" :size="14" />
+                  </template>
+                  重置
+                </el-button>
+                <!-- 原版文案：收起态「展开」/ 展开态「合并」（链接样式 + 箭头图标） -->
+                <el-button
+                  class="search-isOpen"
+                  link
+                  type="primary"
+                  @click="filterCollapsed = !filterCollapsed"
+                >
+                  {{ filterCollapsed ? '展开' : '合并' }}
+                  <i class="el-icon el-icon--right">
+                    <svg
+                      v-if="filterCollapsed"
+                      xmlns="http://www.w3.org/2000/svg"
+                      viewBox="0 0 1024 1024"
+                    >
+                      <path
+                        fill="currentColor"
+                        d="M831.872 340.864 512 652.672 192.128 340.864a30.59 30.59 0 0 0-42.752 0 29.12 29.12 0 0 0 0 41.6L489.664 714.24a32 32 0 0 0 44.672 0l340.288-331.712a29.12 29.12 0 0 0 0-41.728 30.59 30.59 0 0 0-42.752 0z"
+                      />
+                    </svg>
+                    <svg
+                      v-else
+                      xmlns="http://www.w3.org/2000/svg"
+                      viewBox="0 0 1024 1024"
+                    >
+                      <path
+                        fill="currentColor"
+                        d="m488.832 344.32-339.84 356.672a32 32 0 0 0 0 44.16l.384.384a29.44 29.44 0 0 0 42.688 0l320-335.872 319.872 335.872a29.44 29.44 0 0 0 42.688 0l.384-.384a32 32 0 0 0 0-44.16L535.168 344.32a32 32 0 0 0-46.336 0"
+                      />
+                    </svg>
+                  </i>
+                </el-button>
+              </div>
+            </div>
+          </el-form>
+        </div>
 
-    <!--
-      表格头部右侧三个**圆形图标按钮**（原版 /audit/event 实测：刷新 / 列设置 / 搜索面板开关），
-      与集群列表 / 账号列表同款形态（原版这三个按钮无文案、无 tooltip）。
-    -->
-    <div class="toolbar">
-      <div class="toolbar-spacer"></div>
-      <el-button circle size="small" @click="load">
-        <AuthIcon name="refresh" />
-      </el-button>
-      <el-button circle size="small" @click="columnDrawerOpen = true">
-        <AuthIcon name="operation" />
-      </el-button>
-      <el-button
-        circle
-        data-testid="kb-table-search-toggle"
-        size="small"
-        @click="filterCollapsed = !filterCollapsed"
-      >
-        <AuthIcon name="search" />
-      </el-button>
+        <div class="card table-main">
+          <!-- 表格头部右侧三个圆形图标按钮（原版：刷新 / 列设置 / 搜索面板开关，32px） -->
+          <div class="table-header">
+            <div class="header-button-lf"></div>
+            <div class="header-button-ri">
+              <el-button circle @click="load">
+                <AuthIcon name="refresh" :size="14" />
+              </el-button>
+              <el-button circle @click="columnDrawerOpen = true">
+                <AuthIcon name="operation" :size="14" />
+              </el-button>
+              <el-button
+                circle
+                data-testid="kb-table-search-toggle"
+                @click="filterCollapsed = !filterCollapsed"
+              >
+                <AuthIcon name="search" :size="14" />
+              </el-button>
+            </div>
+          </div>
+
+          <!-- 按事件 -->
+          <el-table
+            v-if="viewMode === 'event'"
+            border
+            class="clickable"
+            :data="eventView"
+            height="100%"
+            size="small"
+            :sort-orders="['ascending', 'descending', null]"
+            @row-click="onEventRowClick"
+            @sort-change="onSortChange"
+          >
+            <template #empty>
+              <div
+                class="kb-empty kb-empty--neutral kb-empty--compact"
+                data-testid="kb-empty-state"
+                role="status"
+              >
+                <div aria-hidden="true" class="kb-empty__art">
+                  <svg
+                    aria-hidden="true"
+                    class="kb-empty__glyph"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      d="M3.75 13.5h4l1.2 2.1h6.1l1.2-2.1h4"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="1.5"
+                    />
+                    <path
+                      d="M5.6 13.5 7 6.2a1.8 1.8 0 0 1 1.77-1.45h6.46A1.8 1.8 0 0 1 17 6.2l1.4 7.3v4.05a1.7 1.7 0 0 1-1.7 1.7H7.3a1.7 1.7 0 0 1-1.7-1.7V13.5Z"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="1.5"
+                    />
+                    <path
+                      d="M10 8.6h4"
+                      opacity=".55"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-width="1.5"
+                    />
+                  </svg>
+                </div>
+                <p class="kb-empty__title">暂无数据</p>
+              </div>
+            </template>
+            <!--
+              表头结构逐字对齐原版（实测原版 /audit/event 的 thead 两行）：
+                第一行：客户端(1,rowspan2) 请求编号(1,rowspan2) 操作人(colspan3)
+                        操作对象(colspan6) 操作(colspan3) 发起时间(1,rowspan2)
+                第二行：用户 ID 用户名 客户端 IP | 作用域 集群 名称空间 资源分组 资源类型 ID/名称 |
+                        操作 状态码 耗时
+              列宽与原版一致（可见列合计 1375 ⇒ 表格横向滚动）。
+            -->
+            <el-table-column
+              v-if="colVisible('client')"
+              align="center"
+              label="客户端"
+              prop="client"
+              width="120"
+            >
+              <template #default="{ row }">
+                <el-tag
+                  v-if="row.clientKind === 'mcp'"
+                  effect="light"
+                  round
+                  size="small"
+                  type="success"
+                >
+                  {{ row.clientName || '?' }}/{{ row.clientVersion || '?' }}
+                </el-tag>
+                <span v-else>{{ row.clientName || '--' }}</span>
+              </template>
+            </el-table-column>
+            <!-- 原版「列设置」里默认隐藏的 4 列（客户端类型 / 会话 ID / 关联 Plan / 访问密钥 ID） -->
+            <el-table-column
+              v-if="colVisible('clientType')"
+              align="center"
+              label="客户端类型"
+              prop="clientType"
+              width="110"
+            />
+            <el-table-column
+              v-if="colVisible('sessionId')"
+              align="center"
+              label="会话 ID"
+              prop="sessionId"
+              width="150"
+            />
+            <el-table-column
+              v-if="colVisible('planId')"
+              align="center"
+              label="关联 Plan"
+              prop="planId"
+              width="140"
+            />
+            <el-table-column
+              v-if="colVisible('accessKeyId')"
+              align="center"
+              label="访问密钥 ID"
+              prop="accessKeyId"
+              width="150"
+            />
+            <el-table-column
+              v-if="colVisible('requestId')"
+              align="center"
+              label="请求编号"
+              width="100"
+            >
+              <template #default="{ row }">
+                <el-link type="primary">{{ row.requestId }}</el-link>
+              </template>
+            </el-table-column>
+            <el-table-column
+              v-if="colVisible('groupActor')"
+              align="center"
+              label="操作人"
+            >
+              <el-table-column
+                v-if="colVisible('userId')"
+                align="center"
+                label="用户 ID"
+                prop="userId"
+                width="100"
+              />
+              <el-table-column
+                v-if="colVisible('userName')"
+                align="center"
+                label="用户名"
+                prop="userName"
+                :sortable="colSortable('userName') ? 'custom' : false"
+                width="80"
+              />
+              <el-table-column
+                v-if="colVisible('remoteIp')"
+                align="center"
+                label="客户端 IP"
+                prop="remoteIp"
+                width="120"
+              />
+            </el-table-column>
+            <el-table-column
+              v-if="colVisible('groupTarget')"
+              align="center"
+              label="操作对象"
+            >
+              <el-table-column
+                v-if="colVisible('scope')"
+                align="center"
+                label="作用域"
+                prop="scope"
+                width="90"
+              >
+                <template #default="{ row }">
+                  <el-tag
+                    :type="scopeTagType(row.scope)"
+                    class="tag-scope"
+                    effect="light"
+                    round
+                    size="small"
+                  >
+                    {{ row.scope }}
+                  </el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column
+                v-if="colVisible('cluster')"
+                align="center"
+                label="集群"
+                prop="cluster"
+                width="80"
+              >
+                <template #default="{ row }">
+                  <span class="text-mono">{{ row.cluster }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column
+                v-if="colVisible('namespace')"
+                align="center"
+                label="名称空间"
+                prop="namespace"
+                width="80"
+              />
+              <el-table-column
+                v-if="colVisible('resourceGroup')"
+                align="center"
+                label="资源分组"
+                prop="resourceGroup"
+                width="80"
+              />
+              <el-table-column
+                v-if="colVisible('resourceType')"
+                align="center"
+                label="资源类型"
+                prop="resourceType"
+                width="80"
+              />
+              <el-table-column
+                v-if="colVisible('instance')"
+                align="center"
+                label="ID/名称"
+                prop="instance"
+                width="80"
+              />
+            </el-table-column>
+            <el-table-column
+              v-if="colVisible('groupOperation')"
+              align="center"
+              label="操作"
+            >
+              <el-table-column
+                v-if="colVisible('verb')"
+                align="center"
+                label="操作"
+                prop="verb"
+                :sortable="colSortable('verb') ? 'custom' : false"
+                width="70"
+              >
+                <template #default="{ row }">
+                  <el-tag
+                    :type="verbTagType(row.verb)"
+                    class="tag-verb"
+                    effect="light"
+                    round
+                    size="small"
+                  >
+                    {{ row.verb }}
+                  </el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column
+                v-if="colVisible('status')"
+                align="center"
+                label="状态码"
+                prop="status"
+                :sortable="colSortable('status') ? 'custom' : false"
+                width="55"
+              >
+                <template #default="{ row }">
+                  <el-tag
+                    v-if="row.status !== undefined && row.status !== null"
+                    :type="statusType(row.status)"
+                    effect="dark"
+                    round
+                    size="small"
+                  >
+                    {{ row.status }}
+                  </el-tag>
+                  <span v-else>--</span>
+                </template>
+              </el-table-column>
+              <el-table-column
+                v-if="colVisible('duration')"
+                align="center"
+                label="耗时"
+                prop="duration"
+                :sortable="colSortable('duration') ? 'custom' : false"
+                width="80"
+              >
+                <template #default="{ row }">
+                  <div class="spec-duration">{{ row.duration }}</div>
+                </template>
+              </el-table-column>
+            </el-table-column>
+            <el-table-column
+              v-if="colVisible('reqTime')"
+              align="center"
+              label="发起时间"
+              prop="reqTime"
+              :sortable="colSortable('reqTime') ? 'custom' : false"
+              width="160"
+            >
+              <template #default="{ row }">
+                <span class="text-mono text-color-secondary">{{
+                  row.reqTime
+                }}</span>
+              </template>
+            </el-table-column>
+          </el-table>
+
+          <!-- 按会话 -->
+          <el-table
+            v-else
+            border
+            class="clickable"
+            :data="sessionRows"
+            height="100%"
+            size="small"
+            @row-click="onSessionRowClick"
+          >
+            <template #empty>
+              <div
+                class="kb-empty kb-empty--neutral kb-empty--compact"
+                data-testid="kb-empty-state"
+                role="status"
+              >
+                <div aria-hidden="true" class="kb-empty__art">
+                  <svg
+                    aria-hidden="true"
+                    class="kb-empty__glyph"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      d="M3.75 13.5h4l1.2 2.1h6.1l1.2-2.1h4"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="1.5"
+                    />
+                    <path
+                      d="M5.6 13.5 7 6.2a1.8 1.8 0 0 1 1.77-1.45h6.46A1.8 1.8 0 0 1 17 6.2l1.4 7.3v4.05a1.7 1.7 0 0 1-1.7 1.7H7.3a1.7 1.7 0 0 1-1.7-1.7V13.5Z"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="1.5"
+                    />
+                    <path
+                      d="M10 8.6h4"
+                      opacity=".55"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-width="1.5"
+                    />
+                  </svg>
+                </div>
+                <p class="kb-empty__title">暂无数据</p>
+              </div>
+            </template>
+            <el-table-column align="center" label="会话时间" width="261">
+              <template #default="{ row }">
+                <span class="text-mono">
+                  {{ dateTime(row.startTime) }}
+                  <span class="text-muted">~</span>
+                  {{ dateTime(row.endTime) }}
+                </span>
+              </template>
+            </el-table-column>
+            <el-table-column align="center" label="客户端" width="167">
+              <template #default="{ row }">
+                <el-tag effect="light" round size="small" type="success">
+                  {{ sessionClient(row) }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column align="center" label="会话 ID" width="227">
+              <template #default="{ row }">
+                <span class="text-mono">{{ row.sessionId ?? '--' }}</span>
+                <el-tag
+                  v-if="row.sessionIdOrigin === 'header'"
+                  class="origin-tag"
+                  effect="plain"
+                  size="small"
+                  type="success"
+                >
+                  agent
+                </el-tag>
+                <el-tag
+                  v-else-if="row.sessionIdOrigin === 'fallback'"
+                  class="origin-tag"
+                  effect="plain"
+                  size="small"
+                  type="info"
+                >
+                  fb
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column align="center" label="访问密钥 ID" width="151">
+              <template #default="{ row }">
+                <span class="text-mono">{{ dash(row.accessKeyId) }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column
+              align="center"
+              label="用户名"
+              prop="userName"
+              width="121"
+            />
+            <el-table-column label="操作数" width="70">
+              <template #default="{ row }">
+                <span class="text-mono">{{ row.opCount ?? 0 }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="成功" width="80">
+              <template #default="{ row }">
+                <span class="text-mono success">{{
+                  row.successCount ?? 0
+                }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="失败" width="70">
+              <template #default="{ row }">
+                <span
+                  class="text-mono"
+                  :class="{ danger: (row.failCount ?? 0) > 0 }"
+                  >{{ row.failCount ?? 0 }}</span
+                >
+              </template>
+            </el-table-column>
+            <el-table-column label="Plan 数" width="80">
+              <template #default="{ row }">
+                <span class="text-mono">{{ row.planCount ?? 0 }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="集群数" width="80">
+              <template #default="{ row }">
+                <span class="text-mono">{{ row.clusterCount ?? 0 }}</span>
+              </template>
+            </el-table-column>
+          </el-table>
+
+          <el-pagination
+            v-model:current-page="pageNum"
+            v-model:page-size="pageSize"
+            background
+            class="table-pager"
+            :page-sizes="[10, 20, 50, 100]"
+            layout="total, sizes, prev, pager, next, jumper"
+            :total="total"
+            @current-change="load"
+            @size-change="onSizeChange"
+          />
+        </div>
+      </div>
     </div>
 
     <!--
@@ -814,334 +1320,249 @@ onMounted(load);
       </el-table>
     </el-drawer>
 
-    <!-- 按事件 -->
-    <el-table
-      v-if="viewMode === 'event'"
-      class="clickable"
-      :data="eventView"
-      empty-text="暂无审计事件"
-      :sort-orders="['ascending', 'descending', null]"
-      @row-click="onEventRowClick"
-      @sort-change="onSortChange"
-    >
-      <!--
-        表头结构逐字对齐原版（实测原版 /audit/event 的 thead 两行）：
-          第一行：客户端(1,rowspan2) 请求编号(1,rowspan2) 操作人(colspan3)
-                  操作对象(colspan6) 操作(colspan3) 发起时间(1,rowspan2)
-          第二行：用户 ID 用户名 客户端 IP | 作用域 集群 名称空间 资源分组 资源类型 ID/名称 |
-                  操作 状态码 耗时
-        ⚠️ 必须用 el-table-column 嵌套表达分组，否则表头少两行合并、列名对不上。
-      -->
-      <el-table-column
-        v-if="colVisible('client')"
-        label="客户端"
-        prop="client"
-        width="120"
-      >
-        <template #default="{ row }">
-          <el-tag
-            v-if="row.clientKind === 'mcp'"
-            effect="light"
-            round
-            type="success"
-          >
-            {{ row.clientName || '?' }}/{{ row.clientVersion || '?' }}
-          </el-tag>
-          <span v-else>{{ row.clientName || '--' }}</span>
-        </template>
-      </el-table-column>
-      <!--
-        原版「列设置」里默认隐藏的 4 列（2026-12-13 现网实测：客户端类型 / 会话 ID /
-        关联 Plan / 访问密钥 ID，紧跟在「客户端」之后）。
-      -->
-      <el-table-column
-        v-if="colVisible('clientType')"
-        label="客户端类型"
-        prop="clientType"
-        width="110"
-      />
-      <el-table-column
-        v-if="colVisible('sessionId')"
-        label="会话 ID"
-        prop="sessionId"
-        width="150"
-      />
-      <el-table-column
-        v-if="colVisible('planId')"
-        label="关联 Plan"
-        prop="planId"
-        width="140"
-      />
-      <el-table-column
-        v-if="colVisible('accessKeyId')"
-        label="访问密钥 ID"
-        prop="accessKeyId"
-        width="150"
-      />
-      <!--
-        原版口径（产物 `index-DnZxYhtB.js` 反查）：
-        `{prop:"spec.requestId", label:r("requestId"), width:100,
-           render:e=>l(J,{textContent:e.row.metadata.uid, type:"primary"})}`
-        ⇒ **el-link（primary 样式）**，不是 el-tag；且取值是 `metadata.uid`（已对齐）。
-        原版这个 el-link **没有 onClick**（点不动，只是链接外观）⇒ 复刻同样不挂跳转。
-      -->
-      <el-table-column
-        v-if="colVisible('requestId')"
-        label="请求编号"
-        width="120"
-      >
-        <template #default="{ row }">
-          <el-link type="primary">{{ row.requestId }}</el-link>
-        </template>
-      </el-table-column>
-      <el-table-column v-if="colVisible('groupActor')" label="操作人">
-        <el-table-column
-          v-if="colVisible('userId')"
-          label="用户 ID"
-          prop="userId"
-          width="100"
-        />
-        <el-table-column
-          v-if="colVisible('userName')"
-          label="用户名"
-          prop="userName"
-          :sortable="colSortable('userName') ? 'custom' : false"
-          min-width="110"
-        />
-        <el-table-column
-          v-if="colVisible('remoteIp')"
-          label="客户端 IP"
-          prop="remoteIp"
-          width="120"
-        />
-      </el-table-column>
-      <el-table-column v-if="colVisible('groupTarget')" label="操作对象">
-        <el-table-column
-          v-if="colVisible('scope')"
-          label="作用域"
-          prop="scope"
-          width="90"
-        />
-        <el-table-column
-          v-if="colVisible('cluster')"
-          label="集群"
-          prop="cluster"
-          min-width="140"
-        />
-        <el-table-column
-          v-if="colVisible('namespace')"
-          label="名称空间"
-          prop="namespace"
-          width="130"
-        />
-        <el-table-column
-          v-if="colVisible('resourceGroup')"
-          label="资源分组"
-          prop="resourceGroup"
-          min-width="140"
-        />
-        <el-table-column
-          v-if="colVisible('resourceType')"
-          label="资源类型"
-          prop="resourceType"
-          min-width="130"
-        />
-        <el-table-column
-          v-if="colVisible('instance')"
-          label="ID/名称"
-          prop="instance"
-          min-width="150"
-        />
-      </el-table-column>
-      <el-table-column v-if="colVisible('groupOperation')" label="操作">
-        <el-table-column
-          v-if="colVisible('verb')"
-          label="操作"
-          prop="verb"
-          :sortable="colSortable('verb') ? 'custom' : false"
-          width="90"
-        />
-        <el-table-column
-          v-if="colVisible('status')"
-          label="状态码"
-          prop="status"
-          :sortable="colSortable('status') ? 'custom' : false"
-          width="90"
-        >
-          <template #default="{ row }">
-            <el-tag
-              v-if="row.status !== undefined && row.status !== null"
-              :type="statusType(row.status)"
-              effect="dark"
-              round
-              size="small"
-            >
-              {{ row.status }}
-            </el-tag>
-            <span v-else>--</span>
-          </template>
-        </el-table-column>
-        <el-table-column
-          v-if="colVisible('duration')"
-          label="耗时"
-          prop="duration"
-          :sortable="colSortable('duration') ? 'custom' : false"
-          width="90"
-        />
-      </el-table-column>
-      <el-table-column
-        v-if="colVisible('reqTime')"
-        label="发起时间"
-        prop="reqTime"
-        :sortable="colSortable('reqTime') ? 'custom' : false"
-        width="200"
-      />
-    </el-table>
-
-    <!-- 按会话 -->
-    <el-table
-      v-else
-      class="clickable"
-      :data="sessionRows"
-      empty-text="暂无会话记录"
-      @row-click="onSessionRowClick"
-    >
-      <el-table-column label="客户端" min-width="130">
-        <template #default="{ row }">
-          <el-tag type="success" effect="light" round>
-            {{ sessionClient(row) }}
-          </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column label="会话 ID" min-width="220">
-        <template #default="{ row }">
-          <span class="text-mono">{{ row.sessionId ?? '--' }}</span>
-          <el-tag
-            v-if="row.sessionIdOrigin === 'header'"
-            class="origin-tag"
-            size="small"
-            type="success"
-            effect="plain"
-          >
-            agent
-          </el-tag>
-          <el-tag
-            v-else-if="row.sessionIdOrigin === 'fallback'"
-            class="origin-tag"
-            size="small"
-            type="info"
-            effect="plain"
-          >
-            fb
-          </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column label="用户" prop="userName" min-width="110" />
-      <el-table-column label="会话时间" min-width="330">
-        <template #default="{ row }">
-          <span class="text-mono">
-            {{ dateTime(row.startTime) }}
-            <span class="text-muted">~</span>
-            {{ dateTime(row.endTime) }}
-          </span>
-        </template>
-      </el-table-column>
-      <el-table-column align="right" label="操作数" width="80">
-        <template #default="{ row }">
-          <span class="text-mono">{{ row.opCount ?? 0 }}</span>
-        </template>
-      </el-table-column>
-      <el-table-column align="right" label="成功" width="80">
-        <template #default="{ row }">
-          <span class="text-mono success">{{ row.successCount ?? 0 }}</span>
-        </template>
-      </el-table-column>
-      <el-table-column align="right" label="失败" width="80">
-        <template #default="{ row }">
-          <span class="text-mono" :class="{ danger: (row.failCount ?? 0) > 0 }">
-            {{ row.failCount ?? 0 }}
-          </span>
-        </template>
-      </el-table-column>
-      <el-table-column align="right" label="Plan 数" width="90">
-        <template #default="{ row }">
-          <span class="text-mono">{{ row.planCount ?? 0 }}</span>
-        </template>
-      </el-table-column>
-      <el-table-column align="right" label="集群数" width="90">
-        <template #default="{ row }">
-          <span class="text-mono">{{ row.clusterCount ?? 0 }}</span>
-        </template>
-      </el-table-column>
-    </el-table>
-
-    <div class="pager">
-      <el-pagination
-        v-model:current-page="pageNum"
-        v-model:page-size="pageSize"
-        :page-sizes="[10, 20, 50, 100]"
-        :total="total"
-        layout="total, sizes, prev, pager, next, jumper"
-        @current-change="load"
-        @size-change="onSizeChange"
-      />
-    </div>
-
     <AuditEventDialog ref="detailRef" />
   </div>
 </template>
 
 <style scoped>
-.page {
-  padding: 12px;
-}
-
-.event-filter :deep(.el-form-item) {
-  margin-bottom: 0;
-}
-
-.toolbar {
+.kb-page {
+  box-sizing: border-box;
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex-direction: column;
+  height: 100%;
+  padding: 24px 20px 8px;
+}
+
+.kb-page__title-row {
+  display: flex;
+  flex: none;
   align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 25px;
   margin-bottom: 12px;
 }
 
-/* 圆形图标按钮推到右侧（原版表格头部右侧三枚）。 */
-.toolbar-spacer {
-  flex: 1 1 auto;
-}
-
-/* 列设置抽屉里的三列（列名 / 显示 / 排序）。 */
-.column-picker :deep(.el-table__cell) {
-  padding: 2px 0;
-}
-
-.advanced-filters {
+.kb-page__title-left {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
   align-items: center;
-  margin-bottom: 12px;
 }
 
-.view-switch {
+.kb-page-title-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 8px;
+  font-size: 16px;
+  color: var(--kb-current-primary-text);
+}
+
+.kb-page__title {
+  margin-right: 12px;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 25px;
+  color: var(--kb-current-primary-text);
+}
+
+.kb-page__pre-buttons {
   margin-left: auto;
 }
 
-.view-hint {
-  margin-bottom: 10px;
+.kb-page__buttons {
+  display: flex;
+  align-items: center;
+}
+
+.audit-view-switch {
+  display: flex;
+  align-items: center;
+  margin-right: 8px;
+}
+
+.audit-view-hint {
+  margin-left: 12px;
   font-size: 12px;
-  color: var(--el-text-color-secondary);
+  color: var(--kb-color-text-secondary);
 }
 
-.w-48 {
-  width: 190px;
+.kb-page__content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow: auto;
 }
 
-.w-64 {
-  width: 260px;
+.table-box {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.table-search,
+.table-main {
+  background-color: var(--kb-color-bg-elevated);
+  border: 1px solid var(--kb-surface-raised-border);
+  border-radius: 12px;
+  box-shadow: var(--kb-shadow-raised), var(--kb-surface-raised-highlight);
+}
+
+.table-search {
+  padding: 18px 18px 0;
+  margin-bottom: 10px;
+  overflow: hidden auto;
+}
+
+.search-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 20px;
+}
+
+.search-grid :deep(.el-form-item) {
+  margin-bottom: 16px;
+}
+
+.search-grid :deep(.el-form-item__content) {
+  flex: 1;
+  min-width: 0;
+}
+
+.search-grid :deep(.el-input),
+.search-grid :deep(.el-select),
+.search-grid :deep(.el-date-editor) {
+  width: 100%;
+}
+
+.search-actions {
+  display: flex;
+  grid-column: 3;
+  align-items: center;
+  justify-content: flex-end;
+  height: 32px;
+  margin-bottom: 18px;
+}
+
+.search-actions .el-button + .el-button {
+  margin-left: 12px;
+}
+
+.search-actions .search-isOpen {
+  height: 20px;
+  padding: 2px;
+  font-weight: 400;
+}
+
+.table-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 20px;
+  overflow: hidden;
+}
+
+.table-header {
+  display: flex;
+  flex: none;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.header-button-lf {
+  flex: 1;
+  min-width: 0;
+}
+
+.header-button-ri {
+  display: flex;
+  flex: none;
+}
+
+.table-header .el-button {
+  margin-bottom: 15px;
+}
+
+.header-button-ri .el-button + .el-button {
+  margin-left: 12px;
+}
+
+.table-main :deep(.el-table) {
+  flex: 1;
+  min-height: 0;
+  border-radius: 8px;
+}
+
+.table-main :deep(.el-table th.el-table__cell) {
+  /* 全局 bootstrap.css 给 .el-table--small 表头锁了 height:36px !important
+     （原版小号表头按内容自适应：分组行 30 / 子行 47）⇒ 还原为 auto。 */
+  height: auto !important;
+  padding: 6px 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--kb-color-text-regular);
+  background: var(--kb-color-bg-subtle);
+}
+
+.table-main :deep(.el-link) {
+  font-size: 12px;
+}
+
+.table-main :deep(.el-table th.el-table__cell > .cell) {
+  padding: 0 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: normal;
+}
+
+.table-main :deep(.el-table td.el-table__cell) {
+  padding: 4px 0;
+  font-size: 13px;
+}
+
+.table-main :deep(.el-table td.el-table__cell > .cell) {
+  padding: 0 4px;
+  font-size: 12px;
+  line-height: 23px;
+  white-space: nowrap;
+}
+
+.table-main :deep(.el-table .el-table__row) {
+  height: 36px;
+}
+
+.table-pager {
+  flex: none;
+  justify-content: flex-end;
+  margin-top: 20px !important;
+}
+
+.tag-scope {
+  justify-content: center;
+  width: 70px;
+}
+
+.tag-verb {
+  justify-content: center;
+  width: 50px;
+}
+
+.spec-duration {
+  font-family: var(--kb-font-family-mono, monospace);
+  font-size: 12px;
+  line-height: 23px;
+}
+
+.column-picker :deep(.el-table__cell) {
+  padding: 2px 0;
 }
 
 .clickable :deep(.el-table__row) {
@@ -1152,19 +1573,17 @@ onMounted(load);
   margin-left: 6px;
 }
 
-.pager {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 12px;
-}
-
 .text-mono {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--kb-font-family-mono, ui-monospace, monospace);
   font-size: 12px;
 }
 
 .text-muted {
   color: var(--el-text-color-secondary);
+}
+
+.text-color-secondary {
+  color: var(--kb-color-text-secondary);
 }
 
 .success {
@@ -1173,5 +1592,44 @@ onMounted(load);
 
 .danger {
   color: var(--el-color-danger);
+}
+
+.kb-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  text-align: center;
+}
+
+.kb-empty--compact {
+  min-height: 120px;
+  padding: 16px;
+}
+
+.kb-empty__art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 8px;
+  color: var(--el-color-primary);
+  background-color: var(--el-color-primary-light-9);
+  border-radius: 9999px;
+}
+
+.kb-empty__glyph {
+  width: 24px;
+  height: 24px;
+}
+
+.kb-empty__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: #1f2329;
 }
 </style>
