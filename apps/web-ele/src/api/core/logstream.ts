@@ -44,11 +44,19 @@ export interface LogStreamParams {
   tailLines?: number | string;
   /** 访问令牌（JWT）；缺省从 vben 令牌 store 取。 */
   token?: string;
+  /**
+   * 字符编码（UTF-8 / GBK，原版下拉）。
+   *
+   * 后端 logstream 目前不读该参数（原样字节流）；前端按它做客户端解码
+   * （见 readLogStream 的 charset），同时透传到查询串以便后端后续支持。
+   */
+  charset?: string;
 }
 
 /** 构造日志流 URL。 */
 export function buildLogStreamUrl(params: LogStreamParams): string {
   const {
+    charset,
     clusterId,
     container,
     namespace,
@@ -63,6 +71,9 @@ export function buildLogStreamUrl(params: LogStreamParams): string {
   });
   if (container) {
     query.set('container', container);
+  }
+  if (charset) {
+    query.set('charset', charset);
   }
   return `${streamBaseUrl()}/k8s-ws/logstream?${query.toString()}`;
 }
@@ -91,18 +102,36 @@ export async function openLogStream(
 }
 
 /**
- * 逐块读取日志流（UTF-8 增量解码）。
+ * 按所选字符编码构造流式 TextDecoder（#83）。
+ *
+ * 非 UTF-8（GBK 等）由浏览器本地解码；编码名非法时退回 UTF-8（不抛异常）。
+ */
+export function createLogDecoder(charset?: string): TextDecoder {
+  const label = String(charset ?? '').trim();
+  if (label && label.toLowerCase() !== 'utf8') {
+    try {
+      return new TextDecoder(label);
+    } catch {
+      // 不支持的编码名 ⇒ 退回 UTF-8
+    }
+  }
+  return new TextDecoder('utf-8');
+}
+
+/**
+ * 逐块读取日志流（按 charset 增量解码；缺省 UTF-8）。
  * 流结束（done）或读取出错时结束循环。
  */
 export async function readLogStream(
   response: Response,
   onChunk: (text: string) => void,
+  charset?: string,
 ): Promise<void> {
   const reader = response.body?.getReader();
   if (!reader) {
     return;
   }
-  const decoder = new TextDecoder('utf-8');
+  const decoder = createLogDecoder(charset);
   for (;;) {
     const { done, value } = await reader.read();
     if (done) {

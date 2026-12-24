@@ -42,7 +42,10 @@ export const useAuthStore = defineStore('auth', () => {
    */
   async function authLogin(
     params: Recordable<any>,
-    onSuccess?: (userInfo: UserInfo) => Promise<void> | void,
+    onSuccess?: (
+      userInfo: UserInfo,
+      options?: { mfaBindRequired?: boolean },
+    ) => Promise<void> | void,
   ) {
     loginLoading.value = true;
     try {
@@ -51,12 +54,20 @@ export const useAuthStore = defineStore('auth', () => {
       // 后端要求 MFA 但本次没带验证码 ⇒ 让登录页展示 TOTP 输入框
       if (result?.mfaRequired && !params?.totpCode) {
         mfaRequired.value = true;
-        return { mfaRequired: true, userInfo: null as null | UserInfo };
+        return {
+          mfaBindRequired: false,
+          mfaRequired: true,
+          userInfo: null as null | UserInfo,
+        };
       }
 
       if (!result?.accessToken) {
         throw new Error('登录失败：服务端未返回访问令牌');
       }
+
+      // 强制绑定 MFA：后端走 HTTP 200 成功分支返回 mfaBindRequired=true
+      // （不是抛异常）⇒ 登录成功后必须先去 /profile/mfa，不能回跳原目标。
+      const mfaBindRequired = result.mfaBindRequired === true;
 
       accessStore.setAccessToken(result.accessToken);
       // 续期节流基准（上游登录成功后同款：setTokenRefreshTime(信封 timestamp)）
@@ -67,11 +78,16 @@ export const useAuthStore = defineStore('auth', () => {
 
       const userInfo = await fetchUserInfo();
 
+      const options = { mfaBindRequired };
       await (onSuccess
-        ? onSuccess(userInfo)
-        : router.push(userInfo.homePath || preferences.app.defaultHomePath));
+        ? onSuccess(userInfo, options)
+        : router.push(
+            mfaBindRequired
+              ? '/profile/mfa'
+              : userInfo.homePath || preferences.app.defaultHomePath,
+          ));
 
-      return { mfaRequired: false, userInfo };
+      return { mfaBindRequired, mfaRequired: false, userInfo };
     } finally {
       loginLoading.value = false;
     }
@@ -116,9 +132,11 @@ export const useAuthStore = defineStore('auth', () => {
     const current = router.currentRoute.value;
     await router.replace({
       path: KUBUDDY_LOGIN_PATH,
+      // 不能手动 encodeURIComponent：vue-router 序列化 query 时会再编码一次
+      // ⇒ /login?to=%252F... 二次编码，登录页只解一次 ⇒ 回跳目标失效（guard.ts 同口径）。
       query: redirect
         ? {
-            to: encodeURIComponent(current.fullPath),
+            to: current.fullPath,
           }
         : {},
     });

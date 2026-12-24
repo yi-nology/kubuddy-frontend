@@ -18,6 +18,8 @@ export type FieldKind =
   | 'multiselect'
   | 'number'
   | 'select'
+  /** 多行文本，每行一个字符串；保存时写回 string[]（后端字段是 []string）。 */
+  | 'string-list'
   | 'text'
   | 'textarea';
 
@@ -105,11 +107,16 @@ export const CONFIG_FIELD_SPECS: Record<string, FieldSpec[]> = {
     { key: 'foot', label: '页尾信息', kind: 'text' },
     { key: 'favicon', label: '系统图标', kind: 'text' },
     { key: 'paletteId', label: '默认调色板', kind: 'text' },
-    { key: 'fontSize', label: '字体大小', kind: 'number' },
-    { key: 'lineHeight', label: '行间距', kind: 'number' },
-    { key: 'terminalTailLines', label: '日志行数', kind: 'number' },
+    // 后端 ConfigBranding.terminalTheme 下的 5 个字段（config_system.go:310）。
+    { key: 'terminalTheme.fontSize', label: '字体大小', kind: 'number' },
+    { key: 'terminalTheme.lineHeight', label: '行间距', kind: 'number' },
     {
-      key: 'themeType',
+      key: 'terminalTheme.terminalTailLines',
+      label: '日志行数',
+      kind: 'number',
+    },
+    {
+      key: 'terminalTheme.themeType',
       label: '主题类型',
       kind: 'select',
       options: [
@@ -117,7 +124,7 @@ export const CONFIG_FIELD_SPECS: Record<string, FieldSpec[]> = {
         { label: '浅色', value: 'light' },
       ],
     },
-    { key: 'themeName', label: '主题名称', kind: 'text' },
+    { key: 'terminalTheme.themeName', label: '主题名称', kind: 'text' },
     { key: 'gaEnabled', label: '启用 Google Analytics', kind: 'bool' },
   ],
 
@@ -267,7 +274,14 @@ export const CONFIG_FIELD_SPECS: Record<string, FieldSpec[]> = {
       kind: 'text',
       placeholder: 'https://sso.example.com/realms/kuboard',
     },
-    { key: 'oidcAllowedOrigins', label: '前端 Origin 白名单', kind: 'text' },
+    {
+      // 后端 ConfigLogin.OidcAllowedOrigins 是 []string（config_login.go:60）：
+      // 按文本编辑会把数组写成字符串 ⇒ 之后 GET 反序列化失败 500。
+      key: 'oidcAllowedOrigins',
+      label: '前端 Origin 白名单',
+      kind: 'string-list',
+      placeholder: '每行一个 Origin，如 https://kuboard.example.com',
+    },
     { key: 'oidcClientId', label: 'Client ID', kind: 'text' },
     { key: 'oidcClientSecret', label: 'Client Secret', kind: 'text' },
     { key: 'oidcScopes', label: 'Scopes', kind: 'text' },
@@ -305,7 +319,6 @@ export const CONFIG_FIELD_SPECS: Record<string, FieldSpec[]> = {
       label: '启用 IdP 主动登出',
       kind: 'bool',
     },
-    { key: 'oidcBackchannelLogoutUrl', label: '单点登出地址', kind: 'text' },
     {
       key: 'enableUserRepositoryWebhook',
       label: '启用外部用户 Webhook',

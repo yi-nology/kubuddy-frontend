@@ -30,13 +30,50 @@ async function load() {
   }
 }
 
+/** 这些字段只能随「全量 PUT /cluster/:uid」一起改（后端 /config 不接收）。 */
+function importFieldsChanged(payload: any): boolean {
+  const spec = cluster.value?.spec ?? {};
+  const next = payload?.spec ?? {};
+  return (
+    (payload?.metadata?.name ?? '') !== (cluster.value?.metadata?.name ?? '') ||
+    (next.apiServerUrl ?? '') !== (spec.apiServerUrl ?? '') ||
+    (next.proxyUrl ?? '') !== (spec.proxyUrl ?? '') ||
+    Boolean(next.apiServerSkipVerifyHostname) !==
+      Boolean(spec.apiServerSkipVerifyHostname ?? true) ||
+    (next.importType ?? 'kubeconfig') !== (spec.importType ?? 'kubeconfig')
+  );
+}
+
+/**
+ * 保存集群基本信息。
+ *
+ * 后端全量 PUT /cluster/:uid 要求 spec.importType / importSecretInfo / apiServerUrl
+ * 全部非空，而 GET 不回传 importSecretInfo ⇒ 未重填凭据时改基本信息必 400（#94）：
+ *   · 重填了凭据（kubeconfig / Token）⇒ 走全量 PUT（会校验凭据并探活）；
+ *   · 未重填凭据 ⇒ 走部分更新端点 /config，只更新
+ *     description / timeZone / serviceNodePortRange；
+ *   · 未重填凭据却改了导入相关字段 ⇒ 提示需重新填写凭据，不发必失败请求。
+ */
 async function onSubmit(payload: any) {
+  const secret = String(payload?.spec?.importSecretInfo ?? '').trim();
+  if (!secret && importFieldsChanged(payload)) {
+    ElMessage.warning(
+      '修改集群名称 / apiServer / proxyUrl / 跳过主机名校验 / 导入方式 时，请重新填写 kubeconfig 或 Token 以校验凭据',
+    );
+    return;
+  }
   submitting.value = true;
   try {
-    await requestClient.put<any>(
-      `/api/cluster.kubuddy.cn/v4/cluster/${encodeURIComponent(uid.value)}`,
-      payload,
-    );
+    const base = `/api/cluster.kubuddy.cn/v4/cluster/${encodeURIComponent(uid.value)}`;
+    if (secret) {
+      await requestClient.put<any>(base, payload);
+    } else {
+      await requestClient.put<any>(`${base}/config`, {
+        description: payload?.spec?.description ?? '',
+        serviceNodePortRange: payload?.spec?.serviceNodePortRange ?? '',
+        timeZone: payload?.spec?.timeZone ?? '',
+      });
+    }
     ElMessage.success('修改成功');
     router.push(`/cluster/clusters/${uid.value}`);
   } catch (error: any) {

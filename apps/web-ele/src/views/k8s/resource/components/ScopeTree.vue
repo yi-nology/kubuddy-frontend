@@ -177,7 +177,7 @@ function rebuild() {
   applyChecked();
 }
 
-/** 回填勾选（`default-checked-keys` 语义）。 */
+/** 回填勾选（`default-checked-keys` 语义）与当前节点（非勾选模式的单选回显）。 */
 function applyChecked() {
   const keys = toCheckedKeys(props.modelValue);
   // el-tree 在数据重建后需要等一帧才能 setCheckedKeys
@@ -185,11 +185,30 @@ function applyChecked() {
     applying = true;
     try {
       treeRef.value?.setCheckedKeys?.(keys);
+      // 非勾选模式（直连族）：当前节点就是选中的范围，回显高亮
+      if (!props.checkable) treeRef.value?.setCurrentKey?.(keys[0] ?? null);
     } finally {
       // 事件派发是同步的，setCheckedKeys 返回后即可解除
       applying = false;
     }
   });
+}
+
+/**
+ * 非勾选模式（直连族，`checkable=false`）的节点点击 ⇒ 单选该节点对应的范围。
+ *
+ * ⚠️ el-tree 没有 @check（无复选框）也不会触发 update:modelValue；
+ *    此前直连族列表页默认多范围模式下点树毫无反应 ⇒ 空范围不取数、列表永远空。
+ *    节点键沿用树内规范键（集群 `cid` / 名称空间 `cid/ns`），出树时补成范围键
+ *    （`cid/*` / `cid/ns`），与勾选模式同一套口径。
+ */
+function onNodeClick(data: TreeNode) {
+  if (props.checkable) return;
+  const key = data?.key;
+  if (!key) return;
+  const scopeKey = key.includes('/') ? key : `${key}/*`;
+  if (props.modelValue.length === 1 && props.modelValue[0] === scopeKey) return;
+  emit('update:modelValue', [scopeKey]);
 }
 
 /** 打一个集群的名称空间（结果进缓存，并回抛给父组件）。 */
@@ -331,6 +350,7 @@ defineExpose({ focusFilter });
       :show-checkbox="checkable"
       :props="{ children: 'children', label: 'label' }"
       @check="onCheck"
+      @node-click="onNodeClick"
       @node-expand="onExpand"
     />
     <div v-if="clusters.length === 0" class="kb-scope-tree__empty">

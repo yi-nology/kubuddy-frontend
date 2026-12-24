@@ -374,6 +374,8 @@ async function loadCapabilities(cid: string) {
       }),
   }).catch(() => null);
   if (caps) capabilityCache.set(cid, caps);
+  // 乱序保护：探测期间已切到别的集群 ⇒ 丢弃（否则 A 的能力会盖掉 B 的源显隐）。
+  if (clusterId.value !== cid) return;
   capabilities.value = caps;
 }
 
@@ -701,11 +703,15 @@ const CRD_SOURCE: DataSource = {
 async function loadCRDSources(cid: string) {
   crdSourceList.value = [];
   if (!cid) return;
+  let list: DataSource[];
   try {
-    crdSourceList.value = crdSources(await fetchFromCache(CRD_SOURCE, cid));
+    list = crdSources(await fetchFromCache(CRD_SOURCE, cid));
   } catch {
-    crdSourceList.value = [];
+    list = [];
   }
+  // 乱序保护：切集群后旧集群的 CRD 响应晚到 ⇒ 丢弃（否则会按旧源表删掉新集群的勾选项）。
+  if (clusterId.value !== cid) return;
+  crdSourceList.value = list;
   // 换集群后 CRD 集合变了 ⇒ 清掉已经不存在的勾选项，否则会一直取不到数。
   const avail = new Set(allSources.value.map((s) => s.resource));
   const next = selectedSources.value.filter((id) => avail.has(id));
@@ -750,7 +756,9 @@ async function load() {
         }
       }),
     );
-    if (seq === loadSeq) fetchErrors.value = dedupeErrors(failures);
+    // 乱序 / 已切集群保护：只认最后一次请求且集群未变。
+    if (seq !== loadSeq || cid !== clusterId.value) return;
+    fetchErrors.value = dedupeErrors(failures);
 
     const nodes: GraphNode[] = [];
     const nsSet = new Set<string>();
@@ -762,7 +770,7 @@ async function load() {
         if (node.namespace) nsSet.add(node.namespace);
       }
     }
-    if (seq !== loadSeq) return;
+    if (seq !== loadSeq || cid !== clusterId.value) return;
     rawNodes.value = dedupeNodes(nodes);
     // 树接口已给出可见命名空间时以它为准（含未勾选数据源的空命名空间）；
     // 树取不到（如无权限/接口失败）才退化为按已加载对象反推。
@@ -774,11 +782,11 @@ async function load() {
     selectedId.value = '';
     drawerVisible.value = false;
   } catch (error) {
-    if (seq !== loadSeq) return;
+    if (seq !== loadSeq || cid !== clusterId.value) return;
     errorMsg.value = `加载资源失败：${String(error)}`;
     rawNodes.value = [];
   } finally {
-    if (seq === loadSeq) loading.value = false;
+    if (seq === loadSeq && cid === clusterId.value) loading.value = false;
   }
 }
 
@@ -2061,10 +2069,17 @@ function clearCategories() {
 
 /* --- 最近事件 --- */
 
+/** 事件请求序号：快速切换选中对象时只认最后一次响应（#86）。 */
+let eventSeq = 0;
+
 /** 拉取选中对象的最近事件（集群缓存里的 events，按 involvedObject.uid 过滤）。 */
 async function loadEvents(id: string) {
+  const seq = ++eventSeq;
   events.value = [];
-  if (!id) return;
+  if (!id) {
+    eventsLoading.value = false;
+    return;
+  }
   eventsLoading.value = true;
   try {
     const res: any = await listClusterCache({
@@ -2076,6 +2091,8 @@ async function loadEvents(id: string) {
       pageSize: 200,
       resource: 'events',
     });
+    // 过期响应（已切到别的对象）直接丢弃，避免把 A 的事件显示在 B 的抽屉里。
+    if (seq !== eventSeq || selectedId.value !== id) return;
     events.value = unwrapList(res)
       .filter((e: any) => {
         const involved = e?.data?.involvedObject ?? e?.data?.regarding ?? {};
@@ -2092,9 +2109,9 @@ async function loadEvents(id: string) {
       })
       .slice(0, EVENT_LIMIT);
   } catch {
-    events.value = [];
+    if (seq === eventSeq) events.value = [];
   } finally {
-    eventsLoading.value = false;
+    if (seq === eventSeq) eventsLoading.value = false;
   }
 }
 
@@ -2365,16 +2382,33 @@ watch(linkSignatureDebounced, () => {
   window.history.replaceState(window.history.state, '', href);
 });
 
+/** 集群准备链序号：快速切集群时只让最后一次的异步链写状态（#89）。 */
+let clusterSeq = 0;
+/** 命名空间筛选变更的防抖计时器（#75）。 */
+let namespaceReloadTimer: ReturnType<typeof setTimeout> | undefined;
+/** 集群准备链落定前，namespaceFilter 的批量赋值不触发重新取数（#75）。 */
+let namespaceWatchArmed = false;
+
 watch(clusterId, async (cid) => {
+  const seq = ++clusterSeq;
+  namespaceWatchArmed = false;
+  if (namespaceReloadTimer) {
+    clearTimeout(namespaceReloadTimer);
+    namespaceReloadTimer = undefined;
+  }
   namespaceFilter.value = [];
   await loadNamespaces(cid);
+  if (seq !== clusterSeq) return;
   // 能力探测要先于源表渲染：没装 Gateway API 的集群不该看到那个空组。
   await loadCapabilities(cid);
+  if (seq !== clusterSeq) return;
   // 「自定义资源」组要靠当前集群的 CRD 生成 ⇒ 先把源表补齐再取数。
   await loadCRDSources(cid);
+  if (seq !== clusterSeq) return;
   // 深链的命名空间 / 数据源要用上面两份列表校验，校验完才真正取数。
   const sourcesBefore = selectedSources.value;
   applyDeepLink();
+  if (seq !== clusterSeq) return;
   // 深链没带 namespaces（或带的值全不可见）⇒ 默认**全选**该集群命名空间。
   //
   // 原版口径实测（30895）：选中集群后 Toolbar 会把命名空间全部勾上，URL 里
@@ -2386,9 +2420,32 @@ watch(clusterId, async (cid) => {
   }
   // 数据源弹层的计数 / 未缓存角标（失败降级，不影响取数）。
   await loadSourceMeta(cid);
+  if (seq !== clusterSeq) return;
   // 深链改了数据源时由 watch(selectedSources) 触发取数，避免重复请求。
   if (selectedSources.value === sourcesBefore) load();
+  // 初始（深链 / 默认全选）落定后才允许命名空间筛选变化触发重新取数。
+  namespaceWatchArmed = true;
 });
+
+/**
+ * 命名空间筛选变化 → 防抖后重新取数（#75）。
+ *
+ * fetchFromCache 把 namespaceFilter 下推为 clusterIdNamespaces：清空筛选后集群级
+ * 对象（nodes / namespaces / clusterroles…）需要重新请求才能回来，深链子集扩展到
+ * 其他命名空间也需要补拉 —— 仅靠 visibleNodes 的客户端过滤补不回来。
+ */
+watch(
+  namespaceFilter,
+  () => {
+    if (!namespaceWatchArmed) return;
+    if (namespaceReloadTimer) clearTimeout(namespaceReloadTimer);
+    namespaceReloadTimer = setTimeout(() => {
+      namespaceReloadTimer = undefined;
+      load();
+    }, 250);
+  },
+  { deep: true },
+);
 
 watch(selectedSources, () => {
   load();
@@ -2432,6 +2489,7 @@ onBeforeUnmount(() => {
   aspectObserver?.disconnect();
   window.removeEventListener('resize', syncBodyMaxHeight);
   if (aspectTimer) clearTimeout(aspectTimer);
+  if (namespaceReloadTimer) clearTimeout(namespaceReloadTimer);
   clearHoverTimers();
 });
 </script>

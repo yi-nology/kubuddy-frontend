@@ -1,3 +1,4 @@
+import type { CopyIssue } from './objectCopy';
 import type { ResourceTarget } from './resourceTarget';
 
 import { h, ref, shallowRef } from 'vue';
@@ -8,7 +9,13 @@ import { k8sDeletePath, k8sPatchPath, k8sPostPath } from '#/api/core/k8s';
 import { restartWorkload } from '#/api/core/k8s-ops';
 
 import { labelPatchBody, parseLabelLines } from './labelBatch';
-import { copyResourceBody, scaleRequest } from './resourceTarget';
+import {
+  buildCopyObject,
+  defaultCopyName,
+  isCopyable,
+  resolveKind,
+} from './objectCopy';
+import { scaleRequest } from './resourceTarget';
 
 interface Selection {
   cacheId: string;
@@ -57,8 +64,30 @@ async function deleteOne({ cacheId, deleted, target }: Selection) {
   await k8sDeletePath(target.clusterId, target.path, target.uid);
 }
 
+/**
+ * 复制单个对象：统一走 objectCopy.buildCopyObject（服务端字段清理、selector/模板标签改名、
+ * Service clusterIP/nodePort 清理、Job/PVC/PV 专项清理、名称截断）——与原版同一套语义。
+ */
 async function copyOneObject({ target, raw }: Selection) {
-  await k8sPostPath(target.clusterId, target.collection, copyResourceBody(raw));
+  if (!isCopyable(target.resource)) {
+    throw new Error('该资源不支持创建副本');
+  }
+  const { name } = defaultCopyName(target.name);
+  const issues: CopyIssue[] = [];
+  const body = buildCopyObject(raw, {
+    annotateSource: true,
+    apiVersion: target.apiVersion,
+    clusterId: target.clusterId,
+    issues,
+    kind: resolveKind(raw, target.resource),
+    resource: target.resource,
+    sourceClusterId: target.clusterId,
+    sourceName: target.name,
+    sourceNamespace: target.namespace,
+    targetName: name,
+    targetNamespace: target.namespace || undefined,
+  });
+  await k8sPostPath(target.clusterId, target.collection, body);
 }
 
 function confirmation(items: Selection[], text: string) {
@@ -245,7 +274,10 @@ export function useResourceActions(
     if (!item) return;
     try {
       await ElMessageBox.confirm(
-        confirmation([item], `确定创建副本「${item.target.name}-copy」吗？`),
+        confirmation(
+          [item],
+          `确定创建副本「${defaultCopyName(item.target.name).name}」吗？`,
+        ),
         '创建副本',
         { cancelButtonText: '取消', confirmButtonText: '创建' },
       );

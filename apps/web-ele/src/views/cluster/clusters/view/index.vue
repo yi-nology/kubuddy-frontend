@@ -108,23 +108,26 @@ function startNodePortEdit() {
   nodePortEditing.value = true;
 }
 
-/** 保存 NodePort 端口范围（只在 spec 上改这一个字段，其余原样回写）。 */
+/**
+ * 保存 NodePort 端口范围。
+ *
+ * 走部分更新端点 `PUT /cluster/:uid/config`（后端只改
+ * description / timeZone / serviceNodePortRange，不碰导入凭据、不探活）；
+ * 全量 PUT `/cluster/:uid` 强校验 importSecretInfo，而 GET 不回传凭据 ⇒ 恒 400。
+ */
 async function saveNodePort() {
   const value = nodePortDraft.value.trim();
   if (value && !/^\d+-\d+$/.test(value)) {
     ElMessage.warning('格式应为 起-止，例如 30000-32767');
     return;
   }
-  const spec = { ...detail.value?.spec, serviceNodePortRange: value };
   try {
     await requestClient.put<any>(
-      `/api/cluster.kubuddy.cn/v4/cluster/${encodeURIComponent(uid.value)}`,
+      `/api/cluster.kubuddy.cn/v4/cluster/${encodeURIComponent(uid.value)}/config`,
       {
-        metadata: {
-          name: detail.value?.metadata?.name ?? '',
-          uid: detail.value?.metadata?.uid ?? uid.value,
-        },
-        spec,
+        description: detail.value?.spec?.description ?? null,
+        serviceNodePortRange: value,
+        timeZone: detail.value?.spec?.timeZone ?? null,
       },
     );
     ElMessage.success('已保存');

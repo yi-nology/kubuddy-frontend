@@ -32,6 +32,7 @@ import {
 import { k8sNamespaces } from '#/api/core/k8s';
 import { copyText } from '#/utils/clipboard';
 
+import { parseHelmPrefillQuery } from '../prefill';
 import { releaseSessionRoute } from '../releaseSession';
 
 defineOptions({ name: 'HelmReleaseInstall' });
@@ -327,11 +328,16 @@ watch(
 );
 
 onMounted(async () => {
-  // 从 Chart 详情页跳转过来时带上 repo / name / version
+  // 从 Chart 详情页跳转过来时带上 repo / name / version / values（兼容旧 chart 参数）；
+  // values 也可能在 sessionStorage['helm-prefill-values']（大 values ≥ 100KB）。
   const q = route.query;
-  if (q.repo) form.value.repo = String(q.repo);
-  if (q.name) form.value.chart = String(q.name);
-  if (q.version) form.value.version = String(q.version);
+  const prefill = parseHelmPrefillQuery(
+    q,
+    typeof sessionStorage === 'undefined' ? undefined : sessionStorage,
+  );
+  if (prefill.repo) form.value.repo = prefill.repo;
+  if (prefill.chart) form.value.chart = prefill.chart;
+  if (prefill.version) form.value.version = prefill.version;
 
   await loadClusters(q.clusterId, q.namespace);
   await loadRepos();
@@ -340,6 +346,8 @@ onMounted(async () => {
     await loadVersions();
     await loadDefaultValues();
   }
+  // 预填 values 覆盖 chart 默认 values。
+  if (prefill.values !== undefined) form.value.values = prefill.values;
   await loadSchema();
   initialized.value = true;
 });

@@ -75,18 +75,3 @@ export function scaleRequest(target: ResourceTarget, replicas: number) {
     path: `${target.path}/scale`,
   };
 }
-
-export function copyResourceBody(raw: Record<string, any>) {
-  // Vue 代理不能直接 structuredClone，K8s 对象仅包含 JSON 数据。
-  // eslint-disable-next-line unicorn/prefer-structured-clone
-  const body = JSON.parse(JSON.stringify(raw));
-  delete body.metadata.creationTimestamp;
-  delete body.metadata.generation;
-  delete body.metadata.managedFields;
-  delete body.metadata.resourceVersion;
-  delete body.metadata.selfLink;
-  delete body.metadata.uid;
-  delete body.status;
-  body.metadata.name = `${body.metadata.name}-copy`;
-  return body;
-}

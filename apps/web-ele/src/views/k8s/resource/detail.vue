@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { OwnerRef } from './detailHelpers';
+import type { CopyIssue } from './objectCopy';
 
 /**
  * 通用 K8s 资源详情页。
@@ -54,6 +55,7 @@ import WorkloadStatusStrip from './components/WorkloadStatusStrip.vue';
 import YamlEditorDialog from './components/YamlEditorDialog.vue';
 import YamlViewer from './components/YamlViewer.vue';
 import {
+  apiVersionOf,
   conditionRows,
   containerRows,
   DETAIL_TAB_LABELS,
@@ -75,6 +77,12 @@ import {
 } from './detailHelpers';
 import { hideDetailTabs, showDetailTabs } from './detailTabs';
 import { kindLabel } from './kindNames';
+import {
+  buildCopyObject,
+  defaultCopyName,
+  isCopyable,
+  resolveKind,
+} from './objectCopy';
 import { parseQuantity } from './quantity';
 
 defineOptions({ name: 'K8sResourceDetail' });
@@ -111,13 +119,17 @@ const target = computed(() =>
 /** 对象的 apiserver 路径（不含 /k8s-api 前缀）。 */
 const objectPath = computed(() => objectApiPath(target.value));
 
-/** 列表页路径（面包屑与删除后的回跳目标）。 */
+/**
+ * 列表页路径（面包屑与删除后的回跳目标）。
+ *
+ * 路由契约与后端 menu.go 的 listPath 一致：`/k8s/{apiGroup|api}/{resource}`，
+ * 不带 clusterId / version / namespaces（带上的路径会命中创建/详情模板或 404）。
+ */
 const listPath = computed(() => {
-  const { apiGroup, clusterId, namespace, resource, version } = target.value;
-  if (!clusterId || !resource) return '';
+  const { apiGroup, resource } = target.value;
+  if (!resource) return '';
   const groupSeg = apiGroup || 'api';
-  const ns = namespace ? `/namespaces/${namespace}` : '';
-  return `/k8s/${clusterId}/${groupSeg}/${version}${ns}/${resource}`;
+  return `/k8s/${groupSeg}/${resource}`;
 });
 
 /** 资源中文名（i18n 词典缺键时回落键名，与原版一致）。 */
@@ -446,7 +458,11 @@ function switchTab(name: number | string) {
 const owners = computed(() =>
   ownerRefs(detail.value).map((owner) => ({
     ...owner,
-    route: ownerDetailRoute(target.value.clusterId, owner),
+    route: ownerDetailRoute(
+      target.value.clusterId,
+      owner,
+      target.value.namespace,
+    ),
   })),
 );
 
@@ -473,7 +489,11 @@ const primaryOwnerText = computed(() => {
 /** 头部归属链接的目标路由。 */
 const primaryOwnerRoute = computed(() =>
   primaryOwner.value
-    ? ownerDetailRoute(target.value.clusterId, primaryOwner.value)
+    ? ownerDetailRoute(
+        target.value.clusterId,
+        primaryOwner.value,
+        target.value.namespace,
+      )
     : null,
 );
 
@@ -481,7 +501,11 @@ const primaryOwnerRoute = computed(() =>
 const ownerChainRoutes = computed(() =>
   ownerChain.value.map((owner) => ({
     ...owner,
-    route: ownerDetailRoute(target.value.clusterId, owner),
+    route: ownerDetailRoute(
+      target.value.clusterId,
+      owner,
+      target.value.namespace,
+    ),
   })),
 );
 
@@ -1078,33 +1102,40 @@ async function onSaveYaml(text: string) {
 /**
  * 创建副本（原版「创建副本」）。
  *
- * 原版口径：复制当前对象，新名 = 原名 + '-copy'，并清掉不该复制的字段
- *（uid / resourceVersion / creationTimestamp / 管理字段）。
+ * 统一复用 objectCopy.buildCopyObject：服务端字段清理、selector/模板标签改名、
+ * Service clusterIP/nodePort 清理、PVC/PV/Job 专项清理、名称截断（原名过长按 58 截断）。
+ * POST 集合路径按对象自身的 apiVersion（target.version）拼，不再硬编码 v1。
  */
 async function onCreateCopy() {
   const t = target.value;
   if (!t.clusterId || !t.resource || !t.name || !detail.value) return;
-  // ⚠️ 用 JSON 往返做深拷贝：detail.value 是 Vue 响应式代理，
-  // structuredClone 对 Proxy 会抛 DataCloneError。
-  // eslint-disable-next-line unicorn/prefer-structured-clone -- 响应式 Proxy 不能 structuredClone
-  const body = JSON.parse(JSON.stringify(detail.value));
-  body.metadata ??= {};
-  body.metadata.name = `${t.name}-copy`;
-  delete body.metadata.uid;
-  delete body.metadata.resourceVersion;
-  delete body.metadata.generation;
-  delete body.metadata.creationTimestamp;
-  delete body.metadata.selfLink;
-  delete body.metadata.managedFields;
-  delete body.metadata.ownerReferences;
-  delete body.metadata.finalizers;
-  const apiGroup = t.apiGroup;
-  const base = apiGroup ? `/apis/${apiGroup}/v1` : '/api/v1';
+  if (!isCopyable(t.resource)) {
+    ElMessage.warning('该资源不支持创建副本');
+    return;
+  }
+  const { name } = defaultCopyName(t.name);
+  const issues: CopyIssue[] = [];
+  const apiVersion = apiVersionOf(t);
+  const prefix = apiVersion.includes('/') ? '/apis' : '/api';
   const ns = t.namespace
     ? `/namespaces/${encodeURIComponent(t.namespace)}`
     : '';
+  const collection = `${prefix}/${apiVersion}${ns}/${t.resource}`;
+  const body = buildCopyObject(detail.value, {
+    annotateSource: true,
+    apiVersion,
+    clusterId: t.clusterId,
+    issues,
+    kind: resolveKind(detail.value, t.resource),
+    resource: t.resource,
+    sourceClusterId: t.clusterId,
+    sourceName: t.name,
+    sourceNamespace: t.namespace,
+    targetName: name,
+    targetNamespace: t.namespace || undefined,
+  });
   try {
-    await k8sPostPath(t.clusterId, `${base}${ns}/${t.resource}`, body);
+    await k8sPostPath(t.clusterId, collection, body);
     ElMessage.success('副本已创建');
   } catch (error_: any) {
     ElMessage.error(error_?.message ?? '创建副本失败');
@@ -1583,7 +1614,7 @@ watch(
             YAML
           </el-button>
           <el-button
-            v-if="target.resource && !isNode"
+            v-if="target.resource && !isNode && isCopyable(target.resource)"
             type="primary"
             plain
             @click="onCreateCopy"

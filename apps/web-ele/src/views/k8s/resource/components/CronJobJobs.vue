@@ -11,9 +11,11 @@
  */
 import { computed, ref, watch } from 'vue';
 
-import { k8sGetPath } from '#/api/core/k8s';
+import { ElMessage, ElMessageBox } from '#/adapter/element-plus';
+import { k8sDeletePath, k8sGetPath } from '#/api/core/k8s';
 import { formatRelativeTime } from '#/utils/diagnostics-format';
 
+import { objectYaml } from '../detailHelpers';
 import PodsRootCard from './PodsRootCard.vue';
 
 defineOptions({ name: 'CronJobJobs' });
@@ -130,12 +132,50 @@ function ratio(job: any): string {
   return `${succeeded} / ${completions}`;
 }
 
-const succeededHistory = computed(() =>
-  Number(props.cronJob?.status?.successfulJobsHistoryLimit ?? 0),
+/**
+ * 成功 / 失败历史数：CronJob 的 `*JobsHistoryLimit` 在 `spec` 下（`status` 里没有
+ * 这两个字段，读 status 恒 0），且这里的文案是「已保留的历史任务数」⇒ 按 jobs 列表统计。
+ */
+const succeededHistory = computed(
+  () => jobs.value.filter((j) => Number(j?.status?.succeeded ?? 0) > 0).length,
 );
-const failedHistory = computed(() =>
-  Number(props.cronJob?.status?.failedJobsHistoryLimit ?? 0),
+const failedHistory = computed(
+  () => jobs.value.filter((j) => Number(j?.status?.failed ?? 0) > 0).length,
 );
+
+/** 任务行「YAML」：只读弹窗展示该 Job 的 YAML。 */
+const jobYaml = ref('');
+const jobYamlVisible = ref(false);
+
+function viewJobYaml(job: any) {
+  jobYaml.value = objectYaml(job);
+  jobYamlVisible.value = true;
+}
+
+/** 任务行「删除」：删掉该 Job（其 Pod 由 K8s GC 回收），成功后重载列表。 */
+async function removeJob(job: any) {
+  const name = String(job?.metadata?.name ?? '');
+  if (!name || !props.clusterId || !props.namespace) return;
+  try {
+    await ElMessageBox.confirm(`确认删除任务「${name}」吗？`, '确认', {
+      type: 'warning',
+    });
+  } catch {
+    return;
+  }
+  try {
+    await k8sDeletePath(
+      props.clusterId,
+      `/apis/batch/v1/namespaces/${encodeURIComponent(
+        props.namespace,
+      )}/jobs/${encodeURIComponent(name)}`,
+    );
+    ElMessage.success('任务已删除');
+    await loadJobs();
+  } catch (error: any) {
+    ElMessage.error(error?.message ?? '删除任务失败');
+  }
+}
 
 /** 完成状态/时间（原版条件表：type / status / lastTransitionTime）。 */
 const doneConds = computed<any[]>(() => {
@@ -189,10 +229,18 @@ const doneConds = computed<any[]>(() => {
         <span class="cj-row__time text-mono">
           {{ job?.status?.startTime || job?.metadata?.creationTimestamp }}
         </span>
-        <el-button size="small" type="info">YAML</el-button>
-        <el-button size="small" type="danger">删除</el-button>
+        <el-button size="small" type="info" @click.stop="viewJobYaml(job)">
+          YAML
+        </el-button>
+        <el-button size="small" type="danger" @click.stop="removeJob(job)">
+          删除
+        </el-button>
       </div>
     </div>
+
+    <el-dialog v-model="jobYamlVisible" title="YAML" width="720px">
+      <pre class="cj-yaml">{{ jobYaml }}</pre>
+    </el-dialog>
 
     <template v-if="selectedJob">
       <el-descriptions :column="3" border size="small">
@@ -277,5 +325,13 @@ const doneConds = computed<any[]>(() => {
   display: inline-flex;
   gap: 6px;
   margin-right: 10px;
+}
+
+.cj-yaml {
+  max-height: 60vh;
+  margin: 0;
+  overflow: auto;
+  font-size: 12px;
+  white-space: pre;
 }
 </style>

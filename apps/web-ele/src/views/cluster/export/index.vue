@@ -170,7 +170,9 @@ async function loadItems() {
       }
     }
     items.value = collected;
-    selectedKeys.value = collected.map((i) => i.key);
+    // 初始不选中：表格复选框初始都是未勾选态，selectedKeys 必须与表格勾选态一致
+    // （否则「不勾也导出全部、勾一个反而丢其余」）。selectedKeys 只由 selection-change 驱动。
+    selectedKeys.value = [];
   } finally {
     loading.value = false;
   }

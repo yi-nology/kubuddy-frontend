@@ -17,6 +17,8 @@ import { Boxes } from '@kubuddy/icons';
 
 import { updateImageTag } from '#/api/core/k8s-ops';
 
+import { splitImage } from '../imageRef';
+
 defineOptions({ name: 'UpdateImageTagDialog' });
 
 const props = defineProps<{
@@ -56,7 +58,7 @@ const containers = computed(() => {
 });
 
 /**
- * 拆镜像串 ⇒ { 仓库名, tag }。
+ * 拆镜像串 ⇒ { 仓库名, tag, digest }（见 imageRef.ts）。
  *
  * 上游真相源：cn/kuboard/k8s/cd/CdService.java:118-131
  *   for (Entry<String, String> entry : req.getImages().entrySet()) {
@@ -65,36 +67,17 @@ const containers = computed(() => {
  *     }
  *   }
  * ⇒ images 的 key 是**镜像名前缀**、value 是**新的完整镜像串**（不是裸 tag）。
- *
- * 原版前端同构（原版 bundle 的 CICD 面板）：
- *   images[仓库名] = 仓库名 + ":yourNewVersionTag"
- *   仓库名取法：split(":") 后 1 段⇒整串；2 段⇒（首段含 "." 且次段含 "/"）整串，
- *              否则首段；3 段⇒首段+":"+次段。
  */
-function splitImage(image: string): { repo: string; tag: string } {
-  const s = image ?? '';
-  const parts = s.split(':');
-  const p0 = parts[0] ?? '';
-  const p1 = parts[1] ?? '';
-  const p2 = parts[2] ?? '';
-  if (parts.length === 1) return { repo: s, tag: '' };
-  if (parts.length === 2) {
-    const hasRegistryPort =
-      p0.split('.').length > 1 && p1.split('/').length > 1;
-    return hasRegistryPort ? { repo: s, tag: '' } : { repo: p0, tag: p1 };
-  }
-  if (parts.length === 3) return { repo: `${p0}:${p1}`, tag: p2 };
-  return { repo: s, tag: '' };
-}
 
-/** 打开时用当前 tag 初始化输入框。 */
+/** 打开时用当前 tag 初始化输入框（digest 引用不预填，避免把 sha256 摘要当 tag）。 */
 watch(
   () => props.modelValue,
   (open) => {
     if (!open) return;
     const next: Record<string, string> = {};
     for (const c of containers.value) {
-      next[c.name] = splitImage(c.image).tag;
+      const info = splitImage(c.image);
+      next[c.name] = info.digest ? '' : info.tag;
     }
     tags.value = next;
     error.value = '';
@@ -172,6 +155,9 @@ async function submit() {
         <el-input v-model="tags[c.name]" placeholder="新的镜像 tag" />
         <div class="cur">
           当前 {{ c.image }} → 仓库名 {{ splitImage(c.image).repo }}
+        </div>
+        <div v-if="splitImage(c.image).digest" class="cur">
+          当前使用 digest 引用，填写新 tag 后将改为 tag 引用
         </div>
       </el-form-item>
     </el-form>

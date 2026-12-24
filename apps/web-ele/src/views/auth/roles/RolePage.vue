@@ -283,11 +283,18 @@ async function onSave() {
     }));
   saving.value = true;
   try {
+    // 后端 updateRole 要求 body 带完整 metadata（uid 必须与路径 uid 一致，
+    // 且必须有 resourceVersion，否则 400/500）——见 biz/service/auth.go:2854-2895。
     await updateRole(uid.value, {
+      metadata: {
+        ...role.value?.metadata,
+        uid: uid.value,
+      },
       spec: {
         ...role.value?.spec,
         rules,
       },
+      status: role.value?.status,
     });
     ElMessage.success('保存授权成功');
     load();

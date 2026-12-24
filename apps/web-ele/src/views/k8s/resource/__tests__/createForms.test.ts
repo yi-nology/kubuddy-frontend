@@ -370,13 +370,16 @@ describe('buildConfigMapObject', () => {
     expect(obj.kind).toBe('ConfigMap');
     expect(obj.data).toEqual({ a: '1', b: '2' });
     expect(obj.metadata.annotations).toEqual({ note: 'probe' });
+    expect(obj.immutable).toBeUndefined();
     expect(obj.metadata.immutable).toBeUndefined();
   });
 
-  it('immutable 开启时写 true', () => {
+  it('immutable 开启时写在顶层（不是 metadata）', () => {
     const state = configMap();
     state.immutable = true;
-    expect(buildConfigMapObject(state).metadata.immutable).toBe(true);
+    const obj = buildConfigMapObject(state);
+    expect(obj.immutable).toBe(true);
+    expect(obj.metadata.immutable).toBeUndefined();
   });
 });
 

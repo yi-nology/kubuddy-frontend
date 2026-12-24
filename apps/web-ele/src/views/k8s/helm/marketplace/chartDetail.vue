@@ -126,13 +126,15 @@ async function onVersionChange(e: Event) {
   }
 }
 
-/** 安装：带 chart / version / clusterId，values 大于 100KB 时走 sessionStorage。 */
+/** 安装：带 repo / name / version / clusterId（与安装页契约一致，见 ../prefill.ts），values 大于 100KB 时走 sessionStorage。 */
 function onInstall() {
   if (!props.chart) return;
+  const { chartName, repoName } = repoNames();
   const query: Record<string, any> = {
-    chart: props.chart.name,
+    name: chartName || props.chart.name,
     version: currentVersion.value || props.chart.version,
   };
+  if (repoName) query.repo = repoName;
   if (props.clusterId) query.clusterId = props.clusterId;
   if (values.value) {
     if (values.value.length > 100_000) {

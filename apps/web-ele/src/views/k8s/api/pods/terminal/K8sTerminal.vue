@@ -37,6 +37,7 @@ import {
   WELCOME_TEXT,
 } from '#/api/core/execstream';
 import { requestClient } from '#/api/request';
+import { batchContainerFor } from '#/views/k8s/resource/batchExec';
 
 import 'xterm/css/xterm.css';
 
@@ -501,6 +502,8 @@ const autoReconnect = ref(true);
 /** 批量执行。 */
 const batchOpen = ref(false);
 const batchPods = ref<string[]>([]);
+/** 批量目标 Pod 的原始对象（按名索引，用来选目标 Pod 上的容器 —— #85）。 */
+const batchPodObjects = ref<Record<string, any>>({});
 const batchSelected = ref<string[]>([]);
 const batchCommand = ref('');
 const batchRunning = ref(false);
@@ -563,10 +566,18 @@ async function openBatch() {
       `/k8s-api/${encodeURIComponent(clusterId.value)}/api/v1/namespaces/${encodeURIComponent(namespace.value)}/pods`,
     );
     const items = res?.items ?? res?.data?.items ?? [];
-    batchPods.value = items
-      .map((item: any) => item?.metadata?.name)
-      .filter(Boolean);
+    const objects: Record<string, any> = {};
+    const names: string[] = [];
+    for (const item of items) {
+      const name = String(item?.metadata?.name ?? '');
+      if (!name) continue;
+      names.push(name);
+      objects[name] = item;
+    }
+    batchPodObjects.value = objects;
+    batchPods.value = names;
   } catch {
+    batchPodObjects.value = {};
     batchPods.value = [];
   }
 }
@@ -590,10 +601,15 @@ function runCommandOnPod(pod: string, command: string): Promise<string> {
       }
     };
     const timer = setTimeout(() => finish('\n[超时]'), 20_000);
+    // #85：传当前终端容器；目标 Pod 不含该容器（或未指定）时回退该 Pod 的第一个主容器
+    const targetContainer = batchContainerFor(
+      batchPodObjects.value[pod],
+      container.value,
+    );
     const url = buildExecWsUrl({
       charset: charset.value,
       clusterId: clusterId.value,
-      container: '',
+      container: targetContainer,
       namespace: namespace.value,
       podName: pod,
       shell: shell.value,

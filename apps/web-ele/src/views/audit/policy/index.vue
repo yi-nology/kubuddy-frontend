@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { RuleRow, Scope } from './auditRules';
+
 /**
  * 审计策略（ConfigAudit，路由 /audit/policy）。
  *
@@ -24,9 +26,10 @@ import {
   updateSystemConfig,
 } from '#/api/core/system-config';
 
+import { fromRows, rulesKey, toRows, validateRules } from './auditRules';
+
 defineOptions({ name: 'AuditPolicy' });
 
-type Scope = 'cluster' | 'kuboard' | 'namespace';
 type Mode = 'http' | 'mcp';
 
 /** 规则里 verbs 的枚举与中文文案（顺序对齐原版：查看/列表/创建/修改/删除）。 */
@@ -61,14 +64,7 @@ const saving = ref(false);
 const activeScope = ref<Scope>('kuboard');
 const mode = ref<Mode>('http');
 
-/** 每条规则在页面上的可编辑形态（resources/clusters 统一成单值字符串）。 */
-interface RuleRow {
-  action: 'block' | 'pass';
-  apiGroup: string;
-  resource: string;
-  verbs: string[];
-}
-
+/** 每条规则在页面上的可编辑形态（见 auditRules.ts：保留多值 lists 与 cluster/namespaces）。 */
 const rules = ref<Record<Scope, RuleRow[]>>({
   cluster: [],
   kuboard: [],
@@ -80,37 +76,6 @@ const monthsToReserve = ref(6);
 /** 未在原版表单里暴露、但必须原样带回的字段。 */
 let passthrough: Record<string, any> = {};
 
-const rulesKey = (scope: Scope) => {
-  if (scope === 'cluster') return 'clusterRules';
-  if (scope === 'namespace') return 'namespaceRules';
-  return 'kuboardRules';
-};
-const listKey = (scope: Scope) =>
-  scope === 'cluster' ? 'clusters' : 'resources';
-
-function toRows(scope: Scope, list: any[]): RuleRow[] {
-  const field = listKey(scope);
-  return (list ?? []).map((r: any) => ({
-    action: r?.action === 'block' ? 'block' : 'pass',
-    apiGroup: r?.apiGroup ?? '*',
-    resource: Array.isArray(r?.[field]) ? (r[field][0] ?? '') : '',
-    verbs: Array.isArray(r?.verbs) ? [...r.verbs] : [],
-  }));
-}
-
-function fromRows(scope: Scope): any[] {
-  const field = listKey(scope);
-  return rules.value[scope].map((r) => {
-    const out: any = {
-      action: r.action,
-      verbs: [...r.verbs],
-      apiGroup: r.apiGroup || '*',
-      [field]: r.resource ? [r.resource] : [],
-    };
-    return out;
-  });
-}
-
 async function load() {
   loading.value = true;
   try {
@@ -119,8 +84,7 @@ async function load() {
     enableDatabaseLogger.value = data.enableDatabaseLogger !== false;
     enableFileLogger.value = data.enableFileLogger === true;
     monthsToReserve.value = Number(data.monthsToReserve ?? 6);
-    for (const s of SCOPES)
-      rules.value[s.key] = toRows(s.key, data[rulesKey(s.key)]);
+    for (const s of SCOPES) rules.value[s.key] = toRows(data[rulesKey(s.key)]);
     passthrough = { ...data };
   } catch {
     ElMessage.error('读取审计策略失败');
@@ -143,10 +107,36 @@ function addRule() {
   rules.value[activeScope.value].push({
     action: 'pass',
     apiGroup: mode.value === 'mcp' ? 'mcp.kuboard.cn' : '*',
-    resource: '',
+    cluster: activeScope.value === 'namespace' ? '*' : '',
+    clusters: [],
+    namespaces: [],
+    resources: [],
     verbs: ['get', 'list', 'create', 'update', 'delete'],
   });
 }
+
+/** 规则里已出现过的候选值（下拉 allow-create 的候选项）。 */
+const clusterOptions = computed(() => {
+  const set = new Set<string>(['*']);
+  for (const r of rules.value.cluster)
+    for (const c of r.clusters) if (c) set.add(c);
+  for (const r of rules.value.namespace) if (r.cluster) set.add(r.cluster);
+  return [...set];
+});
+const resourceOptions = computed(() => {
+  const set = new Set<string>(['*']);
+  for (const r of rules.value.kuboard)
+    for (const x of r.resources) if (x) set.add(x);
+  for (const r of rules.value.namespace)
+    for (const x of r.resources) if (x) set.add(x);
+  return [...set];
+});
+const namespaceOptions = computed(() => {
+  const set = new Set<string>();
+  for (const r of rules.value.namespace)
+    for (const n of r.namespaces) if (n) set.add(n);
+  return [...set];
+});
 
 function removeRule(index: number) {
   rules.value[activeScope.value].splice(index, 1);
@@ -162,6 +152,11 @@ function moveRule(index: number, delta: number) {
 }
 
 async function save() {
+  const invalid = validateRules(rules.value);
+  if (invalid) {
+    ElMessage.error(invalid);
+    return;
+  }
   saving.value = true;
   try {
     const data: Record<string, any> = {
@@ -169,9 +164,9 @@ async function save() {
       enableDatabaseLogger: enableDatabaseLogger.value,
       enableFileLogger: enableFileLogger.value,
       monthsToReserve: monthsToReserve.value,
-      kuboardRules: fromRows('kuboard'),
-      clusterRules: fromRows('cluster'),
-      namespaceRules: fromRows('namespace'),
+      kuboardRules: fromRows('kuboard', rules.value.kuboard),
+      clusterRules: fromRows('cluster', rules.value.cluster),
+      namespaceRules: fromRows('namespace', rules.value.namespace),
     };
     await updateSystemConfig(CONFIG_AUDIT_UID, {
       metadata: { uid: CONFIG_AUDIT_UID },
@@ -189,9 +184,9 @@ async function save() {
 /** 导出规则（只导出规则数组，不含日志开关）。 */
 function exportRules() {
   const payload = {
-    clusterRules: fromRows('cluster'),
-    kuboardRules: fromRows('kuboard'),
-    namespaceRules: fromRows('namespace'),
+    clusterRules: fromRows('cluster', rules.value.cluster),
+    kuboardRules: fromRows('kuboard', rules.value.kuboard),
+    namespaceRules: fromRows('namespace', rules.value.namespace),
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], {
     type: 'application/json',
@@ -220,7 +215,7 @@ async function onFile(evt: Event) {
     for (const s of SCOPES) {
       const key = rulesKey(s.key);
       if (Array.isArray(parsed?.[key])) {
-        rules.value[s.key] = toRows(s.key, parsed[key]);
+        rules.value[s.key] = toRows(parsed[key]);
         touched += 1;
       }
     }
@@ -394,30 +389,86 @@ onMounted(load);
                 />
               </el-select>
             </div>
-            <div class="field">
-              <label>{{
-                activeScope === 'cluster' ? 'clusters' : 'resource'
-              }}</label>
+            <div v-if="activeScope === 'cluster'" class="field">
+              <label>clusters</label>
               <el-select
-                v-model="rule.resource"
+                v-model="rule.clusters"
                 allow-create
-                filterable
                 clearable
-                placeholder="请选择"
+                filterable
+                multiple
+                placeholder="请选择或输入集群"
                 size="small"
-                style="width: 200px"
+                style="width: 220px"
               >
                 <el-option
-                  v-for="r in [
-                    '*',
-                    activeScope === 'cluster' ? activeScope : '',
-                  ]"
+                  v-for="c in clusterOptions"
+                  :key="c"
+                  :label="c"
+                  :value="c"
+                />
+              </el-select>
+            </div>
+            <div v-else class="field">
+              <label>resources</label>
+              <el-select
+                v-model="rule.resources"
+                allow-create
+                clearable
+                filterable
+                multiple
+                placeholder="请选择或输入资源"
+                size="small"
+                style="width: 220px"
+              >
+                <el-option
+                  v-for="r in resourceOptions"
                   :key="r"
                   :label="r"
                   :value="r"
                 />
               </el-select>
             </div>
+            <template v-if="activeScope === 'namespace'">
+              <div class="field">
+                <label>cluster</label>
+                <el-select
+                  v-model="rule.cluster"
+                  allow-create
+                  filterable
+                  size="small"
+                  style="width: 180px"
+                >
+                  <el-option
+                    v-for="c in clusterOptions"
+                    :key="c"
+                    :label="c"
+                    :value="c"
+                  />
+                </el-select>
+              </div>
+              <div class="field">
+                <label>namespaces</label>
+                <el-select
+                  v-model="rule.namespaces"
+                  allow-create
+                  clearable
+                  filterable
+                  multiple
+                  :disabled="rule.cluster === '*'"
+                  placeholder="cluster 为 * 时通配"
+                  size="small"
+                  style="width: 220px"
+                >
+                  <el-option
+                    v-for="n in namespaceOptions"
+                    :key="n"
+                    :label="n"
+                    :value="n"
+                  />
+                </el-select>
+              </div>
+            </template>
             <div class="field">
               <label>verbs</label>
               <el-checkbox-group v-model="rule.verbs">

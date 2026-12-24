@@ -168,13 +168,18 @@ async function handleSubmit() {
   try {
     const result = await authStore.authLogin(
       { ...form, userSource: source },
-      async (userInfo: UserInfo) => {
+      async (userInfo: UserInfo, options) => {
         try {
           localStorage.setItem(OIDC_LAST_LOGIN_SOURCE_KEY, source);
         } catch {
           // 禁用存储时仍继续登录。
         }
-        await navigateAfterLogin(router, userInfo, redirectTarget.value);
+        // 登录成功响应里的 mfaBindRequired（强制绑定 MFA 策略）：
+        // 不执行原目标回跳，等动态路由注册完成后去 /profile/mfa。
+        const target = options?.mfaBindRequired
+          ? '/profile/mfa'
+          : redirectTarget.value;
+        await navigateAfterLogin(router, userInfo, target);
       },
     );
     if (result?.mfaRequired) {
@@ -201,7 +206,17 @@ function handleReset() {
   form.password = '';
   form.totpCode = '';
   loginError.value = '';
+  // OIDC 错误与登录失败共用同一个错误槽位，MFA 挑战态也要一并复位
+  // （否则重置后 OIDC 错误文案与 TOTP 输入框仍残留）。
+  oidcError.value = '';
+  mfaRequired.value = false;
+  authStore.mfaRequired = false;
   formRef.value?.clearValidate();
+  if (route.query.oidcError !== undefined) {
+    const query = { ...route.query };
+    delete query.oidcError;
+    void router.replace({ path: route.path, query });
+  }
 }
 
 /**

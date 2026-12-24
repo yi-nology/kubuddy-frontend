@@ -133,7 +133,7 @@ const columnDrawerOpen = ref(false);
 const COLUMN_DEFS: Record<string, Record<string, any>> = {
   searchCluster: { field: 'clusterName', minWidth: 140, title: '集群' },
   searchNamespace: {
-    field: 'searchNamespace',
+    field: 'namespace',
     minWidth: 140,
     title: '命名空间',
   },

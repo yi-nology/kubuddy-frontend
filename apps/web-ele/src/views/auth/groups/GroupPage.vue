@@ -15,7 +15,7 @@ import {
   getUserGroup,
   listGroupRoleBindings,
   listUserGroupBindings,
-  listUserGroups,
+  listUsers,
   unbindGroupRole,
   unbindUserGroup,
 } from '#/api/core/auth';
@@ -53,6 +53,21 @@ const bindExpiryDate = ref<Date | null>(null);
 const bindRoleOpen = ref(false);
 /** 「拥有权限」表：角色绑定变更后要主动重算（见 ReviewAccessRuleTable 的 defineExpose）。 */
 const accessRef = ref<any>(null);
+/** 两张绑定表的勾选态（批量删除只删勾选项）。 */
+const selectedMemberIds = ref<string[]>([]);
+const selectedRoleBindingIds = ref<string[]>([]);
+
+function onMemberSelection(rows: any[]) {
+  selectedMemberIds.value = (rows ?? [])
+    .map((r) => String(r?.id ?? ''))
+    .filter(Boolean);
+}
+
+function onRoleBindingSelection(rows: any[]) {
+  selectedRoleBindingIds.value = (rows ?? [])
+    .map((r) => String(r?.id ?? ''))
+    .filter(Boolean);
+}
 
 function reloadAccessRules() {
   accessRef.value?.reload?.();
@@ -80,6 +95,33 @@ function scopeText(s?: string): string {
   return s ?? '--';
 }
 
+const USER_SOURCES = ['dao', 'oidc', 'webhook'] as const;
+
+/**
+ * 用户下拉数据源：`listUsers`（GET /v4/users），不是 `listUserGroups`。
+ *
+ * 后端 listUser 的 source 缺省按 dao 过滤（auth.go:1472）⇒ 三个来源各拉一次再按
+ * metadata.uid 合并；每个来源失败时降级为空列表，不影响其余来源。
+ */
+async function loadUserOptions(): Promise<any[]> {
+  const lists = await Promise.all(
+    USER_SOURCES.map((source) =>
+      listUsers({ pageNum: 1, pageSize: 1000, source })
+        .then((res: any) => res?.list ?? [])
+        .catch(() => []),
+    ),
+  );
+  const seen = new Set<string>();
+  const out: any[] = [];
+  for (const user of lists.flat()) {
+    const id = String(user?.metadata?.uid ?? '');
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push(user);
+  }
+  return out;
+}
+
 async function load() {
   loading.value = true;
   try {
@@ -95,12 +137,12 @@ async function load() {
         pageNum: 1,
         pageSize: 100,
       }),
-      listUserGroups({ pageNum: 1, pageSize: 100 }),
+      loadUserOptions(),
     ]);
     group.value = detail ?? null;
     members.value = memberBinds?.list ?? [];
     roleBindings.value = roleBinds?.list ?? [];
-    userOptions.value = users?.list ?? [];
+    userOptions.value = users;
   } catch (error: any) {
     ElMessage.error(error?.message ?? '加载失败');
   } finally {
@@ -121,6 +163,21 @@ function openBindUser() {
  * （`biz/service/auth.go:3029`，上游 `GroupUserAddUser-*.js` 同形）。
  * 成功文案对齐上游 zh 表：`bindUserToGroupSuccess` = 「绑定用户到用户组」+ 组名。
  */
+/** 用户下拉展示名：非 dao 来源标出来源，避免同名混淆。 */
+function userLabel(user: any): string {
+  const name = String(user?.metadata?.name ?? '');
+  const source = String(user?.spec?.source ?? 'dao');
+  return source && source !== 'dao' ? `${name}（${source}）` : name;
+}
+
+/** 所选用户的来源（dao / oidc / webhook）——绑定体必须带对，否则后端按来源查不到用户。 */
+function sourceOfUser(id: string): string {
+  const hit = userOptions.value.find(
+    (u: any) => String(u?.metadata?.uid ?? '') === id,
+  );
+  return String(hit?.spec?.source ?? 'dao');
+}
+
 async function onBindUser() {
   if (!bindUserId.value) {
     ElMessage.warning('请选择用户');
@@ -135,7 +192,7 @@ async function onBindUser() {
       expiryDate: formatJacksonDate(bindExpiryDate.value),
       groupId: uid.value,
       userId: bindUserId.value,
-      userSource: 'dao',
+      userSource: sourceOfUser(bindUserId.value),
     },
   ]);
   ElMessage.success(
@@ -236,9 +293,10 @@ onMounted(load);
             <el-button
               size="small"
               type="danger"
+              :disabled="selectedMemberIds.length === 0"
               @click="
                 removeBinding(
-                  members.map((m) => m.id),
+                  selectedMemberIds,
                   '用户用户组绑定',
                   unbindUserGroup,
                 )
@@ -249,7 +307,12 @@ onMounted(load);
           </span>
         </div>
       </template>
-      <el-table :data="members" size="small">
+      <el-table
+        :data="members"
+        size="small"
+        @selection-change="onMemberSelection"
+      >
+        <el-table-column type="selection" width="48" />
         <el-table-column label="编号" prop="id" width="140" />
         <el-table-column label="用户名" prop="username" width="180" />
         <el-table-column label="姓名" prop="userFullName" width="160" />
@@ -282,9 +345,10 @@ onMounted(load);
             <el-button
               size="small"
               type="danger"
+              :disabled="selectedRoleBindingIds.length === 0"
               @click="
                 removeBinding(
-                  roleBindings.map((b) => b.id),
+                  selectedRoleBindingIds,
                   '用户组角色绑定',
                   unbindGroupRole,
                 )
@@ -295,7 +359,12 @@ onMounted(load);
           </span>
         </div>
       </template>
-      <el-table :data="roleBindings" size="small">
+      <el-table
+        :data="roleBindings"
+        size="small"
+        @selection-change="onRoleBindingSelection"
+      >
+        <el-table-column type="selection" width="48" />
         <el-table-column label="编号" prop="id" width="140" />
         <el-table-column label="作用域类型" width="130">
           <template #default="{ row }">
@@ -346,10 +415,10 @@ onMounted(load);
             placeholder="请选择用户"
           >
             <el-option
-              v-for="g in userOptions"
-              :key="g?.metadata?.uid"
-              :label="g?.metadata?.name"
-              :value="g?.metadata?.uid"
+              v-for="u in userOptions"
+              :key="u?.metadata?.uid"
+              :label="userLabel(u)"
+              :value="u?.metadata?.uid"
             />
           </el-select>
         </el-form-item>

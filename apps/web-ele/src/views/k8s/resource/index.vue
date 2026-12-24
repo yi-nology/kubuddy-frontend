@@ -58,6 +58,7 @@ import { useMenuStore } from '#/store/menu';
 import { useScopeStore } from '#/store/scope';
 import { searchColsForViewport, viewportWidth } from '#/utils/searchCollapse';
 import {
+  disposeSortObserver,
   markSortStates,
   patchVxeA11y,
   watchSortStates,
@@ -106,6 +107,7 @@ import {
   emptyFilterConditions,
   matchesFilterConditions,
 } from './nodeFilters';
+import { isCopyable } from './objectCopy';
 import { resolvePageCluster } from './pageCluster';
 import {
   buildPrinterColumns,
@@ -113,6 +115,7 @@ import {
   PRINTER_COLUMN_EXTRA,
 } from './printerColumns';
 import { readyCellOf } from './readyCell';
+import { createRefreshScheduler } from './refreshScheduler';
 import { activeListScope, listRow, readDirectPage } from './resourceList';
 import {
   buildScopeQuery,
@@ -2295,33 +2298,30 @@ const REFRESH_OPTIONS = [
 const refreshOption = ref('-1,0');
 /** 剩余刷新次数（0 = 未在自动刷新）。 */
 const refreshRemaining = ref(0);
-let refreshTimer: null | ReturnType<typeof setTimeout> = null;
+/**
+ * 自动刷新调度（#77）：generation token 保证「请求在飞时停止/切档/卸载」
+ * 之后旧链不会再重排（见 refreshScheduler.ts）。
+ */
+const refreshScheduler = createRefreshScheduler({
+  onProgress: (left) => {
+    refreshRemaining.value = left;
+  },
+  onStop: () => {
+    refreshRemaining.value = 0;
+    refreshOption.value = '-1,0';
+  },
+  run: () => loadItems(),
+});
 
 function stopRefresh() {
-  if (refreshTimer) {
-    clearTimeout(refreshTimer);
-    refreshTimer = null;
-  }
+  refreshScheduler.cancel();
   refreshRemaining.value = 0;
   refreshOption.value = '-1,0';
 }
 
-function tickRefresh(seconds: number, remaining: number) {
-  refreshTimer = setTimeout(async () => {
-    // 一轮刷新结束后再排下一轮（与原版一致：取数期间不并发）
-    await loadItems();
-    const left = remaining - 1;
-    refreshRemaining.value = left;
-    if (left > 0) tickRefresh(seconds, left);
-    else stopRefresh();
-  }, seconds * 1000);
-}
-
 watch(refreshOption, (raw) => {
-  if (refreshTimer) {
-    clearTimeout(refreshTimer);
-    refreshTimer = null;
-  }
+  // 切档 / 停止先让旧链（含在飞回调）失效
+  refreshScheduler.cancel();
   if (raw === '-1,0') {
     refreshRemaining.value = 0;
     return;
@@ -2329,24 +2329,34 @@ watch(refreshOption, (raw) => {
   const [seconds, count] = String(raw).split(',').map(Number);
   if (!seconds || !count) return;
   refreshRemaining.value = count;
-  tickRefresh(seconds, count);
+  refreshScheduler.schedule(seconds, count);
 });
 
-onBeforeUnmount(stopRefresh);
+/** 具名 resize handler（#78：此前注册匿名箭头、卸载 remove 的是另一个函数 ⇒ 永不卸载）。 */
+function onWindowResize() {
+  actionColumnResized = true;
+  syncActionColumnWidth();
+  void nextTick(() => applyAdaptiveColumns());
+}
 
 // 窗口尺寸变化会影响动作可用宽度 ⇒ 重测操作列宽（原版用 ResizeObserver 观察表格容器）。
 onMounted(() => {
-  window.addEventListener('resize', () => {
-    actionColumnResized = true;
-    syncActionColumnWidth();
-    void nextTick(() => applyAdaptiveColumns());
-  });
+  window.addEventListener('resize', onWindowResize);
   // 注册排序态来源 ⇒ 全局观察器持续把 vxe 的排序控件换成原版同构的
   // button.caret-wrapper，并按页面三态刷新高亮与 aria-sort。
   watchSortStates(() => sortStates(), document.querySelector('.kb-list'));
 });
 onBeforeUnmount(() => {
-  window.removeEventListener('resize', syncActionColumnWidth);
+  window.removeEventListener('resize', onWindowResize);
+  // #78：卸载清理 —— 自适应列 ResizeObserver、操作列宽防抖计时器、全局排序观察器。
+  refreshScheduler.dispose();
+  adaptiveObserver?.disconnect();
+  adaptiveObserver = undefined;
+  if (actionWidthTimer) {
+    clearTimeout(actionWidthTimer);
+    actionWidthTimer = undefined;
+  }
+  disposeSortObserver();
 });
 
 /** 分页器翻页（原版 el-pagination 的 current-change）。 */
@@ -2468,19 +2478,12 @@ const LOGGABLE_RESOURCES = new Set([
   'pods',
   'statefulsets',
 ]);
-/** 原版这些资源的行级操作只有 YAML / 删除。 */
-const NO_COPY = new Set(['endpointslices', 'events', 'nodes', 'pods']);
 /**
- * 工具栏「批量创建副本」额外隐藏的资源（原版实测无此按钮）。
- *
- * 取证（原版 / 复刻同页对拍 header 按钮）：
- *   /k8s/api/namespaces         原版 新增/删除/导出 CSV          （无「批量创建副本」）
- *   /k8s/coordination.k8s.io/leases  原版 新增/删除/导出 CSV      （无「批量创建副本」）
- *   endpoints / bindings / componentstatuses / replicasets /
- *   controllerrevisions 两侧都无工具栏按钮（[]），无可比项。
- * 行级「创建副本」的判据仍走 NO_COPY（原版这些页 0 行，行操作无法取证）。
+ * 「创建副本」按钮可见性：统一复用 objectCopy.isCopyable 黑名单
+ * （endpointslices/events/nodes/pods/replicasets/namespaces/leases/bindings/
+ *   controllerrevisions/endpoints/componentstatuses 均不可复制）。
+ * 行级与批量按钮同一口径。
  */
-const NO_BATCH_COPY = new Set([...NO_COPY, 'leases', 'namespaces']);
 const NO_EDIT = new Set([
   'customresourcedefinitions',
   'endpointslices',
@@ -2710,6 +2713,11 @@ function onReset() {
   createTime.value = null;
   abnormalFirst.value = true;
   timeZone.value = guessTimeZone();
+  // #81：events 页的失效时间 / 存活态 / 类型筛选同属搜索表单，必须一并复位，
+  // 否则重置后请求仍带旧条件（aliveType=dead / deleteTimeStart/End / column1）。
+  aliveType.value = 'alive';
+  deleteTimeRange.value = [];
+  eventType.value = '';
   // 重置只清关键字与名称空间限定，**不清范围**：范围是用户在左边树上选的，
   // 被「重置」一起清掉会让人以为选好的范围丢了（上游同样只重置筛选表单）。
   scopeStore.setSingleNode(singleCluster.value, '*');
@@ -2784,6 +2792,10 @@ onMounted(async () => {
     const id = singleCluster.value;
     const list = await loadNamespacesFor(id);
     if (id === singleCluster.value) namespaceOptions.value = list;
+  }
+  // 详情页删除成功后回跳带 ?autoRefresh=true ⇒ 启动自动刷新（原版同口径）
+  if (route.query.autoRefresh === 'true') {
+    refreshOption.value = '2,30';
   }
   loadItems();
 });
@@ -3144,7 +3156,7 @@ onMounted(async () => {
                   <span>删除</span>
                 </el-button>
                 <el-button
-                  v-if="!NO_BATCH_COPY.has(ctx.resource)"
+                  v-if="isCopyable(ctx.resource)"
                   type="primary"
                   :disabled="selectedCount === 0"
                   :loading="batchRunning"
@@ -3802,7 +3814,7 @@ onMounted(async () => {
                   />
                   <KbRowAction
                     :no-title="actionCompact"
-                    v-if="!NO_COPY.has(ctx.resource)"
+                    v-if="isCopyable(ctx.resource)"
                     icon="copy"
                     label="创建副本"
                     @click.stop="copyOne(row)"
