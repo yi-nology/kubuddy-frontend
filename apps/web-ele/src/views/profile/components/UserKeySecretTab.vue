@@ -5,24 +5,21 @@ import type {
 } from '#/api/core/user-key-secret';
 
 /**
- * 访问密钥 tab（对应原版 /profile 的「访问密钥」面板，bundle \`index-uitWvxpb.js\`）。
+ * 访问密钥 tab（对应原版 /profile 的「访问密钥」面板，bundle `index-uitWvxpb.js`）。
  *
  * 上游版式：
- *   ① 安全性 alert：「如果访问密钥泄露，会带来数据泄露的风险，为了保证账号的安全性，
- *      建议您定期更换并妥善保存访问密钥。」
- *   ② 可用接口 alert：「通过访问密钥，可以使用您的用户身份访问系统提供的接口。请参考
- *      已发布的 接口文档」
- *   ③ 工具栏：新增访问密钥 ＋ 批量删除（**上游那个「批量删除」是空实现**，见文件末尾注记）
- *   ④ 表格：访问密钥编号（点击开「查看访问密钥」）/ 说明 / 创建时间 / 截止日期 / 状态 /
- *      操作（编辑 / 禁用·启用 / 删除），操作列宽 420
- *   ⑤ 行内状态切换用 popover 气泡确认，文案「禁用 {uid}」/「启用 {uid}」
+ *   ① .kb-title「访问密钥」 + 安全性 alert + 可用接口 alert（各包一层 .mb10）
+ *   ② .table-box
+ *      · .card.table-search：编号 / 描述 两个输入框 + 查询 / 重置（3 列网格）
+ *      · .card.table-main：.table-header（新增访问密钥 + 批量删除 + 刷新/列设置圆钮）
+ *        + 默认尺寸 border 表格（含勾选列）+ 背景分页器
  *
- * 后端契约（\`biz/service/user_key_secret.go\`）：
+ * 后端契约（`biz/service/user_key_secret.go`）：
  *   - list 恒按当前登录用户过滤；uid/description 是 LIKE，status 是等值；
  *   - status 合法值 active | disabled | expired；expired 行既不显示「禁用」也不显示「启用」；
- *   - DELETE 是 \`?uid=a&uid=b\`，返回删除行数。
+ *   - DELETE 是 `?uid=a&uid=b`，返回删除行数。
  */
-import { computed, onMounted, ref } from 'vue';
+import { onMounted, ref } from 'vue';
 
 import { ElMessage, ElMessageBox } from '#/adapter/element-plus';
 import {
@@ -33,6 +30,7 @@ import {
   listUserKeySecrets,
   updateUserKeySecretStatus,
 } from '#/api/core/user-key-secret';
+import AuthIcon from '#/components/AuthIcon.vue';
 
 import KeySecretCreateDialog from './KeySecretCreateDialog.vue';
 import KeySecretShowDialog from './KeySecretShowDialog.vue';
@@ -41,14 +39,16 @@ import McpConfigDialog from './McpConfigDialog.vue';
 defineOptions({ name: 'UserKeySecretTab' });
 
 const loading = ref(false);
+const showSearch = ref(true);
 const rows = ref<KubuddyUserKeySecret[]>([]);
 const total = ref(0);
+/** 表格勾选行（批量删除按钮的可用性 & 目标 uid 都来自这里）。 */
+const selectedRows = ref<KubuddyUserKeySecret[]>([]);
 
 const query = ref({
   description: '',
   pageNum: 1,
-  pageSize: 10,
-  status: '' as '' | KeySecretStatus,
+  pageSize: 20,
   uid: '',
 });
 
@@ -57,15 +57,9 @@ const createVisible = ref(false);
 const editing = ref<KubuddyUserKeySecret | null>(null);
 const showVisible = ref(false);
 const showing = ref<KubuddyUserKeySecret | null>(null);
-/** 「复制 MCP 配置」弹窗：上游入口在工具栏，可预选某把密钥。 */
+/** 「复制 MCP 配置」弹窗：上游入口在访问密钥页（可预选某把密钥）。 */
 const mcpVisible = ref(false);
 const mcpUid = ref('');
-
-const statusOptions: { label: string; value: KeySecretStatus }[] = [
-  { label: KEY_SECRET_STATUS_TEXT.active, value: 'active' },
-  { label: KEY_SECRET_STATUS_TEXT.disabled, value: 'disabled' },
-  { label: KEY_SECRET_STATUS_TEXT.expired, value: 'expired' },
-];
 
 function dash(v: unknown): string {
   return v === undefined || v === null || v === '' ? '--' : String(v);
@@ -75,8 +69,6 @@ function statusOf(row: KubuddyUserKeySecret): KeySecretStatus {
   return (row?.status?.status ?? 'active') as KeySecretStatus;
 }
 
-const totalText = computed(() => `共 ${total.value} 条`);
-
 async function load() {
   loading.value = true;
   try {
@@ -84,7 +76,6 @@ async function load() {
       description: query.value.description || undefined,
       pageNum: query.value.pageNum,
       pageSize: query.value.pageSize,
-      status: query.value.status || undefined,
       uid: query.value.uid || undefined,
     });
     rows.value = res?.list ?? [];
@@ -108,7 +99,6 @@ function onReset() {
     description: '',
     pageNum: 1,
     pageSize: query.value.pageSize,
-    status: '',
     uid: '',
   };
   load();
@@ -125,21 +115,29 @@ function onSizeChange(size: number) {
   load();
 }
 
+function onSelectionChange(selection: KubuddyUserKeySecret[]) {
+  selectedRows.value = selection;
+}
+
+function toggleSearch() {
+  showSearch.value = !showSearch.value;
+}
+
 function openCreate() {
   editing.value = null;
   createVisible.value = true;
 }
 
 /** 工具栏入口：不预选密钥，进弹窗再挑。 */
-function openMcpConfig() {
-  mcpUid.value = '';
+function openMcpConfig(row?: KubuddyUserKeySecret) {
+  mcpUid.value = row?.metadata?.uid ?? '';
   mcpVisible.value = true;
 }
 
 /**
  * 编辑：**先取单条**再开对话框。
  *
- * 原因：PUT 用 \`metadata.resourceVersion\` 做乐观锁（后端 \`uksecResourceVersion\`），
+ * 原因：PUT 用 `metadata.resourceVersion` 做乐观锁（后端 `uksecResourceVersion`），
  * 列表里的这份值可能已经被别的页签改过；读取最新的一份再提交，能避免
  * 500「数据已被其他操作修改」。
  */
@@ -216,150 +214,258 @@ async function onDelete(row: KubuddyUserKeySecret) {
   load();
 }
 
+/** 批量删除（勾选行 → 二次确认 → 一次 DELETE 多个 uid）。 */
+async function onBatchDelete() {
+  const uids = selectedRows.value
+    .map((row) => row?.metadata?.uid ?? '')
+    .filter(Boolean);
+  if (uids.length === 0) {
+    return;
+  }
+  try {
+    await ElMessageBox.confirm(
+      `是否删除选中的 ${uids.length} 个访问密钥 ?`,
+      '温馨提示',
+      {
+        confirmButtonText: '确定',
+        type: 'warning',
+      },
+    );
+  } catch {
+    return;
+  }
+  try {
+    const count = await deleteUserKeySecrets(uids);
+    ElMessage.success('删除访问密钥成功！');
+    if (count === 0) {
+      ElMessage.warning('删除访问密钥成功！但服务端返回删除行数为 0');
+    }
+  } catch (error: any) {
+    ElMessage.error(error?.message ?? '删除失败');
+  }
+  load();
+}
+
 onMounted(load);
 </script>
 
 <template>
-  <div class="key-secret-tab">
-    <el-alert
-      class="hint"
-      :closable="false"
-      show-icon
-      title="安全性"
-      type="warning"
-    >
-      <template #default>
-        如果访问密钥泄露，会带来数据泄露的风险，为了保证账号的安全性，建议您定期更换并妥善保存访问密钥。
-      </template>
-    </el-alert>
-
-    <el-alert
-      class="hint"
-      :closable="false"
-      show-icon
-      title="可用接口"
-      type="info"
-    >
-      <template #default>
-        通过访问密钥，可以使用您的用户身份访问系统提供的接口。请在请求头中携带
-        <code>Kb-Access-Key: &lt;访问密钥编号&gt;.&lt;访问密钥&gt;</code>。
-      </template>
-    </el-alert>
-
-    <div class="toolbar">
-      <el-button size="small" type="primary" @click="openCreate">
-        新增访问密钥
-      </el-button>
-      <el-button size="small" :loading="loading" @click="load">刷新</el-button>
-      <el-button size="small" @click="openMcpConfig">复制 MCP 配置</el-button>
-      <span class="spacer"></span>
-      <span class="total">{{ totalText }}</span>
+  <div class="key-secret-main">
+    <div class="kb-title">访问密钥</div>
+    <div class="mb10">
+      <el-alert class="hint" :closable="false" title="安全性" type="warning">
+        <template #default>
+          如果访问密钥泄露，会带来数据泄露的风险，为了保证账号的安全性，建议您定期更换并妥善保存访问密钥。
+        </template>
+      </el-alert>
+    </div>
+    <div class="mb10">
+      <el-alert class="hint" :closable="false" title="可用接口" type="info">
+        <template #default>
+          通过访问密钥，可以使用您的用户身份访问系统提供的接口。请在请求头中携带
+          <code>Kb-Access-Key: &lt;访问密钥编号&gt;.&lt;访问密钥&gt;</code>。
+        </template>
+      </el-alert>
     </div>
 
-    <div class="filters">
-      <span class="fl">访问密钥编号 :</span>
-      <el-input
-        v-model="query.uid"
-        class="w-200"
-        clearable
-        placeholder="请输入访问密钥编号"
-        size="small"
-        @keyup.enter="onSearch"
-      />
-      <span class="fl">说明 :</span>
-      <el-input
-        v-model="query.description"
-        class="w-200"
-        clearable
-        placeholder="请输入说明"
-        size="small"
-        @keyup.enter="onSearch"
-      />
-      <span class="fl">状态 :</span>
-      <el-select
-        v-model="query.status"
-        class="w-140"
-        clearable
-        placeholder="请选择状态"
-        size="small"
-      >
-        <el-option
-          v-for="opt in statusOptions"
-          :key="opt.value"
-          :label="opt.label"
-          :value="opt.value"
+    <div class="table-box">
+      <div v-show="showSearch" class="card table-search">
+        <el-form @submit.prevent>
+          <div class="search-grid">
+            <div class="search-cell">
+              <el-form-item label="编号">
+                <el-input
+                  v-model="query.uid"
+                  clearable
+                  placeholder="请输入编号"
+                  @keyup.enter="onSearch"
+                />
+              </el-form-item>
+            </div>
+            <div class="search-cell">
+              <el-form-item label="描述">
+                <el-input
+                  v-model="query.description"
+                  clearable
+                  placeholder="请输入描述"
+                  @keyup.enter="onSearch"
+                />
+              </el-form-item>
+            </div>
+            <div class="search-cell search-actions">
+              <el-button type="primary" @click="onSearch">查询</el-button>
+              <el-button @click="onReset">重置</el-button>
+            </div>
+          </div>
+        </el-form>
+      </div>
+
+      <div class="card table-main">
+        <div class="table-header">
+          <div class="header-button-lf">
+            <el-button type="primary" @click="openCreate">
+              <template #icon>
+                <AuthIcon name="plusCircle" :size="14" />
+              </template>
+              新增访问密钥
+            </el-button>
+            <el-button
+              :disabled="selectedRows.length === 0"
+              type="danger"
+              @click="onBatchDelete"
+            >
+              <template #icon>
+                <AuthIcon name="delete" :size="14" />
+              </template>
+              批量删除
+            </el-button>
+          </div>
+          <div class="header-button-ri">
+            <el-button circle :loading="loading" @click="load">
+              <AuthIcon name="refresh" :size="14" />
+            </el-button>
+            <el-button circle>
+              <AuthIcon name="operation" :size="14" />
+            </el-button>
+            <el-button
+              circle
+              data-testid="kb-table-search-toggle"
+              @click="toggleSearch"
+            >
+              <AuthIcon name="search" :size="14" />
+            </el-button>
+          </div>
+        </div>
+
+        <el-table
+          v-loading="loading"
+          :data="rows"
+          border
+          @selection-change="onSelectionChange"
+        >
+          <el-table-column type="selection" width="70" />
+          <el-table-column label="编号" width="150">
+            <template #default="{ row }">
+              <span class="link mono" @click="openShow(row)">
+                {{ dash(row?.metadata?.uid) }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column
+            label="描述"
+            show-overflow-tooltip
+            sortable
+            width="122"
+          >
+            <template #default="{ row }">
+              {{ dash(row?.spec?.description) }}
+            </template>
+          </el-table-column>
+          <el-table-column
+            label="创建时间"
+            show-overflow-tooltip
+            sortable
+            width="121"
+          >
+            <template #default="{ row }">
+              {{ dash(row?.metadata?.createTime) }}
+            </template>
+          </el-table-column>
+          <el-table-column
+            label="截止日期"
+            show-overflow-tooltip
+            sortable
+            width="121"
+          >
+            <template #default="{ row }">
+              {{ dash(row?.spec?.expiryDate) }}
+            </template>
+          </el-table-column>
+          <el-table-column label="状态" sortable width="121">
+            <template #default="{ row }">
+              <el-tag :type="KEY_SECRET_STATUS_TAG[statusOf(row)] ?? 'info'">
+                {{ KEY_SECRET_STATUS_TEXT[statusOf(row)] ?? statusOf(row) }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column fixed="right" label="操作" width="420">
+            <template #default="{ row }">
+              <span class="link" @click="openShow(row)">查看密钥</span>
+              <span class="link" @click="openEdit(row)">编辑</span>
+              <span
+                v-if="statusOf(row) === 'active'"
+                class="link"
+                @click="onToggleStatus(row, 'disabled')"
+              >
+                禁用
+              </span>
+              <span
+                v-else-if="statusOf(row) === 'disabled'"
+                class="link"
+                @click="onToggleStatus(row, 'active')"
+              >
+                启用
+              </span>
+              <span class="link" @click="openMcpConfig(row)">
+                复制 MCP 配置
+              </span>
+              <span class="link danger" @click="onDelete(row)">删除</span>
+            </template>
+          </el-table-column>
+          <template #empty>
+            <div
+              class="kb-empty kb-empty--neutral kb-empty--compact"
+              data-testid="kb-empty-state"
+              role="status"
+            >
+              <div aria-hidden="true" class="kb-empty__art">
+                <svg
+                  aria-hidden="true"
+                  class="kb-empty__glyph"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    d="M3.75 13.5h4l1.2 2.1h6.1l1.2-2.1h4"
+                    stroke="currentColor"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="1.5"
+                  />
+                  <path
+                    d="M5.6 13.5 7 6.2a1.8 1.8 0 0 1 1.77-1.45h6.46A1.8 1.8 0 0 1 17 6.2l1.4 7.3v4.05a1.7 1.7 0 0 1-1.7 1.7H7.3a1.7 1.7 0 0 1-1.7-1.7V13.5Z"
+                    stroke="currentColor"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="1.5"
+                  />
+                  <path
+                    d="M10 8.6h4"
+                    opacity=".55"
+                    stroke="currentColor"
+                    stroke-linecap="round"
+                    stroke-width="1.5"
+                  />
+                </svg>
+              </div>
+              <p class="kb-empty__title">暂无数据</p>
+            </div>
+          </template>
+        </el-table>
+
+        <el-pagination
+          background
+          class="table-pager"
+          :current-page="query.pageNum"
+          layout="total, sizes, prev, pager, next, jumper"
+          :page-size="query.pageSize"
+          :page-sizes="[10, 20, 50, 100]"
+          :total="total"
+          @current-change="onPageChange"
+          @size-change="onSizeChange"
         />
-      </el-select>
-      <el-button size="small" type="primary" @click="onSearch">查询</el-button>
-      <el-button size="small" @click="onReset">重置</el-button>
+      </div>
     </div>
-
-    <el-table v-loading="loading" :data="rows" size="small" border>
-      <el-table-column label="访问密钥编号" width="190">
-        <template #default="{ row }">
-          <span class="link mono" @click="openShow(row)">
-            {{ dash(row?.metadata?.uid) }}
-          </span>
-        </template>
-      </el-table-column>
-      <el-table-column label="说明" min-width="180">
-        <template #default="{ row }">
-          {{ dash(row?.spec?.description) }}
-        </template>
-      </el-table-column>
-      <el-table-column label="创建时间" width="180">
-        <template #default="{ row }">
-          {{ dash(row?.metadata?.createTime) }}
-        </template>
-      </el-table-column>
-      <el-table-column label="截止日期" width="180">
-        <template #default="{ row }">
-          {{ dash(row?.spec?.expiryDate) }}
-        </template>
-      </el-table-column>
-      <el-table-column label="状态" width="110">
-        <template #default="{ row }">
-          <el-tag
-            size="small"
-            :type="KEY_SECRET_STATUS_TAG[statusOf(row)] ?? 'info'"
-          >
-            {{ KEY_SECRET_STATUS_TEXT[statusOf(row)] ?? statusOf(row) }}
-          </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column fixed="right" label="操作" width="260">
-        <template #default="{ row }">
-          <span class="link" @click="openShow(row)">查看密钥</span>
-          <span class="link" @click="openEdit(row)">编辑</span>
-          <span
-            v-if="statusOf(row) === 'active'"
-            class="link"
-            @click="onToggleStatus(row, 'disabled')"
-          >
-            禁用
-          </span>
-          <span
-            v-else-if="statusOf(row) === 'disabled'"
-            class="link"
-            @click="onToggleStatus(row, 'active')"
-          >
-            启用
-          </span>
-          <span class="link danger" @click="onDelete(row)">删除</span>
-        </template>
-      </el-table-column>
-    </el-table>
-
-    <el-pagination
-      class="pager"
-      :current-page="query.pageNum"
-      :page-size="query.pageSize"
-      :page-sizes="[10, 20, 50, 100]"
-      layout="total, sizes, prev, pager, next"
-      :total="total"
-      @current-change="onPageChange"
-      @size-change="onSizeChange"
-    />
 
     <KeySecretCreateDialog
       v-model="createVisible"
@@ -371,67 +477,209 @@ onMounted(load);
   </div>
 </template>
 
-<style scoped lang="scss">
-.key-secret-tab {
+<style scoped>
+.key-secret-main {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  height: 100%;
+}
+
+.kb-title {
+  padding: 10px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--kb-current-primary-text);
+}
+
+.mb10 {
+  margin-bottom: 10px;
+  line-height: 20px;
 }
 
 .hint {
   align-items: flex-start;
 }
 
-.toolbar {
+.table-box {
   display: flex;
-  gap: 8px;
-  align-items: center;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
 }
 
-.spacer {
+.table-search,
+.table-main {
+  background-color: var(--kb-color-bg-elevated);
+  border: 1px solid var(--kb-surface-raised-border);
+  border-radius: 12px;
+  box-shadow: var(--kb-shadow-raised), var(--kb-surface-raised-highlight);
+}
+
+.table-search {
+  padding: 18px 18px 0;
+  margin-bottom: 10px;
+  overflow: hidden auto;
+}
+
+.search-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 20px;
+}
+
+.search-cell {
+  min-width: 0;
+}
+
+.search-cell :deep(.el-form-item) {
+  /* 全局 bootstrap.css 对 .el-form-item 有 margin-bottom:16px !important
+     （原版搜索区表单行距 18px）⇒ 用更高优先级 + !important 还原。 */
+  margin-bottom: 18px !important;
+}
+
+.search-cell :deep(.el-form-item__content) {
+  min-width: 0;
+}
+
+.search-cell :deep(.el-input) {
+  width: 100%;
+}
+
+.search-actions {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+}
+
+.search-actions .el-button + .el-button {
+  margin-left: 12px;
+}
+
+.table-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 20px;
+  overflow: hidden auto;
+}
+
+.table-header {
+  display: flex;
+  flex: none;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.header-button-lf {
+  flex: 1;
+  min-width: 0;
+}
+
+.header-button-ri {
+  flex: none;
+}
+
+.table-header .el-button {
+  margin-bottom: 15px;
+}
+
+.header-button-lf .el-button + .el-button {
+  margin-left: 12px;
+}
+
+.header-button-ri .el-button + .el-button {
+  margin-left: 12px;
+}
+
+.table-main :deep(.el-table) {
   flex: 1;
 }
 
-.total {
+.table-main :deep(.el-table .el-table__header th) {
+  height: 40px;
+  padding: 6px 0;
   font-size: 13px;
-  color: var(--el-text-color-secondary);
+  font-weight: 600;
+  color: var(--kb-color-text-regular);
+  background: var(--kb-color-bg-subtle);
 }
 
-.filters {
+.table-main :deep(.el-table .el-table__row) {
+  height: 44px;
+  font-size: 14px;
+}
+
+.table-main :deep(.el-table .el-table__header .el-table__cell > .cell) {
+  padding: 0 12px;
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: normal;
+}
+
+.table-main :deep(.el-table .el-table__body .el-table__cell > .cell) {
+  padding: 0 12px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.table-pager {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex: none;
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+
+.kb-empty {
+  display: flex;
+  flex-direction: column;
   align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  text-align: center;
 }
 
-.fl {
-  font-size: 13px;
-  color: var(--el-text-color-secondary);
+.kb-empty--compact {
+  min-height: 120px;
+  padding: 16px;
 }
 
-.w-140 {
-  width: 140px;
+.kb-empty__art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 8px;
+  color: var(--el-color-primary);
+  background-color: var(--el-color-primary-light-9);
+  border-radius: 9999px;
 }
 
-.w-200 {
-  width: 200px;
+.kb-empty__glyph {
+  width: 24px;
+  height: 24px;
+}
+
+.kb-empty__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: #1f2329;
 }
 
 .mono {
-  font-family: var(--el-font-family-mono, monospace);
+  font-family: var(--kb-font-family-mono, monospace);
 }
 
 .link {
   margin-right: 10px;
-  color: var(--el-color-primary);
+  color: var(--kb-current-primary-text);
   cursor: pointer;
 
   &.danger {
     color: var(--el-color-danger);
   }
-}
-
-.pager {
-  align-self: flex-end;
 }
 </style>
