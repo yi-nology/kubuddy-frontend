@@ -31,6 +31,10 @@ import { useRouter } from 'vue-router';
 
 import { listSearchableTypes, searchK8sObjects } from '#/api/core/search';
 import { EpSearch } from '#/components/epIcons';
+import {
+  resolveHitTarget,
+  resolveListPath,
+} from '#/components/globalSearchTargets';
 import { useClusterStore } from '#/store/cluster';
 import { objectDetailPath } from '#/views/k8s/resource/helpers';
 import { kindIconUrl } from '#/views/k8s/resourceMap/kubeIcons';
@@ -240,8 +244,8 @@ function hitsOf(group: SearchGroup): SearchHit[] {
 }
 
 function groupPath(group: SearchGroup): string {
-  const apiGroup = group.apiGroup || 'api';
-  return `/k8s/${apiGroup}/${group.resource ?? ''}`;
+  // CR 的列表路由是 /k8s/cr/<group>/<resource>，必须按路由表解析（#88）。
+  return resolveListPath(router, group.apiGroup, group.resource);
 }
 
 function viewAll(group: SearchGroup) {
@@ -258,8 +262,9 @@ function go(hit: SearchHit) {
     namespace: hit.namespace,
     resource: hit.resource,
   });
-  const fallback = `/k8s/${hit.apiGroup || 'api'}/${hit.resource ?? ''}`;
-  const target = detail ?? fallback;
+  // 无详情页的资源（events / CRD / CR）要落列表页；CR 走 /k8s/cr/...（#88）。
+  const fallback = resolveListPath(router, hit.apiGroup, hit.resource);
+  const target = resolveHitTarget(router, detail, hit.apiGroup, hit.resource);
   close();
   router.push(target).catch(() => router.push(fallback).catch(() => undefined));
 }

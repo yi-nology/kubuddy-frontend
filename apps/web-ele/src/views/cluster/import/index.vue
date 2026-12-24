@@ -15,7 +15,10 @@
  *     → 5 调整 Ingress 参数 → 6 确认（确认）
  *
  * 写入目标集群走 /k8s-api 代理（原样转发给 apiserver）：
- *   导入 = POST（不存在则建），已存在（409）⇒ PUT 覆盖；删除 = DELETE。
+ *   · apply  = 先 GET 对象：200 ⇒ 合并 resourceVersion 后 PUT 覆盖；
+ *              404 ⇒ POST 集合路径创建；
+ *   · create = POST 集合路径（已存在 409 ⇒ 报失败）；
+ *   · delete = DELETE 对象路径。
  */
 import { computed, onMounted, ref } from 'vue';
 
@@ -234,9 +237,18 @@ function toggleDelete(doc: K8sDoc) {
 function volumesOf(doc: K8sDoc): any[] {
   const raw = rawStore.get(doc.key);
   const spec = raw?.spec ?? {};
+  // 独立 PVC 对象：自身就是一个卷（名称即对象名）。
+  if (doc.kind === 'PersistentVolumeClaim') return [{ name: doc.name }];
+  // StatefulSet 的 volumeClaimTemplates（名称在 metadata.name）。
+  const claimTemplates = (
+    Array.isArray(spec.volumeClaimTemplates) ? spec.volumeClaimTemplates : []
+  ).map((tpl: any) => ({
+    ...tpl,
+    name: tpl?.metadata?.name ?? tpl?.name ?? '',
+  }));
   const volumes = Array.isArray(spec.volumes) ? spec.volumes : [];
   const pvcTemplates = spec?.template?.spec?.volumes ?? [];
-  return [...volumes, ...pvcTemplates];
+  return [...claimTemplates, ...volumes, ...pvcTemplates];
 }
 
 function volumeKey(docKey: string, volumeName: string): string {
@@ -338,6 +350,16 @@ function buildBody(doc: K8sDoc): any {
   if (isWorkload(doc.kind) && replicas.value[doc.key] !== undefined) {
     spec.replicas = replicas.value[doc.key];
   }
+  /** 把容量写入 resources.requests.storage。 */
+  const applyCapacity = (target: any, capacity: string) => {
+    target.resources = {
+      ...target.resources,
+      requests: {
+        ...target.resources?.requests,
+        storage: capacity,
+      },
+    };
+  };
   const applyVolume = (list: any) => {
     if (!Array.isArray(list)) return;
     list.forEach((v: any) => {
@@ -347,13 +369,35 @@ function buildBody(doc: K8sDoc): any {
         v.persistentVolumeClaim.claimName =
           edit.pvcName || v.persistentVolumeClaim.claimName;
       }
-      if (v.storageClassName !== undefined) {
+      // 卷条目自带 storageClassName（CSI 内联卷等）时才写回；普通 PVC 卷没有该字段。
+      if (v.storageClassName !== undefined && edit.storageClass) {
         v.storageClassName = edit.storageClass;
       }
     });
   };
   applyVolume(spec.volumes);
   applyVolume(spec?.template?.spec?.volumes);
+
+  // 独立 PVC 对象：edits 写到 spec.storageClassName / spec.resources.requests.storage。
+  if (doc.kind === 'PersistentVolumeClaim') {
+    const edit = volumeEdits.value[volumeKey(doc.key, doc.name)];
+    if (edit) {
+      if (edit.storageClass) spec.storageClassName = edit.storageClass;
+      if (edit.capacity) applyCapacity(spec, edit.capacity);
+    }
+  }
+
+  // StatefulSet volumeClaimTemplates：容量 / 存储类写到模板的 spec 上。
+  if (Array.isArray(spec.volumeClaimTemplates)) {
+    spec.volumeClaimTemplates.forEach((tpl: any) => {
+      const name = tpl?.metadata?.name ?? tpl?.name ?? '';
+      const edit = volumeEdits.value[volumeKey(doc.key, name)];
+      if (!edit) return;
+      tpl.spec ??= {};
+      if (edit.storageClass) tpl.spec.storageClassName = edit.storageClass;
+      if (edit.capacity) applyCapacity(tpl.spec, edit.capacity);
+    });
+  }
   if (doc.kind === 'Service' && Array.isArray(spec.ports)) {
     spec.ports.forEach((p: any) => {
       const edit = nodePortEdits.value[`${doc.key}|${p.name ?? ''}`];
@@ -376,6 +420,46 @@ function buildBody(doc: K8sDoc): any {
 function errorText(e: any): string {
   const msg = e?.message ?? String(e);
   return msg.length > 160 ? msg.slice(0, 160) : msg;
+}
+
+/** 取错误里的 HTTP 状态码（请求层可能放在 code / status / response.status）。 */
+function errorStatusOf(error: any): number {
+  const raw = Number(
+    error?.code ?? error?.status ?? error?.response?.status ?? 0,
+  );
+  return Number.isFinite(raw) ? raw : 0;
+}
+
+/**
+ * apply：先 GET 对象 —— 200 ⇒ 合并 resourceVersion 后 PUT；404 ⇒ POST 集合路径创建。
+ *
+ * Kubernetes 的 PUT 只能**更新已存在**的对象（不存在返回 404），不能直接拿 PUT 当
+ * apply；导入向导的典型场景是把 YAML 导入新集群（对象大多不存在）。
+ */
+async function applyObject(
+  doc: K8sDoc,
+  info: NonNullable<ReturnType<typeof kindInfo>>,
+  ns: string,
+  body: any,
+) {
+  const target = objectPath(info, ns, doc.name);
+  let existing: any = null;
+  try {
+    const res: any = await k8sGetPath(clusterId.value, target);
+    existing = Array.isArray(res) ? res[0] : res;
+  } catch (error: any) {
+    // 404 = 对象不存在 ⇒ 走创建；其它错误（403 / 5xx）照原样抛出由上层报失败。
+    if (errorStatusOf(error) !== 404) throw error;
+  }
+  if (existing) {
+    const resourceVersion = existing?.metadata?.resourceVersion;
+    if (resourceVersion) {
+      body.metadata = { ...body.metadata, resourceVersion };
+    }
+    await k8sPutPath(clusterId.value, target, body);
+    return;
+  }
+  await k8sPostPath(clusterId.value, collectionPath(info, ns), body);
 }
 
 /** 镜像替换：把容器镜像的 tag 换掉（准备导入 → 依赖镜像 → 替换镜像标签）。 */
@@ -431,19 +515,18 @@ async function applyAll() {
     const body = buildBody(doc);
     rewriteImageTag(body);
     try {
-      const target =
-        op === 'create'
-          ? collectionPath(info, ns)
-          : objectPath(info, ns, doc.name);
-      const sender = op === 'create' ? k8sPostPath : k8sPutPath;
-      await sender(clusterId.value, target, body);
+      if (op === 'apply') {
+        await applyObject(doc, info, ns, body);
+      } else {
+        await k8sPostPath(clusterId.value, collectionPath(info, ns), body);
+      }
       results.value = [
         ...results.value,
         { msg: '成功导入', name: docName(doc), ok: true },
       ];
     } catch (error: any) {
       const msg =
-        op === 'create' && error?.code === 409
+        op === 'create' && errorStatusOf(error) === 409
           ? '失败: 已存在（create 失败）'
           : `失败: ${errorText(error)}`;
       results.value = [
