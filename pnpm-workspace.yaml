@@ -64,7 +64,7 @@ catalog:
   '@iconify/tailwind4': ^1.2.3
   '@iconify/vue': ^5.0.6
   '@intlify/core-base': ^11.5.2
-  '@intlify/unplugin-vue-i18n': ^11.2.9
+  '@intlify/unplugin-vue-i18n': ^11.2.10
   '@jspm/generator': ^2.19.0
   '@lezer/highlight': ^1.2.5
   '@lucide/vue': ^1.94.0
@@ -166,7 +166,7 @@ catalog:
   qrcode: ^1.5.4
   qs: ^6.17.2
   reka-ui: ^2.12.0
-  rimraf: ^6.1.5
+  rimraf: ^6.1.6
   rolldown: ^1.5.1
   rollup-plugin-visualizer: ^7.3.0
   sass: ^2.2.0
@@ -193,7 +193,7 @@ catalog:
   unplugin-element-plus: ^0.11.2
   unplugin-vue: ^8.0.1
   vee-validate: ^4.15.1
-  vite: ^8.4.4
+  vite: ^8.4.5
   vite-plugin-compression: ^0.5.1
   vite-plugin-lazy-import: ^1.0.7
   vite-plugin-pwa: ^2.0.0
@@ -205,8 +205,8 @@ catalog:
   vue-json-pretty: ^2.6.0
   vue-router: ^5.7.6
   vue-tippy: ^6.8.0
-  vue-tsc: ^3.4.3
-  vxe-pc-ui: ^4.21.31
+  vue-tsc: ^3.4.4
+  vxe-pc-ui: ^4.21.32
   vxe-table: ^4.24.17
   watermark-js-plus: ^1.6.8
   xterm: ^5.3.0
