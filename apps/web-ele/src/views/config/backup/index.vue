@@ -36,7 +36,9 @@ const SECTION_ITEMS: { label: string; value: string }[] = [
   { label: '集群', value: 'clusters' },
   { label: 'Helm 仓库', value: 'helmRepos' },
   { label: 'License', value: 'licenses' },
-  { label: '用户 AK-SK', value: 'userKeySecrets' },
+  // 后端合法 section 常量是 keySecrets（backupSectionKeySecrets，见 biz/service/backup.go），
+  // userKeySecrets 会被后端静默丢弃 ⇒ 用户 AK-SK 永远导不出。
+  { label: '用户 AK-SK', value: 'keySecrets' },
 ];
 
 /** 敏感信息：（文案, 导出 query 开关）。 */
@@ -180,6 +182,26 @@ async function runImport() {
   } finally {
     importing.value = false;
   }
+}
+
+/**
+ * 差异项 action 的中文映射。
+ *
+ * 后端 importDiffItemOut = {section, key, action, reason}，action 取值
+ * create / update / unchanged / conflict / skipped / delete（biz/service/backup.go）。
+ */
+const ACTION_LABELS: Record<string, string> = {
+  conflict: '冲突',
+  create: '新增',
+  delete: '删除',
+  skipped: '跳过',
+  unchanged: '不变',
+  update: '覆盖',
+};
+
+function actionLabel(action: any): string {
+  const key = String(action ?? '');
+  return ACTION_LABELS[key] ?? key;
 }
 
 const precheckItems = computed<any[]>(() => precheck.value?.items ?? []);
@@ -344,18 +366,26 @@ onMounted(async () => {
       <template v-else>
         <p class="muted">
           差异预检完成，共 {{ precheckItems.length }} 条（新增
-          {{ precheck?.summary?.create ?? 0 }} / 覆盖
-          {{ precheck?.summary?.update ?? 0 }} / 跳过
-          {{ precheck?.summary?.skip ?? 0 }}）
+          {{ precheck?.summary?.created ?? 0 }} / 覆盖
+          {{ precheck?.summary?.updated ?? 0 }} / 跳过
+          {{ precheck?.summary?.skipped ?? 0 }} / 冲突
+          {{ precheck?.summary?.conflicts ?? 0 }}）
         </p>
         <el-table :data="precheckItems" size="small" border max-height="420">
           <el-table-column prop="section" label="分区" width="150" />
           <el-table-column prop="key" label="对象" min-width="240" />
-          <el-table-column prop="change" label="变更" width="100" />
-          <el-table-column prop="detail" label="说明" min-width="200" />
+          <el-table-column label="变更" width="100">
+            <template #default="{ row }">
+              {{ actionLabel(row?.action) }}
+            </template>
+          </el-table-column>
+          <el-table-column prop="reason" label="说明" min-width="200" />
         </el-table>
         <p v-if="imported" class="muted">
-          已导入：新增 {{ imported?.summary?.create ?? 0 }} 条
+          已导入：新增 {{ imported?.summary?.created ?? 0 }} 条 / 覆盖
+          {{ imported?.summary?.updated ?? 0 }} 条 / 跳过
+          {{ imported?.summary?.skipped ?? 0 }} 条 / 冲突
+          {{ imported?.summary?.conflicts ?? 0 }} 条
         </p>
       </template>
     </el-card>

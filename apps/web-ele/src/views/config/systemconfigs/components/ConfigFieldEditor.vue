@@ -86,6 +86,17 @@ const extraFields = computed(() =>
 /** JSON 类字段的文本缓冲（避免每次输入都重建对象）。 */
 const jsonText = ref<Record<string, string>>({});
 
+/** string-list 类字段的文本缓冲（每行一个字符串，保存时写回 string[]）。 */
+const listText = ref<Record<string, string>>({});
+
+/** 文本行 ⇒ string[]（去空行、去首尾空白）。 */
+function parseStringList(text: string | undefined): string[] {
+  return String(text ?? '')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+}
+
 /** 表单标签宽度（原版各页签不同）。 */
 const labelWidth = computed(() => CONFIG_LABEL_WIDTH[props.name] ?? '180px');
 
@@ -100,6 +111,15 @@ async function load() {
       if (kindOf(value) === 'json') text[key] = JSON.stringify(value, null, 2);
     }
     jsonText.value = text;
+    const lines: Record<string, string> = {};
+    for (const f of specs.value) {
+      if (f.kind !== 'string-list') continue;
+      const value = getPath(data.value, f.key);
+      lines[f.key] = Array.isArray(value)
+        ? value.map((v: any) => String(v)).join('\n')
+        : String(value ?? '');
+    }
+    listText.value = lines;
   } catch {
     data.value = {};
   } finally {
@@ -111,6 +131,12 @@ async function save() {
   saving.value = true;
   try {
     const payload: Record<string, any> = { ...data.value };
+    // string-list 字段必须写回 string[]（不能是用户输入的裸文本）。
+    for (const f of specs.value) {
+      if (f.kind !== 'string-list') continue;
+      if (!(f.key in listText.value)) continue;
+      setPath(payload, f.key, parseStringList(listText.value[f.key]));
+    }
     for (const [key, text] of Object.entries(jsonText.value)) {
       try {
         payload[key] = JSON.parse(text || 'null');
@@ -181,6 +207,14 @@ defineExpose({ reload: load });
                 :value="opt.value"
               />
             </el-select>
+            <el-input
+              v-else-if="f.kind === 'string-list'"
+              v-model="listText[f.key]"
+              :placeholder="f.placeholder"
+              :autosize="{ minRows: 2, maxRows: 8 }"
+              size="small"
+              type="textarea"
+            />
             <el-input
               v-else
               :model-value="getPath(data, f.key)"
