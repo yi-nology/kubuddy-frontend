@@ -2,6 +2,16 @@
 
 本文件由 `pnpm run gen:changelog` 自动生成，请勿手工编辑。版本号真相源是 git tag：发 `vX.Y.Z` tag 后重新生成。
 
+## v0.5.3
+
+### 杂项
+
+- **project** · 发布 v0.5.3 并同步 39 个工作区包的版本
+- **deps** · bump the non-breaking-changes group across 1 directory with 13 updates
+- **deps** · bump js-yaml from 4.3.3 to 5.6.1
+
+> 发布日期：2026-12-25
+
 ## v0.5.2
 
 ### 杂项
